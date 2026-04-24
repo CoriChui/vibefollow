@@ -1,0 +1,94 @@
+# IDE and Editor
+.vscode/
+.idea/
+*.swp
+*.swo
+*~
+.DS_Store
+Thumbs.db
+*.sublime-project
+*.sublime-workspace
+
+# Dependencies
+node_modules/
+
+# ZeroClaw CLI (local binary, not part of this project)
+zeroclaw/
+yarn.lock
+package-lock.json
+
+# Build outputs
+dist/
+build/
+.next/
+.turbo/
+*.tsbuildinfo
+
+# Environment variables
+.env
+.env.local
+.env.*.local
+.env.production.local
+.env.development.local
+.env.test.local
+
+# Runtime logs
+npm-debug.log*
+yarn-debug.log*
+yarn-error.log*
+lerna-debug.log*
+*.log
+logs/
+
+# Database
+prisma/*.db
+prisma/*.db-journal
+
+# Test coverage
+coverage/
+.coverage/
+*.lcov
+
+# Cache
+.cache/
+.eslintcache
+.stylelintcache
+
+# OS files
+.DS_Store
+.DS_Store?
+._*
+.AppleDouble
+.Spotlight-V100
+.Trashes
+ehthumbs.db
+
+# Docker
+.dockerignore
+docker-compose.override.yml
+
+# Temporary files
+*.tmp
+*.temp
+.tmp/
+tmp/
+
+# Project-specific
+# .claude/ — tracked (contains YOLO framework + commands)
+# Personal/local settings only:
+.claude/settings.local.json
+# Drift state is framework runtime data, not source:
+.claude/yolo/state/
+.turbo/
+dist/
+coverage/
+data/
+services/api/data/
+docs/screencast-original.mov
+docs/screencast.mp4
+
+# YOLO ephemeral runtime artifacts
+.task-locks/
+**/.task-locks/
+.capture-in-progress
+**/.capture-in-progress

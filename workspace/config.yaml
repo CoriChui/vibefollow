@@ -1,0 +1,19 @@
+project:
+  name: "ai-revenue-manager"
+  type: "node-typescript-monorepo"
+  base_branch: "main"
+agents:
+  research: opus
+  plan: opus
+  execute: sonnet
+  verify: haiku
+  feature-breakdown: opus
+  decide: opus
+limits:
+  max_tasks_per_feature: 5
+  max_features_per_release: 12
+  max_teammates: 4
+  max_feature_run_failures: 2
+intake:
+  max_files: 200
+  lock_stale_after: 1800
