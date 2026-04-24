@@ -1,10 +1,20 @@
-updated_at: 2026-04-24T15:04:13Z
+updated_at: 2026-04-24T15:08:03Z
 focus:
-  release: null
+  release: "2026-04-24-foundations"
   feature: null
-releases: []
+releases:
+  - id: "2026-04-24-foundations"
+    slug: "foundations"
+    status: pending
+    intake:
+      current: "foundations-v1"
+      locked: false
+    progress:
+      features_total: 0
+      features_completed: 0
+      percentage: 0
 session:
   run_active: false
   run_started_at: null
-  last_action: "init"
-  resume: null
+  last_action: "Created release 2026-04-24-foundations"
+  resume: "Capture intake with /yolo:intake capture, or run /yolo:release start to define goal and features."
