@@ -1,0 +1,79 @@
+id: "07"
+name: draft-queue
+title: "Draft Queue (3h deadline, quiet hours, 20/h throttle, founder actions)"
+release: "2026-04-24-foundations"
+created_at: 2026-04-25T15:00:00Z
+updated_at: 2026-04-25T15:00:00Z
+status: pending
+started_at: null
+completed_at: null
+bypass_reason: null
+run_failure_count: 0
+research_retry_count: 0
+verify_retry_count: 0
+research_skipped: false
+branch_point: null
+previous_failure: null
+lint_commands: []
+test_commands: []
+tasks:
+  total: 0
+  completed: 0
+  completed_ids: []
+  current: null
+goal: |
+  The autopilot runtime: `Setting` entity (per-project auto_send_enabled, deadline_hours, quiet
+  hours, frequency preset, from/reply addresses, SMTP-encrypted blob column — encryption logic
+  lives in feature 08) with autopilot-ON + 3h defaults; the `drafts-deadline` BullMQ minute-tick
+  cron that flips `pending→auto_sent` at deadline; quiet-hours suppression using Luxon in client
+  TZ combined with per-user night hours (22:00–08:00 user-local from `TrackedUser.timezone`); the
+  20-drafts/hour global throttle implemented as a priority queue ordered by
+  `engagement_score desc`; the four founder actions (approve / edit / postpone / skip) covering
+  all 8 Draft statuses (pending, approved, edited, auto_sent, postponed, skipped, escalated,
+  expired); and the expired-on-autopilot-OFF behaviour where drafts are discarded rather than
+  piled. This feature owns the `Setting` row but NOT the SMTP encryption envelope — that is
+  feature 08 so the crypto work lives next to send.
+success_criteria:
+  - "`Setting` defaults: `auto_send_enabled=true`, `deadline_hours=3`, `quiet_hours_start=22:00`, `quiet_hours_end=08:00`, `frequency_preset=balanced` (closes REQ-051, REQ-052, REQ-053)."
+  - "`deadline_hours` configurable to {1, 2, 3, 4, 8, 24} via Settings UI/API."
+  - "`drafts-deadline` cron runs every minute and transitions `pending → auto_sent` when `deadline_at ≤ now()`; expired drafts when autopilot is OFF are discarded, not sent."
+  - "Quiet hours gate combines project `Setting.quiet_hours_*` AND per-user night hours (22:00–08:00 in `TrackedUser.timezone`); sends never fire inside either window (closes REQ-053 + REQ-102 enforcement)."
+  - "Global throttle enforces max 20 drafts/hour per project, picking top-N by `engagement_score desc` each tick (closes REQ-055)."
+  - "Queue UI lists pending drafts with live countdown, status chip (all 8 statuses renderable), per-draft action buttons (approve / edit / postpone / skip) (closes REQ-050, REQ-054)."
+  - "Postponing extends `deadline_at`; skipping sets `status=skipped` and never sends; editing persists `edited_at` + audit of changes."
+scope:
+  directories:
+    - "services/api/src/modules/drafts/"
+    - "services/api/src/modules/settings/"
+    - "apps/web/src/routes/queue/"
+  patterns: []
+depends_on: ["06-ai-engine"]
+services_touched: ["services/api", "apps/web"]
+domain_entities: ["Setting"]
+business_rules:
+  - rule: "Global throttle: max 20 drafts/hour per project; prioritise by engagement score."
+    enforcement: "app_layer_scheduler"
+    applies_to: ["Project", "Draft"]
+  - rule: "Autopilot default ON. Deadline default 3h, configurable {1,2,3,4,8,24}h."
+    enforcement: "default_in_setting_creation"
+    applies_to: ["Setting"]
+  - rule: "Quiet hours default 22:00–08:00 in client timezone; no sends inside window."
+    enforcement: "app_layer_service"
+    applies_to: ["Setting", "EmailSendLog"]
+  - rule: "Send-time logic must also respect each user's own timezone (derived from IP-at-first-event or traits), not just project quiet hours."
+    enforcement: "app_layer_service"
+    applies_to: ["TrackedUser", "EmailSendLog"]
+  - rule: "Luxon only; never new Date(string) for scheduled send times."
+    enforcement: lint_rule
+    applies_to: ["Draft", "Setting", "EmailSendLog"]
+integration_map:
+  - type: cron_internal
+    name: "draft-deadline-tick (every minute)"
+    from_service: "services/api scheduler"
+    to_service: "services/api draft-sender"
+    entities_involved: ["Draft", "EmailSendLog"]
+  - type: browser_call
+    name: "Dashboard REST (auth-gated)"
+    from_service: "apps/web"
+    to_service: "services/api"
+    entities_involved: ["Draft", "Setting"]

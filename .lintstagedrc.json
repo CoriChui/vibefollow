@@ -1,0 +1,8 @@
+{
+  "apps/web/**/*.{ts,tsx}": [
+    "eslint --fix --no-warn-ignored -c apps/web/eslint.config.mjs",
+    "prettier --write"
+  ],
+  "!(apps)/**/*.{ts,tsx}": ["eslint --fix --no-warn-ignored", "prettier --write"],
+  "*.{json,yml,yaml}": ["prettier --write"]
+}

@@ -1,17 +1,63 @@
 id: "2026-04-24-foundations"
 slug: "foundations"
-title: ""
+title: "Foundations — end-to-end thin-slice MVP"
 created_at: 2026-04-24T15:08:03Z
-updated_at: 2026-04-24T15:12:00Z
-goal: ""
-success_criteria: []
+updated_at: 2026-04-25T15:05:00Z
+goal: |
+  Ship the full integration-surface + grounded-AI-draft + delegated-send pipeline end-to-end
+  for one pilot project. By the end of this release a SaaS founder can: sign up, run the
+  8-step onboarding (with homepage auto-import), receive an API key, POST user events from
+  their backend, see AI-grounded drafts appear in a queue with 3h deadlines, have drafts
+  auto-send from their own SMTP with RFC 8058 unsubscribe compliance, and read replies +
+  tone analysis in the dashboard. Stripe, deliverability auto-pause actions, and open/click
+  tracking are explicitly deferred; the hallucination log is NOT deferred.
+success_criteria:
+  - "Pilot project completes full onboarding: 8-step wizard, homepage auto-import, KB seed, API-key issuance, test email, autopilot ON by default."
+  - "Client backend can POST /v1/users and /v1/events with Bearer API-key auth; 5-min idempotency and 1000 req/min rate limit enforced."
+  - "Hourly trigger-rule cron produces drafts grounded in the project's KB (pgvector + top-5 RAG) with structured LLM output (subject / body / reasoning / confidence / escalate)."
+  - "Drafts appear in a queue UI with live 3h countdown; founder can approve / edit / postpone / skip; quiet hours (22:00–08:00 client TZ) and 20-drafts/hour throttle respected."
+  - "Drafts at deadline auto-send via the client's AES-256-encrypted SMTP with List-Unsubscribe + List-Unsubscribe-Post + footer unsubscribe; EmailSendLog persists prompt + retrievals + reasoning + confidence in the same DB transaction as the status flip."
+  - "Inbound replies (Postmark Inbound) are tone-classified; negative reply auto-pauses further sends to that user."
+  - "Dashboard exposes Queue, Users, Settings, Replies (full Analytics funnel deferred; a minimal rollup ships)."
+  - "Monthly-usage metering table populated from day one (no Stripe wiring)."
+  - "docker-compose.yml uses a pgvector-enabled Postgres image; Redis added; all env vars validated via Zod at boot."
 intake:
   current: "foundations-v1"
   locked: false
 features:
-  total: 0
+  total: 10
   completed: 0
-  list: []
-status: pending
-started_at: null
+  list:
+    - id: "01"
+      name: shared-package-and-core-infra
+      status: pending
+    - id: "02"
+      name: founder-auth
+      status: pending
+    - id: "03"
+      name: api-key-and-ingest-api
+      status: pending
+    - id: "04"
+      name: lifecycle-profile
+      status: pending
+    - id: "05"
+      name: knowledge-base
+      status: pending
+    - id: "06"
+      name: ai-engine
+      status: pending
+    - id: "07"
+      name: draft-queue
+      status: pending
+    - id: "08"
+      name: email-sending-and-hallucination-log
+      status: pending
+    - id: "09"
+      name: reply-handling
+      status: pending
+    - id: "10"
+      name: onboarding-and-dashboard
+      status: pending
+status: active
+started_at: 2026-04-25T15:05:00Z
 completed_at: null

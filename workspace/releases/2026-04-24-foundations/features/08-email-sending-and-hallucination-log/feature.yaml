@@ -1,0 +1,90 @@
+id: "08"
+name: email-sending-and-hallucination-log
+title: "Delegated SMTP Send (AES-256 creds, RFC 8058 unsubscribe, suppression, hallucination log)"
+release: "2026-04-24-foundations"
+created_at: 2026-04-25T15:00:00Z
+updated_at: 2026-04-25T15:00:00Z
+status: pending
+started_at: null
+completed_at: null
+bypass_reason: null
+run_failure_count: 0
+research_retry_count: 0
+verify_retry_count: 0
+research_skipped: false
+branch_point: null
+previous_failure: null
+lint_commands: []
+test_commands: []
+tasks:
+  total: 0
+  completed: 0
+  completed_ids: []
+  current: null
+goal: |
+  The actual send. Per-project Nodemailer transport built from AES-256-GCM-encrypted SMTP
+  credentials (`Setting.smtp_credentials_encrypted` using `ENCRYPTION_KEY` env var); UI masks the
+  password and never logs it; every outbound message carries `List-Unsubscribe` +
+  `List-Unsubscribe-Post` headers (RFC 8058 one-click) with HMAC-signed tokens, PLUS a footer
+  unsubscribe link; the `POST /api/unsubscribe/{token}` endpoint inserts into `Suppression` and
+  is publicly accessible (no JWT); a pre-send `Suppression` gate blocks any email to a suppressed
+  address; the `EmailSendLog` transactional write — `{ prompt, retrieved_chunks, llm_reasoning,
+  confidence_score, sent_at }` — occurs in the SAME DB transaction as the `Draft.status` flip,
+  NOT async (closes CLAUDE.md:93 hard rule). `EmailSendLog` state transitions `sent` only in this
+  release (delivered/opened/clicked/bounced/complained states exist on the model but delivery
+  webhook wiring is deferred to the out-of-scope deliverability feature). Minimal bounce
+  handling: hard-bounce webhook → `Suppression` insert, and the inbox/provider bounce signal is
+  read via Postmark's delivery webhook if present (best-effort), but the deliverability dashboard
+  + auto-pause at spam>0.1% is explicitly deferred.
+success_criteria:
+  - "SMTP credentials stored AES-256-GCM-encrypted using `ENCRYPTION_KEY`; UI shows masked values; credentials never appear in logs (closes REQ-061, REQ-100 for Setting)."
+  - "Every outbound email includes `List-Unsubscribe` + `List-Unsubscribe-Post` headers with HMAC-signed token URL AND a footer unsubscribe link; send is rejected if either is missing (closes REQ-062)."
+  - "`POST /api/unsubscribe/{token}` is public (no JWT), inserts `Suppression` with `status=unsubscribe`, and is idempotent (closes RFC 8058 one-click compliance)."
+  - "Pre-send gate checks `Suppression` by (project_id, email); suppressed addresses short-circuit with `EmailSendLog.status` NOT created — draft is marked `skipped` (closes REQ-063 permanence)."
+  - "Hard-bounce webhook from Postmark inserts `Suppression` with `status=hard_bounce` (closes REQ-064)."
+  - "`EmailSendLog` row (prompt + retrieved_chunks + llm_reasoning + confidence_score + sent_at) is written in the SAME DB transaction as the `Draft.status` flip to `auto_sent`/`approved`; any write failure aborts the send (closes REQ-101 + CLAUDE.md:93 hard rule)."
+  - "Provider-agnostic `EmailSender` port exists; Postmark adapter is the only implementation in this release."
+  - "Test-send endpoint dry-runs SMTP config during onboarding (closes test-email portion of REQ-080 step 8)."
+scope:
+  directories:
+    - "services/api/src/modules/email-sending/"
+    - "services/api/src/modules/email-sending/suppression/"
+    - "services/api/src/modules/email-sending/unsubscribe/"
+    - "services/api/src/modules/email-sending/hallucination-log/"
+    - "services/api/src/common/crypto/"
+  patterns: []
+depends_on: ["07-draft-queue"]
+services_touched: ["services/api"]
+domain_entities: ["EmailSendLog", "Suppression"]
+business_rules:
+  - rule: "SMTP credentials encrypted AES-256 at rest, masked in UI, never logged."
+    enforcement: "app_layer_envelope"
+    applies_to: ["Setting"]
+  - rule: "Every outbound email MUST be logged with full decision context (prompt + KB retrievals + reasoning + confidence) before send."
+    enforcement: "transactional"
+    applies_to: ["Draft", "EmailSendLog"]
+  - rule: "Every email includes List-Unsubscribe + List-Unsubscribe-Post (RFC 8058) headers AND a footer unsubscribe link."
+    enforcement: "template_constraint + send_gate"
+    applies_to: ["EmailSendLog"]
+  - rule: "Unsubscribe is permanent: once set, no future email to that user, ever."
+    enforcement: "db_constraint + send_gate"
+    applies_to: ["Suppression", "TrackedUser"]
+  - rule: "Hard bounces auto-add to suppression list."
+    enforcement: "webhook_handler"
+    applies_to: ["Suppression", "EmailSendLog"]
+integration_map:
+  - type: http_inbound
+    name: "POST /api/unsubscribe/{token} (RFC 8058 one-click)"
+    from_service: "end recipient mail client (MUA)"
+    to_service: "services/api"
+    entities_involved: ["Suppression", "TrackedUser"]
+  - type: http_inbound
+    name: "POST /api/webhooks/deliverability (bounce/complaint/open/click)"
+    from_service: "Postmark/Resend/SES"
+    to_service: "services/api"
+    entities_involved: ["EmailSendLog", "Suppression", "Project"]
+  - type: smtp_outbound
+    name: "Outbound email via client's SMTP credentials (or Postmark stream)"
+    from_service: "services/api"
+    to_service: "client-owned SMTP server OR Postmark message stream"
+    entities_involved: ["EmailSendLog", "Draft"]

@@ -1,0 +1,57 @@
+id: "02"
+name: founder-auth
+title: "Founder Auth (email/password + Google OAuth + JWT) & Project Bootstrap"
+release: "2026-04-24-foundations"
+created_at: 2026-04-25T15:00:00Z
+updated_at: 2026-04-25T15:00:00Z
+status: pending
+started_at: null
+completed_at: null
+bypass_reason: null
+run_failure_count: 0
+research_retry_count: 0
+verify_retry_count: 0
+research_skipped: false
+branch_point: null
+previous_failure: null
+lint_commands: []
+test_commands: []
+tasks:
+  total: 0
+  completed: 0
+  completed_ids: []
+  current: null
+goal: |
+  Ship the founder-facing authentication surface and the minimum viable `Project` creation path.
+  Founders can sign up, log in with email/password or Google OAuth, receive a signed JWT
+  (passport-jwt), and create the first `Project` record (name, timezone, status). This is the
+  identity substrate on which every other authenticated endpoint depends; API-key auth for the
+  client backend's ingest calls is a DIFFERENT concern and lives in feature 03. No dashboard UI
+  is built here beyond the auth screens and a project-picker stub — the full dashboard shells
+  ship with feature 10.
+success_criteria:
+  - "Founder can register with email/password, log in, and receive a JWT valid for API calls (closes auth portion of REQ-080 prerequisites)."
+  - "Google OAuth sign-in works end-to-end via passport-google-oauth20; accounts are merged by email."
+  - "Founder can create a `Project` (name, timezone, status=active) and owns it via `founder_id`; project listing and switch endpoints exist."
+  - "JWT guard protects all `/api/*` routes except the defined public set (unsubscribe webhook, inbound webhook, auth endpoints, health)."
+  - "A dev JWT helper script works per CLAUDE.md:95-113 (`node -e JwtService.sign`)."
+scope:
+  directories:
+    - "services/api/src/modules/auth/"
+    - "services/api/src/modules/projects/"
+    - "apps/web/src/routes/auth/"
+    - "apps/web/src/routes/projects/"
+  patterns: []
+depends_on: ["01-shared-package-and-core-infra"]
+services_touched: ["services/api", "apps/web"]
+domain_entities: ["Founder", "Project"]
+business_rules:
+  - rule: "All amounts / timestamps stored in UTC (TIMESTAMPTZ). Render in client timezone in UI."
+    enforcement: convention
+    applies_to: ["ALL"]
+integration_map:
+  - type: browser_call
+    name: "Dashboard REST (auth-gated)"
+    from_service: "apps/web"
+    to_service: "services/api"
+    entities_involved: ["Founder", "Project"]

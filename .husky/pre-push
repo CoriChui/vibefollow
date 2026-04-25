@@ -1,0 +1,2 @@
+pnpm generate:env --check
+pnpm --filter @receptionist/api test

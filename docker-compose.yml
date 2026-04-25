@@ -1,0 +1,47 @@
+services:
+  postgres:
+    image: postgres:16
+    restart: unless-stopped
+    ports:
+      - '55432:5432'
+    environment:
+      POSTGRES_USER: ai_revenue_manager
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD}
+      POSTGRES_DB: ai_revenue_manager_db
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ['CMD-SHELL', 'pg_isready -U ai_revenue_manager -d ai_revenue_manager_db']
+      interval: 10s
+      timeout: 5s
+      retries: 5
+      start_period: 10s
+    networks:
+      - ai-revenue-manager-internal
+
+  # ── API (production only — run via "turbo dev" for local dev) ──
+  api:
+    build:
+      context: .
+      dockerfile: services/api/Dockerfile
+    restart: unless-stopped
+    depends_on:
+      postgres:
+        condition: service_healthy
+    env_file: services/api/.env
+    environment:
+      DATABASE_URL: postgresql://ai_revenue_manager:${POSTGRES_PASSWORD}@postgres:5432/ai_revenue_manager_db
+      NODE_ENV: production
+    ports:
+      - '4730:4730'
+    networks:
+      - ai-revenue-manager-internal
+    profiles:
+      - production
+
+volumes:
+  pgdata:
+
+networks:
+  ai-revenue-manager-internal:
+    driver: bridge

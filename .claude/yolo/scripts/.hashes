@@ -1,0 +1,7 @@
+{
+  "yolo.js": "sha256:ebc3be8adff1016db84aa41500b185758c60b2a99ff39564a4f46c81c0a646d9",
+  "hook-pre-bash.js": "sha256:fb9c28c98abc6c5203a71f9ddef419e175d7a8208686d182b641c911e37183cb",
+  "hook-pre-write.js": "sha256:30577114f4798a71cc230b0f1ff8943af15f40e32ae57221a933460d3e3a7a53",
+  "hook-post-bash.js": "sha256:f9ab92f1f6c8dbcfee39381d2b8bc138396ebdc30b79e9bf31e17dbd96084ddf",
+  "hook-session-start.js": "sha256:06d7286de0e86401691b680226d6b668ec4c5254ba965007008f0b2a9a11ccaa"
+}

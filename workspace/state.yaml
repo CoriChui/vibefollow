@@ -1,20 +1,20 @@
-updated_at: 2026-04-24T15:12:00Z
+updated_at: 2026-04-25T15:05:00Z
 focus:
   release: "2026-04-24-foundations"
   feature: null
 releases:
   - id: "2026-04-24-foundations"
     slug: "foundations"
-    status: pending
+    status: active
     intake:
       current: "foundations-v1"
       locked: false
     progress:
-      features_total: 0
+      features_total: 10
       features_completed: 0
       percentage: 0
 session:
   run_active: false
   run_started_at: null
-  last_action: "Added intake source 'idea-summary' (2 files, 48 requirements extracted)"
-  resume: "Capture more intake with /yolo:intake capture, or run /yolo:release start to define goal and features."
+  last_action: "Started release 2026-04-24-foundations — 10 features created (01..10)"
+  resume: "Run /yolo:feature start 01 to begin foundation feature, or /yolo:release run to walk all features sequentially."

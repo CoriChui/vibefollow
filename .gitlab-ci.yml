@@ -1,0 +1,166 @@
+stages:
+  - install
+  - validate
+  - build
+  - deploy
+
+variables:
+  TURBO_CACHE_DIR: /cache/turbo
+
+default:
+  tags:
+    - self-hosted
+  image: node:20-alpine
+  before_script:
+    - apk add --no-cache git
+    - corepack enable
+    - '[ -f /cache/node_modules.tar ] && tar xf /cache/node_modules.tar || true'
+    - export PATH="$PWD/node_modules/.bin:$PATH"
+
+# ── Install ──────────────────────────────────────────────────────
+
+install:
+  stage: install
+  before_script: []
+  script:
+    - apk add --no-cache git
+    - corepack enable
+    - pnpm config set store-dir /cache/pnpm-store
+    - pnpm install --frozen-lockfile
+    - pnpm --filter @ai-revenue-manager/api exec prisma generate
+    - tar cf /cache/node_modules.tar
+      node_modules/
+      apps/*/node_modules/
+      services/*/node_modules/
+      packages/*/node_modules/
+
+# ── Validate (parallel after install) ────────────────────────────
+
+lint-api:
+  stage: validate
+  needs: [install]
+  script:
+    - turbo run lint check-types --filter=@ai-revenue-manager/api
+
+lint-web:
+  stage: validate
+  needs: [install]
+  script:
+    - turbo run lint check-types --filter=@ai-revenue-manager/web
+
+commitlint:
+  stage: validate
+  needs: [install]
+  script:
+    - |
+      if [ "$CI_MERGE_REQUEST_IID" ]; then
+        npx commitlint --from "$CI_MERGE_REQUEST_DIFF_BASE_SHA" --to "$CI_COMMIT_SHA"
+      else
+        echo "$CI_COMMIT_MESSAGE" | npx commitlint
+      fi
+
+env-validation:
+  stage: validate
+  needs: [install]
+  script:
+    - turbo run build --filter=@ai-revenue-manager/shared
+    - pnpm generate:env --check
+
+test-api:
+  stage: validate
+  needs: [install]
+  image: node:20
+  before_script:
+    - corepack enable
+    - '[ -f /cache/node_modules.tar ] && tar xf /cache/node_modules.tar || true'
+    - export PATH="$PWD/node_modules/.bin:$PATH"
+    - pnpm --filter @ai-revenue-manager/api exec prisma generate
+  services:
+    - postgres:16
+  variables:
+    POSTGRES_USER: ai_revenue_manager
+    POSTGRES_PASSWORD: testpassword
+    POSTGRES_DB: ai_revenue_manager_test
+    DATABASE_URL: postgresql://ai_revenue_manager:testpassword@postgres:5432/ai_revenue_manager_test
+    JWT_SECRET: test-jwt-secret
+    JWT_EXPIRY: 7d
+    GOOGLE_CLIENT_ID: test-google-client-id
+    GOOGLE_CLIENT_SECRET: test-google-client-secret
+    STRIPE_SECRET_KEY: sk_test_placeholder
+    STRIPE_WEBHOOK_SECRET: whsec_test_placeholder
+    ENCRYPTION_KEY: test-encryption-key-32chars-long!
+    NODE_ENV: test
+  script:
+    - turbo run build --filter=@ai-revenue-manager/api
+    - pnpm --filter @ai-revenue-manager/api exec prisma migrate deploy
+    - pnpm --filter @ai-revenue-manager/api test
+
+test-web:
+  stage: validate
+  needs: [install]
+  script:
+    - turbo run test --filter=@ai-revenue-manager/web
+  allow_failure: true
+
+# ── Build ────────────────────────────────────────────────────────
+
+build-api:
+  stage: build
+  image: docker:27
+  before_script: []
+  script:
+    - docker build -f services/api/Dockerfile
+      --cache-from ai-revenue-manager-api:latest
+      -t ai-revenue-manager-api:$CI_COMMIT_SHORT_SHA
+      -t ai-revenue-manager-api:latest .
+  rules:
+    - if: $CI_COMMIT_BRANCH == "main"
+
+build-web:
+  stage: build
+  variables:
+    VITE_API_URL: https://api.example.com/api
+    VITE_GOOGLE_CLIENT_ID: $GOOGLE_CLIENT_ID
+  script:
+    - turbo run build --filter=@ai-revenue-manager/web
+  artifacts:
+    paths:
+      - apps/web/dist/
+    expire_in: 1 hour
+  rules:
+    - if: $CI_COMMIT_BRANCH == "main"
+
+# ── Deploy ───────────────────────────────────────────────────────
+
+deploy-api:
+  stage: deploy
+  image: docker:27
+  before_script: []
+  script:
+    - git config --global --add safe.directory /opt/ai-revenue-manager
+    - git -C /opt/ai-revenue-manager pull origin main
+    - docker compose -f /opt/ai-revenue-manager/docker-compose.yml --profile production run --rm api
+      sh -c "services/api/node_modules/.bin/prisma migrate deploy --schema services/api/prisma/schema.prisma"
+    - docker compose -f /opt/ai-revenue-manager/docker-compose.yml --profile production up -d --force-recreate api
+  rules:
+    - if: $CI_COMMIT_BRANCH == "main"
+  environment:
+    name: production/api
+    url: https://api.example.com
+
+deploy-web:
+  stage: deploy
+  image: docker:27
+  before_script: []
+  needs:
+    - job: build-web
+      artifacts: true
+  script:
+    - tar -cf - -C apps/web/dist . |
+      docker run --rm -i -v /var/www/ai-revenue-manager/web:/target alpine
+      sh -c "rm -rf /target/* && cd /target && tar xf -"
+  rules:
+    - if: $CI_COMMIT_BRANCH == "main"
+  environment:
+    name: production/web
+    url: https://app.example.com

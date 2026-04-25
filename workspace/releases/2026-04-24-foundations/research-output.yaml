@@ -1,0 +1,575 @@
+release: "2026-04-24-foundations"
+generated_at: 2026-04-24T15:25:00Z
+confidence_summary: |
+  Overall research confidence: HIGH on intake analysis and gap identification; HIGH on codebase
+  state (trivially verifiable — almost nothing exists); MEDIUM on external architectural choices
+  (email provider, queue library, GeoIP source) because they depend on user preference more than
+  on technical correctness; MEDIUM on release-scope shape because the release goal is empty and
+  the user must confirm whether 'foundations' means infra-only or full thin-slice. The single
+  blocking question is the release-scope one — everything else has a workable default_assumption
+  and does not change the domain model.
+
+findings: |
+  The repository is a pristine monorepo scaffold with zero production source code — all three
+  workspace roots (apps/, services/, packages/) contain only .gitkeep. What exists is the infra
+  shell: pnpm workspaces, Turborepo config, TS base, Docker Compose (Postgres 16 + API on 4730),
+  GitLab CI (install → validate → build → deploy), Husky + commitlint + Prettier + ESLint, and a
+  full .env.example surface. CLAUDE.md describes an architecture that is specified but not
+  implemented.
+
+  The target product (intake, 48 requirements) is an "AI employee" Revenue Manager — delegation
+  UX, not a campaign builder. Hard constraints include: 5-min event idempotency; 1000 req/min
+  rate limit; 20 drafts/hour global throttle with engagement-score prioritisation; autopilot
+  default ON with 3h deadline; 22:00–08:00 client-TZ quiet hours; KB chunks 500–1000 tokens on
+  ada-002 + pgvector; LLM body ≤150 words / subject ≤50 chars; deliverability auto-pause at
+  spam >0.1%; AES-256 at rest for SMTP; RFC 8058 + CAN-SPAM compliance; full hallucination log
+  (prompt + retrievals + reasoning + confidence) on every sent email.
+
+  Three spec-vs-reality mismatches: (1) idea-summary recommends Fastify/FastAPI + BullMQ + Clerk;
+  CLAUDE.md mandates NestJS 11 + passport-jwt + Prisma — CLAUDE.md wins. (2) docker-compose.yml
+  uses plain postgres:16 without pgvector; must switch to pgvector/pgvector:pg16. (3) Production
+  host unprovisioned; .gitlab-ci.yml has placeholder URLs.
+
+  External research: Prisma 6 + pgvector needs Unsupported("vector(1536)") + raw-SQL HNSW
+  migration. Email-provider comparison favours Postmark for MVP (single-webhook full-body
+  inbound, best deliverability), with a provider-agnostic interface so SES can slot under it at
+  scale.
+
+  Recommended "foundations" scope: the full thin-slice end-to-end (ingest + KB + AI draft +
+  delegated send + replies + onboarding + dashboard basics). Defer Stripe (REQ-092 explicit),
+  deliverability alert actions, open/click tracking, domain verification, AI-reply, team roles.
+
+relevant_files:
+  - /Users/konstantintsoy/Desktop/web/ai-followups/CLAUDE.md
+  - /Users/konstantintsoy/Desktop/web/ai-followups/idea-summary.md
+  - /Users/konstantintsoy/Desktop/web/ai-followups/CLAUDE.receptionist.reference.md
+  - /Users/konstantintsoy/Desktop/web/ai-followups/package.json
+  - /Users/konstantintsoy/Desktop/web/ai-followups/pnpm-workspace.yaml
+  - /Users/konstantintsoy/Desktop/web/ai-followups/turbo.json
+  - /Users/konstantintsoy/Desktop/web/ai-followups/tsconfig.base.json
+  - /Users/konstantintsoy/Desktop/web/ai-followups/docker-compose.yml
+  - /Users/konstantintsoy/Desktop/web/ai-followups/.env.example
+  - /Users/konstantintsoy/Desktop/web/ai-followups/justfile
+  - /Users/konstantintsoy/Desktop/web/ai-followups/.gitlab-ci.yml
+  - /Users/konstantintsoy/Desktop/web/ai-followups/.gitignore
+  - /Users/konstantintsoy/Desktop/web/ai-followups/apps/.gitkeep
+  - /Users/konstantintsoy/Desktop/web/ai-followups/services/.gitkeep
+  - /Users/konstantintsoy/Desktop/web/ai-followups/packages/.gitkeep
+  - workspace/releases/2026-04-24-foundations/intake/foundations-v1/manifest.yaml
+  - workspace/releases/2026-04-24-foundations/intake/foundations-v1/summary.yaml
+  - workspace/releases/2026-04-24-foundations/intake/foundations-v1/idea-summary/content.md
+  - workspace/releases/2026-04-24-foundations/intake/foundations-v1/idea-summary/requirements.yaml
+
+patterns:
+  - "Monorepo layout: services/api (NestJS), apps/web (Vite+React), packages/shared (types+Zod+env) — CLAUDE.md:27-32, pnpm-workspace.yaml:1-4."
+  - "Env-var discipline: every new var must land in BOTH packages/shared/src/schemas/env.ts (Zod) AND .env.example. .env.example:1-46 already prefigures the full surface."
+  - "Reference project (CLAUDE.receptionist.reference.md) provides the deployment pattern: DO droplet + docker compose --profile production + Nginx + Let's Encrypt + self-hosted GitLab Runner. Pattern only, not authoritative code."
+  - "Prisma schema is the single source of truth. DB naming snake_case via @@map/@map; code camelCase (CLAUDE.md:66-75)."
+  - "Response envelope {data, meta:{pagination:{total,offset,limit}}}; error envelope {errors:[{code,message,field?}]} (CLAUDE.md:70-72). IDs UUID v4. Timestamps TIMESTAMPTZ UTC."
+  - "Timezone: Luxon only; never new Date(string) for scheduled sends. Storage UTC; render client TZ. Tests TZ=UTC (CLAUDE.md:76-82)."
+  - "Turborepo DAG: build dependsOn [^build] (topological), dev persistent+uncached, test depends on build (turbo.json:6-29). Shared builds before api/web."
+  - "Husky: commit-msg (commitlint), pre-commit (lint-staged), pre-push (checks). Conventional Commits enforced."
+  - "GitLab CI: install caches node_modules.tar; parallel validate; build+deploy only on main. Postgres-as-service for test-api (.gitlab-ci.yml:69-96)."
+  - "Dev JWT helper baked into CLAUDE.md:95-113 — docker psql then node -e JwtService sign. Replicate pattern for API-key issuance."
+
+intake_insights:
+  - source: idea-summary
+    insight: "Product is positioned as an 'AI employee' (Revenue Manager) not a SaaS tool. Every UX decision flows from this: autopilot ON default, 3h deadline, no sequence builder, no segment UI."
+    applies_to: [apps/web/src, services/api/src/modules/ai-engine, services/api/src/modules/drafts]
+  - source: idea-summary
+    insight: "Email is the only MVP channel. WhatsApp/SMS/in-app deferred (REQ-002) — do not build channel abstraction past what's needed to swap email providers."
+    applies_to: [services/api/src/modules/email-sending]
+  - source: idea-summary
+    insight: "Short, human-sounding messages default; long-form only with strong factual anchor in user data (REQ-045). Hard-coded system-prompt rule, not a model-config knob."
+    applies_to: [services/api/src/modules/ai-engine/prompts]
+  - source: idea-summary
+    insight: "Autopilot ON is the defining product behaviour. If a client flips OFF, expired drafts discarded (content.md:369). Product does not become a manual-approval queue."
+    applies_to: [services/api/src/modules/drafts]
+  - source: idea-summary
+    insight: "Trigger-rule engine is hourly cron, not real-time on event ingest. Events mutate user state; cron later evaluates rules across all users per project (REQ-040)."
+    applies_to: [services/api/src/modules/ai-engine/trigger-engine]
+  - source: idea-summary
+    insight: "LLM output is structured JSON with subject/body_html/body_text/cta/reasoning/confidence/escalate_to_human. Reasoning + confidence feed hallucination log and escalation rule (REQ-046, REQ-047, REQ-101)."
+    applies_to: [services/api/src/modules/ai-engine, services/api/src/modules/drafts]
+  - source: idea-summary
+    insight: "Replies route to client's reply-to directly; we receive a COPY via inbound webhook. We never become the canonical inbox. AI does not reply on behalf of the client in MVP (REQ-072)."
+    applies_to: [services/api/src/modules/reply-handling]
+  - source: idea-summary
+    insight: "Two pricing variants (A: per-tracked-user ≤$0.50; B: tiers $49/$149/$399) tested simultaneously; Stripe is NOT in MVP — manual billing first (REQ-092). Metering from day one (REQ-091)."
+    applies_to: [services/api/src/modules/metering]
+  - source: idea-summary
+    insight: "Onboarding auto-imports homepage + /pricing, LLM-extracts product name/value-prop/tariffs/features, surfaces for client correction (REQ-021). Only automatic KB ingestion; no crawler thereafter."
+    applies_to: [services/api/src/modules/knowledge-base/onboarding-import, apps/web/src/routes/onboarding]
+  - source: idea-summary
+    insight: "Deliverability alerts have hard-coded thresholds (REQ-065): bounce >5% warns, spam >0.1% AUTO-PAUSES project, open <20% recommends. Not configurable in MVP."
+    applies_to: [services/api/src/modules/deliverability]
+
+gaps:
+  - requirement: "Event ingestion API — POST /v1/users, POST /v1/events, POST /v1/events/batch with Bearer sk_xxx auth, idempotent 5-min window, 1000 req/min/project, 202 Accepted."
+    requirement_id: "REQ-010, REQ-011, REQ-012, REQ-013, REQ-014, REQ-015, REQ-016"
+    current_state: "No services/api package; no NestJS modules; no API-key entity; no rate limiter; no idempotency store."
+    gap: "Entire ingest surface + API-key auth guard + idempotency deduper (Redis SETNX or Postgres UNIQUE on hash) + project-scoped token-bucket rate limiter + async job enqueue."
+    confidence: HIGH
+  - requirement: "Knowledge base — 3 input types (URL/file/text), chunking 500–1000 tokens, ada-002 embeddings, pgvector storage, top-5 RAG retrieval."
+    requirement_id: "REQ-020, REQ-022, REQ-023"
+    current_state: "No code. docker-compose uses plain postgres:16 (no pgvector extension). No OpenAI client. No file-upload handling."
+    gap: "Switch Docker image to pgvector/pgvector:pg16; Prisma schema with Unsupported(vector(1536)) + raw-SQL HNSW migration; URL fetcher + HTML/PDF/DOCX extractor; chunker; OpenAI embeddings; cosine RAG query."
+    confidence: HIGH
+  - requirement: "Onboarding auto-import — fetch homepage + /pricing, LLM-extract product_name/value_prop/tariffs/features, surface to client."
+    requirement_id: "REQ-021"
+    current_state: "No onboarding flow. No LLM client. No HTML extractor."
+    gap: "Onboarding wizard UI (8 steps); backend endpoint fetches two URLs, runs Claude extraction with strict schema, stores as initial KB chunks + editable product-facts record."
+    confidence: HIGH
+  - requirement: "User profile + lifecycle state machine — 7 stages, event-driven transitions, engagement score, key_actions_done/missing, days_since_last_event, email counters."
+    requirement_id: "REQ-030, REQ-031, REQ-032, REQ-033"
+    current_state: "No user entity in any Prisma schema. No state machine. No event-driven transitions."
+    gap: "Prisma models for TrackedUser, Trait, Event. Lifecycle calculator invoked on event ingest + nightly reconciliation. Engagement scoring function. Configurable key-actions per project."
+    confidence: HIGH
+  - requirement: "AI decision engine — 8 trigger rules evaluated hourly, 3 frequency presets, 5 do-not-send rules, LLM draft generation (structured JSON), escalation rules, 150-word / 50-char content constraints."
+    requirement_id: "REQ-040, REQ-041, REQ-042, REQ-043, REQ-044, REQ-045, REQ-046, REQ-047"
+    current_state: "No code. No scheduler. No Anthropic client. No prompt templates."
+    gap: "Cron runner (NestJS @Cron hourly); per-rule matcher; frequency-preset guard; do-not-send checker; Claude API client with prompt caching for KB section; structured-output validator (Zod); escalation tagger; content-constraint checks."
+    confidence: HIGH
+  - requirement: "Draft queue with 3h auto-send deadline, autopilot ON default, 4 client actions (approve/edit/postpone/skip), 8 statuses, quiet-hours suppression, 20 drafts/hour global throttle with engagement-score prioritisation."
+    requirement_id: "REQ-050, REQ-051, REQ-052, REQ-053, REQ-054, REQ-055"
+    current_state: "No draft entity, no queue UI, no countdown timer, no deadline cron, no quiet-hours logic."
+    gap: "Prisma Draft model (status enum, deadline_at TIMESTAMPTZ); deadline-check cron (every minute) pending→auto_sent; Queue UI live countdown; quiet-hours Luxon window (client TZ); throttle bucket with engagement-score priority queue."
+    confidence: HIGH
+  - requirement: "Email sending via client SMTP, AES-256 at rest, masked UI, RFC 8058 + CAN-SPAM, one-click unsubscribe, hard-bounce suppression list."
+    requirement_id: "REQ-060, REQ-061, REQ-062, REQ-063, REQ-064, REQ-067"
+    current_state: "No email module, no SMTP wiring, no encryption-at-rest layer, no suppression table, no unsubscribe handler."
+    gap: "Nodemailer per-project transport builder; AES-256-GCM envelope encryption using ENCRYPTION_KEY; List-Unsubscribe + List-Unsubscribe-Post headers + HMAC-signed one-click URL; Suppression table + global pre-send gate; unsubscribe webhook endpoint."
+    confidence: HIGH
+  - requirement: "Deliverability dashboard + alerts — Sent/Delivered/Opened/Clicked/Bounced/Unsubscribed/Spam per project; bounce>5% warn, spam>0.1% auto-pause, open<20% recommend."
+    requirement_id: "REQ-065, REQ-066"
+    current_state: "No metrics collection. No open/click tracking. No alert evaluator."
+    gap: "Open-pixel + link-wrap click tracker; provider-webhook ingress for bounces/complaints; rolling-window metric aggregator; alert-evaluator cron with project auto-pause."
+    confidence: HIGH
+  - requirement: "Reply handling — inbound parse copies every reply, dashboard notification, AI tone analysis (positive→hot-lead; negative→auto-pause + unsubscribe-candidate)."
+    requirement_id: "REQ-070, REQ-071, REQ-072"
+    current_state: "No inbound webhook, no tone classifier, no reply notification UI. Inbound provider not chosen."
+    gap: "Provider (Postmark recommended); inbound webhook with HMAC; tone-classification Claude call; reply entity linked to draft/user; dashboard notification; auto-pause on negative."
+    confidence: HIGH
+  - requirement: "Onboarding 8-step wizard (project/site-read/KB/key-actions/preset/email/api-key/test-email)."
+    requirement_id: "REQ-080"
+    current_state: "No web app. No onboarding routes."
+    gap: "React Router flow with 8 steps; persisted per-step state; backend endpoints; API-key generation + docs pane; test-send endpoint that dry-runs SMTP config."
+    confidence: HIGH
+  - requirement: "Dashboard screens — Queue, Users, Analytics, Settings, Replies."
+    requirement_id: "REQ-081, REQ-082"
+    current_state: "No web app."
+    gap: "5 route shells (Queue list + Users table + Analytics funnel + Settings form + Replies feed), shadcn/ui components, auth guard."
+    confidence: HIGH
+  - requirement: "Metering per project (monthly_usage) from day one, independent of pricing model."
+    requirement_id: "REQ-091"
+    current_state: "No metering. No Stripe (correctly deferred per REQ-092)."
+    gap: "MonthlyUsage table with counters (tracked_users_mtd, emails_sent_mtd, drafts_generated_mtd); nightly recompute cron for reconciliation."
+    confidence: HIGH
+  - requirement: "Full hallucination log — every sent email persists prompt + KB retrievals + reasoning + confidence."
+    requirement_id: "REQ-101"
+    current_state: "No EmailSendLog entity. No prompt-capture layer."
+    gap: "EmailSendLog Prisma model with jsonb columns for prompt, retrieved_chunks, llm_reasoning, confidence_score, sent_at; hard-coded write before SMTP dispatch (no async, no best-effort); retention policy (suggest 90 days default)."
+    confidence: HIGH
+  - requirement: "Send-time logic in each user's timezone (derived from IP-at-first-event or traits). Avoid night hours regardless of project defaults."
+    requirement_id: "REQ-102"
+    current_state: "No IP→timezone resolver. No per-user TZ field."
+    gap: "TrackedUser.timezone (nullable, resolved lazily from first event IP, overridable by traits); send-window check combines project quiet_hours AND user-local night-hours."
+    confidence: MEDIUM
+  - requirement: "Docker Postgres image must support pgvector extension."
+    requirement_id: "derived from REQ-022"
+    current_state: "docker-compose.yml:3 uses plain postgres:16."
+    gap: "Switch to pgvector/pgvector:pg16 image. Prisma migration adds CREATE EXTENSION IF NOT EXISTS vector as first migration."
+    confidence: HIGH
+  - requirement: "Production host provisioning (droplet + Nginx + Let's Encrypt + GitLab Runner)."
+    requirement_id: "derived from CLAUDE.md:35-37"
+    current_state: ".gitlab-ci.yml references /opt/ai-revenue-manager and api.example.com placeholders (lines 140-149, 164)."
+    gap: "Provision DO droplet; clone repo to /opt/ai-revenue-manager; install Docker + Compose; register self-hosted GitLab Runner; set up Nginx vhosts; Certbot for SSL; DNS. (Can be deferred to a deployment sub-feature.)"
+    confidence: HIGH
+  - requirement: "packages/shared must exist before api and web build (env Zod schema, shared types)."
+    requirement_id: "derived from CLAUDE.md:91 + turbo.json:8"
+    current_state: "packages/ is empty. turbo.json declares topological build order."
+    gap: "Bootstrap packages/shared with src/index.ts, src/schemas/env.ts, src/types/ (ingest DTOs, domain enums). generate:env script (referenced in package.json:17) needs its target file."
+    confidence: HIGH
+  - requirement: "Queue / jobs infrastructure for async event processing + hourly trigger-rule cron + deadline checker."
+    requirement_id: "derived from REQ-015 (202 Accepted async), REQ-040 (hourly rules), REQ-051 (deadline)"
+    current_state: "No queue declared; docker-compose has no Redis; CLAUDE.md does not specify a queue library."
+    gap: "Add Redis service to docker-compose; BullMQ via @nestjs/bullmq; three queues: ingest, trigger-rules, drafts-deadline."
+    confidence: MEDIUM
+
+concerns:
+  - confidence: HIGH
+    concern: "Spec/stack drift: idea-summary.md specifies Node/Fastify OR Python/FastAPI + BullMQ + Clerk + Vercel/Railway; CLAUDE.md mandates NestJS 11 + passport-jwt + Docker/Nginx/DO. Feature-breakdown must ignore spec tech suggestions."
+  - confidence: HIGH
+    concern: "pgvector gap in docker-compose: vanilla postgres:16 does NOT ship pgvector. First migration will fail on CREATE EXTENSION vector. Must switch image to pgvector/pgvector:pg16 before any KB feature."
+  - confidence: HIGH
+    concern: "Hallucination-log is a do-NOT-ship-without rule (CLAUDE.md:93) but easy to silently skip. Recommend EmailSendLog write inside the same DB transaction as the draft→sent status flip, not async."
+  - confidence: HIGH
+    concern: "One-click unsubscribe per RFC 8058 requires a List-Unsubscribe-Post header hitting a POST endpoint. CAN-SPAM violation risk ($50k/email per REQ-062) if implemented as GET redirect."
+  - confidence: MEDIUM
+    concern: "5-min idempotency window requires deduper with TTL ≥ 5 min. Postgres UNIQUE on hash works; Redis SETNX with EX=300 is simpler. Pick one; don't mix."
+  - confidence: MEDIUM
+    concern: "20 drafts/hour with engagement-score prioritisation (REQ-055) implies a priority queue, not a token-bucket. Likely needs a scheduler that picks top-N by score each tick."
+  - confidence: MEDIUM
+    concern: "Autopilot ON default (REQ-052) + LLM hallucination risk = non-trivial blast radius. Suggest a 'first-100-drafts' soft-cap manual-approval warmup. Not in spec; prudent for v0."
+  - confidence: MEDIUM
+    concern: "Timezone from IP-at-first-event (REQ-102) depends on a GeoIP source. Pick + document; fall back to UTC on failure; never fail event ingest on GeoIP."
+  - confidence: MEDIUM
+    concern: "Claude prompt-caching: system prompt + retrieved KB chunks are reused many times per day per project. Without prompt caching, LLM spend is 3-5x higher."
+  - confidence: LOW
+    concern: "Spec mentions @ournurture/node SDK but product name is unfinalised (spec:638). Do not commit to a package name; use an internal placeholder."
+  - confidence: LOW
+    concern: ".gitlab-ci.yml:122-129 has VITE_API_URL hard-coded to https://api.example.com without a corresponding CI/CD variable. Will produce a frontend pointing at a non-existent host on first deploy."
+
+suggestions:
+  - "Release-goal recommendation: 'Ship the integration-surface + grounded-AI-draft + delegated-send pipeline end-to-end for one pilot project — no billing, no deliverability alerts, no open-tracking yet, but with hallucination log, one-click unsubscribe, SMTP encryption, and replies + tone analysis.'"
+  - "Decompose into ~11 features in this order (by dependency): (1) shared-package + env-validation, (2) core-infra (pgvector image, Redis, Prisma baseline), (3) project-auth (founder signup, Google OAuth, JWT), (4) api-key + ingest-api, (5) lifecycle-profile (user+event schema, state machine, key actions), (6) knowledge-base (URL/file/text, chunking, ada-002, pgvector, RAG), (7) ai-engine (trigger rules cron, Claude draft, structured output, escalation), (8) draft-queue (deadline cron, quiet hours, throttle, queue UI), (9) email-sending (SMTP encryption, send, unsubscribe, suppression, hallucination log), (10) reply-handling (Postmark inbound, tone classifier, auto-pause), (11) onboarding + dashboard (8-step wizard, Queue/Users/Settings/Replies shells)."
+  - "Lock email provider to Postmark for MVP. Rationale: inbound with full body in one webhook; 45-day retention; message-stream separation; easy to swap SES later behind the same port."
+  - "Lock inbound parse to Postmark Inbound for the same reason."
+  - "Do NOT build Stripe in this release. REQ-092 defers it. Build monthly-usage metering only (REQ-091) because pricing-variant experiments depend on it."
+  - "Treat the spec's '1-week build plan' (content.md:468-510) as task-ordering, not a schedule. Realistic solo foundations slice is 2–4 weeks."
+  - "For pgvector, use Unsupported(\"vector(1536)\") in Prisma + raw-SQL HNSW index in a dedicated migration file (and pin that file so 'prisma migrate dev' does not drop it)."
+  - "Wire Claude API calls through the claude-api skill pattern — prompt caching is a material cost lever."
+  - "Add production-host provisioning as its own parallel sub-track."
+
+domain_model:
+  - name: Project
+    home_service: api
+    states: ["active", "paused_bounce", "paused_spam", "paused_manual"]
+    relationships: ["Founder (belongs_to)", "ApiKey (has_many)", "TrackedUser (has_many)", "KnowledgeChunk (has_many)", "Draft (has_many)", "EmailSendLog (has_many)", "Suppression (has_many)", "MonthlyUsage (has_many)", "Setting (has_one)"]
+    confidence: HIGH
+  - name: Founder
+    home_service: api
+    states: ["active", "disabled"]
+    relationships: ["Project (has_many)"]
+    confidence: HIGH
+  - name: ApiKey
+    home_service: api
+    states: ["active", "revoked"]
+    relationships: ["Project (belongs_to)"]
+    confidence: HIGH
+  - name: TrackedUser
+    home_service: api
+    states: ["signed_up", "onboarding", "activated", "converted", "at_risk", "churned", "unsubscribed"]
+    relationships: ["Project (belongs_to)", "Trait (has_many, as jsonb)", "Event (has_many)", "Draft (has_many)", "Reply (has_many)"]
+    confidence: HIGH
+  - name: Trait
+    home_service: api
+    states: ["current"]
+    relationships: ["TrackedUser (belongs_to)"]
+    confidence: MEDIUM
+  - name: Event
+    home_service: api
+    states: ["received", "processed"]
+    relationships: ["TrackedUser (belongs_to)", "Project (belongs_to, denormalised)"]
+    confidence: HIGH
+  - name: KeyAction
+    home_service: api
+    states: ["configured"]
+    relationships: ["Project (belongs_to)", "mapped_to Event.name"]
+    confidence: HIGH
+  - name: FrequencyPreset
+    home_service: api
+    states: ["lite", "balanced", "aggressive"]
+    relationships: ["Setting (belongs_to, as enum)"]
+    confidence: HIGH
+  - name: KnowledgeChunk
+    home_service: api
+    states: ["indexed"]
+    relationships: ["Project (belongs_to)", "KnowledgeSource (belongs_to)"]
+    confidence: HIGH
+  - name: KnowledgeSource
+    home_service: api
+    states: ["auto_imported", "client_added", "stale"]
+    relationships: ["Project (belongs_to)", "KnowledgeChunk (has_many)"]
+    confidence: HIGH
+  - name: Draft
+    home_service: api
+    states: ["pending", "approved", "edited", "auto_sent", "postponed", "skipped", "escalated", "expired"]
+    relationships: ["Project (belongs_to)", "TrackedUser (belongs_to)", "TriggerRule (belongs_to, as enum)", "EmailSendLog (has_one)"]
+    confidence: HIGH
+  - name: EmailSendLog
+    home_service: api
+    states: ["sent", "delivered", "opened", "clicked", "bounced", "complained"]
+    relationships: ["Draft (belongs_to)", "Project (belongs_to)", "TrackedUser (belongs_to)"]
+    confidence: HIGH
+  - name: Suppression
+    home_service: api
+    states: ["hard_bounce", "unsubscribe", "complaint", "manual"]
+    relationships: ["Project (belongs_to)", "email (unique within project)"]
+    confidence: HIGH
+  - name: Reply
+    home_service: api
+    states: ["received", "analysed"]
+    relationships: ["TrackedUser (belongs_to)", "Draft (belongs_to, nullable)", "Project (belongs_to)"]
+    confidence: HIGH
+  - name: Setting
+    home_service: api
+    states: ["configured"]
+    relationships: ["Project (has_one)", "contains: auto_send_enabled, deadline_hours, quiet_hours_start, quiet_hours_end, frequency_preset, smtp_credentials_encrypted, from_email, from_name, reply_to"]
+    confidence: HIGH
+  - name: MonthlyUsage
+    home_service: api
+    states: ["current", "closed"]
+    relationships: ["Project (belongs_to)", "unique on (project_id, year_month)"]
+    confidence: MEDIUM
+  - name: DeliverabilityMetric
+    home_service: api
+    states: ["rolling_window_current"]
+    relationships: ["Project (belongs_to)", "aggregates_from EmailSendLog"]
+    confidence: MEDIUM
+  - name: TriggerRuleRun
+    home_service: api
+    states: ["scheduled", "completed", "failed"]
+    relationships: ["Project (belongs_to)", "emits Draft (has_many)"]
+    confidence: MEDIUM
+
+business_rules:
+  - rule: "Event ingestion is idempotent over a 5-minute window keyed by (user_id, event, timestamp)."
+    source: intake
+    source_detail: "REQ-013 + content.md:543"
+    enforcement: "app_or_db (Redis SETNX EX=300 OR Postgres UNIQUE on hash column)"
+    applies_to: ["Event"]
+  - rule: "Rate limit 1000 requests/min per project on ingest endpoints."
+    source: intake
+    source_detail: "REQ-014"
+    enforcement: "app_layer_middleware (token bucket keyed by project_id)"
+    applies_to: ["Project", "Event"]
+  - rule: "Global throttle: max 20 drafts/hour per project; prioritise by engagement score."
+    source: intake
+    source_detail: "REQ-055"
+    enforcement: "app_layer_scheduler (priority queue keyed by engagement_score desc)"
+    applies_to: ["Project", "Draft"]
+  - rule: "All amounts / timestamps stored in UTC (TIMESTAMPTZ). Render in client timezone in UI."
+    source: codebase
+    source_detail: "CLAUDE.md:74, CLAUDE.md:81"
+    enforcement: "convention (Prisma @db.Timestamptz; Luxon for date math)"
+    applies_to: ["ALL"]
+  - rule: "Luxon only; never new Date(string) for scheduled send times."
+    source: codebase
+    source_detail: "CLAUDE.md:78, CLAUDE.md:89"
+    enforcement: "lint_rule (custom ESLint rule or code review)"
+    applies_to: ["Draft", "Setting", "EmailSendLog"]
+  - rule: "SMTP credentials encrypted AES-256 at rest, masked in UI, never logged."
+    source: intake
+    source_detail: "REQ-061, REQ-100, content.md:536-537"
+    enforcement: "app_layer_envelope (AES-256-GCM using ENCRYPTION_KEY; logger redaction)"
+    applies_to: ["Setting"]
+  - rule: "Every outbound email MUST be logged with full decision context (prompt + KB retrievals + reasoning + confidence) before send."
+    source: cross_source
+    source_detail: "REQ-101 + CLAUDE.md:93"
+    enforcement: "transactional (same DB transaction as draft→sent status flip)"
+    applies_to: ["Draft", "EmailSendLog"]
+  - rule: "Every email includes List-Unsubscribe + List-Unsubscribe-Post (RFC 8058) headers AND a footer unsubscribe link."
+    source: intake
+    source_detail: "REQ-062, content.md:399-402"
+    enforcement: "template_constraint + send_gate (reject if headers missing)"
+    applies_to: ["EmailSendLog"]
+  - rule: "Unsubscribe is permanent: once set, no future email to that user, ever."
+    source: intake
+    source_detail: "REQ-063"
+    enforcement: "db_constraint (Suppression row) + send_gate (pre-send check)"
+    applies_to: ["Suppression", "TrackedUser"]
+  - rule: "Hard bounces auto-add to suppression list."
+    source: intake
+    source_detail: "REQ-064"
+    enforcement: "webhook_handler (provider bounce webhook → INSERT Suppression)"
+    applies_to: ["Suppression", "EmailSendLog"]
+  - rule: "Do-not-send gate (ALL must pass): user not converted AND not unsubscribed AND not negatively-replied AND last active >=4h ago AND not manually disabled."
+    source: intake
+    source_detail: "REQ-042"
+    enforcement: "app_layer_service (pre-send checker; fail-closed)"
+    applies_to: ["Draft", "TrackedUser"]
+  - rule: "Escalate-to-human (flag, don't send): negative-sentiment reply, paid→cancelled, user asked for human, confidence<0.7, topic not in KB."
+    source: intake
+    source_detail: "REQ-046"
+    enforcement: "app_layer_service (tag draft.status=escalated; notify founder)"
+    applies_to: ["Draft"]
+  - rule: "Deliverability auto-pause: spam-complaint rate > 0.1% → Project.status=paused_spam; bounce > 5% → warning; open < 20% → recommendation."
+    source: intake
+    source_detail: "REQ-065"
+    enforcement: "cron_evaluator (rolling window over EmailSendLog; writes Project.status)"
+    applies_to: ["Project", "EmailSendLog"]
+  - rule: "Autopilot default ON. Deadline default 3h, configurable {1,2,3,4,8,24}h."
+    source: intake
+    source_detail: "REQ-051, REQ-052"
+    enforcement: "default_in_setting_creation"
+    applies_to: ["Setting"]
+  - rule: "Quiet hours default 22:00–08:00 in client timezone; no sends inside window."
+    source: intake
+    source_detail: "REQ-053"
+    enforcement: "app_layer_service (send-time gate using Luxon client TZ)"
+    applies_to: ["Setting", "EmailSendLog"]
+  - rule: "Draft body ≤ 150 words, one CTA, subject < 50 chars, never invent features not in KB, never mention competitors, no fake urgency, never self-identify as AI."
+    source: intake
+    source_detail: "REQ-044"
+    enforcement: "prompt_constraint + post_generation_validator"
+    applies_to: ["Draft"]
+  - rule: "Lifecycle at_risk triggers after previously-active user has 3+ days without events."
+    source: intake
+    source_detail: "REQ-033"
+    enforcement: "cron_evaluator (nightly; writes TrackedUser.lifecycle_stage)"
+    applies_to: ["TrackedUser"]
+  - rule: "Activation requires N of configured key actions (N per project)."
+    source: intake
+    source_detail: "REQ-032"
+    enforcement: "app_layer_service (on each event, recompute stage if needed)"
+    applies_to: ["TrackedUser", "KeyAction"]
+  - rule: "All timestamps rendered in client timezone in the dashboard (storage remains UTC)."
+    source: codebase
+    source_detail: "CLAUDE.md:81"
+    enforcement: "convention (apps/web/src/lib/date-utils.ts wraps Luxon)"
+    applies_to: ["UI"]
+  - rule: "Send-time logic must also respect each user's own timezone (derived from IP-at-first-event or traits), not just project quiet hours."
+    source: intake
+    source_detail: "REQ-102"
+    enforcement: "app_layer_service (pre-send gate combines project quiet_hours AND user local night-hours)"
+    applies_to: ["TrackedUser", "EmailSendLog"]
+  - rule: "Credentials, tokens, and per-user PII must never appear in logs."
+    source: intake
+    source_detail: "REQ-100, CLAUDE.md:91"
+    enforcement: "logger_redaction_filter"
+    applies_to: ["ALL"]
+
+integration_map:
+  - type: http_inbound
+    name: "POST /v1/users"
+    from_service: "client SaaS backend"
+    to_service: "services/api"
+    entities_involved: ["TrackedUser", "Trait", "Project", "ApiKey"]
+  - type: http_inbound
+    name: "POST /v1/events (and /v1/events/batch)"
+    from_service: "client SaaS backend"
+    to_service: "services/api"
+    entities_involved: ["Event", "TrackedUser", "Project", "ApiKey"]
+  - type: http_inbound
+    name: "POST /api/unsubscribe/{token} (RFC 8058 one-click)"
+    from_service: "end recipient mail client (MUA)"
+    to_service: "services/api"
+    entities_involved: ["Suppression", "TrackedUser"]
+  - type: http_inbound
+    name: "POST /api/webhooks/inbound (reply parse)"
+    from_service: "Postmark Inbound (proposed)"
+    to_service: "services/api"
+    entities_involved: ["Reply", "Draft", "TrackedUser"]
+  - type: http_inbound
+    name: "POST /api/webhooks/deliverability (bounce/complaint/open/click)"
+    from_service: "Postmark/Resend/SES"
+    to_service: "services/api"
+    entities_involved: ["EmailSendLog", "Suppression", "Project"]
+  - type: http_outbound
+    name: "OpenAI embeddings (ada-002)"
+    from_service: "services/api"
+    to_service: "OpenAI API"
+    entities_involved: ["KnowledgeChunk"]
+  - type: http_outbound
+    name: "Claude Messages API (draft generation + extraction + tone analysis)"
+    from_service: "services/api"
+    to_service: "Anthropic API"
+    entities_involved: ["Draft", "KnowledgeSource", "Reply"]
+  - type: http_outbound
+    name: "Homepage + /pricing fetch during onboarding auto-import"
+    from_service: "services/api"
+    to_service: "client's public website"
+    entities_involved: ["KnowledgeSource", "KnowledgeChunk"]
+  - type: http_outbound
+    name: "GeoIP lookup for user timezone resolution"
+    from_service: "services/api"
+    to_service: "ip-api.com / ipapi.co / MaxMind (TBD)"
+    entities_involved: ["TrackedUser"]
+  - type: smtp_outbound
+    name: "Outbound email via client's SMTP credentials (or Postmark stream)"
+    from_service: "services/api"
+    to_service: "client-owned SMTP server OR Postmark message stream"
+    entities_involved: ["EmailSendLog", "Draft"]
+  - type: browser_call
+    name: "Dashboard REST (auth-gated)"
+    from_service: "apps/web"
+    to_service: "services/api"
+    entities_involved: ["ALL domain entities exposed via /api"]
+  - type: cron_internal
+    name: "trigger-rules-hourly"
+    from_service: "services/api scheduler"
+    to_service: "services/api trigger-rule evaluator"
+    entities_involved: ["TrackedUser", "Draft", "TriggerRuleRun"]
+  - type: cron_internal
+    name: "draft-deadline-tick (every minute)"
+    from_service: "services/api scheduler"
+    to_service: "services/api draft-sender"
+    entities_involved: ["Draft", "EmailSendLog"]
+  - type: cron_internal
+    name: "deliverability-alert-evaluator"
+    from_service: "services/api scheduler"
+    to_service: "services/api project-status-updater"
+    entities_involved: ["Project", "EmailSendLog", "DeliverabilityMetric"]
+  - type: cron_internal
+    name: "lifecycle-at-risk-sweeper (nightly)"
+    from_service: "services/api scheduler"
+    to_service: "services/api lifecycle-service"
+    entities_involved: ["TrackedUser"]
+
+open_questions:
+  - question: "Should the 'foundations' release include the full thin-slice end-to-end (ingest + KB + AI draft + email-send + replies + onboarding + dashboard basics), or should it be scoped narrower (e.g. auth + ingest + KB only, with AI/email deferred)?"
+    context: "The release goal field is empty. 'Foundations' can mean 'just the plumbing' or 'the full thin-slice end-to-end'. This fundamentally changes the number of features and the timeline."
+    source: "release_context.goal empty + intake priority_domains list includes all 12 domains"
+    blocking: true
+    default_assumption: "Include the full thin-slice end-to-end: ingest + KB + AI draft + email-send + replies + onboarding + dashboard basics. Defer deliverability alerts, open/click tracking, Stripe billing, and any v1.1 items (domain verification, AI-reply, team roles)."
+  - question: "Which inbound + outbound email provider should the MVP lock to: Postmark, Resend, or SES?"
+    context: "Postmark: single-webhook inbound with full body, best deliverability. Resend: cheaper, metadata-only inbound. SES: cheapest, highest integration cost."
+    source: "REQ-070 + intake open question #7 (content.md:644)"
+    blocking: false
+    default_assumption: "Postmark for MVP inbound + outbound; build the send interface provider-agnostic so SES can be slotted later."
+  - question: "Is Stripe / billing in scope for foundations, or strictly deferred per REQ-092?"
+    context: "REQ-092 explicitly defers Stripe. .env.example has STRIPE_SECRET_KEY. Need explicit confirmation."
+    source: "REQ-091 vs REQ-092 + .env.example:14-15 + CLAUDE.md:47"
+    blocking: false
+    default_assumption: "No Stripe wiring in this release. Metering table + dashboard display of monthly_usage only."
+  - question: "Should the onboarding 8-step wizard be fully built in this release, or should a minimal 'manual seeding via dashboard' alternative ship first?"
+    context: "REQ-080 specifies 8 steps including AI site-read. Could be scoped down to a 3-step bootstrap."
+    source: "REQ-080 vs incremental-delivery pragma"
+    blocking: false
+    default_assumption: "Full 8-step wizard. Cutting site-read + correction loop weakens positioning, and KB + LLM extraction have to exist anyway for drafts."
+  - question: "Which GeoIP source for per-user timezone resolution (REQ-102): MaxMind, ip-api.com, or ipapi.co?"
+    context: "REQ-102 requires per-user timezone from IP at first event; not specified."
+    source: "REQ-102"
+    blocking: false
+    default_assumption: "Start with ip-api.com free tier; fall back to UTC on error or rate-limit; revisit if volume grows beyond 45 req/min. Never fail event ingest on GeoIP."
+  - question: "Which job queue library: BullMQ+Redis, @nestjs/schedule alone, or Postgres-backed (graphile-worker)?"
+    context: "Intake suggests BullMQ (content.md:456). CLAUDE.md does not specify. @nestjs/schedule alone is insufficient for the throttled priority queue."
+    source: "REQ-040 + REQ-051 + REQ-055 + intake stack table"
+    blocking: false
+    default_assumption: "BullMQ via @nestjs/bullmq + Redis. Add Redis service to docker-compose. Use three queues: ingest, trigger-rules, drafts-deadline."
+  - question: "Should the first 100 drafts per project require manual approval regardless of autopilot setting, as a safety rail?"
+    context: "Autopilot-ON default + LLM hallucination risk = non-trivial blast radius for new projects. Not in spec; would be a product-level addition."
+    source: "REQ-052 + CLAUDE.md:93 + concerns list"
+    blocking: false
+    default_assumption: "Ship autopilot ON per spec. Add a feature-flagged 'autopilot warmup' setting (default OFF for this release); revisit as a hotfix if we see field-level hallucinations."
+
+resolved_questions:
+  - question: "Should the 'foundations' release include the full thin-slice end-to-end (ingest + KB + AI draft + email-send + replies + onboarding + dashboard basics), or should it be scoped narrower?"
+    blocking: true
+    resolution: "Full thin-slice end-to-end. User approved release goal that explicitly covers ingest + KB + AI draft + delegated send + replies + onboarding + dashboard basics. Stripe, deliverability auto-pause actions, open/click tracking, domain verification, AI-reply, and team roles are deferred. Hallucination log is NOT deferred."
+    resolved_by: "user approval of release goal (2026-04-24)"
+  - question: "Which inbound + outbound email provider should the MVP lock to: Postmark, Resend, or SES?"
+    blocking: false
+    resolution: "Postmark for MVP inbound + outbound. Build the send interface provider-agnostic so SES can be slotted later. Auto-applied from default_assumption."
+    resolved_by: "default_assumption (non-blocking auto-apply)"
+  - question: "Is Stripe / billing in scope for foundations, or strictly deferred per REQ-092?"
+    blocking: false
+    resolution: "No Stripe wiring in this release. MonthlyUsage metering table + dashboard display only. Explicitly confirmed by user's approval of success criterion #8 ('Monthly-usage metering table populated from day one (no Stripe wiring)')."
+    resolved_by: "user approval of release goal + default_assumption"
+  - question: "Should the onboarding 8-step wizard be fully built in this release?"
+    blocking: false
+    resolution: "Full 8-step wizard. Confirmed by user's approval of success criterion #1 ('Pilot project completes full onboarding: 8-step wizard, homepage auto-import, KB seed, API-key issuance, test email, autopilot ON by default')."
+    resolved_by: "user approval of release goal + default_assumption"
+  - question: "Which GeoIP source for per-user timezone resolution (REQ-102)?"
+    blocking: false
+    resolution: "Start with ip-api.com free tier; fall back to UTC on error or rate-limit. Revisit beyond 45 req/min. Never fail event ingest on GeoIP. Auto-applied from default_assumption."
+    resolved_by: "default_assumption (non-blocking auto-apply)"
+  - question: "Which job queue library?"
+    blocking: false
+    resolution: "BullMQ via @nestjs/bullmq + Redis. Add Redis service to docker-compose. Three queues: ingest, trigger-rules, drafts-deadline. Auto-applied from default_assumption (also consistent with success criterion #9 which requires Redis)."
+    resolved_by: "default_assumption + user approval of release goal"
+  - question: "Should first 100 drafts per project require manual approval regardless of autopilot setting, as a safety rail?"
+    blocking: false
+    resolution: "Ship autopilot ON per spec. Add a feature-flagged 'autopilot warmup' setting (default OFF this release); revisit as a hotfix if field-level hallucinations appear. Auto-applied from default_assumption."
+    resolved_by: "default_assumption (non-blocking auto-apply)"

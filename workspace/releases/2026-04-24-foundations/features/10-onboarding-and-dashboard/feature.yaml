@@ -1,0 +1,77 @@
+id: "10"
+name: onboarding-and-dashboard
+title: "8-Step Onboarding Wizard + Dashboard Shells (Queue / Users / Settings / Replies)"
+release: "2026-04-24-foundations"
+created_at: 2026-04-25T15:00:00Z
+updated_at: 2026-04-25T15:00:00Z
+status: pending
+started_at: null
+completed_at: null
+bypass_reason: null
+run_failure_count: 0
+research_retry_count: 0
+verify_retry_count: 0
+research_skipped: false
+branch_point: null
+previous_failure: null
+lint_commands: []
+test_commands: []
+tasks:
+  total: 0
+  completed: 0
+  completed_ids: []
+  current: null
+goal: |
+  Deliver the founder-facing UX that stitches every backend feature together. The 8-step wizard
+  (project → site-read → KB → key-actions → frequency preset → email/SMTP → API-key + docs pane
+  → test-email) with persisted per-step state; the dashboard shells for Queue (live countdown
+  list), Users (tracked-user table filtered by lifecycle stage), Settings (auto-send /
+  deadline / quiet hours / frequency preset / SMTP / from addresses), Replies (inbound feed with
+  tone chips), and a minimal Analytics rollup surfacing `MonthlyUsage` counters
+  (`tracked_users_mtd`, `emails_sent_mtd`, `drafts_generated_mtd`) from day one. Full analytics
+  funnel, deliverability dashboard, open/click tracking, and Stripe wiring are explicitly out of
+  scope. This feature owns the `MonthlyUsage` entity and its nightly recompute cron — Stripe
+  consumes from it later.
+success_criteria:
+  - "8-step onboarding wizard runs end-to-end with persisted per-step state; completing step 8 (test-email) lands the founder on the Queue screen with autopilot ON by default (closes REQ-080)."
+  - "Queue, Users, Settings, Replies shells are reachable under auth; Queue shows live 3h countdown from feature 07; Users shows lifecycle stage from feature 04; Settings edits propagate to feature 07 defaults."
+  - "Analytics shell renders `MonthlyUsage` rollup (`tracked_users_mtd`, `emails_sent_mtd`, `drafts_generated_mtd`); full funnel deferred (closes REQ-081 minimal, REQ-082 minimal)."
+  - "`MonthlyUsage` table has unique constraint on `(project_id, year_month)`; nightly recompute cron reconciles counters from TrackedUser + EmailSendLog + Draft; populated from day one independent of pricing model (closes REQ-091)."
+  - "No Stripe code is wired (REQ-092 respected)."
+  - "All frontend date rendering goes through `apps/web/src/lib/date-utils.ts` and shows client TZ."
+  - "Unsubscribe page (public, linked from email footer) works and calls `POST /api/unsubscribe/{token}`."
+scope:
+  directories:
+    - "apps/web/src/routes/onboarding/"
+    - "apps/web/src/routes/queue/"
+    - "apps/web/src/routes/users/"
+    - "apps/web/src/routes/settings/"
+    - "apps/web/src/routes/replies/"
+    - "apps/web/src/routes/analytics/"
+    - "apps/web/src/components/"
+    - "services/api/src/modules/metering/"
+    - "services/api/src/modules/onboarding/"
+  patterns: []
+depends_on:
+  - "02-founder-auth"
+  - "05-knowledge-base"
+  - "07-draft-queue"
+  - "08-email-sending-and-hallucination-log"
+  - "09-reply-handling"
+services_touched: ["services/api", "apps/web"]
+domain_entities: ["MonthlyUsage", "DeliverabilityMetric"]
+business_rules:
+  - rule: "All timestamps rendered in client timezone in the dashboard (storage remains UTC)."
+    enforcement: convention
+    applies_to: ["UI"]
+integration_map:
+  - type: browser_call
+    name: "Dashboard REST (auth-gated)"
+    from_service: "apps/web"
+    to_service: "services/api"
+    entities_involved: ["ALL domain entities exposed via /api"]
+  - type: http_outbound
+    name: "Homepage + /pricing fetch during onboarding auto-import"
+    from_service: "services/api"
+    to_service: "client's public website"
+    entities_involved: ["KnowledgeSource", "KnowledgeChunk"]

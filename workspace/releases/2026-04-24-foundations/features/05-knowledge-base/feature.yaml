@@ -1,0 +1,63 @@
+id: "05"
+name: knowledge-base
+title: "Knowledge Base (URL/file/text ingest, chunking, ada-002 embeddings, pgvector RAG)"
+release: "2026-04-24-foundations"
+created_at: 2026-04-25T15:00:00Z
+updated_at: 2026-04-25T15:00:00Z
+status: pending
+started_at: null
+completed_at: null
+bypass_reason: null
+run_failure_count: 0
+research_retry_count: 0
+verify_retry_count: 0
+research_skipped: false
+branch_point: null
+previous_failure: null
+lint_commands: []
+test_commands: []
+tasks:
+  total: 0
+  completed: 0
+  completed_ids: []
+  current: null
+goal: |
+  Ingest and index product knowledge that later grounds every AI-generated draft. Ship all three
+  input types: URL fetch, file upload (HTML/PDF/DOCX extraction), and raw text paste; chunk into
+  500–1000-token windows; embed via OpenAI `text-embedding-ada-002`; store as `KnowledgeChunk`
+  rows with `Unsupported("vector(1536)")` columns backed by a pinned HNSW index migration (from
+  feature 01); expose a top-5 cosine-similarity RAG query API for the AI engine (feature 06).
+  Also ship the onboarding auto-import: fetch client's homepage + `/pricing`, LLM-extract product
+  name / value-prop / tariffs / features with strict schema, and seed `KnowledgeChunk` + an
+  editable product-facts record. Two knowledge sources states ship here: `auto_imported` and
+  `client_added`; `stale` is a placeholder for later re-index work.
+success_criteria:
+  - "Founder can add a KB source via URL, file upload (HTML/PDF/DOCX), or raw text; chunks are 500–1000 tokens; ada-002 embeddings stored in pgvector (closes REQ-020, REQ-022)."
+  - "RAG query returns top-5 most-similar chunks by cosine similarity for a given query embedding; HNSW index is used (verified by `EXPLAIN`) (closes REQ-023)."
+  - "Onboarding auto-import endpoint: given a homepage URL, fetches homepage + `/pricing`, runs Claude LLM extraction with strict schema (product_name, value_prop, tariffs[], features[]), surfaces result to client for correction, and seeds KB (closes REQ-021)."
+  - "`KnowledgeSource` rows record provenance (auto_imported vs client_added) and URL/filename; re-index regenerates chunks + embeddings."
+scope:
+  directories:
+    - "services/api/src/modules/knowledge-base/"
+    - "services/api/src/modules/knowledge-base/onboarding-import/"
+  patterns: []
+depends_on: ["01-shared-package-and-core-infra", "02-founder-auth"]
+services_touched: ["services/api"]
+domain_entities: ["KnowledgeChunk", "KnowledgeSource"]
+business_rules: []
+integration_map:
+  - type: http_outbound
+    name: "OpenAI embeddings (ada-002)"
+    from_service: "services/api"
+    to_service: "OpenAI API"
+    entities_involved: ["KnowledgeChunk"]
+  - type: http_outbound
+    name: "Claude Messages API (draft generation + extraction + tone analysis)"
+    from_service: "services/api"
+    to_service: "Anthropic API"
+    entities_involved: ["KnowledgeSource"]
+  - type: http_outbound
+    name: "Homepage + /pricing fetch during onboarding auto-import"
+    from_service: "services/api"
+    to_service: "client's public website"
+    entities_involved: ["KnowledgeSource", "KnowledgeChunk"]

@@ -1,0 +1,58 @@
+id: "09"
+name: reply-handling
+title: "Inbound Reply Parsing + Tone Analysis + Auto-Pause"
+release: "2026-04-24-foundations"
+created_at: 2026-04-25T15:00:00Z
+updated_at: 2026-04-25T15:00:00Z
+status: pending
+started_at: null
+completed_at: null
+bypass_reason: null
+run_failure_count: 0
+research_retry_count: 0
+verify_retry_count: 0
+research_skipped: false
+branch_point: null
+previous_failure: null
+lint_commands: []
+test_commands: []
+tasks:
+  total: 0
+  completed: 0
+  completed_ids: []
+  current: null
+goal: |
+  Close the loop on outbound sends. Register a Postmark Inbound webhook at
+  `POST /api/webhooks/inbound` with HMAC signature verification; parse the full message body
+  into a `Reply` row linked to the originating `Draft` (via In-Reply-To / References headers) and
+  the `TrackedUser`; invoke Claude for tone classification (positive / neutral / negative) with
+  structured output; if negative, auto-pause further sends to that user (engagement_score penalty
+  + flag checked by the do-not-send gate) and flag for unsubscribe-candidate review. Project-
+  level auto-pause (`paused_spam` on spam>0.1%) is explicitly OUT of scope this release; only
+  per-user reply-driven pause is in scope.
+success_criteria:
+  - "Postmark Inbound webhook signature-verified at `POST /api/webhooks/inbound`; returns 200 on valid, 401 on invalid HMAC."
+  - "Reply persisted with `project_id`, `tracked_user_id`, `draft_id` (nullable if no match), raw body, and `state=received`; threading via In-Reply-To / References headers (closes REQ-070, REQ-071)."
+  - "Claude tone analysis writes `tone` (positive|neutral|negative) and `state=analysed`; negative replies flip a per-user flag that the feature 06 do-not-send gate already checks ('not negatively-replied') so auto-pause is immediate (closes REQ-072)."
+  - "Dashboard Replies feed (list + detail) exists under auth; feed shows newest first with tone chip."
+  - "AI does NOT reply on behalf of the founder in MVP (assumption documented)."
+scope:
+  directories:
+    - "services/api/src/modules/reply-handling/"
+    - "apps/web/src/routes/replies/"
+  patterns: []
+depends_on: ["08-email-sending-and-hallucination-log"]
+services_touched: ["services/api", "apps/web"]
+domain_entities: ["Reply"]
+business_rules: []
+integration_map:
+  - type: http_inbound
+    name: "POST /api/webhooks/inbound (reply parse)"
+    from_service: "Postmark Inbound (proposed)"
+    to_service: "services/api"
+    entities_involved: ["Reply", "Draft", "TrackedUser"]
+  - type: http_outbound
+    name: "Claude Messages API (draft generation + extraction + tone analysis)"
+    from_service: "services/api"
+    to_service: "Anthropic API"
+    entities_involved: ["Reply"]
