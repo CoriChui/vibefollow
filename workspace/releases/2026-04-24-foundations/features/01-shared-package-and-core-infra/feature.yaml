@@ -3,7 +3,7 @@ name: shared-package-and-core-infra
 title: "Shared Package + Core Infrastructure (pgvector, Redis, Prisma baseline, Zod env)"
 release: "2026-04-24-foundations"
 created_at: 2026-04-25T15:00:00Z
-updated_at: 2026-04-27T15:35:00Z
+updated_at: 2026-04-27T16:00:00Z
 status: in_progress
 started_at: 2026-04-27T15:00:00Z
 completed_at: null
@@ -22,9 +22,10 @@ test_commands:
   - "pnpm test"
 tasks:
   total: 5
-  completed: 0
-  completed_ids: []
-  current: null
+  completed: 1
+  completed_ids:
+    - "bootstrap-shared-package@deebb14b15033b74a269cc550251ef3a3d8fac05"
+  current: scaffold-api-shell
 goal: |
   Establish the foundation that every other feature depends on: the `packages/shared` workspace
   (exporting shared types, domain enums, ingest DTOs, and a Zod env schema validated at boot);
