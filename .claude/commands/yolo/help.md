@@ -1,6 +1,6 @@
 ---
 name: yolo:help
-description: Use when the user wants to list YOLO commands, learn what YOLO can do, or get details on a specific command.
+description: Show available YOLO commands and usage guide
 argument-hint: "[command]"
 allowed-tools:
   - Read
@@ -19,57 +19,45 @@ Self-contained command — no workflow or agent file. Read-only.
 ## No Arguments — Overview
 
 ```
-YOLO — autonomous, feature-aware workflow framework
-═══════════════════════════════════════════════════
+YOLO — You Only Live Once
+═════════════════════════
 
-How it works
-────────────
-YOLO has no action commands. Feature lifecycle is driven by:
+Setup:
+  /yolo:init                   Initialize YOLO in project
+  /yolo:status                 Show project status
 
-  • git state    — branch `feature/<slug>` defines the active feature;
-                   commit trailers (YOLO-Feature, YOLO-Phase) record phase
-  • workspace/   — human-authored feature specs, decisions, lessons
-  • PreToolUse   — Edit/Write/Bash writes are gated against the plan's
-                   file scope; out-of-scope writes are blocked (exit 2)
-  • PostToolUse  — `git status` delta is checked after every bash call;
-                   any out-of-scope change produced by the command is
-                   auto-reverted (disable with YOLO_POST_BASH_REVERT=0)
-  • StatusLine   — shows `yolo: <slug> · <phase>` when a feature is active
+Releases:
+  /yolo:release new <slug>     Create pending release + intake
+  /yolo:release start [id] [--prompt]  Start release (research + features)
+  /yolo:release run [id] [--from <id>]  Run all features sequentially
+  /yolo:release status [id]    Show release state
+  /yolo:release end [id]       Complete release
 
-Starting or resuming work
-─────────────────────────
-Just describe what you want. Claude reads the branch, checks the plan,
-and drives the loop (think → plan → do → check → ship). You never type a
-slash command to begin work.
+Features:
+  /yolo:feature start <id> [--prompt]  Full pipeline (research → plan → execute → hook gate → verify → complete)
+  /yolo:feature add <name> [--prompt]  Add new feature to active release
+  /yolo:feature plan [--amend] [--prompt]  Create or amend execution plan
+  /yolo:feature verify [--force]      Check success criteria (auto-completes on pass; --force bypasses hook_gate_failed guard). Calling on in_progress skips hook gate; accepts verify_failed for re-verification
+  /yolo:feature complete              Finalize feature, create summary (requires passed verify; normally auto-called)
+  /yolo:feature status [id]           Show feature progress
 
-Informational commands
-──────────────────────
-  /yolo:status      Show the active feature, phase, and any drift
-                    against git evidence. Use after context resets or
-                    when you suspect stuck state.
+Intake (auxiliary context per release):
+  /yolo:intake capture <source> [url] [--raw] [--release <id>] [--prompt]  Capture from 26 sources
+  /yolo:intake add <path> [--as <name>] [--release <id>] [--prompt]      Add local files as .md digests
+  /yolo:intake list [-r <id>]  List intake versions
+  /yolo:intake status [-r <id>] Show current version and stats
 
-  /yolo:debug        Start a persistent debug session with
-                    root-cause analysis, evidence chain, and fix.
+Other:
+  /yolo:decide [question]      Design decision with multi-perspective analysis
+  /yolo:help [command]         This help
 
-  /yolo:help [cmd]  Show this overview, or details for a specific
-                    command.
-
-Escape hatches
-──────────────
-  YOLO_BYPASS=1               Skip pre-hook scope gate for one shell
-  YOLO_POST_BASH_REVERT=0     Disable auto-revert of out-of-scope writes
-                              (default: ON — out-of-scope writes are auto-reverted)
-
-Audit
-─────
-  workspace/.audit.log        Every gate block and bypass is recorded
-                              here (tab-separated: ts, event, hook,
-                              feature, target, extra)
-
-Extending a plan's scope
-────────────────────────
-If the gate blocks a legitimate edit, add the path to a task's
-`files:` annotation in the feature.md and the hook will let it through.
+QUICK START
+───────────
+  /yolo:init
+  /yolo:release new mvp
+  /yolo:intake capture figma
+  /yolo:release start
+  /yolo:feature start 01
 ```
 
 ## With Argument — Command Details
