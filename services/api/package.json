@@ -7,11 +7,21 @@
     "build": "nest build",
     "test": "jest --config jest.config.cjs",
     "test:e2e": "jest --config jest-e2e.config.cjs",
+    "test:int": "jest --config jest-int.config.cjs",
     "lint": "eslint \"src/**/*.ts\"",
-    "check-types": "tsc --noEmit -p tsconfig.json"
+    "check-types": "tsc --noEmit -p tsconfig.json",
+    "db:generate": "prisma generate --schema prisma/schema.prisma",
+    "db:migrate": "prisma migrate dev --schema prisma/schema.prisma",
+    "db:migrate:deploy": "prisma migrate deploy --schema prisma/schema.prisma",
+    "db:seed": "prisma db seed"
+  },
+  "prisma": {
+    "schema": "prisma/schema.prisma",
+    "seed": "tsx prisma/seed.ts"
   },
   "dependencies": {
     "@ai-revenue-manager/shared": "workspace:*",
+    "@prisma/client": "^6.4.0",
     "@nestjs/common": "^11.0.0",
     "@nestjs/config": "^4.0.0",
     "@nestjs/core": "^11.0.0",
@@ -29,8 +39,11 @@
   },
   "devDependencies": {
     "@nestjs/cli": "^11.0.0",
+    "pg": "^8.13.3",
+    "prisma": "^6.4.0",
     "@nestjs/testing": "^11.0.0",
     "@types/jest": "^29.5.14",
+    "@types/pg": "^8.11.10",
     "@types/luxon": "^3.4.2",
     "@types/node": "^22.10.5",
     "@types/express": "^4.17.21",

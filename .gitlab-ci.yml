@@ -76,7 +76,7 @@ test-api:
     - export PATH="$PWD/node_modules/.bin:$PATH"
     - pnpm --filter @ai-revenue-manager/api exec prisma generate
   services:
-    - postgres:16
+    - pgvector/pgvector:pg16
   variables:
     POSTGRES_USER: ai_revenue_manager
     POSTGRES_PASSWORD: testpassword

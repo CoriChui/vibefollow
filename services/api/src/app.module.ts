@@ -7,6 +7,7 @@ import { HttpErrorFilter } from './common/http-error.filter.js';
 import { LuxonProvider } from './common/luxon.provider.js';
 import { getLoggerConfig } from './common/logger.config.js';
 import { HealthModule } from './health/health.module.js';
+import { PrismaModule } from './database/prisma.module.js';
 
 @Module({
   imports: [
@@ -16,6 +17,7 @@ import { HealthModule } from './health/health.module.js';
       expandVariables: true,
     }),
     LoggerModule.forRoot(getLoggerConfig()),
+    PrismaModule,
     HealthModule,
   ],
   providers: [EnvelopeInterceptor, HttpErrorFilter, LuxonProvider],
