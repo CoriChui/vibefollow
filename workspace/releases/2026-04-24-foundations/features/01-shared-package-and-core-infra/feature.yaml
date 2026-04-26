@@ -3,7 +3,7 @@ name: shared-package-and-core-infra
 title: "Shared Package + Core Infrastructure (pgvector, Redis, Prisma baseline, Zod env)"
 release: "2026-04-24-foundations"
 created_at: 2026-04-25T15:00:00Z
-updated_at: 2026-04-27T16:30:00Z
+updated_at: 2026-04-27T16:45:00Z
 status: in_progress
 started_at: 2026-04-27T15:00:00Z
 completed_at: null
@@ -22,12 +22,13 @@ test_commands:
   - "pnpm test"
 tasks:
   total: 5
-  completed: 3
+  completed: 4
   completed_ids:
     - "bootstrap-shared-package@deebb14b15033b74a269cc550251ef3a3d8fac05"
     - "scaffold-api-shell@0ee5e0e"
     - "docker-compose-and-prisma-baseline@59227de0f0916fa58bfa5d3567e4210704332097"
-  current: scaffold-web-shell
+    - "scaffold-web-shell@bddf1c6"
+  current: bullmq-queues-wiring
 goal: |
   Establish the foundation that every other feature depends on: the `packages/shared` workspace
   (exporting shared types, domain enums, ingest DTOs, and a Zod env schema validated at boot);
