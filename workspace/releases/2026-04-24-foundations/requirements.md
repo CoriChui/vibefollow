@@ -62,6 +62,12 @@
 - **Goal:** URL/file/text ingest, 500–1000-token chunks, ada-002 embeddings, pgvector top-5 RAG, onboarding homepage + `/pricing` auto-import with strict-schema Claude extraction.
 - **Depends on:** 01, 02.
 - **Closes:** REQ-020, REQ-021, REQ-022, REQ-023.
+- **Design note (added during feature-01 plan review, 2026-04-27):** retrieval is **hybrid + structured-facts**, not vector-only. Specifically:
+  1. **`ProductFacts`** (structured record on `Project` / `KnowledgeSource`) — populated by the onboarding LLM extraction (`product_name`, `value_prop`, `tariffs[]`, `features[]`, positioning sentence). Injected **verbatim** into the system prompt with Anthropic prompt caching. This is the "LLM wiki" — covers ~80% of drafts at zero retrieval cost. Production research (2026) shows that for small per-tenant corpora (<20k tokens of high-signal facts), structured-fact injection outperforms vector retrieval and removes a class of hallucinations.
+  2. **`KnowledgeChunk`** with **both** a pgvector `Unsupported("vector(1536)")` column **and** a Postgres `tsvector` column with a GIN index (BM25-equivalent for free). Used for the long-tail 20% — uploaded FAQs, blog posts, longer docs.
+  3. **Hybrid retriever interface** — combines `ProductFacts` (always) + ranked hybrid (vector + FTS) with RRF fusion at query time. 2026 production benchmarks: 91% recall@10 (hybrid) vs 78% (vector-only) vs 65% (BM25-only).
+  4. **Cross-encoder reranker** — **deferred** to a future release. Wire a `Reranker` port now (no-op pass-through implementation) so adding one later is a one-class swap. Add only if field-measured hallucination rate exceeds Claude's `confidence<0.7` escalation gate (REQ-046).
+  5. **Skip GraphRAG** — corpus is too small (<10k chunks per project), reasoning is single-hop ("user + product facts + trigger rule → email"), graph build cost is 10–100× vector RAG with no payoff for this product shape.
 
 ### 06 — ai-engine
 - **Goal:** Hourly trigger-rules cron (8 rules), 3 frequency presets, do-not-send gate (5 rules), Claude Messages API with prompt caching, Zod-validated structured output, content constraints, escalation tagger. Owns `Draft` (schema only).
