@@ -8,6 +8,7 @@ import { LuxonProvider } from './common/luxon.provider.js';
 import { getLoggerConfig } from './common/logger.config.js';
 import { HealthModule } from './health/health.module.js';
 import { PrismaModule } from './database/prisma.module.js';
+import { QueuesModule } from './queues/queues.module.js';
 
 @Module({
   imports: [
@@ -18,6 +19,7 @@ import { PrismaModule } from './database/prisma.module.js';
     }),
     LoggerModule.forRoot(getLoggerConfig()),
     PrismaModule,
+    QueuesModule,
     HealthModule,
   ],
   providers: [EnvelopeInterceptor, HttpErrorFilter, LuxonProvider],

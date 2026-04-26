@@ -45,6 +45,9 @@ const baseSchema = z.object({
   VITE_API_URL: z.string().url().default('http://localhost:4730/api'),
   VITE_GOOGLE_CLIENT_ID: z.string().optional(),
 
+  // Redis
+  REDIS_URL: z.string().url().default('redis://localhost:55379'),
+
   // Docker Compose postgres password (optional at runtime)
   POSTGRES_PASSWORD: z.string().optional(),
 });
