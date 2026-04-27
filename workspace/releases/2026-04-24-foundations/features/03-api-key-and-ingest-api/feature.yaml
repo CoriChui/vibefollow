@@ -3,7 +3,7 @@ name: api-key-and-ingest-api
 title: 'API-Key Auth + Event Ingestion API (idempotent, rate-limited, async)'
 release: '2026-04-24-foundations'
 created_at: 2026-04-25T15:00:00Z
-updated_at: 2026-04-27T15:43:57Z
+updated_at: 2026-04-27T15:53:38Z
 status: in_progress
 started_at: 2026-04-27T14:37:39Z
 completed_at: null
@@ -25,10 +25,11 @@ test_commands:
   - 'turbo run test'
 tasks:
   total: 5
-  completed: 1
+  completed: 2
   completed_ids:
     - "task-01-prisma-schema-and-migration@4d15959"
-  current: task-03-redis-rate-limit-and-idempotency-primitives
+    - "task-03-redis-rate-limit-and-idempotency-primitives@1f31f52"
+  current: task-02-api-key-module-issuance-revocation
 goal: |
   Deliver the entire integration surface the client's SaaS backend talks to: per-project API-key
   issuance + Bearer guard; `POST /v1/users`, `POST /v1/events`, and `POST /v1/events/batch`
