@@ -8,9 +8,11 @@ status: pending
 started_at: null
 completed_at: null
 bypass_reason: null
+bypass_from_status: null
 run_failure_count: 0
 research_retry_count: 0
 verify_retry_count: 0
+hook_gate_bypass_count: 0
 research_skipped: false
 branch_point: null
 previous_failure: null
@@ -77,3 +79,4 @@ integration_map:
     from_service: "apps/web"
     to_service: "services/api"
     entities_involved: ["Draft", "Setting"]
+intent_qa: []

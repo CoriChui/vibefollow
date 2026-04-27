@@ -27,6 +27,7 @@ intake:
 features:
   total: 10
   completed: 1
+  bypassed: 0
   list:
     - id: "01"
       name: shared-package-and-core-infra
@@ -61,3 +62,4 @@ features:
 status: active
 started_at: 2026-04-25T15:05:00Z
 completed_at: null
+intent_qa: []

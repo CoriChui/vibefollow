@@ -12,6 +12,7 @@ bypass_from_status: null
 run_failure_count: 0
 research_retry_count: 0
 verify_retry_count: 0
+hook_gate_bypass_count: 0
 research_skipped: false
 branch_point: "1e653e931d77d3b4b107a552e3779a1e4896e7d7"
 previous_failure: null
@@ -83,3 +84,4 @@ business_rules:
     enforcement: convention
     applies_to: ["UI"]
 integration_map: []
+intent_qa: []

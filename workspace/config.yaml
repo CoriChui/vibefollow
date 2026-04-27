@@ -17,3 +17,5 @@ limits:
 intake:
   max_files: 200
   lock_stale_after: 1800
+ux:
+  mode: interactive
