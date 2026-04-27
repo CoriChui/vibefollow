@@ -31,6 +31,13 @@ import { GoogleStrategy } from './strategies/google.strategy.js';
 import { EnvelopeInterceptor } from '../../common/envelope.interceptor.js';
 import { HttpErrorFilter } from '../../common/http-error.filter.js';
 
+// ── Response-shape types ──────────────────────────────────────────────────────
+
+type FounderDto = { id: string; email: string; name: string | null; status: 'active' | 'disabled' };
+type AuthBody = { data: { accessToken: string; founder: FounderDto } };
+type MeBody = { data: { founder: FounderDto } };
+type ErrorBody = { errors: Array<{ code: string; message: string; field?: string }> };
+
 interface FounderRow {
   id: string;
   email: string;
@@ -74,7 +81,7 @@ class MockGoogleStrategy extends PassportStrategy(Strategy, 'google') {
   }
 
   // Override authenticate for GET /auth/google to avoid real OAuth redirect errors in test
-  authenticate(req: import('express').Request, options?: object) {
+  authenticate(req: import('express').Request, _options?: object) {
     // For the callback URL, simulate success
     if (req.path.includes('callback')) {
       this.success(FIXED_GOOGLE_PROFILE);
@@ -98,16 +105,22 @@ function resetStore() {
   idCounter = 0;
 }
 
-async function findFounder(where: { id?: string; email?: string; googleSub?: string }) {
+function findFounder(where: {
+  id?: string;
+  email?: string;
+  googleSub?: string;
+}): Promise<FounderRow | null> {
   for (const row of store.values()) {
-    if (where.id && row.id === where.id) return row;
-    if (where.email && row.email.toLowerCase() === where.email.toLowerCase()) return row;
-    if (where.googleSub !== undefined && row.googleSub === where.googleSub) return row;
+    if (where.id && row.id === where.id) return Promise.resolve(row);
+    if (where.email && row.email.toLowerCase() === where.email.toLowerCase())
+      return Promise.resolve(row);
+    if (where.googleSub !== undefined && row.googleSub === where.googleSub)
+      return Promise.resolve(row);
   }
-  return null;
+  return Promise.resolve(null);
 }
 
-async function createFounder(data: Partial<FounderRow>): Promise<FounderRow> {
+function createFounder(data: Partial<FounderRow>): Promise<FounderRow> {
   const row: FounderRow = {
     id: data.id ?? nextId(),
     email: data.email!,
@@ -121,28 +134,27 @@ async function createFounder(data: Partial<FounderRow>): Promise<FounderRow> {
     updatedAt: new Date(),
   };
   store.set(row.id, row);
-  return row;
+  return Promise.resolve(row);
 }
 
-async function updateFounder(id: string, data: Partial<FounderRow>): Promise<FounderRow> {
+function updateFounder(id: string, data: Partial<FounderRow>): Promise<FounderRow> {
   const existing = store.get(id);
   if (!existing) throw new Error(`Founder ${id} not found`);
   const updated: FounderRow = { ...existing, ...data, updatedAt: new Date() };
   store.set(id, updated);
-  return updated;
+  return Promise.resolve(updated);
 }
 
 function makeMockPrisma() {
   return {
     founder: {
       findUnique: jest.fn(
-        async ({ where }: { where: { id?: string; email?: string; googleSub?: string } }) =>
+        ({ where }: { where: { id?: string; email?: string; googleSub?: string } }) =>
           findFounder(where),
       ),
-      create: jest.fn(async ({ data }: { data: Partial<FounderRow> }) => createFounder(data)),
-      update: jest.fn(
-        async ({ where, data }: { where: { id: string }; data: Partial<FounderRow> }) =>
-          updateFounder(where.id, data),
+      create: jest.fn(({ data }: { data: Partial<FounderRow> }) => createFounder(data)),
+      update: jest.fn(({ where, data }: { where: { id: string }; data: Partial<FounderRow> }) =>
+        updateFounder(where.id, data),
       ),
     },
     onModuleInit: jest.fn().mockResolvedValue(undefined),
@@ -192,14 +204,14 @@ describe('Auth (e2e)', () => {
     resetStore();
     // Restore mock implementations after store reset
     mockPrisma.founder.findUnique.mockImplementation(
-      async ({ where }: { where: { id?: string; email?: string; googleSub?: string } }) =>
+      ({ where }: { where: { id?: string; email?: string; googleSub?: string } }) =>
         findFounder(where),
     );
-    mockPrisma.founder.create.mockImplementation(
-      async ({ data }: { data: Partial<FounderRow> }) => createFounder(data),
+    mockPrisma.founder.create.mockImplementation(({ data }: { data: Partial<FounderRow> }) =>
+      createFounder(data),
     );
     mockPrisma.founder.update.mockImplementation(
-      async ({ where, data }: { where: { id: string }; data: Partial<FounderRow> }) =>
+      ({ where, data }: { where: { id: string }; data: Partial<FounderRow> }) =>
         updateFounder(where.id, data),
     );
   });
@@ -212,10 +224,11 @@ describe('Auth (e2e)', () => {
         .send({ email: 'user@test.com', password: 'password123', name: 'Test User' })
         .expect(201);
 
-      expect(res.body).toHaveProperty('data');
-      expect(res.body.data).toHaveProperty('accessToken');
-      expect(res.body.data).toHaveProperty('founder');
-      const founder = res.body.data.founder as Record<string, unknown>;
+      const body = res.body as AuthBody;
+      expect(body).toHaveProperty('data');
+      expect(body.data).toHaveProperty('accessToken');
+      expect(body.data).toHaveProperty('founder');
+      const founder = body.data.founder as Record<string, unknown>;
       expect(founder).toHaveProperty('id');
       expect(founder).toHaveProperty('email', 'user@test.com');
       expect(founder).toHaveProperty('status', 'active');
@@ -234,9 +247,10 @@ describe('Auth (e2e)', () => {
         .send({ email: 'dup@test.com', password: 'password123' })
         .expect(409);
 
-      expect(res.body).toHaveProperty('errors');
-      expect(Array.isArray(res.body.errors)).toBe(true);
-      const err = res.body.errors[0] as Record<string, unknown>;
+      const errBody = res.body as ErrorBody;
+      expect(errBody).toHaveProperty('errors');
+      expect(Array.isArray(errBody.errors)).toBe(true);
+      const err = errBody.errors[0] as Record<string, unknown>;
       expect(err).toHaveProperty('code');
       expect(err).toHaveProperty('message');
     });
@@ -255,8 +269,9 @@ describe('Auth (e2e)', () => {
         .send({ email: 'login@test.com', password: 'password123' })
         .expect(200);
 
-      expect(res.body.data).toHaveProperty('accessToken');
-      const founder = res.body.data.founder as Record<string, unknown>;
+      const loginBody = res.body as AuthBody;
+      expect(loginBody.data).toHaveProperty('accessToken');
+      const founder = loginBody.data.founder as Record<string, unknown>;
       expect(founder).toHaveProperty('email', 'login@test.com');
     });
 
@@ -287,15 +302,16 @@ describe('Auth (e2e)', () => {
         .send({ email: 'me@test.com', password: 'password123' })
         .expect(201);
 
-      const { accessToken } = regRes.body.data as { accessToken: string };
+      const { accessToken } = (regRes.body as AuthBody).data;
 
       const res = await request(server)
         .get('/api/auth/me')
         .set('Authorization', `Bearer ${accessToken}`)
         .expect(200);
 
-      expect(res.body.data).toHaveProperty('founder');
-      const founder = res.body.data.founder as Record<string, unknown>;
+      const meBody = res.body as MeBody;
+      expect(meBody.data).toHaveProperty('founder');
+      const founder = meBody.data.founder as Record<string, unknown>;
       expect(founder).toHaveProperty('email', 'me@test.com');
     });
   });
@@ -372,7 +388,7 @@ describe('Auth (e2e)', () => {
         .send({ email: 'jwt@test.com', password: 'password123' })
         .expect(201);
 
-      const { accessToken } = res.body.data as { accessToken: string };
+      const { accessToken } = (res.body as AuthBody).data;
       const payload = jwtService.verify<{ sub: string }>(accessToken);
       expect(payload).toHaveProperty('sub');
       expect(typeof payload.sub).toBe('string');

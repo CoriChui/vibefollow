@@ -35,10 +35,7 @@ describe('ProjectsService', () => {
     };
 
     const module: TestingModule = await Test.createTestingModule({
-      providers: [
-        ProjectsService,
-        { provide: PrismaService, useValue: prisma },
-      ],
+      providers: [ProjectsService, { provide: PrismaService, useValue: prisma }],
     }).compile();
 
     service = module.get<ProjectsService>(ProjectsService);
@@ -103,17 +100,17 @@ describe('ProjectsService', () => {
     it('throws NotFoundException for a project belonging to another founder (findFirst returns null)', async () => {
       prisma.project.findFirst.mockResolvedValue(null);
 
-      await expect(
-        service.getOwned('founder-uuid-1', 'proj-uuid-other'),
-      ).rejects.toThrow(NotFoundException);
+      await expect(service.getOwned('founder-uuid-1', 'proj-uuid-other')).rejects.toThrow(
+        NotFoundException,
+      );
     });
 
     it('throws NotFoundException with code project_not_found', async () => {
       prisma.project.findFirst.mockResolvedValue(null);
 
-      await expect(
-        service.getOwned('founder-uuid-1', 'proj-uuid-other'),
-      ).rejects.toMatchObject({ response: { code: 'project_not_found' } });
+      await expect(service.getOwned('founder-uuid-1', 'proj-uuid-other')).rejects.toMatchObject({
+        response: { code: 'project_not_found' },
+      });
     });
 
     it('returns the project when found and owned', async () => {

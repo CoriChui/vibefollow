@@ -20,7 +20,7 @@ export class JwtStrategy extends PassportStrategy(Strategy, 'jwt') {
       jwtFromRequest: ExtractJwt.fromExtractors([
         ExtractJwt.fromAuthHeaderAsBearerToken(),
         (req: Request) => {
-          return (req?.cookies as Record<string, string>)?.['arm_session'] ?? null;
+          return (req?.cookies?.['arm_session'] as string | undefined) ?? null;
         },
       ]),
       secretOrKey: env.JWT_SECRET,

@@ -70,9 +70,9 @@ describe('AuthService', () => {
       expect(result.accessToken).toBe('signed-token');
       expect(result.founder).not.toHaveProperty('passwordHash');
 
-      const createCall = prisma.founder.create.mock.calls[0][0] as {
-        data: { passwordHash: string };
-      };
+      const createCall = (
+        prisma.founder.create.mock.calls[0] as [{ data: { passwordHash: string } }]
+      )[0];
       const hash = createCall.data.passwordHash;
       expect(hash).toHaveLength(60);
       expect(hash).toMatch(/^\$2[aby]\$/);
@@ -146,16 +146,13 @@ describe('AuthService', () => {
       prisma.founder.create.mockResolvedValue(newFounder);
 
       const result = await service.loginOrLinkGoogle(profile);
-      expect(prisma.founder.create).toHaveBeenCalledWith(
-        expect.objectContaining({
-          data: expect.objectContaining({
-            email: profile.email,
-            googleSub: profile.googleSub,
-            passwordHash: null,
-            status: 'active',
-          }),
-        }),
-      );
+      const createArg = (
+        prisma.founder.create.mock.calls[0] as [{ data: Record<string, unknown> }]
+      )[0];
+      expect(createArg.data.email).toBe(profile.email);
+      expect(createArg.data.googleSub).toBe(profile.googleSub);
+      expect(createArg.data.passwordHash).toBeNull();
+      expect(createArg.data.status).toBe('active');
       expect(result.accessToken).toBe('signed-token');
     });
 
@@ -166,12 +163,13 @@ describe('AuthService', () => {
       prisma.founder.update.mockResolvedValue(updatedFounder);
 
       const result = await service.loginOrLinkGoogle(profile);
-      expect(prisma.founder.update).toHaveBeenCalledWith(
-        expect.objectContaining({
-          where: { id: existingFounder.id },
-          data: expect.objectContaining({ googleSub: profile.googleSub }),
-        }),
-      );
+      const updateArg = (
+        prisma.founder.update.mock.calls[0] as [
+          { where: { id: string }; data: Record<string, unknown> },
+        ]
+      )[0];
+      expect(updateArg.where.id).toBe(existingFounder.id);
+      expect(updateArg.data.googleSub).toBe(profile.googleSub);
       expect(result.accessToken).toBe('signed-token');
     });
 
@@ -215,11 +213,10 @@ describe('AuthService', () => {
 
       const result = await service.login('test@example.com', 'correctpassword');
       expect(result.accessToken).toBe('signed-token');
-      expect(prisma.founder.update).toHaveBeenCalledWith(
-        expect.objectContaining({
-          data: expect.objectContaining({ lastLoginAt: expect.any(Date) }),
-        }),
-      );
+      const loginUpdateArg = (
+        prisma.founder.update.mock.calls[0] as [{ data: Record<string, unknown> }]
+      )[0];
+      expect(loginUpdateArg.data.lastLoginAt).toBeInstanceOf(Date);
     });
   });
 });

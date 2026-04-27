@@ -16,7 +16,9 @@ import { GoogleStrategy } from './strategies/google.strategy.js';
         const env = parseEnv(process.env);
         return {
           secret: env.JWT_SECRET,
-          signOptions: { expiresIn: env.JWT_EXPIRY as `${number}${'s' | 'm' | 'h' | 'd' | 'w' | 'y'}` },
+          signOptions: {
+            expiresIn: env.JWT_EXPIRY as `${number}${'s' | 'm' | 'h' | 'd' | 'w' | 'y'}`,
+          },
         };
       },
     }),

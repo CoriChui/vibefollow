@@ -6,9 +6,8 @@ vi.mock('./env', () => ({
 }));
 
 // Dynamically import after mocks
-const { register, login, me, logout, getProjects, createProject, loginWithGoogle } = await import(
-  './auth-client'
-);
+const { register, login, me, logout, getProjects, createProject, loginWithGoogle } =
+  await import('./auth-client');
 
 const API = 'http://localhost:4730/api';
 
@@ -41,7 +40,10 @@ describe('auth-client', () => {
   describe('register()', () => {
     it('sends POST to /auth/register with body and credentials:include', async () => {
       fetchMock.mockResolvedValueOnce(
-        makeOkResponse({ accessToken: 'tok', founder: { id: '1', email: 'a@b.com', name: null, status: 'active' } }),
+        makeOkResponse({
+          accessToken: 'tok',
+          founder: { id: '1', email: 'a@b.com', name: null, status: 'active' },
+        }),
       );
       await register({ email: 'a@b.com', password: 'pass', name: 'Alice' });
 
@@ -67,7 +69,10 @@ describe('auth-client', () => {
   describe('login()', () => {
     it('sends POST to /auth/login with body and credentials:include', async () => {
       fetchMock.mockResolvedValueOnce(
-        makeOkResponse({ accessToken: 'tok', founder: { id: '1', email: 'a@b.com', name: null, status: 'active' } }),
+        makeOkResponse({
+          accessToken: 'tok',
+          founder: { id: '1', email: 'a@b.com', name: null, status: 'active' },
+        }),
       );
       await login({ email: 'a@b.com', password: 'pass' });
 
@@ -127,12 +132,28 @@ describe('auth-client', () => {
 
   describe('getProjects()', () => {
     it('sends GET to /projects with credentials:include', async () => {
-      const projects = [{ id: 'p1', name: 'Proj', timezone: 'UTC', status: 'active', founderId: 'f1', createdAt: '2024-01-01T00:00:00Z', updatedAt: '2024-01-01T00:00:00Z' }];
+      const projects = [
+        {
+          id: 'p1',
+          name: 'Proj',
+          timezone: 'UTC',
+          status: 'active',
+          founderId: 'f1',
+          createdAt: '2024-01-01T00:00:00Z',
+          updatedAt: '2024-01-01T00:00:00Z',
+        },
+      ];
       fetchMock.mockResolvedValueOnce(
-        new Response(JSON.stringify({ data: projects, meta: { pagination: { total: 1, offset: 0, limit: 20 } } }), {
-          status: 200,
-          headers: { 'Content-Type': 'application/json' },
-        }),
+        new Response(
+          JSON.stringify({
+            data: projects,
+            meta: { pagination: { total: 1, offset: 0, limit: 20 } },
+          }),
+          {
+            status: 200,
+            headers: { 'Content-Type': 'application/json' },
+          },
+        ),
       );
       const result = await getProjects();
       expect(result).toEqual(projects);
@@ -144,7 +165,15 @@ describe('auth-client', () => {
 
   describe('createProject()', () => {
     it('sends POST to /projects with body and credentials:include', async () => {
-      const project = { id: 'p1', name: 'MyApp', timezone: 'UTC', status: 'active', founderId: 'f1', createdAt: '2024-01-01T00:00:00Z', updatedAt: '2024-01-01T00:00:00Z' };
+      const project = {
+        id: 'p1',
+        name: 'MyApp',
+        timezone: 'UTC',
+        status: 'active',
+        founderId: 'f1',
+        createdAt: '2024-01-01T00:00:00Z',
+        updatedAt: '2024-01-01T00:00:00Z',
+      };
       fetchMock.mockResolvedValueOnce(makeOkResponse(project));
       const result = await createProject({ name: 'MyApp', timezone: 'UTC' });
       expect(result).toEqual(project);

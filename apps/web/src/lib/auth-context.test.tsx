@@ -30,7 +30,12 @@ function LogoutConsumer() {
   return (
     <div>
       <span data-testid="status">{status}</span>
-      <button type="button" onClick={() => { void logout(); }}>
+      <button
+        type="button"
+        onClick={() => {
+          void logout();
+        }}
+      >
         Logout
       </button>
     </div>

@@ -35,10 +35,7 @@ export class UnauthorizedError extends Error {
   }
 }
 
-async function request<T>(
-  path: string,
-  options: RequestInit = {},
-): Promise<T> {
+async function request<T>(path: string, options: RequestInit = {}): Promise<T> {
   const res = await fetch(`${API_URL}${path}`, {
     ...options,
     credentials: 'include',
@@ -91,10 +88,7 @@ export async function register(params: {
   });
 }
 
-export async function login(params: {
-  email: string;
-  password: string;
-}): Promise<AuthResult> {
+export async function login(params: { email: string; password: string }): Promise<AuthResult> {
   return request<AuthResult>('/auth/login', {
     method: 'POST',
     body: JSON.stringify(params),
@@ -162,10 +156,7 @@ export async function getProjects(): Promise<Project[]> {
   return envelope.data;
 }
 
-export async function createProject(params: {
-  name: string;
-  timezone: string;
-}): Promise<Project> {
+export async function createProject(params: { name: string; timezone: string }): Promise<Project> {
   return request<Project>('/projects', {
     method: 'POST',
     body: JSON.stringify(params),

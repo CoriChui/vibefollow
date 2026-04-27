@@ -29,6 +29,24 @@ import { GoogleStrategy } from '../auth/strategies/google.strategy.js';
 import { EnvelopeInterceptor } from '../../common/envelope.interceptor.js';
 import { HttpErrorFilter } from '../../common/http-error.filter.js';
 
+// ── Response-shape types ──────────────────────────────────────────────────────
+
+type ProjectDto = {
+  id: string;
+  name: string;
+  timezone: string;
+  status: string;
+  founderId: string;
+  createdAt: string;
+  updatedAt: string;
+};
+type ProjectBody = { data: ProjectDto };
+type ProjectsBody = {
+  data: ProjectDto[];
+  meta: { pagination: { total: number; offset: number; limit: number } };
+};
+type ErrorBody = { errors: Array<{ code: string; message: string; field?: string }> };
+
 // ── Founder store ─────────────────────────────────────────────────────────────
 
 interface FounderRow {
@@ -91,13 +109,19 @@ function seedFounder(overrides: Partial<FounderRow> & { email: string }): Founde
   return row;
 }
 
-async function findFounder(where: { id?: string; email?: string; googleSub?: string }) {
+function findFounder(where: {
+  id?: string;
+  email?: string;
+  googleSub?: string;
+}): Promise<FounderRow | null> {
   for (const row of founderStore.values()) {
-    if (where.id && row.id === where.id) return row;
-    if (where.email && row.email.toLowerCase() === where.email.toLowerCase()) return row;
-    if (where.googleSub !== undefined && row.googleSub === where.googleSub) return row;
+    if (where.id && row.id === where.id) return Promise.resolve(row);
+    if (where.email && row.email.toLowerCase() === where.email.toLowerCase())
+      return Promise.resolve(row);
+    if (where.googleSub !== undefined && row.googleSub === where.googleSub)
+      return Promise.resolve(row);
   }
-  return null;
+  return Promise.resolve(null);
 }
 
 // ── Project helpers ───────────────────────────────────────────────────────────
@@ -118,21 +142,21 @@ function seedProject(
   return row;
 }
 
-async function createProject(data: {
+function createProject(data: {
   founderId: string;
   name: string;
   timezone: string;
 }): Promise<ProjectRow> {
-  return seedProject(data);
+  return Promise.resolve(seedProject(data));
 }
 
-async function findManyProjects(opts: {
+function findManyProjects(opts: {
   where: { founderId: string };
   skip?: number;
   take?: number;
   orderBy?: { createdAt: 'asc' | 'desc' };
 }): Promise<ProjectRow[]> {
-  let results = Array.from(projectStore.values()).filter(
+  const results = Array.from(projectStore.values()).filter(
     (p) => p.founderId === opts.where.founderId,
   );
   if (opts.orderBy?.createdAt === 'asc') {
@@ -140,21 +164,22 @@ async function findManyProjects(opts: {
   }
   const skip = opts.skip ?? 0;
   const take = opts.take ?? results.length;
-  return results.slice(skip, skip + take);
+  return Promise.resolve(results.slice(skip, skip + take));
 }
 
-async function countProjects(opts: { where: { founderId: string } }): Promise<number> {
-  return Array.from(projectStore.values()).filter((p) => p.founderId === opts.where.founderId)
-    .length;
+function countProjects(opts: { where: { founderId: string } }): Promise<number> {
+  return Promise.resolve(
+    Array.from(projectStore.values()).filter((p) => p.founderId === opts.where.founderId).length,
+  );
 }
 
-async function findFirstProject(opts: {
+function findFirstProject(opts: {
   where: { id: string; founderId: string };
 }): Promise<ProjectRow | null> {
-  return (
+  return Promise.resolve(
     Array.from(projectStore.values()).find(
       (p) => p.id === opts.where.id && p.founderId === opts.where.founderId,
-    ) ?? null
+    ) ?? null,
   );
 }
 
@@ -164,10 +189,10 @@ function makeMockPrisma() {
   return {
     founder: {
       findUnique: jest.fn(
-        async ({ where }: { where: { id?: string; email?: string; googleSub?: string } }) =>
+        ({ where }: { where: { id?: string; email?: string; googleSub?: string } }) =>
           findFounder(where),
       ),
-      create: jest.fn(async ({ data }: { data: Partial<FounderRow> }) => {
+      create: jest.fn(({ data }: { data: Partial<FounderRow> }) => {
         const row: FounderRow = {
           id: data.id ?? nextId(),
           email: data.email!,
@@ -181,33 +206,31 @@ function makeMockPrisma() {
           updatedAt: new Date(),
         };
         founderStore.set(row.id, row);
-        return row;
+        return Promise.resolve(row);
       }),
-      update: jest.fn(
-        async ({ where, data }: { where: { id: string }; data: Partial<FounderRow> }) => {
-          const existing = founderStore.get(where.id);
-          if (!existing) throw new Error(`Founder ${where.id} not found`);
-          const updated: FounderRow = { ...existing, ...data, updatedAt: new Date() };
-          founderStore.set(where.id, updated);
-          return updated;
-        },
-      ),
+      update: jest.fn(({ where, data }: { where: { id: string }; data: Partial<FounderRow> }) => {
+        const existing = founderStore.get(where.id);
+        if (!existing) throw new Error(`Founder ${where.id} not found`);
+        const updated: FounderRow = { ...existing, ...data, updatedAt: new Date() };
+        founderStore.set(where.id, updated);
+        return Promise.resolve(updated);
+      }),
     },
     project: {
-      create: jest.fn(async ({ data }: { data: { founderId: string; name: string; timezone: string } }) =>
+      create: jest.fn(({ data }: { data: { founderId: string; name: string; timezone: string } }) =>
         createProject(data),
       ),
       findMany: jest.fn(
-        async (opts: {
+        (opts: {
           where: { founderId: string };
           skip?: number;
           take?: number;
           orderBy?: { createdAt: 'asc' | 'desc' };
         }) => findManyProjects(opts),
       ),
-      count: jest.fn(async (opts: { where: { founderId: string } }) => countProjects(opts)),
-      findFirst: jest.fn(
-        async (opts: { where: { id: string; founderId: string } }) => findFirstProject(opts),
+      count: jest.fn((opts: { where: { founderId: string } }) => countProjects(opts)),
+      findFirst: jest.fn((opts: { where: { id: string; founderId: string } }) =>
+        findFirstProject(opts),
       ),
     },
     onModuleInit: jest.fn().mockResolvedValue(undefined),
@@ -291,53 +314,51 @@ describe('Projects (e2e)', () => {
     resetStores();
     // Re-wire mock implementations after store reset
     mockPrisma.founder.findUnique.mockImplementation(
-      async ({ where }: { where: { id?: string; email?: string; googleSub?: string } }) =>
+      ({ where }: { where: { id?: string; email?: string; googleSub?: string } }) =>
         findFounder(where),
     );
-    mockPrisma.founder.create.mockImplementation(
-      async ({ data }: { data: Partial<FounderRow> }) => {
-        const row: FounderRow = {
-          id: data.id ?? nextId(),
-          email: data.email!,
-          passwordHash: data.passwordHash ?? null,
-          googleSub: data.googleSub ?? null,
-          name: data.name ?? null,
-          avatarUrl: data.avatarUrl ?? null,
-          status: data.status ?? 'active',
-          lastLoginAt: null,
-          createdAt: new Date(),
-          updatedAt: new Date(),
-        };
-        founderStore.set(row.id, row);
-        return row;
-      },
-    );
+    mockPrisma.founder.create.mockImplementation(({ data }: { data: Partial<FounderRow> }) => {
+      const row: FounderRow = {
+        id: data.id ?? nextId(),
+        email: data.email!,
+        passwordHash: data.passwordHash ?? null,
+        googleSub: data.googleSub ?? null,
+        name: data.name ?? null,
+        avatarUrl: data.avatarUrl ?? null,
+        status: data.status ?? 'active',
+        lastLoginAt: null,
+        createdAt: new Date(),
+        updatedAt: new Date(),
+      };
+      founderStore.set(row.id, row);
+      return Promise.resolve(row);
+    });
     mockPrisma.founder.update.mockImplementation(
-      async ({ where, data }: { where: { id: string }; data: Partial<FounderRow> }) => {
+      ({ where, data }: { where: { id: string }; data: Partial<FounderRow> }) => {
         const existing = founderStore.get(where.id);
         if (!existing) throw new Error(`Founder ${where.id} not found`);
         const updated: FounderRow = { ...existing, ...data, updatedAt: new Date() };
         founderStore.set(where.id, updated);
-        return updated;
+        return Promise.resolve(updated);
       },
     );
     mockPrisma.project.create.mockImplementation(
-      async ({ data }: { data: { founderId: string; name: string; timezone: string } }) =>
+      ({ data }: { data: { founderId: string; name: string; timezone: string } }) =>
         createProject(data),
     );
     mockPrisma.project.findMany.mockImplementation(
-      async (opts: {
+      (opts: {
         where: { founderId: string };
         skip?: number;
         take?: number;
         orderBy?: { createdAt: 'asc' | 'desc' };
       }) => findManyProjects(opts),
     );
-    mockPrisma.project.count.mockImplementation(
-      async (opts: { where: { founderId: string } }) => countProjects(opts),
+    mockPrisma.project.count.mockImplementation((opts: { where: { founderId: string } }) =>
+      countProjects(opts),
     );
     mockPrisma.project.findFirst.mockImplementation(
-      async (opts: { where: { id: string; founderId: string } }) => findFirstProject(opts),
+      (opts: { where: { id: string; founderId: string } }) => findFirstProject(opts),
     );
   });
 
@@ -355,8 +376,9 @@ describe('Projects (e2e)', () => {
         .send({ name: 'My Project', timezone: 'America/New_York' })
         .expect(201);
 
-      expect(res.body).toHaveProperty('data');
-      const data = res.body.data as Record<string, unknown>;
+      const postBody = res.body as ProjectBody;
+      expect(postBody).toHaveProperty('data');
+      const data = postBody.data as Record<string, unknown>;
       expect(data).toHaveProperty('id');
       expect(data).toHaveProperty('name', 'My Project');
       expect(data).toHaveProperty('timezone', 'America/New_York');
@@ -385,8 +407,9 @@ describe('Projects (e2e)', () => {
         .send({ name: 'My Project', timezone: 'Not/A/Zone' })
         .expect(400);
 
-      expect(res.body).toHaveProperty('errors');
-      expect(Array.isArray(res.body.errors)).toBe(true);
+      const errBody = res.body as ErrorBody;
+      expect(errBody).toHaveProperty('errors');
+      expect(Array.isArray(errBody.errors)).toBe(true);
     });
 
     it('returns 400 for missing name (empty string)', async () => {
@@ -419,12 +442,12 @@ describe('Projects (e2e)', () => {
         .set('Authorization', `Bearer ${token}`)
         .expect(200);
 
-      expect(res.body).toHaveProperty('data');
-      expect(Array.isArray(res.body.data)).toBe(true);
-      expect(res.body.data).toHaveLength(2);
-      expect(res.body).toHaveProperty('meta');
-      const meta = res.body.meta as { pagination: { total: number; offset: number; limit: number } };
-      expect(meta.pagination).toMatchObject({ total: 2, offset: 0, limit: 20 });
+      const listBody = res.body as ProjectsBody;
+      expect(listBody).toHaveProperty('data');
+      expect(Array.isArray(listBody.data)).toBe(true);
+      expect(listBody.data).toHaveLength(2);
+      expect(listBody).toHaveProperty('meta');
+      expect(listBody.meta.pagination).toMatchObject({ total: 2, offset: 0, limit: 20 });
     });
 
     it('returns only the caller projects (two founders, two projects each)', async () => {
@@ -444,14 +467,14 @@ describe('Projects (e2e)', () => {
         .set('Authorization', `Bearer ${tokenA}`)
         .expect(200);
 
-      expect(res.body.data).toHaveLength(2);
-      const names = (res.body.data as Array<{ name: string }>).map((p) => p.name);
+      const twoFoundersBody = res.body as ProjectsBody;
+      expect(twoFoundersBody.data).toHaveLength(2);
+      const names = twoFoundersBody.data.map((p) => p.name);
       expect(names).toContain('A1');
       expect(names).toContain('A2');
       expect(names).not.toContain('B1');
       expect(names).not.toContain('B2');
-      const meta = res.body.meta as { pagination: { total: number } };
-      expect(meta.pagination.total).toBe(2);
+      expect(twoFoundersBody.meta.pagination.total).toBe(2);
     });
 
     it('returns 401 without JWT', async () => {
@@ -474,8 +497,9 @@ describe('Projects (e2e)', () => {
         .set('Authorization', `Bearer ${token}`)
         .expect(200);
 
-      expect(res.body).toHaveProperty('data');
-      const data = res.body.data as Record<string, unknown>;
+      const getBody = res.body as ProjectBody;
+      expect(getBody).toHaveProperty('data');
+      const data = getBody.data as Record<string, unknown>;
       expect(data).toHaveProperty('id', project.id);
       expect(data).toHaveProperty('name', 'Owned');
     });
@@ -493,7 +517,7 @@ describe('Projects (e2e)', () => {
         .set('Authorization', `Bearer ${tokenA}`)
         .expect(404);
 
-      expect(res.body).toHaveProperty('errors');
+      expect(res.body as ErrorBody).toHaveProperty('errors');
     });
 
     it('returns 400 for malformed UUID (ParseUUIDPipe)', async () => {

@@ -33,7 +33,12 @@ export function Register() {
           <p className="mt-1 text-sm text-gray-500">AI Revenue Manager</p>
         </div>
 
-        <form onSubmit={(e) => { void handleSubmit(e); }} className="space-y-4">
+        <form
+          onSubmit={(e) => {
+            void handleSubmit(e);
+          }}
+          className="space-y-4"
+        >
           <div>
             <label htmlFor="name" className="block text-sm font-medium text-gray-700">
               Name <span className="text-gray-400">(optional)</span>

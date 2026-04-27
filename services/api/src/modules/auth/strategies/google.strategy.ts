@@ -30,11 +30,7 @@ export class GoogleStrategy extends PassportStrategy(Strategy, 'google') {
     this.configured = configured;
   }
 
-  validate(
-    _accessToken: string,
-    _refreshToken: string,
-    profile: Profile,
-  ): GoogleProfile {
+  validate(_accessToken: string, _refreshToken: string, profile: Profile): GoogleProfile {
     if (!this.configured) {
       throw new UnauthorizedException('Google OAuth not configured');
     }
