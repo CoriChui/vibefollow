@@ -13,6 +13,8 @@
     "test": "turbo run test",
     "format": "prettier --write \"**/*.{ts,tsx,json,yml,yaml}\"",
     "format:check": "prettier --check \"**/*.{ts,tsx,json,yml,yaml}\"",
+    "dev:api": "pnpm --filter @ai-revenue-manager/api dev",
+    "dev:web": "pnpm --filter @ai-revenue-manager/web dev",
     "generate:env": "pnpm --filter @ai-revenue-manager/shared build && tsx scripts/generate-env-example.ts",
     "prepare": "husky"
   },

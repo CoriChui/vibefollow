@@ -1,0 +1,81 @@
+import { z } from 'zod';
+
+const hexKey64 = /^[a-f0-9]{64}$/i;
+
+const baseSchema = z.object({
+  NODE_ENV: z.enum(['development', 'test', 'production']).default('development'),
+  PORT: z.coerce.number().int().default(4730),
+
+  // Database
+  DATABASE_URL: z.string().url(),
+
+  // Auth
+  JWT_SECRET: z.string().min(32),
+  JWT_EXPIRY: z.string().default('7d'),
+  GOOGLE_CLIENT_ID: z.string().optional(),
+  GOOGLE_CLIENT_SECRET: z.string().optional(),
+
+  // Stripe
+  STRIPE_SECRET_KEY: z.string().optional(),
+  STRIPE_WEBHOOK_SECRET: z.string().optional(),
+
+  // AI providers
+  ANTHROPIC_API_KEY: z.string().min(1),
+  OPENAI_API_KEY: z.string().min(1),
+
+  // Encryption: 32-byte hex = 64 hex chars
+  ENCRYPTION_KEY: z
+    .string()
+    .regex(hexKey64, 'ENCRYPTION_KEY must be a 64-character hex string (32 bytes)'),
+
+  // Email — at least one must be set in production (enforced via superRefine)
+  POSTMARK_SERVER_TOKEN: z.string().optional(),
+  POSTMARK_INBOUND_TOKEN: z.string().optional(),
+  RESEND_API_KEY: z.string().optional(),
+  AWS_ACCESS_KEY_ID: z.string().optional(),
+  AWS_SECRET_ACCESS_KEY: z.string().optional(),
+  AWS_SES_REGION: z.string().optional(),
+  SENDGRID_INBOUND_VERIFY: z.string().optional(),
+
+  // Server
+  FRONTEND_URL: z.string().url().default('http://localhost:4731'),
+  LOG_LEVEL: z.string().default('log'),
+
+  // Frontend
+  VITE_API_URL: z.string().url().default('http://localhost:4730/api'),
+  VITE_GOOGLE_CLIENT_ID: z.string().optional(),
+
+  // Redis
+  REDIS_URL: z.string().url().default('redis://localhost:55379'),
+
+  // Docker Compose postgres password (optional at runtime)
+  POSTGRES_PASSWORD: z.string().optional(),
+});
+
+const envSchema = baseSchema.superRefine((val, ctx) => {
+  if (val.NODE_ENV === 'production') {
+    const hasEmailProvider =
+      !!val.POSTMARK_SERVER_TOKEN || !!val.RESEND_API_KEY || !!val.AWS_ACCESS_KEY_ID;
+    if (!hasEmailProvider) {
+      ctx.addIssue({
+        code: z.ZodIssueCode.custom,
+        path: ['POSTMARK_SERVER_TOKEN'],
+        message:
+          'In production, at least one of POSTMARK_SERVER_TOKEN, RESEND_API_KEY, or AWS_ACCESS_KEY_ID must be set.',
+      });
+    }
+  }
+});
+
+export type Env = z.infer<typeof baseSchema>;
+
+export function parseEnv(raw: Record<string, unknown>): Env {
+  const result = envSchema.safeParse(raw);
+  if (!result.success) {
+    const messages = result.error.errors
+      .map((e) => `  ${e.path.join('.')}: ${e.message}`)
+      .join('\n');
+    throw new Error(`Environment validation failed:\n${messages}`);
+  }
+  return result.data;
+}
