@@ -1,4 +1,4 @@
-updated_at: 2026-04-27T16:01:30Z
+updated_at: 2026-04-27T16:13:07Z
 focus:
   release: '2026-04-24-foundations'
   feature: '03-api-key-and-ingest-api'
@@ -16,5 +16,5 @@ releases:
 session:
   run_active: false
   run_started_at: null
-  last_action: "Task 3/5 complete: task-02-api-key-module-issuance-revocation @ 50611d7 (ApiKeyModule with sk_xxx issuance + revoke; 12 unit + 7 e2e tests pass)"
-  resume: "Phase 3: spawning task 4/5 (task-04-ingest-controller-with-guard-and-bullmq-enqueue)"
+  last_action: "Task 4/5 complete: task-04-ingest-controller-with-guard-and-bullmq-enqueue @ 7cf64a5 (IngestController + ApiKeyGuard + BullMQ enqueue; HttpErrorFilter envelope passthrough fix; 7 unit + 13 e2e tests pass)"
+  resume: "Phase 3: spawning task 5/5 (task-05-ingest-worker-and-geoip) — final task"
