@@ -3,10 +3,10 @@ name: lifecycle-profile
 title: 'Lifecycle State Machine, Key Actions & Engagement Scoring'
 release: '2026-04-24-foundations'
 created_at: 2026-04-25T15:00:00Z
-updated_at: 2026-04-27T18:50:30Z
-status: verifying
+updated_at: 2026-04-27T18:48:36Z
+status: completed
 started_at: 2026-04-27T17:45:56Z
-completed_at: null
+completed_at: 2026-04-27T18:48:36Z
 bypass_reason: null
 bypass_from_status: null
 run_failure_count: 0
@@ -27,11 +27,11 @@ tasks:
   total: 5
   completed: 5
   completed_ids:
-    - "prisma-key-action-and-migration@0f92622"
-    - "key-actions-crud-module@a32e166"
-    - "lifecycle-service-recompute@7e98766"
-    - "lifecycle-at-risk-sweeper-cron@157a5dc"
-    - "tracked-user-profile-endpoint@02c4be0"
+    - 'prisma-key-action-and-migration@0f92622'
+    - 'key-actions-crud-module@a32e166'
+    - 'lifecycle-service-recompute@7e98766'
+    - 'lifecycle-at-risk-sweeper-cron@157a5dc'
+    - 'tracked-user-profile-endpoint@02c4be0'
   current: null
 goal: |
   Turn the raw `TrackedUser` + `Event` stream from feature 03 into a decision-grade profile. Own

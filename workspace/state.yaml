@@ -1,7 +1,7 @@
-updated_at: 2026-04-27T18:50:30Z
+updated_at: 2026-04-27T18:48:36Z
 focus:
   release: '2026-04-24-foundations'
-  feature: '04-lifecycle-profile'
+  feature: null
 releases:
   - id: '2026-04-24-foundations'
     slug: 'foundations'
@@ -11,10 +11,10 @@ releases:
       locked: false
     progress:
       features_total: 10
-      features_completed: 3
-      percentage: 30
+      features_completed: 4
+      percentage: 40
 session:
   run_active: false
   run_started_at: null
-  last_action: "Phase 4 hook gate passed @ 02c4be0 (5 manual lint fixes for unsafe-assignment + require-await; commit-msg line-length fix)"
-  resume: "Phase 5: spawning verify agent (haiku)"
+  last_action: 'Feature 04-lifecycle-profile completed and merged into main (87fafb7); 4/10 features done'
+  resume: 'Next pending feature: 05-knowledge-base. Run /yolo:feature start 05 or /yolo:release run.'
