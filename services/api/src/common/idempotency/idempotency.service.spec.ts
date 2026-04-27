@@ -10,13 +10,10 @@ describe('IdempotencyService', () => {
   let redisMock: Redis;
 
   beforeEach(async () => {
-    redisMock = new IORedisMock() as unknown as Redis;
+    redisMock = new IORedisMock();
 
     const module: TestingModule = await Test.createTestingModule({
-      providers: [
-        IdempotencyService,
-        { provide: REDIS_CLIENT, useValue: redisMock },
-      ],
+      providers: [IdempotencyService, { provide: REDIS_CLIENT, useValue: redisMock }],
     }).compile();
 
     service = module.get<IdempotencyService>(IdempotencyService);

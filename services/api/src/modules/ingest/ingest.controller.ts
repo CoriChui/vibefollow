@@ -37,7 +37,7 @@ export class IngestController {
     @Req() req: Request & { project: Project; apiKey: ApiKey },
     @Body(new ZodValidationPipe(EventCreateSchema)) body: EventCreateDto,
   ): Promise<{ data: { accepted: boolean } }> {
-    const ip = (req.ip ?? null) as string | null;
+    const ip = req.ip ?? null;
     await this.ingest.enqueueEvent(req.project.id, ip, body);
     return { data: { accepted: true } };
   }
@@ -48,7 +48,7 @@ export class IngestController {
     @Req() req: Request & { project: Project; apiKey: ApiKey },
     @Body(new ZodValidationPipe(BatchEventCreateSchema)) body: BatchEventCreateDto,
   ): Promise<{ data: { accepted: boolean } }> {
-    const ip = (req.ip ?? null) as string | null;
+    const ip = req.ip ?? null;
     await this.ingest.enqueueBatch(req.project.id, ip, body);
     return { data: { accepted: true } };
   }

@@ -9,7 +9,11 @@ import { getQueueToken } from '@nestjs/bullmq';
 import { QueueName } from '../../queues/queue-names.js';
 import { IdempotencyService } from '../../common/idempotency/idempotency.service.js';
 import { IngestService } from './ingest.service.js';
-import type { TrackedUserUpsertDto, EventCreateDto, BatchEventCreateDto } from '@ai-revenue-manager/shared';
+import type {
+  TrackedUserUpsertDto,
+  EventCreateDto,
+  BatchEventCreateDto,
+} from '@ai-revenue-manager/shared';
 
 // ── Mocks ─────────────────────────────────────────────────────────────────────
 

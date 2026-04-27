@@ -166,8 +166,11 @@ describe('ApiKeyService', () => {
     it('NotFoundException response includes errors array with code api_key_not_found', async () => {
       prisma.apiKey.updateMany.mockResolvedValue({ count: 0 });
 
+      const errorsMatch: unknown = expect.arrayContaining([
+        expect.objectContaining({ code: 'api_key_not_found' }),
+      ]);
       await expect(service.revoke(FAKE_PROJECT_ID, FAKE_API_KEY_ID)).rejects.toMatchObject({
-        response: { errors: expect.arrayContaining([expect.objectContaining({ code: 'api_key_not_found' })]) },
+        response: { errors: errorsMatch },
       });
     });
 

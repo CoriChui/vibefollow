@@ -15,8 +15,8 @@ export function generateApiKey(): string {
       buf = randomBytes(64);
       i = 0;
     }
-    const b = buf[i++]!;
-    if (b < 248) out.push(ALPHABET[b % 62]!);
+    const b = buf[i++];
+    if (b < 248) out.push(ALPHABET[b % 62]);
   }
   return `sk_${out.join('')}`;
 }

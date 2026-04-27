@@ -37,9 +37,9 @@ export class IngestService {
           ],
         });
       }
-      return dt.toUTC().toISO()!;
+      return dt.toUTC().toISO();
     }
-    return DateTime.utc().toISO()!;
+    return DateTime.utc().toISO();
   }
 
   async enqueueUserUpsert(projectId: string, dto: TrackedUserUpsertDto): Promise<void> {

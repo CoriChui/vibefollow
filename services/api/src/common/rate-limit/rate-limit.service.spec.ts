@@ -1,7 +1,11 @@
 import { Test, TestingModule } from '@nestjs/testing';
 import IORedisMock from 'ioredis-mock';
 import type { Redis } from 'ioredis';
-import { RateLimitService, RATE_LIMIT_PER_MINUTE, RATE_LIMIT_WINDOW_TTL_SECONDS } from './rate-limit.service.js';
+import {
+  RateLimitService,
+  RATE_LIMIT_PER_MINUTE,
+  RATE_LIMIT_WINDOW_TTL_SECONDS,
+} from './rate-limit.service.js';
 import { REDIS_CLIENT } from '../redis/redis.tokens.js';
 
 describe('RateLimitService', () => {
@@ -9,13 +13,10 @@ describe('RateLimitService', () => {
   let redisMock: Redis;
 
   beforeEach(async () => {
-    redisMock = new IORedisMock() as unknown as Redis;
+    redisMock = new IORedisMock();
 
     const module: TestingModule = await Test.createTestingModule({
-      providers: [
-        RateLimitService,
-        { provide: REDIS_CLIENT, useValue: redisMock },
-      ],
+      providers: [RateLimitService, { provide: REDIS_CLIENT, useValue: redisMock }],
     }).compile();
 
     service = module.get<RateLimitService>(RateLimitService);

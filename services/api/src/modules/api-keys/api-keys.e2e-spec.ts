@@ -205,7 +205,9 @@ function findManyApiKeys(opts: {
         const out: Partial<ApiKeyRow> = {};
         for (const [key, included] of Object.entries(opts.select!)) {
           if (included)
-            (out as Record<string, unknown>)[key] = (row as unknown as Record<string, unknown>)[key];
+            (out as Record<string, unknown>)[key] = (row as unknown as Record<string, unknown>)[
+              key
+            ];
         }
         return out;
       }),
@@ -261,10 +263,12 @@ function makeMockPrisma() {
       }),
     },
     project: {
-      create: jest.fn(({ data }: { data: { founderId: string; name: string; timezone: string } }) => {
-        const row = seedProject(data);
-        return Promise.resolve(row);
-      }),
+      create: jest.fn(
+        ({ data }: { data: { founderId: string; name: string; timezone: string } }) => {
+          const row = seedProject(data);
+          return Promise.resolve(row);
+        },
+      ),
       findMany: jest.fn(
         (opts: {
           where: { founderId: string };
@@ -421,15 +425,15 @@ describe('ApiKeys (e2e)', () => {
       ({ data }: { data: { founderId: string; name: string; timezone: string } }) =>
         Promise.resolve(seedProject(data)),
     );
-    mockPrisma.project.findMany.mockImplementation(
-      (opts: { where: { founderId: string } }) =>
-        Promise.resolve(
-          Array.from(projectStore.values()).filter((p) => p.founderId === opts.where.founderId),
-        ),
+    mockPrisma.project.findMany.mockImplementation((opts: { where: { founderId: string } }) =>
+      Promise.resolve(
+        Array.from(projectStore.values()).filter((p) => p.founderId === opts.where.founderId),
+      ),
     );
     mockPrisma.project.count.mockImplementation((opts: { where: { founderId: string } }) =>
       Promise.resolve(
-        Array.from(projectStore.values()).filter((p) => p.founderId === opts.where.founderId).length,
+        Array.from(projectStore.values()).filter((p) => p.founderId === opts.where.founderId)
+          .length,
       ),
     );
     mockPrisma.project.findFirst.mockImplementation(

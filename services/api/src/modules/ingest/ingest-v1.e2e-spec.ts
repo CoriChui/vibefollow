@@ -20,10 +20,8 @@ import { Injectable, RequestMethod, ValidationPipe } from '@nestjs/common';
 import { PassportStrategy } from '@nestjs/passport';
 import { Strategy } from 'passport-google-oauth20';
 import { Test, TestingModule } from '@nestjs/testing';
-import { INestApplication } from '@nestjs/common';
 import { NestExpressApplication } from '@nestjs/platform-express';
 import request from 'supertest';
-import type { Server } from 'http';
 import { ApiKeyStatus } from '@prisma/client';
 import IORedisMock from 'ioredis-mock';
 import type { Redis } from 'ioredis';
@@ -280,13 +278,7 @@ function makeMockPrisma() {
         },
       ),
       findUnique: jest.fn(
-        ({
-          where,
-          include,
-        }: {
-          where: { keyHash: string };
-          include?: { project?: boolean };
-        }) => {
+        ({ where, include }: { where: { keyHash: string }; include?: { project?: boolean } }) => {
           const row = findApiKeyByHash(where.keyHash);
           if (!row) return Promise.resolve(null);
           if (include?.project) {
@@ -297,10 +289,7 @@ function makeMockPrisma() {
         },
       ),
       updateMany: jest.fn(
-        (opts: {
-          where: { id: string; projectId: string };
-          data: Partial<ApiKeyRow>;
-        }) => {
+        (opts: { where: { id: string; projectId: string }; data: Partial<ApiKeyRow> }) => {
           const row = apiKeyStore.get(opts.where.id);
           if (!row || row.projectId !== opts.where.projectId) {
             return Promise.resolve({ count: 0 });
@@ -371,7 +360,7 @@ describe('Ingest v1 (e2e)', () => {
   beforeAll(async () => {
     resetStores();
     mockPrisma = makeMockPrisma();
-    redisClient = new IORedisMock() as unknown as Redis;
+    redisClient = new IORedisMock();
 
     const moduleRef: TestingModule = await Test.createTestingModule({
       imports: [AppModule],
@@ -449,11 +438,10 @@ describe('Ingest v1 (e2e)', () => {
       ({ data }: { data: { founderId: string; name: string; timezone: string } }) =>
         Promise.resolve(seedProject(data)),
     );
-    mockPrisma.project.findMany.mockImplementation(
-      (opts: { where: { founderId: string } }) =>
-        Promise.resolve(
-          Array.from(projectStore.values()).filter((p) => p.founderId === opts.where.founderId),
-        ),
+    mockPrisma.project.findMany.mockImplementation((opts: { where: { founderId: string } }) =>
+      Promise.resolve(
+        Array.from(projectStore.values()).filter((p) => p.founderId === opts.where.founderId),
+      ),
     );
     mockPrisma.project.count.mockImplementation((opts: { where: { founderId: string } }) =>
       Promise.resolve(
@@ -465,26 +453,16 @@ describe('Ingest v1 (e2e)', () => {
       (opts: { where: { id: string; founderId: string } }) => findFirstProject(opts),
     );
     mockPrisma.apiKey.create.mockImplementation(
-      ({
-        data,
-      }: {
-        data: { projectId: string; name: string; keyHash: string; last4: string };
-      }) => Promise.resolve(seedApiKey(data)),
+      ({ data }: { data: { projectId: string; name: string; keyHash: string; last4: string } }) =>
+        Promise.resolve(seedApiKey(data)),
     );
-    mockPrisma.apiKey.findMany.mockImplementation(
-      (opts: { where: { projectId: string } }) =>
-        Promise.resolve(
-          Array.from(apiKeyStore.values()).filter((k) => k.projectId === opts.where.projectId),
-        ),
+    mockPrisma.apiKey.findMany.mockImplementation((opts: { where: { projectId: string } }) =>
+      Promise.resolve(
+        Array.from(apiKeyStore.values()).filter((k) => k.projectId === opts.where.projectId),
+      ),
     );
     mockPrisma.apiKey.findUnique.mockImplementation(
-      ({
-        where,
-        include,
-      }: {
-        where: { keyHash: string };
-        include?: { project?: boolean };
-      }) => {
+      ({ where, include }: { where: { keyHash: string }; include?: { project?: boolean } }) => {
         const row = findApiKeyByHash(where.keyHash);
         if (!row) return Promise.resolve(null);
         if (include?.project) {
@@ -522,7 +500,7 @@ describe('Ingest v1 (e2e)', () => {
 
   describe('POST /v1/users', () => {
     it('returns 401 without Authorization header', async () => {
-      const server = app.getHttpServer() as Server;
+      const server = app.getHttpServer();
       const res = await request(server)
         .post('/v1/users')
         .send({ external_user_id: 'user-1' })
@@ -533,7 +511,7 @@ describe('Ingest v1 (e2e)', () => {
     });
 
     it('returns 401 with malformed Bearer token (no sk_ prefix)', async () => {
-      const server = app.getHttpServer() as Server;
+      const server = app.getHttpServer();
       const res = await request(server)
         .post('/v1/users')
         .set('Authorization', 'Bearer xyz_notanactualkey')
@@ -549,7 +527,7 @@ describe('Ingest v1 (e2e)', () => {
       const revokedRow = { ...seedApiKey_, status: ApiKeyStatus.revoked };
       apiKeyStore.set(revokedRow.id, revokedRow);
 
-      const server = app.getHttpServer() as Server;
+      const server = app.getHttpServer();
       const res = await request(server)
         .post('/v1/users')
         .set('Authorization', bearerHeader())
@@ -565,7 +543,7 @@ describe('Ingest v1 (e2e)', () => {
       const pausedProject = { ...seedProject_, status: 'paused_manual' as const };
       projectStore.set(pausedProject.id, pausedProject);
 
-      const server = app.getHttpServer() as Server;
+      const server = app.getHttpServer();
       const res = await request(server)
         .post('/v1/users')
         .set('Authorization', bearerHeader())
@@ -577,7 +555,7 @@ describe('Ingest v1 (e2e)', () => {
     });
 
     it('returns 202 with valid active key on active project', async () => {
-      const server = app.getHttpServer() as Server;
+      const server = app.getHttpServer();
       const res = await request(server)
         .post('/v1/users')
         .set('Authorization', bearerHeader())
@@ -597,7 +575,7 @@ describe('Ingest v1 (e2e)', () => {
 
   describe('POST /v1/events', () => {
     it('returns 202 and enqueues event', async () => {
-      const server = app.getHttpServer() as Server;
+      const server = app.getHttpServer();
       const res = await request(server)
         .post('/v1/events')
         .set('Authorization', bearerHeader())
@@ -618,7 +596,7 @@ describe('Ingest v1 (e2e)', () => {
     });
 
     it('deduplicates: second identical event returns 202 but queue.add NOT called again', async () => {
-      const server = app.getHttpServer() as Server;
+      const server = app.getHttpServer();
       const eventPayload = {
         external_user_id: 'user-1',
         name: 'page_viewed',
@@ -644,7 +622,7 @@ describe('Ingest v1 (e2e)', () => {
     });
 
     it('enqueues event with no body.timestamp (server-generated occurredAt)', async () => {
-      const server = app.getHttpServer() as Server;
+      const server = app.getHttpServer();
       const res = await request(server)
         .post('/v1/events')
         .set('Authorization', bearerHeader())
@@ -667,7 +645,7 @@ describe('Ingest v1 (e2e)', () => {
         timestamp: `2024-01-01T00:00:${String(i % 60).padStart(2, '0')}+00:00`,
       }));
 
-      const server = app.getHttpServer() as Server;
+      const server = app.getHttpServer();
       const res = await request(server)
         .post('/v1/events/batch')
         .set('Authorization', bearerHeader())
@@ -685,7 +663,7 @@ describe('Ingest v1 (e2e)', () => {
         name: 'test_event',
       }));
 
-      const server = app.getHttpServer() as Server;
+      const server = app.getHttpServer();
       const res = await request(server)
         .post('/v1/events/batch')
         .set('Authorization', bearerHeader())
@@ -701,7 +679,7 @@ describe('Ingest v1 (e2e)', () => {
 
   describe('Rate limiting', () => {
     it('returns 429 after exceeding 1000 req/min and sets rate limit headers', async () => {
-      const server = app.getHttpServer() as Server;
+      const server = app.getHttpServer();
 
       // Pre-seed the rate limit counter to 999 via Redis
       const minuteEpoch = Math.floor(Date.now() / 60000);
@@ -736,12 +714,12 @@ describe('Ingest v1 (e2e)', () => {
 
   describe('Regression: global /api prefix', () => {
     it('GET /api/health still returns 200', async () => {
-      const server = app.getHttpServer() as Server;
+      const server = app.getHttpServer();
       await request(server).get('/api/health').expect(200);
     });
 
     it('GET /api/v1/users returns 404 (confirms /v1 is NOT mounted under /api)', async () => {
-      const server = app.getHttpServer() as Server;
+      const server = app.getHttpServer();
       await request(server).get('/api/v1/users').expect(404);
     });
   });

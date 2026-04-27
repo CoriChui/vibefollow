@@ -14,9 +14,7 @@ export class ApiKeyGuard implements CanActivate {
   constructor(private readonly apiKeys: ApiKeyService) {}
 
   async canActivate(ctx: ExecutionContext): Promise<boolean> {
-    const req = ctx
-      .switchToHttp()
-      .getRequest<Request & { project?: Project; apiKey?: ApiKey }>();
+    const req = ctx.switchToHttp().getRequest<Request & { project?: Project; apiKey?: ApiKey }>();
 
     const auth = req.headers['authorization'];
     if (typeof auth !== 'string' || !auth.startsWith('Bearer ')) {
