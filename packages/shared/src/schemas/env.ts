@@ -14,6 +14,7 @@ const baseSchema = z.object({
   JWT_EXPIRY: z.string().default('7d'),
   GOOGLE_CLIENT_ID: z.string().optional(),
   GOOGLE_CLIENT_SECRET: z.string().optional(),
+  GOOGLE_CALLBACK_URL: z.string().url().default('http://localhost:4730/api/auth/google/callback'),
 
   // Stripe
   STRIPE_SECRET_KEY: z.string().optional(),
