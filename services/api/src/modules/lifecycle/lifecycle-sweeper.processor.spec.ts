@@ -31,10 +31,7 @@ describe('LifecycleSweeperProcessor', () => {
     prisma = makePrismaMock();
 
     const module: TestingModule = await Test.createTestingModule({
-      providers: [
-        LifecycleSweeperProcessor,
-        { provide: PrismaService, useValue: prisma },
-      ],
+      providers: [LifecycleSweeperProcessor, { provide: PrismaService, useValue: prisma }],
     }).compile();
 
     processor = module.get<LifecycleSweeperProcessor>(LifecycleSweeperProcessor);
@@ -53,7 +50,7 @@ describe('LifecycleSweeperProcessor', () => {
       expect(prisma.$executeRaw).toHaveBeenCalledTimes(1);
 
       // Inspect the tagged template literal args (TemplateStringsArray + interpolated values)
-      const rawCallArgs = (prisma.$executeRaw.mock.calls[0] as unknown[]);
+      const rawCallArgs = prisma.$executeRaw.mock.calls[0] as unknown[];
       // The first arg is the TemplateStringsArray; join its strings to check SQL structure
       const sqlStrings = (rawCallArgs[0] as TemplateStringsArray).join('');
       expect(sqlStrings).toMatch(/lifecycle_stage\s+IN\s+\('activated',\s*'converted'\)/);

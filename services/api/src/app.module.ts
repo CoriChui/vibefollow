@@ -16,6 +16,7 @@ import { ProjectsModule } from './modules/projects/projects.module.js';
 import { ApiKeysModule } from './modules/api-keys/api-keys.module.js';
 import { KeyActionsModule } from './modules/key-actions/key-actions.module.js';
 import { IngestModule } from './modules/ingest/ingest.module.js';
+import { TrackedUsersModule } from './modules/tracked-users/tracked-users.module.js';
 import { RedisModule } from './common/redis/redis.module.js';
 import { RateLimitModule } from './common/rate-limit/rate-limit.module.js';
 import { IdempotencyModule } from './common/idempotency/idempotency.module.js';
@@ -39,6 +40,7 @@ import { IdempotencyModule } from './common/idempotency/idempotency.module.js';
     ApiKeysModule,
     KeyActionsModule,
     IngestModule,
+    TrackedUsersModule,
   ],
   providers: [
     EnvelopeInterceptor,

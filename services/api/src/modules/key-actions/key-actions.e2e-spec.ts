@@ -553,9 +553,7 @@ describe('KeyActions (e2e)', () => {
       const project = seedProject({ founderId: founder.id, name: 'P', timezone: 'UTC' });
       const server = app.getHttpServer() as Server;
 
-      await request(server)
-        .get(`/api/projects/${project.id}/key-actions`)
-        .expect(401);
+      await request(server).get(`/api/projects/${project.id}/key-actions`).expect(401);
     });
 
     it('returns 401 on PATCH without JWT', async () => {
@@ -791,9 +789,9 @@ describe('KeyActions (e2e)', () => {
       expect(Array.isArray(body.data)).toBe(true);
       expect(body.data).toHaveLength(2);
       // Should be ordered by position asc
-      expect(body.data[0]!.position).toBeLessThanOrEqual(body.data[1]!.position);
-      expect(body.data[0]!.name).toBe('First');
-      expect(body.data[1]!.name).toBe('Second');
+      expect(body.data[0].position).toBeLessThanOrEqual(body.data[1].position);
+      expect(body.data[0].name).toBe('First');
+      expect(body.data[1].name).toBe('Second');
     });
   });
 

@@ -107,7 +107,7 @@ describe('KeyActionsService', () => {
         response: {
           errors: expect.arrayContaining([
             expect.objectContaining({ code: 'key_action_name_taken' }),
-          ]),
+          ]) as unknown[],
         },
       });
 
@@ -160,7 +160,7 @@ describe('KeyActionsService', () => {
         response: {
           errors: expect.arrayContaining([
             expect.objectContaining({ code: 'key_action_not_found' }),
-          ]),
+          ]) as unknown[],
         },
       });
     });
@@ -206,7 +206,7 @@ describe('KeyActionsService', () => {
         response: {
           errors: expect.arrayContaining([
             expect.objectContaining({ code: 'key_action_name_taken' }),
-          ]),
+          ]) as unknown[],
         },
       });
     });
@@ -218,17 +218,15 @@ describe('KeyActionsService', () => {
     it('resolves (returns void) when count >= 1', async () => {
       prisma.keyAction.deleteMany.mockResolvedValue({ count: 1 });
 
-      await expect(
-        service.delete(FAKE_PROJECT_ID, FAKE_KEY_ACTION_ID),
-      ).resolves.toBeUndefined();
+      await expect(service.delete(FAKE_PROJECT_ID, FAKE_KEY_ACTION_ID)).resolves.toBeUndefined();
     });
 
     it('throws NotFoundException when count is 0', async () => {
       prisma.keyAction.deleteMany.mockResolvedValue({ count: 0 });
 
-      await expect(
-        service.delete(FAKE_PROJECT_ID, FAKE_KEY_ACTION_ID),
-      ).rejects.toBeInstanceOf(NotFoundException);
+      await expect(service.delete(FAKE_PROJECT_ID, FAKE_KEY_ACTION_ID)).rejects.toBeInstanceOf(
+        NotFoundException,
+      );
     });
   });
 });

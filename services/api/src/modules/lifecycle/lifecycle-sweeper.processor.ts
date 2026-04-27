@@ -18,10 +18,10 @@ export class LifecycleSweeperProcessor extends WorkerHost {
   async process(job: Job): Promise<{ affectedRows: number; scannedAt: string }> {
     if (job.name !== 'at-risk-sweep') {
       this.logger.warn({ jobName: job.name }, 'Unknown job type — discarding');
-      return { affectedRows: 0, scannedAt: DateTime.utc().toISO()! };
+      return { affectedRows: 0, scannedAt: DateTime.utc().toISO() };
     }
 
-    const scannedAt = DateTime.utc().toISO()!;
+    const scannedAt = DateTime.utc().toISO();
 
     // Single SQL UPDATE — no N+1. Skips terminal states (only activated/converted promoted to at_risk).
     // INTERVAL cannot be parameterized as a regular value in Prisma raw SQL; use Prisma.raw for the constant.
