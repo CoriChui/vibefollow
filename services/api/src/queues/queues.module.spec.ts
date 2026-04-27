@@ -13,13 +13,18 @@ describe('QueueName enum', () => {
     expect(QueueName.DraftsDeadline).toBe('drafts-deadline');
   });
 
-  it('ALL_QUEUES contains exactly three entries', () => {
-    expect(ALL_QUEUES).toHaveLength(3);
+  it('Lifecycle resolves to the string "lifecycle"', () => {
+    expect(QueueName.Lifecycle).toBe('lifecycle');
   });
 
-  it('ALL_QUEUES contains all three queue name values', () => {
+  it('ALL_QUEUES contains exactly four entries', () => {
+    expect(ALL_QUEUES).toHaveLength(4);
+  });
+
+  it('ALL_QUEUES contains all four queue name values', () => {
     expect(ALL_QUEUES).toContain(QueueName.Ingest);
     expect(ALL_QUEUES).toContain(QueueName.TriggerRules);
     expect(ALL_QUEUES).toContain(QueueName.DraftsDeadline);
+    expect(ALL_QUEUES).toContain(QueueName.Lifecycle);
   });
 });
