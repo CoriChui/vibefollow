@@ -75,6 +75,7 @@ model Project {
   apiKeys      ApiKey[]
   trackedUsers TrackedUser[]
   events       Event[]
+  keyActions   KeyAction[]
 
   @@index([founderId])
   @@map("projects")
@@ -132,4 +133,23 @@ model Event {
   @@index([projectId, occurredAt])
   @@index([trackedUserId, occurredAt])
   @@map("events")
+}
+
+model KeyAction {
+  id            String   @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  projectId     String   @map("project_id") @db.Uuid
+  name          String
+  eventNames    String[] @map("event_names")
+  requiredCount Int      @default(1) @map("required_count")
+  weight        Int      @default(1)
+  position      Int      @default(0)
+  isConversion  Boolean  @default(false) @map("is_conversion")
+  createdAt     DateTime @default(now()) @map("created_at") @db.Timestamptz
+  updatedAt     DateTime @updatedAt @map("updated_at") @db.Timestamptz
+
+  project Project @relation(fields: [projectId], references: [id], onDelete: Cascade)
+
+  @@unique([projectId, name])
+  @@index([projectId])
+  @@map("key_actions")
 }
