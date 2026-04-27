@@ -1,4 +1,4 @@
-updated_at: 2026-04-28T10:35:00Z
+updated_at: 2026-04-28T11:00:00Z
 focus:
   release: '2026-04-24-foundations'
   feature: '05-knowledge-base'
@@ -16,5 +16,5 @@ releases:
 session:
   run_active: false
   run_started_at: null
-  last_action: 'Feature 05 task 3/5 complete (dd0bc90); next task kb-onboarding-import'
-  resume: 'Feature 05-knowledge-base 3/5 tasks done. Resume via /yolo:feature start 05.'
+  last_action: 'Feature 05 task 4/5 complete (88bf4f9); next task kb-prompt-caching-and-rag-wiring-doc'
+  resume: 'Feature 05-knowledge-base 4/5 tasks done. Resume via /yolo:feature start 05.'
