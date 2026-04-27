@@ -25,6 +25,25 @@ enum ProjectStatus {
   @@map("project_status")
 }
 
+enum ApiKeyStatus {
+  active
+  revoked
+
+  @@map("api_key_status")
+}
+
+enum LifecycleStage {
+  signed_up
+  onboarding
+  activated
+  converted
+  at_risk
+  churned
+  unsubscribed
+
+  @@map("lifecycle_stage")
+}
+
 model Founder {
   id           String        @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
   email        String        @unique @db.Citext
@@ -53,6 +72,64 @@ model Project {
 
   founder Founder @relation(fields: [founderId], references: [id], onDelete: Cascade)
 
+  apiKeys      ApiKey[]
+  trackedUsers TrackedUser[]
+  events       Event[]
+
   @@index([founderId])
   @@map("projects")
+}
+
+model ApiKey {
+  id        String       @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  projectId String       @map("project_id") @db.Uuid
+  name      String
+  keyHash   String       @unique @map("key_hash")
+  last4     String       @map("last_4")
+  status    ApiKeyStatus @default(active)
+  createdAt DateTime     @default(now()) @map("created_at") @db.Timestamptz
+  revokedAt DateTime?    @map("revoked_at") @db.Timestamptz
+
+  project Project @relation(fields: [projectId], references: [id], onDelete: Cascade)
+
+  @@index([projectId])
+  @@map("api_keys")
+}
+
+model TrackedUser {
+  id             String         @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  projectId      String         @map("project_id") @db.Uuid
+  externalUserId String         @map("external_user_id")
+  email          String?        @db.Citext
+  timezone       String?
+  traits         Json           @default("{}") @db.JsonB
+  lifecycleStage LifecycleStage @default(signed_up) @map("lifecycle_stage")
+  engagementScore Int           @default(0) @map("engagement_score")
+  createdAt      DateTime       @default(now()) @map("created_at") @db.Timestamptz
+  updatedAt      DateTime       @updatedAt @map("updated_at") @db.Timestamptz
+  lastEventAt    DateTime?      @map("last_event_at") @db.Timestamptz
+
+  project Project @relation(fields: [projectId], references: [id], onDelete: Cascade)
+  events  Event[]
+
+  @@unique([projectId, externalUserId])
+  @@index([projectId, lastEventAt])
+  @@map("tracked_users")
+}
+
+model Event {
+  id            String   @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  trackedUserId String   @map("tracked_user_id") @db.Uuid
+  projectId     String   @map("project_id") @db.Uuid
+  name          String
+  properties    Json     @default("{}") @db.JsonB
+  occurredAt    DateTime @map("occurred_at") @db.Timestamptz
+  receivedAt    DateTime @default(now()) @map("received_at") @db.Timestamptz
+
+  trackedUser TrackedUser @relation(fields: [trackedUserId], references: [id], onDelete: Cascade)
+  project     Project     @relation(fields: [projectId], references: [id], onDelete: Cascade)
+
+  @@index([projectId, occurredAt])
+  @@index([trackedUserId, occurredAt])
+  @@map("events")
 }
