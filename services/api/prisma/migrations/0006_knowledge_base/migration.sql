@@ -38,3 +38,12 @@ CREATE INDEX knowledge_chunks_embedding_hnsw_idx
   ON knowledge_chunks
   USING hnsw (embedding vector_cosine_ops)
   WITH (m = 16, ef_construction = 64);
+
+-- ProductFacts: stores Claude-extracted (and founder-corrected) product information.
+-- One row per project (UNIQUE on project_id). Used by the onboarding auto-import flow.
+CREATE TABLE product_facts (
+  id             UUID        PRIMARY KEY DEFAULT gen_random_uuid(),
+  project_id     UUID        NOT NULL UNIQUE REFERENCES projects(id) ON DELETE CASCADE,
+  facts          JSONB       NOT NULL,
+  last_edited_at TIMESTAMPTZ NOT NULL
+);

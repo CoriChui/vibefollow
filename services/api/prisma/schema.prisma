@@ -78,6 +78,7 @@ model Project {
   keyActions       KeyAction[]
   knowledgeSources KnowledgeSource[]
   knowledgeChunks  KnowledgeChunk[]
+  productFacts     ProductFacts?
 
   @@index([founderId])
   @@map("projects")
@@ -207,4 +208,15 @@ model KnowledgeChunk {
   @@index([projectId])
   @@index([sourceId])
   @@map("knowledge_chunks")
+}
+
+model ProductFacts {
+  id           String   @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  projectId    String   @unique @map("project_id") @db.Uuid
+  facts        Json     @db.JsonB
+  lastEditedAt DateTime @map("last_edited_at") @db.Timestamptz(6)
+
+  project Project @relation(fields: [projectId], references: [id], onDelete: Cascade)
+
+  @@map("product_facts")
 }
