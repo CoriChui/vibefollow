@@ -1,4 +1,4 @@
-updated_at: 2026-04-27T09:00:31Z
+updated_at: 2026-04-27T09:19:21Z
 focus:
   release: "2026-04-24-foundations"
   feature: "02-founder-auth"
@@ -16,5 +16,5 @@ releases:
 session:
   run_active: false
   run_started_at: null
-  last_action: "Task 4/5 complete: web-auth-routes-and-project-picker @ 5b5968d (auth-client, auth-context, login/register/google-callback routes, project picker stub; 43 vitest tests pass; vite build succeeds)"
-  resume: "Phase 3: spawning task 5/5 (e2e-guard-coverage-and-dev-jwt-recipe) — final task"
+  last_action: "Task 5/5 complete: e2e-guard-coverage-and-dev-jwt-recipe @ a42d3d0 (guard-coverage e2e spec; 10 scenarios; CLAUDE.md:95-113 recipe regression guard). Phase 3 done."
+  resume: "Phase 4: hook gate — re-stage feature files in worktree and amend-commit with hooks enabled."

@@ -3,7 +3,7 @@ name: founder-auth
 title: "Founder Auth (email/password + Google OAuth + JWT) & Project Bootstrap"
 release: "2026-04-24-foundations"
 created_at: 2026-04-25T15:00:00Z
-updated_at: 2026-04-27T09:00:31Z
+updated_at: 2026-04-27T09:19:21Z
 status: in_progress
 started_at: 2026-04-27T05:38:53Z
 completed_at: null
@@ -25,13 +25,14 @@ test_commands:
   - "turbo run test"
 tasks:
   total: 5
-  completed: 4
+  completed: 5
   completed_ids:
     - "prisma-founder-project-schema@8dc725b"
     - "auth-module-jwt-google-guard@7b106e3"
     - "projects-module-crud@2807c1d"
     - "web-auth-routes-and-project-picker@5b5968d"
-  current: e2e-guard-coverage-and-dev-jwt-recipe
+    - "e2e-guard-coverage-and-dev-jwt-recipe@a42d3d0"
+  current: null
 goal: |
   Ship the founder-facing authentication surface and the minimum viable `Project` creation path.
   Founders can sign up, log in with email/password or Google OAuth, receive a signed JWT
