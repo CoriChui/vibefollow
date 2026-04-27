@@ -5,7 +5,7 @@
     "rootDir": "src",
     "experimentalDecorators": true,
     "emitDecoratorMetadata": true,
-    "types": ["jest", "node"]
+    "types": ["jest", "node", "ioredis-mock"]
   },
   "include": ["src/**/*"],
   "exclude": ["node_modules", "dist"]
