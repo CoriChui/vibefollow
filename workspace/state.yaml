@@ -1,4 +1,4 @@
-updated_at: 2026-04-28T11:15:00Z
+updated_at: 2026-04-28T11:30:00Z
 focus:
   release: '2026-04-24-foundations'
   feature: '05-knowledge-base'
@@ -16,5 +16,5 @@ releases:
 session:
   run_active: false
   run_started_at: null
-  last_action: 'Feature 05 all 5/5 tasks complete (63e828e); proceeding to Phase 4 hook gate'
-  resume: 'Feature 05-knowledge-base entering hook gate. Resume via /yolo:feature start 05.'
+  last_action: 'Hook gate passed for feature 05; T5 amended (01a100a). Proceeding to Phase 5 verify.'
+  resume: 'Feature 05-knowledge-base verifying. Resume via /yolo:feature start 05.'
