@@ -1,4 +1,4 @@
-updated_at: 2026-04-27T15:53:38Z
+updated_at: 2026-04-27T16:01:30Z
 focus:
   release: '2026-04-24-foundations'
   feature: '03-api-key-and-ingest-api'
@@ -16,5 +16,5 @@ releases:
 session:
   run_active: false
   run_started_at: null
-  last_action: "Task 2/5 complete: task-03-redis-rate-limit-and-idempotency-primitives @ 1f31f52 (RedisModule + RateLimit + Idempotency, parseRedisUrl extracted; 62 tests pass)"
-  resume: "Phase 3: spawning task 3/5 (task-02-api-key-module-issuance-revocation)"
+  last_action: "Task 3/5 complete: task-02-api-key-module-issuance-revocation @ 50611d7 (ApiKeyModule with sk_xxx issuance + revoke; 12 unit + 7 e2e tests pass)"
+  resume: "Phase 3: spawning task 4/5 (task-04-ingest-controller-with-guard-and-bullmq-enqueue)"
