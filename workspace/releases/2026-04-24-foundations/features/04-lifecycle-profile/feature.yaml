@@ -1,11 +1,11 @@
-id: "04"
+id: '04'
 name: lifecycle-profile
-title: "Lifecycle State Machine, Key Actions & Engagement Scoring"
-release: "2026-04-24-foundations"
+title: 'Lifecycle State Machine, Key Actions & Engagement Scoring'
+release: '2026-04-24-foundations'
 created_at: 2026-04-25T15:00:00Z
-updated_at: 2026-04-25T15:00:00Z
-status: pending
-started_at: null
+updated_at: 2026-04-27T17:50:30Z
+status: in_progress
+started_at: 2026-04-27T17:45:56Z
 completed_at: null
 bypass_reason: null
 bypass_from_status: null
@@ -14,15 +14,20 @@ research_retry_count: 0
 verify_retry_count: 0
 hook_gate_bypass_count: 0
 research_skipped: false
-branch_point: null
+branch_point: '1dadbab5178132cb676c92b59b76fb9027fcce7f'
 previous_failure: null
-lint_commands: []
-test_commands: []
+lint_commands:
+  - 'pnpm -r --filter ./services/api lint'
+  - 'pnpm -r --filter ./apps/web lint'
+  - 'pnpm -r --filter ./packages/shared lint'
+  - 'turbo run check-types'
+test_commands:
+  - 'turbo run test'
 tasks:
-  total: 0
+  total: 5
   completed: 0
   completed_ids: []
-  current: null
+  current: prisma-key-action-and-migration
 goal: |
   Turn the raw `TrackedUser` + `Event` stream from feature 03 into a decision-grade profile. Own
   the `KeyAction` entity (per-project configuration of which event names count as activation),
@@ -33,29 +38,29 @@ goal: |
   feature (trigger rules, draft queue, throttle priority) reads from here.
 success_criteria:
   - "On each event ingest the lifecycle-service recomputes `TrackedUser.lifecycle_stage` using project's `KeyAction` config; activation requires N of configured key actions (closes REQ-030, REQ-031, REQ-032)."
-  - "Nightly cron writes `lifecycle_stage=at_risk` to users whose last event is ≥ 3 days old and who were previously active (closes REQ-033)."
+  - 'Nightly cron writes `lifecycle_stage=at_risk` to users whose last event is ≥ 3 days old and who were previously active (closes REQ-033).'
   - "`engagement_score`, `days_since_last_event`, `key_actions_done`, `key_actions_missing` are computed and readable from the user's profile."
-  - "Founder can configure `KeyAction` list per project (name + mapped event names); CRUD via authenticated endpoints."
+  - 'Founder can configure `KeyAction` list per project (name + mapped event names); CRUD via authenticated endpoints.'
 scope:
   directories:
-    - "services/api/src/modules/lifecycle/"
-    - "services/api/src/modules/key-actions/"
-    - "services/api/src/modules/tracked-users/"
+    - 'services/api/src/modules/lifecycle/'
+    - 'services/api/src/modules/key-actions/'
+    - 'services/api/src/modules/tracked-users/'
   patterns: []
-depends_on: ["01-shared-package-and-core-infra", "03-api-key-and-ingest-api"]
-services_touched: ["services/api"]
-domain_entities: ["KeyAction"]
+depends_on: ['01-shared-package-and-core-infra', '03-api-key-and-ingest-api']
+services_touched: ['services/api']
+domain_entities: ['KeyAction']
 business_rules:
-  - rule: "Lifecycle at_risk triggers after previously-active user has 3+ days without events."
-    enforcement: "cron_evaluator"
-    applies_to: ["TrackedUser"]
-  - rule: "Activation requires N of configured key actions (N per project)."
-    enforcement: "app_layer_service"
-    applies_to: ["TrackedUser", "KeyAction"]
+  - rule: 'Lifecycle at_risk triggers after previously-active user has 3+ days without events.'
+    enforcement: 'cron_evaluator'
+    applies_to: ['TrackedUser']
+  - rule: 'Activation requires N of configured key actions (N per project).'
+    enforcement: 'app_layer_service'
+    applies_to: ['TrackedUser', 'KeyAction']
 integration_map:
   - type: cron_internal
-    name: "lifecycle-at-risk-sweeper (nightly)"
-    from_service: "services/api scheduler"
-    to_service: "services/api lifecycle-service"
-    entities_involved: ["TrackedUser"]
+    name: 'lifecycle-at-risk-sweeper (nightly)'
+    from_service: 'services/api scheduler'
+    to_service: 'services/api lifecycle-service'
+    entities_involved: ['TrackedUser']
 intent_qa: []
