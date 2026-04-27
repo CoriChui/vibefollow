@@ -68,6 +68,20 @@ describe('HttpErrorFilter', () => {
     expect(captured?.errors[0].field).toBe('email');
   });
 
+  it('passes through pre-formatted { errors } envelope from guards/services', () => {
+    let captured: MockResponseBody | undefined;
+    const host = makeHost((b) => {
+      captured = b;
+    });
+    const exception = new HttpException(
+      { errors: [{ code: 'unauthorized', message: 'Bearer API key required.' }] },
+      HttpStatus.UNAUTHORIZED,
+    );
+    filter.catch(exception, host);
+    expect(captured?.errors[0].code).toBe('unauthorized');
+    expect(captured?.errors[0].message).toBe('Bearer API key required.');
+  });
+
   it('handles unknown Error with 500 internal_error', () => {
     let captured: MockResponseBody | undefined;
     const host = makeHost((b) => {

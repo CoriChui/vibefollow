@@ -1,6 +1,7 @@
 import 'reflect-metadata';
 import { NestFactory } from '@nestjs/core';
-import { ValidationPipe } from '@nestjs/common';
+import { NestExpressApplication } from '@nestjs/platform-express';
+import { RequestMethod, ValidationPipe } from '@nestjs/common';
 import { Logger } from 'nestjs-pino';
 import cookieParser from 'cookie-parser';
 import { parseEnv } from '@ai-revenue-manager/shared';
@@ -11,10 +12,13 @@ import { HttpErrorFilter } from './common/http-error.filter.js';
 async function bootstrap() {
   const env = parseEnv(process.env);
 
-  const app = await NestFactory.create(AppModule, { bufferLogs: true });
+  const app = await NestFactory.create<NestExpressApplication>(AppModule, { bufferLogs: true });
 
   app.useLogger(app.get(Logger));
-  app.setGlobalPrefix('api');
+  app.set('trust proxy', true);
+  app.setGlobalPrefix('api', {
+    exclude: [{ path: 'v1/(.*)', method: RequestMethod.ALL }],
+  });
   app.use(cookieParser());
   app.useGlobalPipes(
     new ValidationPipe({ whitelist: true, forbidNonWhitelisted: true, transform: true }),
