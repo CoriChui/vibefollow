@@ -1,11 +1,11 @@
-id: "03"
+id: '03'
 name: api-key-and-ingest-api
-title: "API-Key Auth + Event Ingestion API (idempotent, rate-limited, async)"
-release: "2026-04-24-foundations"
+title: 'API-Key Auth + Event Ingestion API (idempotent, rate-limited, async)'
+release: '2026-04-24-foundations'
 created_at: 2026-04-25T15:00:00Z
-updated_at: 2026-04-25T15:00:00Z
-status: pending
-started_at: null
+updated_at: 2026-04-27T15:38:53Z
+status: in_progress
+started_at: 2026-04-27T14:37:39Z
 completed_at: null
 bypass_reason: null
 bypass_from_status: null
@@ -14,15 +14,20 @@ research_retry_count: 0
 verify_retry_count: 0
 hook_gate_bypass_count: 0
 research_skipped: false
-branch_point: null
+branch_point: 'f6deab76a4e03f198d077560bf72b8e377ff8115'
 previous_failure: null
-lint_commands: []
-test_commands: []
+lint_commands:
+  - 'pnpm -r --filter ./services/api lint'
+  - 'pnpm -r --filter ./apps/web lint'
+  - 'pnpm -r --filter ./packages/shared lint'
+  - 'turbo run check-types'
+test_commands:
+  - 'turbo run test'
 tasks:
-  total: 0
+  total: 5
   completed: 0
   completed_ids: []
-  current: null
+  current: task-01-prisma-schema-and-migration
 goal: |
   Deliver the entire integration surface the client's SaaS backend talks to: per-project API-key
   issuance + Bearer guard; `POST /v1/users`, `POST /v1/events`, and `POST /v1/events/batch`
@@ -32,49 +37,49 @@ goal: |
   `ApiKey`, `TrackedUser`, `Trait`, and `Event` entities as far as schema + persistence — the
   lifecycle state machine that mutates `TrackedUser.lifecycle_stage` is feature 04.
 success_criteria:
-  - "Per-project API keys can be issued/revoked; `sk_xxx` format; stored as hash, shown once on creation (closes API-key portion of REQ-080 step 7)."
-  - "`POST /v1/users`, `POST /v1/events`, `POST /v1/events/batch` accept Bearer `sk_xxx`, return 202 Accepted, and enqueue to BullMQ `ingest` (closes REQ-010, REQ-011, REQ-012, REQ-015)."
-  - "Idempotency: duplicate (user_id, event_name, timestamp) within 5 min returns 202 without re-enqueue; verified by integration test (closes REQ-013)."
-  - "Rate limit 1000 req/min per project enforced via token bucket keyed by `project_id`; 429 + standard error envelope on exceed (closes REQ-014)."
-  - "Ingest consumer upserts `TrackedUser` (by external `user_id` within project), writes `Trait` jsonb, and appends `Event`; all persisted with UTC `TIMESTAMPTZ` (closes REQ-016 persistence)."
-  - "GeoIP lookup (ip-api.com) resolves `TrackedUser.timezone` lazily on first event; falls back to UTC on failure or rate-limit; ingest NEVER fails due to GeoIP (closes REQ-102 data source)."
+  - 'Per-project API keys can be issued/revoked; `sk_xxx` format; stored as hash, shown once on creation (closes API-key portion of REQ-080 step 7).'
+  - '`POST /v1/users`, `POST /v1/events`, `POST /v1/events/batch` accept Bearer `sk_xxx`, return 202 Accepted, and enqueue to BullMQ `ingest` (closes REQ-010, REQ-011, REQ-012, REQ-015).'
+  - 'Idempotency: duplicate (user_id, event_name, timestamp) within 5 min returns 202 without re-enqueue; verified by integration test (closes REQ-013).'
+  - 'Rate limit 1000 req/min per project enforced via token bucket keyed by `project_id`; 429 + standard error envelope on exceed (closes REQ-014).'
+  - 'Ingest consumer upserts `TrackedUser` (by external `user_id` within project), writes `Trait` jsonb, and appends `Event`; all persisted with UTC `TIMESTAMPTZ` (closes REQ-016 persistence).'
+  - 'GeoIP lookup (ip-api.com) resolves `TrackedUser.timezone` lazily on first event; falls back to UTC on failure or rate-limit; ingest NEVER fails due to GeoIP (closes REQ-102 data source).'
 scope:
   directories:
-    - "services/api/src/modules/api-keys/"
-    - "services/api/src/modules/ingest/"
-    - "services/api/src/modules/tracked-users/"
-    - "services/api/src/modules/events/"
-    - "services/api/src/common/rate-limit/"
-    - "services/api/src/common/idempotency/"
-    - "services/api/src/common/geoip/"
+    - 'services/api/src/modules/api-keys/'
+    - 'services/api/src/modules/ingest/'
+    - 'services/api/src/modules/tracked-users/'
+    - 'services/api/src/modules/events/'
+    - 'services/api/src/common/rate-limit/'
+    - 'services/api/src/common/idempotency/'
+    - 'services/api/src/common/geoip/'
   patterns: []
-depends_on: ["01-shared-package-and-core-infra", "02-founder-auth"]
-services_touched: ["services/api"]
-domain_entities: ["ApiKey", "TrackedUser", "Trait", "Event"]
+depends_on: ['01-shared-package-and-core-infra', '02-founder-auth']
+services_touched: ['services/api']
+domain_entities: ['ApiKey', 'TrackedUser', 'Trait', 'Event']
 business_rules:
-  - rule: "Event ingestion is idempotent over a 5-minute window keyed by (user_id, event, timestamp)."
-    enforcement: "app_or_db"
-    applies_to: ["Event"]
-  - rule: "Rate limit 1000 requests/min per project on ingest endpoints."
-    enforcement: "app_layer_middleware"
-    applies_to: ["Project", "Event"]
-  - rule: "Credentials, tokens, and per-user PII must never appear in logs."
+  - rule: 'Event ingestion is idempotent over a 5-minute window keyed by (user_id, event, timestamp).'
+    enforcement: 'app_or_db'
+    applies_to: ['Event']
+  - rule: 'Rate limit 1000 requests/min per project on ingest endpoints.'
+    enforcement: 'app_layer_middleware'
+    applies_to: ['Project', 'Event']
+  - rule: 'Credentials, tokens, and per-user PII must never appear in logs.'
     enforcement: logger_redaction_filter
-    applies_to: ["ALL"]
+    applies_to: ['ALL']
 integration_map:
   - type: http_inbound
-    name: "POST /v1/users"
-    from_service: "client SaaS backend"
-    to_service: "services/api"
-    entities_involved: ["TrackedUser", "Trait", "Project", "ApiKey"]
+    name: 'POST /v1/users'
+    from_service: 'client SaaS backend'
+    to_service: 'services/api'
+    entities_involved: ['TrackedUser', 'Trait', 'Project', 'ApiKey']
   - type: http_inbound
-    name: "POST /v1/events (and /v1/events/batch)"
-    from_service: "client SaaS backend"
-    to_service: "services/api"
-    entities_involved: ["Event", "TrackedUser", "Project", "ApiKey"]
+    name: 'POST /v1/events (and /v1/events/batch)'
+    from_service: 'client SaaS backend'
+    to_service: 'services/api'
+    entities_involved: ['Event', 'TrackedUser', 'Project', 'ApiKey']
   - type: http_outbound
-    name: "GeoIP lookup for user timezone resolution"
-    from_service: "services/api"
-    to_service: "ip-api.com / ipapi.co / MaxMind (TBD)"
-    entities_involved: ["TrackedUser"]
+    name: 'GeoIP lookup for user timezone resolution'
+    from_service: 'services/api'
+    to_service: 'ip-api.com / ipapi.co / MaxMind (TBD)'
+    entities_involved: ['TrackedUser']
 intent_qa: []
