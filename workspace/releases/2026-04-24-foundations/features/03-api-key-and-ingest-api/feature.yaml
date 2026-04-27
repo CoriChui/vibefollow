@@ -3,10 +3,10 @@ name: api-key-and-ingest-api
 title: 'API-Key Auth + Event Ingestion API (idempotent, rate-limited, async)'
 release: '2026-04-24-foundations'
 created_at: 2026-04-25T15:00:00Z
-updated_at: 2026-04-27T16:26:59Z
-status: verifying
+updated_at: 2026-04-27T17:05:04Z
+status: completed
 started_at: 2026-04-27T14:37:39Z
-completed_at: null
+completed_at: 2026-04-27T17:05:04Z
 bypass_reason: null
 bypass_from_status: null
 run_failure_count: 0
@@ -27,11 +27,11 @@ tasks:
   total: 5
   completed: 5
   completed_ids:
-    - "task-01-prisma-schema-and-migration@4d15959"
-    - "task-03-redis-rate-limit-and-idempotency-primitives@1f31f52"
-    - "task-02-api-key-module-issuance-revocation@50611d7"
-    - "task-04-ingest-controller-with-guard-and-bullmq-enqueue@7cf64a5"
-    - "task-05-ingest-worker-and-geoip@6aa0b05"
+    - 'task-01-prisma-schema-and-migration@4d15959'
+    - 'task-03-redis-rate-limit-and-idempotency-primitives@1f31f52'
+    - 'task-02-api-key-module-issuance-revocation@50611d7'
+    - 'task-04-ingest-controller-with-guard-and-bullmq-enqueue@7cf64a5'
+    - 'task-05-ingest-worker-and-geoip@6aa0b05'
   current: null
 goal: |
   Deliver the entire integration surface the client's SaaS backend talks to: per-project API-key
