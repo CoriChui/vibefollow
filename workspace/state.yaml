@@ -1,4 +1,4 @@
-updated_at: 2026-04-27T08:50:33Z
+updated_at: 2026-04-27T09:00:31Z
 focus:
   release: "2026-04-24-foundations"
   feature: "02-founder-auth"
@@ -16,5 +16,5 @@ releases:
 session:
   run_active: false
   run_started_at: null
-  last_action: "Task 3/5 complete: projects-module-crud @ 2807c1d (ProjectsModule + 7 unit + 11 e2e tests; check-types clean)"
-  resume: "Phase 3: spawning task 4/5 (web-auth-routes-and-project-picker)"
+  last_action: "Task 4/5 complete: web-auth-routes-and-project-picker @ 5b5968d (auth-client, auth-context, login/register/google-callback routes, project picker stub; 43 vitest tests pass; vite build succeeds)"
+  resume: "Phase 3: spawning task 5/5 (e2e-guard-coverage-and-dev-jwt-recipe) — final task"
