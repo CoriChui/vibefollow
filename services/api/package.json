@@ -34,6 +34,7 @@
     "luxon": "^3.5.0",
     "nestjs-pino": "^4.3.0",
     "@nestjs/jwt": "^11.0.0",
+    "@nestjs/mapped-types": "^2.0.6",
     "@nestjs/passport": "^11.0.0",
     "bcryptjs": "^2.4.3",
     "cookie-parser": "^1.4.7",
