@@ -13,6 +13,7 @@ import { QueuesModule } from './queues/queues.module.js';
 import { AuthModule } from './modules/auth/auth.module.js';
 import { JwtAuthGuard } from './modules/auth/guards/jwt-auth.guard.js';
 import { ProjectsModule } from './modules/projects/projects.module.js';
+import { ApiKeysModule } from './modules/api-keys/api-keys.module.js';
 import { RedisModule } from './common/redis/redis.module.js';
 import { RateLimitModule } from './common/rate-limit/rate-limit.module.js';
 import { IdempotencyModule } from './common/idempotency/idempotency.module.js';
@@ -33,6 +34,7 @@ import { IdempotencyModule } from './common/idempotency/idempotency.module.js';
     HealthModule,
     AuthModule,
     ProjectsModule,
+    ApiKeysModule,
   ],
   providers: [
     EnvelopeInterceptor,
