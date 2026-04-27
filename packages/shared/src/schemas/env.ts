@@ -51,6 +51,9 @@ const baseSchema = z.object({
 
   // Docker Compose postgres password (optional at runtime)
   POSTGRES_PASSWORD: z.string().optional(),
+
+  // Lifecycle
+  LIFECYCLE_ACTIVATION_THRESHOLD: z.coerce.number().int().min(1).default(1),
 });
 
 const envSchema = baseSchema.superRefine((val, ctx) => {

@@ -6,6 +6,7 @@ import type { Prisma } from '@prisma/client';
 import { QueueName } from '../../queues/queue-names.js';
 import { PrismaService } from '../../database/prisma.service.js';
 import { GeoIpService } from '../../common/geoip/geoip.service.js';
+import { LifecycleService } from '../lifecycle/lifecycle.service.js';
 import type { TrackedUserUpsertDto, EventCreateDto } from '@ai-revenue-manager/shared';
 
 function toJson(v: Record<string, unknown> | undefined): Prisma.InputJsonValue {
@@ -27,6 +28,7 @@ export class IngestProcessor extends WorkerHost {
   constructor(
     private readonly prisma: PrismaService,
     private readonly geo: GeoIpService,
+    private readonly lifecycle: LifecycleService,
   ) {
     super();
   }
@@ -117,6 +119,9 @@ export class IngestProcessor extends WorkerHost {
           data: { lastEventAt: occurredAt },
         });
       }
+      // Recompute lifecycle stage + engagement score atomically with the event insert.
+      // Lifecycle errors intentionally propagate to fail the transaction and allow BullMQ retry.
+      await this.lifecycle.recomputeForUser(tx, projectId, user.id);
     });
   }
 }
