@@ -1,4 +1,4 @@
-updated_at: 2026-04-27T18:06:18Z
+updated_at: 2026-04-27T18:22:22Z
 focus:
   release: '2026-04-24-foundations'
   feature: '04-lifecycle-profile'
@@ -16,5 +16,5 @@ releases:
 session:
   run_active: false
   run_started_at: null
-  last_action: "Task 2/5 complete: key-actions-crud-module @ a32e166 (KeyActionsModule with CRUD, ownership guard, 11 unit + 19 e2e tests)"
-  resume: "Phase 3: spawning task 3/5 (lifecycle-service-recompute) — the core domain service + IngestProcessor hook"
+  last_action: "Task 3/5 complete: lifecycle-service-recompute @ 7e98766 (LifecycleService + state machine + IngestProcessor hook + LIFECYCLE_ACTIVATION_THRESHOLD env; 14 unit tests; 133/133 total)"
+  resume: "Phase 3: spawning task 4/5 (lifecycle-at-risk-sweeper-cron) — nightly BullMQ repeating job"
