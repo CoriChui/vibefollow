@@ -41,6 +41,13 @@ const envShape = {
   VITE_GOOGLE_CLIENT_ID: z.string().optional(),
   POSTGRES_PASSWORD: z.string().optional(),
   LIFECYCLE_ACTIVATION_THRESHOLD: z.coerce.number().int().min(1).default(1),
+  EMBEDDING_MODEL: z.string().default('text-embedding-ada-002'),
+  KB_CHUNK_MIN_TOKENS: z.coerce.number().int().min(1).default(500),
+  KB_CHUNK_MAX_TOKENS: z.coerce.number().int().min(1).default(1000),
+  KB_FETCH_TIMEOUT_MS: z.coerce.number().int().min(1).default(10000),
+  KB_FETCH_MAX_BYTES: z.coerce.number().int().min(1).default(5000000),
+  KB_RAG_TOP_K: z.coerce.number().int().min(1).default(5),
+  ANTHROPIC_EXTRACTION_MODEL: z.string().default('claude-sonnet-4-5-20250929'),
 };
 
 type SchemaEntry = {
@@ -78,6 +85,13 @@ const descriptions: Record<string, string> = {
   VITE_GOOGLE_CLIENT_ID: 'Google OAuth client ID for the frontend (optional)',
   POSTGRES_PASSWORD: 'Postgres password for Docker Compose (optional)',
   LIFECYCLE_ACTIVATION_THRESHOLD: 'Number of satisfied KeyActions required for activation',
+  EMBEDDING_MODEL: 'OpenAI embedding model name (default: text-embedding-ada-002)',
+  KB_CHUNK_MIN_TOKENS: 'Minimum token count per knowledge-base chunk',
+  KB_CHUNK_MAX_TOKENS: 'Maximum token count per knowledge-base chunk',
+  KB_FETCH_TIMEOUT_MS: 'HTTP fetch timeout for knowledge-base URL import (ms)',
+  KB_FETCH_MAX_BYTES: 'Maximum response body size for knowledge-base URL import (bytes)',
+  KB_RAG_TOP_K: 'Number of top-k chunks returned by RAG retrieval',
+  ANTHROPIC_EXTRACTION_MODEL: 'Anthropic model used for onboarding knowledge extraction',
 };
 
 function describeField(key: string, field: z.ZodTypeAny): SchemaEntry {

@@ -54,6 +54,15 @@ const baseSchema = z.object({
 
   // Lifecycle
   LIFECYCLE_ACTIVATION_THRESHOLD: z.coerce.number().int().min(1).default(1),
+
+  // Knowledge base — embedding & chunking
+  EMBEDDING_MODEL: z.string().default('text-embedding-ada-002'),
+  KB_CHUNK_MIN_TOKENS: z.coerce.number().int().min(1).default(500),
+  KB_CHUNK_MAX_TOKENS: z.coerce.number().int().min(1).default(1000),
+  KB_FETCH_TIMEOUT_MS: z.coerce.number().int().min(1).default(10000),
+  KB_FETCH_MAX_BYTES: z.coerce.number().int().min(1).default(5000000),
+  KB_RAG_TOP_K: z.coerce.number().int().min(1).default(5),
+  ANTHROPIC_EXTRACTION_MODEL: z.string().default('claude-sonnet-4-5-20250929'),
 });
 
 const envSchema = baseSchema.superRefine((val, ctx) => {
