@@ -3,7 +3,7 @@ name: lifecycle-profile
 title: 'Lifecycle State Machine, Key Actions & Engagement Scoring'
 release: '2026-04-24-foundations'
 created_at: 2026-04-25T15:00:00Z
-updated_at: 2026-04-27T17:50:30Z
+updated_at: 2026-04-27T17:57:24Z
 status: in_progress
 started_at: 2026-04-27T17:45:56Z
 completed_at: null
@@ -25,9 +25,10 @@ test_commands:
   - 'turbo run test'
 tasks:
   total: 5
-  completed: 0
-  completed_ids: []
-  current: prisma-key-action-and-migration
+  completed: 1
+  completed_ids:
+    - "prisma-key-action-and-migration@0f92622"
+  current: key-actions-crud-module
 goal: |
   Turn the raw `TrackedUser` + `Event` stream from feature 03 into a decision-grade profile. Own
   the `KeyAction` entity (per-project configuration of which event names count as activation),
