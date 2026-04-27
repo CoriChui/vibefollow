@@ -208,6 +208,9 @@ importers:
       ioredis:
         specifier: ^5.0.0
         version: 5.10.1
+      lru-cache:
+        specifier: ^11.0.0
+        version: 11.3.5
       luxon:
         specifier: ^3.5.0
         version: 3.7.2
