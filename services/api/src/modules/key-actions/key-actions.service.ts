@@ -1,0 +1,103 @@
+import { ConflictException, Injectable, NotFoundException } from '@nestjs/common';
+import { KeyAction, Prisma } from '@prisma/client';
+import { PrismaService } from '../../database/prisma.service.js';
+import { CreateKeyActionDto } from './dto/create-key-action.dto.js';
+import { UpdateKeyActionDto } from './dto/update-key-action.dto.js';
+
+@Injectable()
+export class KeyActionsService {
+  constructor(private readonly prisma: PrismaService) {}
+
+  async create(projectId: string, dto: CreateKeyActionDto): Promise<KeyAction> {
+    try {
+      return await this.prisma.keyAction.create({
+        data: {
+          projectId,
+          name: dto.name,
+          eventNames: dto.eventNames,
+          requiredCount: dto.requiredCount ?? 1,
+          weight: dto.weight ?? 1,
+          position: dto.position ?? 0,
+          isConversion: dto.isConversion ?? false,
+        },
+      });
+    } catch (err) {
+      if (err instanceof Prisma.PrismaClientKnownRequestError && err.code === 'P2002') {
+        throw new ConflictException({
+          errors: [
+            {
+              code: 'key_action_name_taken',
+              message: 'A key action with this name already exists.',
+            },
+          ],
+        });
+      }
+      throw err;
+    }
+  }
+
+  async listForProject(projectId: string): Promise<KeyAction[]> {
+    return this.prisma.keyAction.findMany({
+      where: { projectId },
+      orderBy: [{ position: 'asc' }, { createdAt: 'asc' }],
+    });
+  }
+
+  async get(projectId: string, id: string): Promise<KeyAction> {
+    const row = await this.prisma.keyAction.findFirst({
+      where: { id, projectId },
+    });
+
+    if (!row) {
+      throw new NotFoundException({
+        errors: [{ code: 'key_action_not_found', message: 'Key action not found.' }],
+      });
+    }
+
+    return row;
+  }
+
+  async update(projectId: string, id: string, dto: UpdateKeyActionDto): Promise<KeyAction> {
+    try {
+      const result = await this.prisma.keyAction.updateMany({
+        where: { id, projectId },
+        data: dto,
+      });
+
+      if (result.count === 0) {
+        throw new NotFoundException({
+          errors: [{ code: 'key_action_not_found', message: 'Key action not found.' }],
+        });
+      }
+
+      return this.get(projectId, id);
+    } catch (err) {
+      if (err instanceof NotFoundException) {
+        throw err;
+      }
+      if (err instanceof Prisma.PrismaClientKnownRequestError && err.code === 'P2002') {
+        throw new ConflictException({
+          errors: [
+            {
+              code: 'key_action_name_taken',
+              message: 'A key action with this name already exists.',
+            },
+          ],
+        });
+      }
+      throw err;
+    }
+  }
+
+  async delete(projectId: string, id: string): Promise<void> {
+    const result = await this.prisma.keyAction.deleteMany({
+      where: { id, projectId },
+    });
+
+    if (result.count === 0) {
+      throw new NotFoundException({
+        errors: [{ code: 'key_action_not_found', message: 'Key action not found.' }],
+      });
+    }
+  }
+}

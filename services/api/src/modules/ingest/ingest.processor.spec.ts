@@ -7,6 +7,7 @@ import { Test, TestingModule } from '@nestjs/testing';
 import { IngestProcessor } from './ingest.processor.js';
 import { PrismaService } from '../../database/prisma.service.js';
 import { GeoIpService } from '../../common/geoip/geoip.service.js';
+import { LifecycleService } from '../lifecycle/lifecycle.service.js';
 import type { TrackedUserUpsertDto, EventCreateDto } from '@ai-revenue-manager/shared';
 
 // ── Fake data helpers ──────────────────────────────────────────────────────────
@@ -64,18 +65,21 @@ describe('IngestProcessor', () => {
   let processor: IngestProcessor;
   let prisma: ReturnType<typeof makePrismaMock>;
   let geo: { resolveTimezone: jest.Mock };
+  let lifecycleService: { recomputeForUser: jest.Mock };
 
   beforeEach(async () => {
     jest.clearAllMocks();
 
     prisma = makePrismaMock();
     geo = { resolveTimezone: jest.fn().mockResolvedValue(null) };
+    lifecycleService = { recomputeForUser: jest.fn().mockResolvedValue({ changed: false }) };
 
     const module: TestingModule = await Test.createTestingModule({
       providers: [
         IngestProcessor,
         { provide: PrismaService, useValue: prisma },
         { provide: GeoIpService, useValue: geo },
+        { provide: LifecycleService, useValue: lifecycleService },
       ],
     }).compile();
 
@@ -298,6 +302,39 @@ describe('IngestProcessor', () => {
       );
 
       expect(geo.resolveTimezone).not.toHaveBeenCalled();
+    });
+
+    it('calls lifecycleService.recomputeForUser with the same tx and correct (projectId, user.id)', async () => {
+      const existingUser = makeTrackedUser({ lastEventAt: null });
+      prisma.trackedUser.findUnique.mockResolvedValue(existingUser);
+      prisma.event.create.mockResolvedValue({});
+      prisma.trackedUser.update.mockResolvedValue(existingUser);
+
+      const dto: EventCreateDto = {
+        external_user_id: 'ext-user-1',
+        name: 'page_viewed',
+      };
+
+      await processor.process(
+        makeJob('event.create', {
+          projectId: 'proj-uuid-1',
+          ip: null,
+          dto,
+          occurredAtIso: NOW.toISOString(),
+        }),
+      );
+
+      expect(lifecycleService.recomputeForUser).toHaveBeenCalledTimes(1);
+      // The tx passed to recomputeForUser must be the same object as the one used for event.create.
+      // Since $transaction passes `prisma` as tx, we verify it was called with the prisma mock.
+      const [txArg, projectIdArg, userIdArg] = lifecycleService.recomputeForUser.mock.calls[0] as [
+        unknown,
+        string,
+        string,
+      ];
+      expect(txArg).toBe(prisma); // same tx reference
+      expect(projectIdArg).toBe('proj-uuid-1');
+      expect(userIdArg).toBe(existingUser.id);
     });
 
     it('still creates event even when GeoIP throws (defense-in-depth)', async () => {

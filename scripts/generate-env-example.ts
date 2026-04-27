@@ -40,6 +40,7 @@ const envShape = {
   VITE_API_URL: z.string().url().default('http://localhost:4730/api'),
   VITE_GOOGLE_CLIENT_ID: z.string().optional(),
   POSTGRES_PASSWORD: z.string().optional(),
+  LIFECYCLE_ACTIVATION_THRESHOLD: z.coerce.number().int().min(1).default(1),
 };
 
 type SchemaEntry = {
@@ -76,6 +77,7 @@ const descriptions: Record<string, string> = {
   VITE_API_URL: 'API base URL for the frontend (Vite)',
   VITE_GOOGLE_CLIENT_ID: 'Google OAuth client ID for the frontend (optional)',
   POSTGRES_PASSWORD: 'Postgres password for Docker Compose (optional)',
+  LIFECYCLE_ACTIVATION_THRESHOLD: 'Number of satisfied KeyActions required for activation',
 };
 
 function describeField(key: string, field: z.ZodTypeAny): SchemaEntry {
