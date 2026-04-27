@@ -6,5 +6,53 @@ generator client {
 datasource db {
   provider   = "postgresql"
   url        = env("DATABASE_URL")
-  extensions = [vector]
+  extensions = [vector, citext]
+}
+
+enum FounderStatus {
+  active
+  disabled
+
+  @@map("founder_status")
+}
+
+enum ProjectStatus {
+  active
+  paused_bounce
+  paused_spam
+  paused_manual
+
+  @@map("project_status")
+}
+
+model Founder {
+  id           String        @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  email        String        @unique @db.Citext
+  passwordHash String?       @map("password_hash")
+  googleSub    String?       @unique @map("google_sub")
+  name         String?
+  avatarUrl    String?       @map("avatar_url")
+  status       FounderStatus @default(active)
+  lastLoginAt  DateTime?     @map("last_login_at") @db.Timestamptz
+  createdAt    DateTime      @default(now()) @map("created_at") @db.Timestamptz
+  updatedAt    DateTime      @updatedAt @map("updated_at") @db.Timestamptz
+
+  projects Project[]
+
+  @@map("users")
+}
+
+model Project {
+  id        String        @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  founderId String        @map("founder_id") @db.Uuid
+  name      String
+  timezone  String
+  status    ProjectStatus @default(active)
+  createdAt DateTime      @default(now()) @map("created_at") @db.Timestamptz
+  updatedAt DateTime      @updatedAt @map("updated_at") @db.Timestamptz
+
+  founder Founder @relation(fields: [founderId], references: [id], onDelete: Cascade)
+
+  @@index([founderId])
+  @@map("projects")
 }

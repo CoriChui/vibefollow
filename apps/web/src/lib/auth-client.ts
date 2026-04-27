@@ -1,0 +1,164 @@
+import { parseWebEnv } from './env';
+
+function getApiUrl(): string {
+  try {
+    return parseWebEnv(import.meta.env).VITE_API_URL;
+  } catch {
+    // In test environments import.meta.env may not be fully set; fall back gracefully.
+    const raw = (import.meta.env as Record<string, string | undefined>).VITE_API_URL;
+    return raw ?? '';
+  }
+}
+
+const API_URL = getApiUrl();
+
+export interface Founder {
+  id: string;
+  email: string;
+  name: string | null;
+  status: 'active' | 'disabled';
+}
+
+interface ApiEnvelope<T> {
+  data: T;
+}
+
+interface ApiErrors {
+  errors: Array<{ code: string; message: string; field?: string }>;
+}
+
+/** Sentinel so me() can detect a clean 401 without an error body. */
+export class UnauthorizedError extends Error {
+  constructor() {
+    super('Unauthorized');
+    this.name = 'UnauthorizedError';
+  }
+}
+
+async function request<T>(path: string, options: RequestInit = {}): Promise<T> {
+  const res = await fetch(`${API_URL}${path}`, {
+    ...options,
+    credentials: 'include',
+    headers: {
+      'Content-Type': 'application/json',
+      ...(options.headers ?? {}),
+    },
+  });
+
+  if (!res.ok) {
+    // Try to parse error envelope
+    let body: unknown;
+    try {
+      body = await res.json();
+    } catch {
+      if (res.status === 401) throw new UnauthorizedError();
+      throw new Error(`HTTP ${res.status}`);
+    }
+    const errBody = body as ApiErrors;
+    if (errBody?.errors?.length) {
+      throw new Error(errBody.errors[0].message);
+    }
+    if (res.status === 401) throw new UnauthorizedError();
+    throw new Error(`HTTP ${res.status}`);
+  }
+
+  let body: unknown;
+  try {
+    body = await res.json();
+  } catch {
+    return undefined as T;
+  }
+
+  return (body as ApiEnvelope<T>).data;
+}
+
+interface AuthResult {
+  accessToken: string;
+  founder: Founder;
+}
+
+export async function register(params: {
+  email: string;
+  password: string;
+  name?: string;
+}): Promise<AuthResult> {
+  return request<AuthResult>('/auth/register', {
+    method: 'POST',
+    body: JSON.stringify(params),
+  });
+}
+
+export async function login(params: { email: string; password: string }): Promise<AuthResult> {
+  return request<AuthResult>('/auth/login', {
+    method: 'POST',
+    body: JSON.stringify(params),
+  });
+}
+
+export function loginWithGoogle(): void {
+  window.location.assign(`${API_URL}/auth/google`);
+}
+
+export async function me(): Promise<Founder | null> {
+  try {
+    const data = await request<{ founder: Founder }>('/auth/me');
+    return data.founder;
+  } catch (err) {
+    if (err instanceof UnauthorizedError) {
+      return null;
+    }
+    throw err;
+  }
+}
+
+/**
+ * Logout: the API does not yet expose a DELETE /auth/me endpoint.
+ * We clear the arm_session cookie client-side and invalidate local state.
+ * When the backend adds a logout endpoint this function should call it instead.
+ *
+ * @notes No server-side session invalidation occurs — the cookie is cleared client-side only.
+ */
+export function logout(): void {
+  document.cookie = 'arm_session=; Max-Age=0; Path=/; SameSite=Lax';
+}
+
+export interface Project {
+  id: string;
+  name: string;
+  timezone: string;
+  status: string;
+  founderId: string;
+  createdAt: string;
+  updatedAt: string;
+}
+
+interface ProjectsEnvelope {
+  data: Project[];
+  meta: { pagination: { total: number; offset: number; limit: number } };
+}
+
+export async function getProjects(): Promise<Project[]> {
+  const res = await fetch(`${API_URL}/projects?offset=0&limit=20`, {
+    credentials: 'include',
+  });
+  if (!res.ok) {
+    let body: unknown;
+    try {
+      body = await res.json();
+    } catch {
+      /* ignore parse errors */
+    }
+    const errBody = body as ApiErrors | undefined;
+    if (errBody?.errors?.length) throw new Error(errBody.errors[0].message);
+    throw new Error(`HTTP ${res.status}`);
+  }
+  const envelope = (await res.json()) as ProjectsEnvelope;
+  return envelope.data;
+}
+
+export async function createProject(params: { name: string; timezone: string }): Promise<Project> {
+  return request<Project>('/projects', {
+    method: 'POST',
+    body: JSON.stringify(params),
+  });
+}

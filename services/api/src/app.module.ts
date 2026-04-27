@@ -1,4 +1,5 @@
 import { Module } from '@nestjs/common';
+import { APP_GUARD } from '@nestjs/core';
 import { ConfigModule } from '@nestjs/config';
 import { LoggerModule } from 'nestjs-pino';
 import { parseEnv } from '@ai-revenue-manager/shared';
@@ -9,6 +10,9 @@ import { getLoggerConfig } from './common/logger.config.js';
 import { HealthModule } from './health/health.module.js';
 import { PrismaModule } from './database/prisma.module.js';
 import { QueuesModule } from './queues/queues.module.js';
+import { AuthModule } from './modules/auth/auth.module.js';
+import { JwtAuthGuard } from './modules/auth/guards/jwt-auth.guard.js';
+import { ProjectsModule } from './modules/projects/projects.module.js';
 
 @Module({
   imports: [
@@ -21,7 +25,17 @@ import { QueuesModule } from './queues/queues.module.js';
     PrismaModule,
     QueuesModule,
     HealthModule,
+    AuthModule,
+    ProjectsModule,
   ],
-  providers: [EnvelopeInterceptor, HttpErrorFilter, LuxonProvider],
+  providers: [
+    EnvelopeInterceptor,
+    HttpErrorFilter,
+    LuxonProvider,
+    {
+      provide: APP_GUARD,
+      useClass: JwtAuthGuard,
+    },
+  ],
 })
 export class AppModule {}
