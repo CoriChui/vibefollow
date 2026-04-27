@@ -1,0 +1,122 @@
+import { Processor, WorkerHost } from '@nestjs/bullmq';
+import { Job } from 'bullmq';
+import { Logger } from '@nestjs/common';
+import { DateTime } from 'luxon';
+import type { Prisma } from '@prisma/client';
+import { QueueName } from '../../queues/queue-names.js';
+import { PrismaService } from '../../database/prisma.service.js';
+import { GeoIpService } from '../../common/geoip/geoip.service.js';
+import type { TrackedUserUpsertDto, EventCreateDto } from '@ai-revenue-manager/shared';
+
+function toJson(v: Record<string, unknown> | undefined): Prisma.InputJsonValue {
+  return (v ?? {}) as unknown as Prisma.InputJsonValue;
+}
+
+type UserUpsertJob = { projectId: string; dto: TrackedUserUpsertDto };
+type EventCreateJob = {
+  projectId: string;
+  ip: string | null;
+  dto: EventCreateDto;
+  occurredAtIso: string;
+};
+
+@Processor(QueueName.Ingest, { concurrency: 10 })
+export class IngestProcessor extends WorkerHost {
+  private readonly logger = new Logger(IngestProcessor.name);
+
+  constructor(
+    private readonly prisma: PrismaService,
+    private readonly geo: GeoIpService,
+  ) {
+    super();
+  }
+
+  async process(job: Job): Promise<void> {
+    if (job.name === 'user.upsert') return this.handleUserUpsert(job.data as UserUpsertJob);
+    if (job.name === 'event.create') return this.handleEventCreate(job.data as EventCreateJob);
+    this.logger.warn({ jobName: job.name }, 'Unknown job type — discarding');
+  }
+
+  private async handleUserUpsert({ projectId, dto }: UserUpsertJob): Promise<void> {
+    const existing = await this.prisma.trackedUser.findUnique({
+      where: { projectId_externalUserId: { projectId, externalUserId: dto.external_user_id } },
+    });
+    if (!existing) {
+      await this.prisma.trackedUser.create({
+        data: {
+          projectId,
+          externalUserId: dto.external_user_id,
+          email: dto.email ?? null,
+          timezone: dto.timezone ?? null,
+          traits: toJson(dto.traits),
+        },
+      });
+      return;
+    }
+    const mergedTraits: Record<string, unknown> = {
+      ...((existing.traits as Record<string, unknown>) ?? {}),
+      ...(dto.traits ?? {}),
+    };
+    await this.prisma.trackedUser.update({
+      where: { id: existing.id },
+      data: {
+        email: dto.email ?? existing.email,
+        timezone: dto.timezone ?? existing.timezone,
+        traits: toJson(mergedTraits),
+      },
+    });
+  }
+
+  private async handleEventCreate({
+    projectId,
+    ip,
+    dto,
+    occurredAtIso,
+  }: EventCreateJob): Promise<void> {
+    await this.prisma.$transaction(async (tx) => {
+      let user = await tx.trackedUser.findUnique({
+        where: { projectId_externalUserId: { projectId, externalUserId: dto.external_user_id } },
+      });
+      let createdNow = false;
+      if (!user) {
+        user = await tx.trackedUser.create({
+          data: {
+            projectId,
+            externalUserId: dto.external_user_id,
+            traits: toJson({}),
+          },
+        });
+        createdNow = true;
+      }
+      // Lazy GeoIP: only if newly created OR timezone is null AND ip is non-null/non-private
+      if ((createdNow || !user.timezone) && ip) {
+        try {
+          const tz = await this.geo.resolveTimezone(ip);
+          if (tz) {
+            await tx.trackedUser.update({ where: { id: user.id }, data: { timezone: tz } });
+            user.timezone = tz;
+          }
+        } catch {
+          // Defense-in-depth: GeoIP must NEVER fail an event. Already handled inside service.
+        }
+      }
+      const occurredAt = DateTime.fromISO(occurredAtIso, { setZone: true }).toJSDate();
+      await tx.event.create({
+        data: {
+          projectId,
+          trackedUserId: user.id,
+          name: dto.name,
+          properties: toJson(dto.properties),
+          occurredAt,
+        },
+      });
+      // Bump last_event_at to max(current, occurredAt)
+      if (!user.lastEventAt || user.lastEventAt < occurredAt) {
+        await tx.trackedUser.update({
+          where: { id: user.id },
+          data: { lastEventAt: occurredAt },
+        });
+      }
+    });
+  }
+}

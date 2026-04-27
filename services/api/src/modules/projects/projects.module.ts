@@ -7,5 +7,6 @@ import { ProjectsController } from './projects.controller.js';
   imports: [PrismaModule],
   providers: [ProjectsService],
   controllers: [ProjectsController],
+  exports: [ProjectsService],
 })
 export class ProjectsModule {}

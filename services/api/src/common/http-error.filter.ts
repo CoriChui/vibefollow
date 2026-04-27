@@ -19,12 +19,28 @@ interface ErrorResponse {
   errors: ErrorItem[];
 }
 
+function isErrorItem(value: unknown): value is ErrorItem {
+  return (
+    typeof value === 'object' &&
+    value !== null &&
+    typeof (value as Record<string, unknown>)['code'] === 'string' &&
+    typeof (value as Record<string, unknown>)['message'] === 'string'
+  );
+}
+
 function extractHttpErrors(exceptionResponse: string | object): ErrorItem[] {
   if (typeof exceptionResponse === 'string') {
     return [{ code: 'http_error', message: exceptionResponse }];
   }
 
   const body = exceptionResponse as Record<string, unknown>;
+
+  // Support pre-formatted { errors: [{code, message, field?}] } responses from guards/services
+  const errors = body['errors'];
+  if (Array.isArray(errors) && errors.length > 0 && isErrorItem(errors[0])) {
+    return errors as ErrorItem[];
+  }
+
   const message = body['message'];
 
   if (Array.isArray(message)) {
