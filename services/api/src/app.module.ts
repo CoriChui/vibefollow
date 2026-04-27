@@ -12,6 +12,7 @@ import { PrismaModule } from './database/prisma.module.js';
 import { QueuesModule } from './queues/queues.module.js';
 import { AuthModule } from './modules/auth/auth.module.js';
 import { JwtAuthGuard } from './modules/auth/guards/jwt-auth.guard.js';
+import { ProjectsModule } from './modules/projects/projects.module.js';
 
 @Module({
   imports: [
@@ -25,6 +26,7 @@ import { JwtAuthGuard } from './modules/auth/guards/jwt-auth.guard.js';
     QueuesModule,
     HealthModule,
     AuthModule,
+    ProjectsModule,
   ],
   providers: [
     EnvelopeInterceptor,
