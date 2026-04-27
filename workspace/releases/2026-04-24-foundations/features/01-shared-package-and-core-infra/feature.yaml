@@ -3,17 +3,19 @@ name: shared-package-and-core-infra
 title: "Shared Package + Core Infrastructure (pgvector, Redis, Prisma baseline, Zod env)"
 release: "2026-04-24-foundations"
 created_at: 2026-04-25T15:00:00Z
-updated_at: 2026-04-27T16:45:00Z
-status: in_progress
+updated_at: 2026-04-27T17:15:00Z
+status: completed
 started_at: 2026-04-27T15:00:00Z
-completed_at: null
+completed_at: 2026-04-27T17:15:00Z
 bypass_reason: null
+bypass_from_status: null
 run_failure_count: 0
 research_retry_count: 0
 verify_retry_count: 0
 research_skipped: false
 branch_point: "1e653e931d77d3b4b107a552e3779a1e4896e7d7"
 previous_failure: null
+merge_commit: "6f2c69b"
 lint_commands:
   - "pnpm lint"
   - "pnpm check-types"
@@ -22,13 +24,14 @@ test_commands:
   - "pnpm test"
 tasks:
   total: 5
-  completed: 4
+  completed: 5
   completed_ids:
     - "bootstrap-shared-package@deebb14b15033b74a269cc550251ef3a3d8fac05"
     - "scaffold-api-shell@0ee5e0e"
     - "docker-compose-and-prisma-baseline@59227de0f0916fa58bfa5d3567e4210704332097"
     - "scaffold-web-shell@bddf1c6"
-  current: bullmq-queues-wiring
+    - "bullmq-queues-wiring@d23b538"
+  current: null
 goal: |
   Establish the foundation that every other feature depends on: the `packages/shared` workspace
   (exporting shared types, domain enums, ingest DTOs, and a Zod env schema validated at boot);

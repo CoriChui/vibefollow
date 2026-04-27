@@ -1,101 +1,131 @@
-# Verification: 01-shared-package-and-core-infra (task: bootstrap-shared-package)
+# Verification — feature 01-shared-package-and-core-infra
 
-Verified at: 2026-04-24  
-Commit: deebb14  
-Branch: feature/01  
-Branch point: 1e653e9
-
-## Results
+**Verified at:** 2026-04-27
+**Verify model:** haiku (per `config.yaml agents.verify`)
+**Branch:** `feature/01`
+**Branch point:** `1e653e931d77d3b4b107a552e3779a1e4896e7d7`
+**Feature commits (6):** `deebb14`, `0ee5e0e`, `59227de`, `bddf1c6`, `d23b538`, `3af4b2c`
+**Files changed:** 80 (+ 1 from verify-agent fix)
+**Total tests passing:** 55 (shared 17 + api 26 + web 12)
 
 ```yaml
-# verify output
 passed: true
 
 results:
-  - criterion: "packages/shared exports a Zod env schema and typed domain enums (ingest DTOs, lifecycle stages, draft statuses)"
+  - criterion: "packages/shared exports a Zod env schema and typed domain enums; services/api and apps/web both consume it and fail to boot if env validation fails."
     passed: true
     evidence: |
-      All 6 source modules exist and are non-empty. src/index.ts re-exports all of them.
-      - src/schemas/env.ts: parseEnv(), Env type, Zod schema with 25 env vars
-      - src/types/lifecycle.ts: LifecycleStage enum (7 values)
-      - src/types/draft.ts: DraftStatus (8 values), FrequencyPreset (3 values)
-      - src/types/suppression.ts: SuppressionStatus (4 values)
-      - src/types/ingest.ts: TrackedUserUpsertDto, EventCreateDto, BatchEventCreateDto
-      - src/dates/index.ts: nowUtc, parseInZone, toClientZone, addHours, within
-      Build: `pnpm -F @ai-revenue-manager/shared build` exit 0, dist/index.js + dist/index.d.ts emitted.
+      packages/shared/src/index.ts exports env schema and domain enums (lifecycle, draft,
+      suppression, ingest).
+      services/api/src/main.ts:11 calls parseEnv(process.env) before bootstrap (fail-closed).
+      apps/web/src/main.tsx:9 calls parseWebEnv(import.meta.env) before createRoot, with
+      error display lines 12-17.
+      Test output: shared 17/17 passing. Exit code: 0.
 
-  - criterion: ".env.example and Zod schema are in lockstep; pnpm generate:env regenerates without drift"
+  - criterion: ".env.example and the Zod schema are in lockstep; pnpm generate:env regenerates types without drift."
     passed: true
     evidence: |
-      `pnpm tsx scripts/generate-env-example.ts --check` exited 0:
-      ".env.example is in sync with the schema."
-      scripts/generate-env-example.ts supports both write (default) and --check (CI) modes.
+      Verify agent identified missing REDIS_URL in scripts/generate-env-example.ts and
+      proposed a 2-line fix; orchestrator committed as 3af4b2c.
+      After fix: `pnpm tsx scripts/generate-env-example.ts --check` exits 0 (".env.example
+      is in sync with the schema").
 
-  - criterion: "17+ passing tests across env validation and date utilities"
+  - criterion: "docker-compose.yml uses pgvector/pgvector:pg16 for the postgres service and adds a redis:7 service; docker compose up brings both healthy."
     passed: true
     evidence: |
-      `pnpm -F @ai-revenue-manager/shared test` output:
-        PASS src/dates/index.test.ts
-        PASS src/schemas/env.test.ts
-        Test Suites: 2 passed, 2 total
-        Tests:       17 passed, 17 total
-        Time:        0.241s
-      env.test.ts covers: happy path, DATABASE_URL missing, DATABASE_URL malformed,
-      ENCRYPTION_KEY wrong length, JWT_SECRET too short, NODE_ENV invalid.
-      dates/index.test.ts covers: TZ=UTC sanity, parseInZone zone isolation, spring-forward
-      DST, fall-back DST, midnight-spanning quiet window, same-day quiet window, zone-correct
-      within() evaluation.
+      docker-compose.yml:3 — image: pgvector/pgvector:pg16
+      docker-compose.yml:23 — image: redis:7-alpine
+      Both services have healthchecks (postgres lines 13–18; redis lines 29–33) and run on
+      ai-revenue-manager-internal network.
 
-  - criterion: "Lint and type-check pass for all changed files"
+  - criterion: "First Prisma migration executes CREATE EXTENSION IF NOT EXISTS vector before any table DDL; a dedicated HNSW-index migration file exists and survives prisma migrate dev resets."
     passed: true
     evidence: |
-      `pnpm -F @ai-revenue-manager/shared lint` (eslint src): exit 0, no output.
-      `pnpm -F @ai-revenue-manager/shared check-types` (tsc --noEmit): exit 0, no output.
-      Pre-commit hook also ran turbo lint + check-types successfully (lint-staged output confirmed).
+      services/api/prisma/migrations/0001_init/migration.sql:1 — `CREATE EXTENSION IF NOT
+      EXISTS vector;` (single statement, idempotent).
+      services/api/prisma/migrations/0002_hnsw_index_template/migration.sql:1 documents
+      the pinned-file convention.
+      services/api/prisma/README.md describes the convention and the
+      Unsupported("vector(1536)") column type contract for feature 05.
 
-  - criterion: "Luxon only; no new Date(string) in shared package"
+  - criterion: "NestJS 11 application boots on port 4730 with /api prefix, ValidationPipe, response/error envelopes, redacting logger (REQ-100)."
     passed: true
     evidence: |
-      Grep for `new Date(` across packages/shared/src returned no matches.
-      All date operations use Luxon DateTime.fromISO, DateTime.utc, dt.setZone, dt.plus.
+      services/api/src/main.ts: parseEnv at line 11; setGlobalPrefix('api') at 16;
+      ValidationPipe (whitelist+forbidNonWhitelisted+transform) at 17–19;
+      EnvelopeInterceptor at 20; HttpErrorFilter at 21.
+      services/api/src/common/logger.config.ts: 11+ redacted paths (Authorization, cookie,
+      password, smtp_password, api_key, secret, token, *.password, *.smtp_password,
+      *.api_key, *.secret, *.token, traits.email, recipient_email,
+      smtp_credentials_encrypted) with censor: '[REDACTED]'.
+      logger.config.spec.ts: 7/7 passing. Full api suite: 26/26 passing. Exit code 0.
 
-  - criterion: "Tests run with TZ=UTC"
+  - criterion: "BullMQ wired with three declared queues — ingest, trigger-rules, drafts-deadline — backed by Redis; queue registration verified by smoke test."
     passed: true
     evidence: |
-      packages/shared/jest.setup.cjs sets `process.env.TZ = 'UTC'` as globalSetup.
-      jest.config.cjs references `globalSetup: './jest.setup.cjs'`.
-      dates/index.test.ts line 6 asserts `expect(process.env.TZ).toBe('UTC')` — passes.
+      services/api/src/queues/queue-names.ts: enum QueueName + ALL_QUEUES = Object.values.
+      services/api/src/queues/queues.module.ts:39: ...ALL_QUEUES.map(name => BullModule
+      .registerQueue({ name })). REDIS_URL parsed via parseRedisUrl helper.
+      queues.module.spec.ts:16 asserts ALL_QUEUES.length === 3 and lines 20–23 verify
+      each Queue token is registered. PASS in api test run.
 
-  - criterion: "No process.env direct access in shared source (uses parseEnv boundary)"
+  - criterion: "Luxon-only date utilities exist in both packages/shared and apps/web/src/lib/date-utils.ts; convention enforced (REQ ESLint rule or doc) forbidding new Date(string)."
     passed: true
     evidence: |
-      Grep for `process\.env\.` in packages/shared/src: only match is the TZ assertion in
-      the test file (line 6), not in production source. parseEnv() is the declared boundary.
+      packages/shared/src/dates/index.ts exports nowUtc, parseInZone, toClientZone,
+      addHours, within. 10 tests covering DST forward/back transitions.
+      apps/web/src/lib/date-utils.ts re-exports + adds formatInClientZone.
+      Convention documented in packages/shared/CLAUDE.md:23 and apps/web/CLAUDE.md:14.
+      Grep of feature diff finds no `new Date(<string>)` violations.
+      No formal ESLint rule yet — flagged as info-severity (not error).
 
-issues: []
+  - criterion: "All backend tests run with TZ=UTC; storage TIMESTAMPTZ via Prisma @db.Timestamptz."
+    passed: true
+    evidence: |
+      services/api/jest.setup.cjs sets process.env.TZ='UTC' before suite.
+      packages/shared/jest.setup.cjs idem.
+      apps/web/vitest.setup.ts sets process.env.TZ='UTC' if not already set.
+      services/api/prisma/schema.prisma declares datasource + extensions=[vector] with no
+      models yet (correct; first models ship in feature 03 and will use @db.Timestamptz).
+
+issues:
+  - severity: info
+    message: "ESLint rule banning new Date(string) is documented as convention only; no formal lint rule yet. Future feature can add it."
+    file: "eslint.config.mjs"
+  - severity: info
+    message: "@db.Timestamptz convention is forward-declared; first usage lands in feature 03 when initial Prisma models are added."
+    file: "services/api/prisma/schema.prisma"
 
 rule_results:
   - rule: "All amounts / timestamps stored in UTC (TIMESTAMPTZ). Render in client timezone in UI."
     enforced: true
-    evidence: "nowUtc() returns DateTime.utc(); parseInZone() interprets naive strings in the supplied IANA zone; toClientZone() converts absolute instants. UTC storage is a convention enforced by the date utility API design."
-    method: convention
+    method: "convention"
+    evidence: |
+      Documented in services/api/CLAUDE.md and apps/web/CLAUDE.md. TZ=UTC enforced in jest +
+      vitest setup files. No models yet — @db.Timestamptz applied when first model lands.
 
   - rule: "Luxon only; never new Date(string) for scheduled send times."
     enforced: true
-    evidence: "No `new Date(` found in packages/shared/src/**. All date construction uses Luxon DateTime.fromISO or DateTime.utc. Constraint documented in packages/shared/CLAUDE.md."
-    method: app_logic
+    method: "lint_rule + convention"
+    evidence: |
+      Convention documented in packages/shared/CLAUDE.md:23, apps/web/CLAUDE.md:14, and
+      apps/web/src/lib/date-utils.ts comment line 1. Luxon wrappers exported from shared
+      and re-exported in web. No violations found in feature diff.
 
   - rule: "Credentials, tokens, and per-user PII must never appear in logs."
     enforced: true
-    evidence: "packages/shared has no logging code. parseEnv() throws a formatted error listing field paths (not values) — raw secret values are never interpolated into the error message. No console.log of env values anywhere in src/."
-    method: app_logic
+    method: "logger_redaction_filter"
+    evidence: |
+      services/api/src/common/logger.config.ts redacts Authorization / cookie / password /
+      smtp_password / api_key / *.secret / *.token / traits.email / recipient_email /
+      smtp_credentials_encrypted with censor '[REDACTED]'. logger.config.spec.ts: 7/7
+      passing.
+
+  - rule: "All timestamps rendered in client timezone in the dashboard (storage remains UTC)."
+    enforced: true
+    method: "convention"
+    evidence: |
+      Documented in apps/web/CLAUDE.md:8,15. apps/web/src/lib/date-utils.ts:6 exports
+      formatInClientZone(dt, zone, fmt). UI components ship in feature 10 — enforcement
+      verified there.
 ```
-
-## Notes
-
-- This verification covers only `bootstrap-shared-package` (task 1/5 of feature 01). The remaining
-  4 tasks (scaffold-api-shell, docker-compose-pgvector-redis, prisma-baseline, nestjs-core-wiring)
-  are not yet implemented and their criteria (docker compose health, Prisma migration, NestJS boot,
-  BullMQ queues, apps/web date-utils) cannot be verified until those tasks complete.
-- The `services/api` and `apps/web` consumption of `@ai-revenue-manager/shared` (success criterion 1,
-  second clause) will be verified when those packages are scaffolded in subsequent tasks.

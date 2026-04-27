@@ -1,7 +1,7 @@
-updated_at: 2026-04-27T16:45:00Z
+updated_at: 2026-04-27T17:15:00Z
 focus:
   release: "2026-04-24-foundations"
-  feature: "01-shared-package-and-core-infra"
+  feature: null
 releases:
   - id: "2026-04-24-foundations"
     slug: "foundations"
@@ -11,10 +11,10 @@ releases:
       locked: false
     progress:
       features_total: 10
-      features_completed: 0
-      percentage: 0
+      features_completed: 1
+      percentage: 10
 session:
   run_active: false
   run_started_at: null
-  last_action: "Task 5/5 complete (scaffold-web-shell @ bddf1c6, 12 web tests green; turbo build topological green)"
-  resume: "Phase 3 in progress: dispatching task 4/5 (bullmq-queues-wiring) — last task"
+  last_action: "Feature 01 completed and merged into main (6f2c69b); 1/10 features done in release 2026-04-24-foundations"
+  resume: "Next pending feature: 02-founder-auth (depends on 01, now completed). Run /yolo:feature start 02-founder-auth or /yolo:release run."
