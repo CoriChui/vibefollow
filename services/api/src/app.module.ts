@@ -26,6 +26,7 @@ import { RateLimitModule } from './common/rate-limit/rate-limit.module.js';
 import { IdempotencyModule } from './common/idempotency/idempotency.module.js';
 import { EmailSendingModule } from './modules/email-sending/email-sending.module.js';
 import { ReplyHandlingModule } from './modules/reply-handling/reply-handling.module.js';
+import { MeteringModule } from './modules/metering/metering.module.js';
 
 @Module({
   imports: [
@@ -53,6 +54,7 @@ import { ReplyHandlingModule } from './modules/reply-handling/reply-handling.mod
     TrackedUsersModule,
     EmailSendingModule,
     ReplyHandlingModule,
+    MeteringModule,
   ],
   providers: [
     EnvelopeInterceptor,

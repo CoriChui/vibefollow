@@ -86,6 +86,7 @@ model Project {
   emailSendLogs    EmailSendLog[]
   suppressions     Suppression[]
   replies          Reply[]
+  monthlyUsages    MonthlyUsage[]
 
   @@index([founderId])
   @@map("projects")
@@ -434,6 +435,28 @@ model Suppression {
   @@unique([projectId, emailLower])
   @@index([projectId, createdAt])
   @@map("suppressions")
+}
+
+// ---------------------------------------------------------------------------
+// Metering (feature 10)
+// ---------------------------------------------------------------------------
+
+/// Monthly usage rollup per project — re-computed nightly by the metering cron.
+model MonthlyUsage {
+  id           String    @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  projectId    String    @map("project_id") @db.Uuid
+  /// YYYY-MM in project timezone (e.g. "2026-04")
+  yearMonth    String    @map("year_month") @db.VarChar(7)
+  emailsSent   Int       @default(0) @map("emails_sent")
+  draftsQueued Int       @default(0) @map("drafts_queued")
+  repliesReceived Int    @default(0) @map("replies_received")
+  recomputedAt DateTime? @map("recomputed_at") @db.Timestamptz
+
+  project Project @relation(fields: [projectId], references: [id], onDelete: Cascade)
+
+  @@unique([projectId, yearMonth])
+  @@index([projectId, yearMonth(sort: Desc)])
+  @@map("monthly_usages")
 }
 
 // ---------------------------------------------------------------------------

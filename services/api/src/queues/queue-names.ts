@@ -3,6 +3,7 @@ export enum QueueName {
   TriggerRules = 'trigger-rules',
   DraftsDeadline = 'drafts-deadline',
   Lifecycle = 'lifecycle',
+  MonthlyUsage = 'monthly-usage',
 }
 
 export const ALL_QUEUES = Object.values(QueueName);
