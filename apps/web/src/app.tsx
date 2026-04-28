@@ -13,6 +13,15 @@ import { Users } from './routes/projects/users';
 import { Settings } from './routes/projects/settings';
 import { Analytics } from './routes/projects/analytics';
 import { Unsubscribe } from './routes/unsubscribe';
+import { WizardShell } from './routes/onboarding/_wizard-shell';
+import { Step1Project } from './routes/onboarding/step-1-project';
+import { Step2SiteRead } from './routes/onboarding/step-2-site-read';
+import { Step3Kb } from './routes/onboarding/step-3-kb';
+import { Step4KeyActions } from './routes/onboarding/step-4-key-actions';
+import { Step5Frequency } from './routes/onboarding/step-5-frequency';
+import { Step6EmailSmtp } from './routes/onboarding/step-6-email-smtp';
+import { Step7ApiKey } from './routes/onboarding/step-7-api-key';
+import { Step8TestEmail } from './routes/onboarding/step-8-test-email';
 
 function HomeRedirect() {
   const { status } = useAuth();
@@ -60,6 +69,26 @@ const router = createBrowserRouter([
   {
     path: '/unsubscribe/:token',
     element: <Unsubscribe />,
+  },
+  {
+    // Onboarding wizard — requires auth but has its own layout (not DashboardLayout)
+    path: '/onboarding',
+    element: <Protected />,
+    children: [
+      {
+        element: <WizardShell />,
+        children: [
+          { path: 'project', element: <Step1Project /> },
+          { path: 'site-read', element: <Step2SiteRead /> },
+          { path: 'kb', element: <Step3Kb /> },
+          { path: 'key-actions', element: <Step4KeyActions /> },
+          { path: 'frequency', element: <Step5Frequency /> },
+          { path: 'email-smtp', element: <Step6EmailSmtp /> },
+          { path: 'api-key', element: <Step7ApiKey /> },
+          { path: 'test-email', element: <Step8TestEmail /> },
+        ],
+      },
+    ],
   },
   {
     path: '/projects',
