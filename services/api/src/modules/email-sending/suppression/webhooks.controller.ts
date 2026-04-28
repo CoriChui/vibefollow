@@ -1,4 +1,3 @@
-import { timingSafeEqual } from 'crypto';
 import { Controller, HttpCode, Logger, Post, Req, Res } from '@nestjs/common';
 import type { Request, Response } from 'express';
 import { z } from 'zod';
@@ -7,6 +6,7 @@ import { SuppressionStatus } from '@prisma/client';
 import { Public } from '../../auth/decorators/public.decorator.js';
 import { SuppressionService } from './suppression.service.js';
 import type { Env } from '@ai-revenue-manager/shared';
+import { verifyBasicAuth } from '../../../common/basic-auth.js';
 
 // ---------------------------------------------------------------------------
 // Postmark webhook payload schema (partial — only fields we care about)
@@ -31,54 +31,6 @@ type PostmarkPayload = z.infer<typeof postmarkPayloadSchema>;
 // RecordTypes that require a Suppression write
 const HARD_BOUNCE_TYPES = new Set<string>(['HardBounce', 'Bounce']);
 const SPAM_COMPLAINT_TYPES = new Set<string>(['SpamComplaint']);
-
-// ---------------------------------------------------------------------------
-// Helpers
-// ---------------------------------------------------------------------------
-
-function toBuffer(value: string): Buffer {
-  return Buffer.from(value, 'utf8');
-}
-
-/**
- * Constant-time basic-auth verification.
- * Returns true only when both user and password match exactly.
- */
-function verifyBasicAuth(
-  authHeader: string | undefined,
-  expectedUser: string,
-  expectedPass: string,
-): boolean {
-  if (!authHeader || !authHeader.startsWith('Basic ')) return false;
-  const encoded = authHeader.slice('Basic '.length);
-  let decoded: string;
-  try {
-    decoded = Buffer.from(encoded, 'base64').toString('utf8');
-  } catch {
-    return false;
-  }
-  const colonIdx = decoded.indexOf(':');
-  if (colonIdx === -1) return false;
-  const user = decoded.slice(0, colonIdx);
-  const pass = decoded.slice(colonIdx + 1);
-
-  const userBuf = toBuffer(user);
-  const expectedUserBuf = toBuffer(expectedUser);
-  const passBuf = toBuffer(pass);
-  const expectedPassBuf = toBuffer(expectedPass);
-
-  // Pad to same length for timingSafeEqual (it requires equal-length buffers)
-  const maxUserLen = Math.max(userBuf.length, expectedUserBuf.length);
-  const maxPassLen = Math.max(passBuf.length, expectedPassBuf.length);
-
-  const u1 = Buffer.concat([userBuf], maxUserLen);
-  const u2 = Buffer.concat([expectedUserBuf], maxUserLen);
-  const p1 = Buffer.concat([passBuf], maxPassLen);
-  const p2 = Buffer.concat([expectedPassBuf], maxPassLen);
-
-  // Both must match to avoid timing-attack leakage; use & not &&
-  return timingSafeEqual(u1, u2) && timingSafeEqual(p1, p2);
-}
 
 // ---------------------------------------------------------------------------
 // Controller

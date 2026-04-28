@@ -85,4 +85,13 @@ export class EmailSendLogRepository {
       data: { providerMessageId },
     });
   }
+
+  /**
+   * Looks up an EmailSendLog by the provider-assigned message ID.
+   * Used by the reply-handling module to thread inbound replies back to the
+   * originating draft (via the In-Reply-To header).
+   */
+  async findByProviderMessageId(providerMessageId: string): Promise<EmailSendLog | null> {
+    return this.prisma.emailSendLog.findFirst({ where: { providerMessageId } });
+  }
 }
