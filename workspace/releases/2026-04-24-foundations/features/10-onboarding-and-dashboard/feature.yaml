@@ -3,9 +3,9 @@ name: onboarding-and-dashboard
 title: "8-Step Onboarding Wizard + Dashboard Shells (Queue / Users / Settings / Replies)"
 release: "2026-04-24-foundations"
 created_at: 2026-04-25T15:00:00Z
-updated_at: 2026-04-25T15:00:00Z
-status: pending
-started_at: null
+updated_at: 2026-04-28T17:10:00Z
+status: in_progress
+started_at: 2026-04-28T16:45:00Z
 completed_at: null
 bypass_reason: null
 bypass_from_status: null
@@ -14,12 +14,23 @@ research_retry_count: 0
 verify_retry_count: 0
 hook_gate_bypass_count: 0
 research_skipped: false
-branch_point: null
+branch_point: 'e0eebaff93e8bf79d41e93c3f8e5297e172379ab'
 previous_failure: null
-lint_commands: []
-test_commands: []
+lint_commands:
+  - 'pnpm --filter @ai-revenue-manager/shared lint'
+  - 'pnpm --filter @ai-revenue-manager/api lint'
+  - 'pnpm --filter @ai-revenue-manager/web lint'
+  - 'pnpm --filter @ai-revenue-manager/shared check-types'
+  - 'pnpm --filter @ai-revenue-manager/api check-types'
+  - 'pnpm --filter @ai-revenue-manager/web check-types'
+test_commands:
+  - 'pnpm --filter @ai-revenue-manager/shared test'
+  - 'pnpm --filter @ai-revenue-manager/api test'
+  - 'pnpm --filter @ai-revenue-manager/api test:int'
+  - 'pnpm --filter @ai-revenue-manager/api test:e2e'
+  - 'pnpm --filter @ai-revenue-manager/web test'
 tasks:
-  total: 0
+  total: 5
   completed: 0
   completed_ids: []
   current: null

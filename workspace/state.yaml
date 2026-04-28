@@ -1,7 +1,7 @@
-updated_at: 2026-04-28T16:35:00Z
+updated_at: 2026-04-28T17:10:00Z
 focus:
   release: '2026-04-24-foundations'
-  feature: null
+  feature: '10-onboarding-and-dashboard'
 releases:
   - id: '2026-04-24-foundations'
     slug: 'foundations'
@@ -16,5 +16,5 @@ releases:
 session:
   run_active: false
   run_started_at: null
-  last_action: 'Feature 09-reply-handling completed and merged into main (6eccfc4); 9/11 features done'
-  resume: 'Next pending feature: 10-onboarding-and-dashboard. Run /yolo:feature start 10 or /yolo:release run.'
+  last_action: 'Plan approved for feature 10-onboarding-and-dashboard (5 tasks). Transitioned to in_progress.'
+  resume: 'Phase 3 (execute tasks) for feature 10-onboarding-and-dashboard. Resume with /yolo:feature start 10.'
