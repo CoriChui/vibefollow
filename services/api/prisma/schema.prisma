@@ -83,6 +83,8 @@ model Project {
   setting          Setting?
   drafts           Draft[]
   triggerRuleRuns  TriggerRuleRun[]
+  emailSendLogs    EmailSendLog[]
+  suppressions     Suppression[]
 
   @@index([founderId])
   @@map("projects")
@@ -121,6 +123,7 @@ model TrackedUser {
   project Project @relation(fields: [projectId], references: [id], onDelete: Cascade)
   events  Event[]
   drafts  Draft[]
+  emailSendLogs EmailSendLog[]
 
   @@unique([projectId, externalUserId])
   @@index([projectId, lastEventAt])
@@ -228,6 +231,30 @@ model ProductFacts {
 }
 
 // ---------------------------------------------------------------------------
+// Email Sending (feature 08)
+// ---------------------------------------------------------------------------
+
+enum EmailSendLogStatus {
+  sent
+  delivered
+  opened
+  clicked
+  bounced
+  complained
+
+  @@map("email_send_log_status")
+}
+
+enum SuppressionStatus {
+  unsubscribe
+  hard_bounce
+  complaint
+  manual
+
+  @@map("suppression_status")
+}
+
+// ---------------------------------------------------------------------------
 // AI Engine (feature 06)
 // ---------------------------------------------------------------------------
 
@@ -320,6 +347,7 @@ model Draft {
   project     Project     @relation(fields: [projectId], references: [id], onDelete: Cascade)
   trackedUser TrackedUser @relation(fields: [trackedUserId], references: [id], onDelete: Cascade)
   editAudits  DraftEditAudit[]
+  emailSendLog EmailSendLog?
 
   @@index([projectId, status])
   @@index([trackedUserId, createdAt])
@@ -355,4 +383,50 @@ model TriggerRuleRun {
 
   @@index([projectId, startedAt])
   @@map("trigger_rule_runs")
+}
+
+// ---------------------------------------------------------------------------
+// Email Send Log + Suppression (feature 08, migration 0010)
+// ---------------------------------------------------------------------------
+
+/// Full audit of every outbound email: prompt, KB retrievals, reasoning, confidence.
+model EmailSendLog {
+  id                String             @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  projectId         String             @map("project_id") @db.Uuid
+  draftId           String             @unique @map("draft_id") @db.Uuid
+  trackedUserId     String             @map("tracked_user_id") @db.Uuid
+  toEmail           String             @map("to_email")
+  status            EmailSendLogStatus @default(sent)
+  prompt            Json               @db.JsonB
+  retrievedChunks   Json               @map("retrieved_chunks") @db.JsonB
+  llmReasoning      String             @map("llm_reasoning") @db.Text
+  confidenceScore   Float              @map("confidence_score")
+  providerMessageId String?            @map("provider_message_id")
+  sentAt            DateTime           @map("sent_at") @db.Timestamptz
+  createdAt         DateTime           @default(now()) @map("created_at") @db.Timestamptz
+
+  draft       Draft       @relation(fields: [draftId], references: [id], onDelete: Cascade)
+  project     Project     @relation(fields: [projectId], references: [id], onDelete: Cascade)
+  trackedUser TrackedUser @relation(fields: [trackedUserId], references: [id], onDelete: Cascade)
+
+  @@index([projectId, sentAt])
+  @@index([trackedUserId, sentAt])
+  @@map("email_send_logs")
+}
+
+/// Permanent suppression list — unsubscribes, hard bounces, complaints, manual overrides.
+model Suppression {
+  id         String            @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  projectId  String            @map("project_id") @db.Uuid
+  emailLower String            @map("email_lower") @db.Citext
+  status     SuppressionStatus
+  source     String?
+  reason     String?
+  createdAt  DateTime          @default(now()) @map("created_at") @db.Timestamptz
+
+  project Project @relation(fields: [projectId], references: [id], onDelete: Cascade)
+
+  @@unique([projectId, emailLower])
+  @@index([projectId, createdAt])
+  @@map("suppressions")
 }
