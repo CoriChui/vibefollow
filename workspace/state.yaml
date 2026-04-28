@@ -1,7 +1,7 @@
-updated_at: 2026-04-28T05:58:35Z
+updated_at: 2026-04-28T06:00:10Z
 focus:
   release: '2026-04-24-foundations'
-  feature: null
+  feature: '06-ai-engine'
 releases:
   - id: '2026-04-24-foundations'
     slug: 'foundations'
@@ -16,5 +16,5 @@ releases:
 session:
   run_active: false
   run_started_at: null
-  last_action: 'Added feature 11-markitdown-extraction-sidecar'
-  resume: 'New feature added. Start with /yolo:feature start 11-markitdown-extraction-sidecar (after 06).'
+  last_action: 'Started feature 06-ai-engine: worktree created at ../.ai-followups-worktrees/06-ai-engine, status=researching'
+  resume: 'Phase 2 (research + plan) for feature 06-ai-engine. Re-run /yolo:feature start 06 to resume.'
