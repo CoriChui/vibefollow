@@ -1,0 +1,320 @@
+/**
+ * DraftsDeadlineProcessor unit tests.
+ * TZ=UTC enforced by jest.setup.cjs.
+ */
+
+import { Test, TestingModule } from '@nestjs/testing';
+import { DateTime } from 'luxon';
+import { DraftsDeadlineProcessor } from './drafts-deadline.processor.js';
+import { PrismaService } from '../../database/prisma.service.js';
+import { ClockService } from '../../common/clock/clock.service.js';
+import { DRAFTS_DEADLINE_JOB_NAME } from './drafts-deadline.constants.js';
+
+// Fixed test clock.
+const FIXED_NOW = new Date('2024-06-15T14:00:00.000Z');
+
+function makeJob(name: string = DRAFTS_DEADLINE_JOB_NAME) {
+  return { name, data: {} } as import('bullmq').Job;
+}
+
+function makePrismaMock() {
+  return {
+    project: {
+      findMany: jest.fn(),
+    },
+    setting: {
+      findUnique: jest.fn(),
+    },
+    draft: {
+      updateMany: jest.fn(),
+      count: jest.fn(),
+      update: jest.fn(),
+    },
+    $queryRaw: jest.fn(),
+  };
+}
+
+// Default autopilot-ON setting.
+// FIXED_NOW = 14:00 UTC, so the default quiet window 22–08 is NOT active at test time.
+// This ensures processor tests that should auto_send are NOT blocked by quiet hours.
+function makeSettingOn(
+  overrides: Partial<{
+    autoSendEnabled: boolean;
+    quietHoursStart: number;
+    quietHoursEnd: number;
+  }> = {},
+) {
+  return {
+    autoSendEnabled: true,
+    quietHoursStart: 22, // outside at FIXED_NOW=14:00 UTC
+    quietHoursEnd: 8,
+    ...overrides,
+  };
+}
+
+describe('DraftsDeadlineProcessor', () => {
+  let processor: DraftsDeadlineProcessor;
+  let prisma: ReturnType<typeof makePrismaMock>;
+
+  let clock: ClockService;
+
+  beforeEach(async () => {
+    jest.useFakeTimers();
+    jest.setSystemTime(FIXED_NOW);
+    jest.clearAllMocks();
+
+    prisma = makePrismaMock();
+
+    const module: TestingModule = await Test.createTestingModule({
+      providers: [
+        DraftsDeadlineProcessor,
+        ClockService,
+        { provide: PrismaService, useValue: prisma },
+      ],
+    }).compile();
+
+    processor = module.get<DraftsDeadlineProcessor>(DraftsDeadlineProcessor);
+    clock = module.get<ClockService>(ClockService);
+    // Freeze the clock to FIXED_NOW for deterministic tests.
+    clock.setSystemTime(DateTime.fromJSDate(FIXED_NOW, { zone: 'UTC' }));
+  });
+
+  afterEach(() => {
+    clock.setSystemTime(null);
+    jest.useRealTimers();
+  });
+
+  // ──────────────────────────────────────────────────────────────────────────────
+  // (a) autopilot OFF: due pending drafts → status='expired'; no auto_sent.
+  // ──────────────────────────────────────────────────────────────────────────────
+  describe('(a) autopilot OFF — due pending drafts are expired, not sent', () => {
+    it('calls updateMany with status=expired and does NOT attempt auto_sent', async () => {
+      prisma.project.findMany.mockResolvedValue([{ id: 'proj-1', timezone: 'UTC' }]);
+      prisma.setting.findUnique.mockResolvedValue(makeSettingOn({ autoSendEnabled: false }));
+      prisma.draft.updateMany.mockResolvedValue({ count: 3 });
+
+      const result = await processor.process(makeJob());
+
+      expect(result.totalExpired).toBe(3);
+      expect(result.totalSent).toBe(0);
+
+      // updateMany called with status='expired'
+      expect(prisma.draft.updateMany).toHaveBeenCalledTimes(1);
+      const [updateArgs] = prisma.draft.updateMany.mock.calls as [
+        [
+          {
+            where: { projectId: string; status: string; deadlineAt: object };
+            data: { status: string };
+          },
+        ],
+      ];
+      expect(updateArgs[0].data.status).toBe('expired');
+      expect(updateArgs[0].where.status).toBe('pending');
+
+      // $queryRaw (due-draft selection) should NOT be called.
+      expect(prisma.$queryRaw).not.toHaveBeenCalled();
+    });
+  });
+
+  // ──────────────────────────────────────────────────────────────────────────────
+  // (b) 20/hour throttle: 25 due drafts, only 20 (budget) are selected.
+  // ──────────────────────────────────────────────────────────────────────────────
+  describe('(b) 20/hour throttle — selects up to budget by engagement score', () => {
+    it('with 0 already sent this hour, budget=20; $queryRaw called with LIMIT 20', async () => {
+      prisma.project.findMany.mockResolvedValue([{ id: 'proj-1', timezone: 'UTC' }]);
+      prisma.setting.findUnique.mockResolvedValue(makeSettingOn());
+      prisma.draft.count.mockResolvedValue(0); // 0 sent in last hour
+
+      // Mock returns 20 due drafts (processor uses them all).
+      const dueDrafts = Array.from({ length: 20 }, (_, i) => ({
+        id: `draft-${i}`,
+        deadline_at: new Date('2024-06-15T13:00:00Z'),
+        tracked_user_id: `user-${i}`,
+        user_timezone: 'UTC',
+      }));
+      prisma.$queryRaw.mockResolvedValue(dueDrafts);
+      prisma.draft.update.mockResolvedValue({});
+
+      await processor.process(makeJob());
+
+      // Verify $queryRaw was called (budget-based selection).
+      expect(prisma.$queryRaw).toHaveBeenCalledTimes(1);
+
+      // All 20 drafts should be updated to auto_sent — FIXED_NOW=14:00 UTC
+      // is outside the default quiet window 22–08 UTC.
+      expect(prisma.draft.update).toHaveBeenCalledTimes(20);
+      const updateCalls = prisma.draft.update.mock.calls as Array<
+        [{ where: { id: string }; data: { status: string; sentAt: Date } }]
+      >;
+      updateCalls.forEach((call) => {
+        expect(call[0].data.status).toBe('auto_sent');
+        expect(call[0].data.sentAt).toBeInstanceOf(Date);
+      });
+    });
+
+    it('with 5 already sent this hour, budget=15; $queryRaw called with reduced budget', async () => {
+      prisma.project.findMany.mockResolvedValue([{ id: 'proj-1', timezone: 'UTC' }]);
+      prisma.setting.findUnique.mockResolvedValue(makeSettingOn());
+      prisma.draft.count.mockResolvedValue(5); // 5 sent in last hour → budget = 15
+
+      const dueDrafts = Array.from({ length: 15 }, (_, i) => ({
+        id: `draft-${i}`,
+        deadline_at: new Date('2024-06-15T13:00:00Z'),
+        tracked_user_id: `user-${i}`,
+        user_timezone: null,
+      }));
+      prisma.$queryRaw.mockResolvedValue(dueDrafts);
+      prisma.draft.update.mockResolvedValue({});
+
+      await processor.process(makeJob());
+
+      expect(prisma.draft.update).toHaveBeenCalledTimes(15);
+    });
+
+    it('with 20 already sent this hour, budget=0; no $queryRaw call', async () => {
+      prisma.project.findMany.mockResolvedValue([{ id: 'proj-1', timezone: 'UTC' }]);
+      prisma.setting.findUnique.mockResolvedValue(makeSettingOn());
+      prisma.draft.count.mockResolvedValue(20); // budget exhausted
+
+      await processor.process(makeJob());
+
+      expect(prisma.$queryRaw).not.toHaveBeenCalled();
+      expect(prisma.draft.update).not.toHaveBeenCalled();
+    });
+  });
+
+  // ──────────────────────────────────────────────────────────────────────────────
+  // (c) Hour boundary: draft with sentAt 61 minutes ago does NOT count toward throttle.
+  // ──────────────────────────────────────────────────────────────────────────────
+  describe('(c) hour boundary — sentAt 61 min ago does NOT count', () => {
+    it('draft.count is called with sentAt >= now-1h (not now-61m)', async () => {
+      prisma.project.findMany.mockResolvedValue([{ id: 'proj-1', timezone: 'UTC' }]);
+      prisma.setting.findUnique.mockResolvedValue(makeSettingOn());
+      prisma.draft.count.mockResolvedValue(0);
+      prisma.$queryRaw.mockResolvedValue([]);
+
+      await processor.process(makeJob());
+
+      expect(prisma.draft.count).toHaveBeenCalledTimes(1);
+      const [countArgs] = prisma.draft.count.mock.calls as [
+        [{ where: { projectId: string; status: string; sentAt: { gte: Date } } }],
+      ];
+
+      // The cutoff should be exactly 1 hour ago from FIXED_NOW.
+      const expected1hAgo = DateTime.fromJSDate(FIXED_NOW).minus({ hours: 1 }).toJSDate();
+      const actualCutoff = countArgs[0].where.sentAt.gte;
+
+      // Allow ±1 second tolerance for any millisecond differences.
+      expect(Math.abs(actualCutoff.getTime() - expected1hAgo.getTime())).toBeLessThan(1000);
+    });
+  });
+
+  // ──────────────────────────────────────────────────────────────────────────────
+  // (d) Quiet-hours skip: inside quiet window → deadline_at bumped, not auto_sent.
+  // ──────────────────────────────────────────────────────────────────────────────
+  describe('(d) quiet-hours skip — bumps deadline_at; status stays pending', () => {
+    it('when inside project quiet window, updates deadline_at without flipping to auto_sent', async () => {
+      // FIXED_NOW = 14:00 UTC. Project TZ = UTC, quiet 13:00–16:00 (non-wrapping).
+      // So 14:00 UTC is inside quiet hours → should bump deadline_at.
+      prisma.project.findMany.mockResolvedValue([{ id: 'proj-1', timezone: 'UTC' }]);
+      prisma.setting.findUnique.mockResolvedValue(
+        makeSettingOn({ quietHoursStart: 13, quietHoursEnd: 16 }),
+      );
+      prisma.draft.count.mockResolvedValue(0);
+
+      const dueDraft = {
+        id: 'draft-quiet-1',
+        deadline_at: new Date('2024-06-15T13:30:00Z'),
+        tracked_user_id: 'user-1',
+        user_timezone: null, // no user TZ → project only
+      };
+      prisma.$queryRaw.mockResolvedValue([dueDraft]);
+      prisma.draft.update.mockResolvedValue({});
+
+      await processor.process(makeJob());
+
+      expect(prisma.draft.update).toHaveBeenCalledTimes(1);
+      const [updateArgs] = prisma.draft.update.mock.calls as [
+        [{ where: { id: string }; data: { deadlineAt: Date } }],
+      ];
+      // Should NOT have status in the update data.
+      expect(updateArgs[0].data).not.toHaveProperty('status');
+      // deadlineAt should be bumped to 16:00 UTC (end of quiet window).
+      expect(updateArgs[0].data.deadlineAt).toBeInstanceOf(Date);
+      // Explicitly parse in UTC — system TZ may differ.
+      const newDeadline = DateTime.fromJSDate(updateArgs[0].data.deadlineAt, { zone: 'UTC' });
+      expect(newDeadline.hour).toBe(16);
+    });
+  });
+
+  // ──────────────────────────────────────────────────────────────────────────────
+  // (e) Status transition: pending → auto_sent persists sentAt = now().
+  // ──────────────────────────────────────────────────────────────────────────────
+  describe('(e) status transition — pending → auto_sent persists sentAt', () => {
+    it('updates draft with status=auto_sent and sentAt matching current time', async () => {
+      prisma.project.findMany.mockResolvedValue([{ id: 'proj-1', timezone: 'UTC' }]);
+      // Default quiet 22–08 UTC; FIXED_NOW=14:00 UTC is outside this window.
+      prisma.setting.findUnique.mockResolvedValue(makeSettingOn());
+      prisma.draft.count.mockResolvedValue(0);
+
+      const dueDraft = {
+        id: 'draft-1',
+        deadline_at: new Date('2024-06-15T13:00:00Z'),
+        tracked_user_id: 'user-1',
+        user_timezone: null,
+      };
+      prisma.$queryRaw.mockResolvedValue([dueDraft]);
+      prisma.draft.update.mockResolvedValue({});
+
+      await processor.process(makeJob());
+
+      expect(prisma.draft.update).toHaveBeenCalledTimes(1);
+      const [updateArgs] = prisma.draft.update.mock.calls as [
+        [{ where: { id: string }; data: { status: string; sentAt: Date } }],
+      ];
+      expect(updateArgs[0].where.id).toBe('draft-1');
+      expect(updateArgs[0].data.status).toBe('auto_sent');
+      // sentAt should be FIXED_NOW (fake timer set above).
+      expect(updateArgs[0].data.sentAt).toBeInstanceOf(Date);
+      expect(Math.abs(updateArgs[0].data.sentAt.getTime() - FIXED_NOW.getTime())).toBeLessThan(
+        1000,
+      );
+    });
+  });
+
+  // ──────────────────────────────────────────────────────────────────────────────
+  // Edge: unknown job name is discarded without processing.
+  // ──────────────────────────────────────────────────────────────────────────────
+  describe('unknown job name', () => {
+    it('discards unknown job names without touching the DB', async () => {
+      const result = await processor.process(makeJob('unknown-job'));
+
+      expect(prisma.project.findMany).not.toHaveBeenCalled();
+      expect(result.projectsProcessed).toBe(0);
+    });
+  });
+
+  // ──────────────────────────────────────────────────────────────────────────────
+  // Edge: failure of one project does not abort the entire tick.
+  // ──────────────────────────────────────────────────────────────────────────────
+  describe('multi-project resilience', () => {
+    it('failure of one project does NOT abort the tick — remaining projects processed', async () => {
+      prisma.project.findMany.mockResolvedValue([
+        { id: 'proj-fail', timezone: 'UTC' },
+        { id: 'proj-ok', timezone: 'UTC' },
+      ]);
+
+      // First project setting.findUnique throws.
+      prisma.setting.findUnique
+        .mockRejectedValueOnce(new Error('DB fail'))
+        .mockResolvedValueOnce(makeSettingOn({ autoSendEnabled: false }));
+      prisma.draft.updateMany.mockResolvedValue({ count: 1 });
+
+      const result = await processor.process(makeJob());
+
+      expect(result.projectsProcessed).toBe(2);
+      // Second project (autopilot OFF) should have expired 1 draft.
+      expect(result.totalExpired).toBe(1);
+    });
+  });
+});

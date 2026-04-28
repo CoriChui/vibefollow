@@ -1,5 +1,13 @@
 import { z } from 'zod';
 
+export const DeadlineHoursSchema = z.coerce
+  .number()
+  .refine((v): v is 1 | 2 | 3 | 4 | 8 | 24 => [1, 2, 3, 4, 8, 24].includes(v), {
+    message: 'deadline_hours must be one of {1, 2, 3, 4, 8, 24}',
+  });
+
+export type DeadlineHours = z.infer<typeof DeadlineHoursSchema>;
+
 export const DraftStatus = z.enum([
   'pending',
   'approved',

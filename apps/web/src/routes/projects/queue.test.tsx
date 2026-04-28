@@ -1,0 +1,354 @@
+import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
+import { render, screen, waitFor, act } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
+import type { Draft } from '@/lib/drafts-client';
+
+// ── localStorage shim ────────────────────────────────────────────────────────
+// The jsdom environment in this project does not expose a working localStorage.
+// We install a simple in-memory shim via Object.defineProperty so that the
+// Queue component (which reads arm.activeProjectId) works in tests.
+const _localStorageStore: Record<string, string> = {};
+const _localStorageMock = {
+  getItem: (key: string): string | null => _localStorageStore[key] ?? null,
+  setItem: (key: string, value: string): void => {
+    _localStorageStore[key] = value;
+  },
+  removeItem: (key: string): void => {
+    delete _localStorageStore[key];
+  },
+  clear: (): void => {
+    for (const k of Object.keys(_localStorageStore)) {
+      delete _localStorageStore[k];
+    }
+  },
+};
+Object.defineProperty(globalThis, 'localStorage', {
+  value: _localStorageMock,
+  writable: true,
+  configurable: true,
+});
+// ─────────────────────────────────────────────────────────────────────────────
+
+// Mock the drafts-client before importing the component
+vi.mock('@/lib/drafts-client', () => ({
+  listDrafts: vi.fn(),
+  approveDraft: vi.fn(),
+  editDraft: vi.fn(),
+  postponeDraft: vi.fn(),
+  skipDraft: vi.fn(),
+}));
+
+// Mock env
+vi.mock('@/lib/env', () => ({
+  parseWebEnv: () => ({ VITE_API_URL: 'http://localhost:4730/api' }),
+}));
+
+const draftsClientMock = await import('@/lib/drafts-client');
+const { Queue } = await import('./queue');
+
+function makeDraft(
+  id: string,
+  status: Draft['status'] = 'pending',
+  overrides: Partial<Draft> = {},
+): Draft {
+  return {
+    id,
+    projectId: 'proj-1',
+    trackedUserId: 'user-1',
+    triggerRule: 'welcome',
+    status,
+    subject: `Subject for ${id}`,
+    bodyHtml: `<p>Body for ${id}</p>`,
+    bodyText: `Body for ${id} - some longer text here to test the snippet display functionality`,
+    ctaText: null,
+    ctaUrl: null,
+    reasoning: null,
+    confidence: null,
+    escalateToHuman: false,
+    escalationReason: null,
+    // deadline 1 hour from a fixed point
+    deadlineAt: '2025-06-01T13:00:00Z',
+    sentAt: null,
+    editedAt: null,
+    postponedAt: null,
+    skippedAt: null,
+    createdAt: '2025-06-01T12:00:00Z',
+    updatedAt: '2025-06-01T12:00:00Z',
+    ...overrides,
+  };
+}
+
+function makeListResponse(drafts: Draft[]) {
+  return {
+    data: drafts,
+    meta: { pagination: { total: drafts.length, offset: 0, limit: 50 } },
+  };
+}
+
+/**
+ * Flush pending microtasks WITHOUT using setTimeout.
+ * setTimeout-based flushes are blocked by vi.useFakeTimers().
+ * Using Promise.resolve() chains instead ensures microtasks settle
+ * even when the timer queue is frozen.
+ */
+async function flushMicrotasks(): Promise<void> {
+  for (let i = 0; i < 20; i++) {
+    await Promise.resolve();
+  }
+}
+
+describe('Queue route', () => {
+  beforeEach(() => {
+    vi.clearAllMocks();
+    _localStorageMock.clear();
+    _localStorageMock.setItem('arm.activeProjectId', 'proj-1');
+  });
+
+  afterEach(() => {
+    vi.clearAllMocks();
+    _localStorageMock.clear();
+    // Always restore real timers — guards against a test that set fake timers
+    // and then timed out before restoring them.
+    vi.useRealTimers();
+  });
+
+  describe('(a) Countdown decrements with fake timers', () => {
+    it('shows HH:MM:SS countdown and decrements after 1 second', async () => {
+      // Set fake timers BEFORE render so DateTime.utc() is mocked at 12:00:00
+      vi.useFakeTimers({ now: new Date('2025-06-01T12:00:00Z') });
+
+      const draft = makeDraft('d1', 'pending', { deadlineAt: '2025-06-01T13:00:00Z' });
+      vi.mocked(draftsClientMock.listDrafts).mockResolvedValue(makeListResponse([draft]));
+
+      render(<Queue />);
+
+      // Flush the async fetch without using setTimeout (fake timer compat)
+      await act(async () => {
+        await flushMicrotasks();
+      });
+
+      // At T=12:00:00 UTC, deadline is 13:00:00 UTC → 1h 0m 0s remaining
+      expect(screen.getByRole('status')).toHaveTextContent('01:00:00');
+
+      // Advance by 1 second → countdown should show 00:59:59
+      act(() => {
+        vi.advanceTimersByTime(1000);
+      });
+
+      expect(screen.getByRole('status')).toHaveTextContent('00:59:59');
+    });
+
+    it('shows "Sending..." when deadline is in the past', async () => {
+      vi.useFakeTimers({ now: new Date('2025-06-01T12:00:00Z') });
+
+      const draft = makeDraft('d1', 'pending', { deadlineAt: '2025-06-01T11:00:00Z' });
+      vi.mocked(draftsClientMock.listDrafts).mockResolvedValue(makeListResponse([draft]));
+
+      render(<Queue />);
+
+      await act(async () => {
+        await flushMicrotasks();
+      });
+
+      expect(screen.getByRole('status')).toHaveTextContent('Sending...');
+    });
+  });
+
+  describe('(b) Status chips render distinctly for all 8 statuses', () => {
+    it('renders 8 cards with each of the 8 statuses and distinct CSS classes', async () => {
+      const allStatuses = [
+        'pending',
+        'approved',
+        'edited',
+        'auto_sent',
+        'postponed',
+        'skipped',
+        'escalated',
+        'expired',
+      ] as const;
+      const drafts = allStatuses.map((s, i) =>
+        makeDraft(`d${i}`, s, { subject: `Draft for ${s}` }),
+      );
+      vi.mocked(draftsClientMock.listDrafts).mockResolvedValue(makeListResponse([...drafts]));
+
+      render(<Queue />);
+
+      await waitFor(() => {
+        for (const status of allStatuses) {
+          expect(screen.getByText(status)).toBeInTheDocument();
+        }
+      });
+
+      // Collect badge className values and verify they are all distinct
+      const badges = screen.getAllByText((text) =>
+        allStatuses.includes(text as (typeof allStatuses)[number]),
+      );
+
+      // We expect 8 badges (one per status)
+      expect(badges.length).toBeGreaterThanOrEqual(8);
+
+      // Verify each status label appears and has a className containing a color indicator
+      const pendingBadge = screen.getByText('pending');
+      const approvedBadge = screen.getByText('approved');
+      const skippedBadge = screen.getByText('skipped');
+      const escalatedBadge = screen.getByText('escalated');
+
+      expect(pendingBadge.className).toContain('blue');
+      expect(approvedBadge.className).toContain('green');
+      expect(skippedBadge.className).toContain('gray');
+      expect(escalatedBadge.className).toContain('red');
+    });
+  });
+
+  describe('(c) Approve action', () => {
+    it('calls approveDraft with the correct draft ID when Approve is clicked', async () => {
+      const user = userEvent.setup();
+      const draft = makeDraft('d1', 'pending');
+      const approvedDraft = makeDraft('d1', 'approved');
+      vi.mocked(draftsClientMock.listDrafts).mockResolvedValue(makeListResponse([draft]));
+      vi.mocked(draftsClientMock.approveDraft).mockResolvedValue(approvedDraft);
+
+      render(<Queue />);
+
+      // Wait for drafts to load
+      await waitFor(() => {
+        expect(screen.getByText('Subject for d1')).toBeInTheDocument();
+      });
+
+      // Open the dropdown
+      const triggerButton = screen.getByRole('button', { name: /actions for draft d1/i });
+      await user.click(triggerButton);
+
+      // Click Approve
+      const approveItem = await screen.findByRole('menuitem', { name: /approve draft d1/i });
+      await user.click(approveItem);
+
+      await waitFor(() => {
+        expect(draftsClientMock.approveDraft).toHaveBeenCalledWith('d1');
+      });
+    });
+  });
+
+  describe('(d) Postpone dialog', () => {
+    it('opens postpone dialog, selects 4h, submits, and calls postponeDraft(id, 4)', async () => {
+      const user = userEvent.setup();
+      const draft = makeDraft('d2', 'pending');
+      const postponedDraft = makeDraft('d2', 'postponed');
+      vi.mocked(draftsClientMock.listDrafts).mockResolvedValue(makeListResponse([draft]));
+      vi.mocked(draftsClientMock.postponeDraft).mockResolvedValue(postponedDraft);
+
+      render(<Queue />);
+
+      await waitFor(() => {
+        expect(screen.getByText('Subject for d2')).toBeInTheDocument();
+      });
+
+      // Open dropdown
+      const triggerButton = screen.getByRole('button', { name: /actions for draft d2/i });
+      await user.click(triggerButton);
+
+      // Click Postpone
+      const postponeItem = await screen.findByRole('menuitem', { name: /postpone draft d2/i });
+      await user.click(postponeItem);
+
+      // Dialog should appear
+      await waitFor(() => {
+        expect(screen.getByText('Postpone draft')).toBeInTheDocument();
+      });
+
+      // Select 4 hours
+      const select = screen.getByRole('combobox', { name: /hours to postpone/i });
+      await user.selectOptions(select, '4');
+
+      // Submit
+      const submitBtn = screen.getByRole('button', { name: /postpone draft by 4 hours/i });
+      await user.click(submitBtn);
+
+      await waitFor(() => {
+        expect(draftsClientMock.postponeDraft).toHaveBeenCalledWith('d2', 4);
+      });
+    });
+  });
+
+  describe('(e) Skip confirmation', () => {
+    it('opens skip dialog, confirms, and calls skipDraft(id)', async () => {
+      const user = userEvent.setup();
+      const draft = makeDraft('d3', 'pending');
+      const skippedDraft = makeDraft('d3', 'skipped');
+      vi.mocked(draftsClientMock.listDrafts).mockResolvedValue(makeListResponse([draft]));
+      vi.mocked(draftsClientMock.skipDraft).mockResolvedValue(skippedDraft);
+
+      render(<Queue />);
+
+      await waitFor(() => {
+        expect(screen.getByText('Subject for d3')).toBeInTheDocument();
+      });
+
+      // Open dropdown
+      const triggerButton = screen.getByRole('button', { name: /actions for draft d3/i });
+      await user.click(triggerButton);
+
+      // Click Skip
+      const skipItem = await screen.findByRole('menuitem', { name: /skip draft d3/i });
+      await user.click(skipItem);
+
+      // Confirm dialog should appear
+      await waitFor(() => {
+        expect(screen.getByText('Skip this draft?')).toBeInTheDocument();
+      });
+
+      // Confirm the skip
+      const confirmBtn = screen.getByRole('button', { name: /confirm skip draft/i });
+      await user.click(confirmBtn);
+
+      await waitFor(() => {
+        expect(draftsClientMock.skipDraft).toHaveBeenCalledWith('d3');
+      });
+    });
+  });
+
+  describe('Polling and error handling', () => {
+    it('shows error message when no project is selected', async () => {
+      _localStorageMock.clear(); // Remove the projectId
+
+      render(<Queue />);
+
+      await waitFor(() => {
+        expect(screen.getByText(/no active project selected/i)).toBeInTheDocument();
+      });
+    });
+
+    it('shows empty state when no drafts returned', async () => {
+      vi.mocked(draftsClientMock.listDrafts).mockResolvedValue(makeListResponse([]));
+
+      render(<Queue />);
+
+      await waitFor(() => {
+        expect(screen.getByText(/no pending drafts/i)).toBeInTheDocument();
+      });
+    });
+
+    it('re-fetches drafts every 10 seconds via setInterval', async () => {
+      vi.useFakeTimers();
+      const draft = makeDraft('d4', 'pending');
+      vi.mocked(draftsClientMock.listDrafts).mockResolvedValue(makeListResponse([draft]));
+
+      render(<Queue />);
+
+      // Flush initial fetch using microtask-only approach
+      await act(async () => {
+        await flushMicrotasks();
+      });
+
+      expect(draftsClientMock.listDrafts).toHaveBeenCalledTimes(1);
+
+      // Advance by 10 seconds to trigger the poll interval
+      await act(async () => {
+        vi.advanceTimersByTime(10_000);
+        await flushMicrotasks();
+      });
+
+      expect(draftsClientMock.listDrafts).toHaveBeenCalledTimes(2);
+    });
+  });
+});

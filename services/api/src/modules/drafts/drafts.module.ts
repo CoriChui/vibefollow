@@ -1,0 +1,37 @@
+/**
+ * DraftsModule — owns the drafts-deadline cron processor, scheduler, and
+ * founder-action controller/service for the draft queue.
+ *
+ * Scope (task 2 — cron):
+ *   - DraftsDeadlineScheduler: registers the per-minute BullMQ repeatable job.
+ *   - DraftsDeadlineProcessor: processes due drafts on each tick.
+ *
+ * Scope (task 3 — founder actions, added here):
+ *   - DraftsListController: GET /projects/:projectId/drafts (paginated list).
+ *   - DraftsController: POST/PATCH /drafts/:id/* (approve/edit/postpone/skip).
+ *   - DraftActionsService: business logic for the four founder actions.
+ *
+ * Imports:
+ *   - PrismaModule: provides PrismaService (global, re-exported).
+ *   - BullModule.registerQueue: ensures @InjectQueue(DraftsDeadline) resolves
+ *     inside this module. The global BullModule.forRootAsync is registered
+ *     by QueuesModule in AppModule.
+ */
+
+import { Module } from '@nestjs/common';
+import { BullModule } from '@nestjs/bullmq';
+import { PrismaModule } from '../../database/prisma.module.js';
+import { ClockService } from '../../common/clock/clock.service.js';
+import { QueueName } from '../../queues/queue-names.js';
+import { DraftsDeadlineScheduler } from './drafts-deadline.scheduler.js';
+import { DraftsDeadlineProcessor } from './drafts-deadline.processor.js';
+import { DraftActionsService } from './drafts.service.js';
+import { DraftsController, DraftsListController } from './drafts.controller.js';
+
+@Module({
+  imports: [PrismaModule, BullModule.registerQueue({ name: QueueName.DraftsDeadline })],
+  providers: [ClockService, DraftsDeadlineScheduler, DraftsDeadlineProcessor, DraftActionsService],
+  controllers: [DraftsListController, DraftsController],
+  exports: [DraftActionsService, ClockService],
+})
+export class DraftsModule {}
