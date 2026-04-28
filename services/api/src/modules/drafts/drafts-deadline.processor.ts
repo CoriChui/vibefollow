@@ -1,0 +1,211 @@
+/**
+ * DraftsDeadlineProcessor — BullMQ processor for the drafts-deadline queue.
+ *
+ * Fires every minute (registered by DraftsDeadlineScheduler). On each tick:
+ *   1. Fetch all active projects.
+ *   2. For each project, fetch its Setting.
+ *   3. autopilot OFF → expire pending drafts whose deadlineAt <= now.
+ *   4. autopilot ON  → apply 20/h throttle + quiet-hours combiner, then flip
+ *      status pending → auto_sent for due drafts.
+ *
+ * SEAM — feature 08:
+ *   This processor flips status to 'auto_sent' ONLY. It does NOT dispatch
+ *   email via SMTP. Feature 08 picks up rows with status='auto_sent' and
+ *   sends them via the client's configured SMTP / SES / etc. Until feature 08
+ *   ships, auto_sent drafts are visible in the queue but no email goes out.
+ *
+ * expiredAt field:
+ *   The Draft model does not have an `expiredAt` column in v0. When expiring
+ *   drafts (autopilot OFF path), we update `status='expired'` and rely on
+ *   the existing `updatedAt` column for the timestamp. Feature task 3 may add
+ *   explicit audit columns (expiredAt, editedAt, etc.) in a subsequent migration.
+ *
+ * Raw SQL for due-draft selection:
+ *   We use `prisma.$queryRaw` for the JOIN + ORDER BY + LIMIT query because
+ *   Prisma's relation `include` + manual sort does not support applying LIMIT
+ *   after the relation join while preserving the correct ordering. Raw SQL
+ *   guarantees the budget cap is respected.
+ */
+
+import { Logger } from '@nestjs/common';
+import { Processor, WorkerHost } from '@nestjs/bullmq';
+import { Job } from 'bullmq';
+import { DateTime } from 'luxon';
+import { Prisma } from '@prisma/client';
+import { QueueName } from '../../queues/queue-names.js';
+import { PrismaService } from '../../database/prisma.service.js';
+import { DRAFTS_DEADLINE_JOB_NAME } from './drafts-deadline.constants.js';
+import { combineQuietHours } from './quiet-hours.combiner.js';
+
+const HOURLY_SEND_BUDGET = 20;
+
+interface DueDraftRow {
+  id: string;
+  deadline_at: Date;
+  tracked_user_id: string;
+  user_timezone: string | null;
+}
+
+interface ProjectTickResult {
+  projectId: string;
+  sent: number;
+  expired: number;
+  skipped_quiet: number;
+  skipped_throttle: number;
+}
+
+@Processor(QueueName.DraftsDeadline, { concurrency: 1 })
+export class DraftsDeadlineProcessor extends WorkerHost {
+  private readonly logger = new Logger(DraftsDeadlineProcessor.name);
+
+  constructor(private readonly prisma: PrismaService) {
+    super();
+  }
+
+  async process(
+    job: Job,
+  ): Promise<{ projectsProcessed: number; totalSent: number; totalExpired: number }> {
+    if (job.name !== DRAFTS_DEADLINE_JOB_NAME) {
+      this.logger.warn({ jobName: job.name }, 'Unknown job type — discarding');
+      return { projectsProcessed: 0, totalSent: 0, totalExpired: 0 };
+    }
+
+    // 1. Fetch all active projects.
+    // Pause semantics: projects with status != 'active' are excluded. The
+    // Project.status enum covers active / paused_bounce / paused_spam / paused_manual.
+    const projects = await this.prisma.project.findMany({
+      where: { status: 'active' },
+      select: { id: true, timezone: true },
+    });
+
+    this.logger.log({ count: projects.length }, 'drafts-deadline tick — projects to evaluate');
+
+    let totalSent = 0;
+    let totalExpired = 0;
+
+    for (const project of projects) {
+      try {
+        const result = await this.processProject(project.id, project.timezone);
+        totalSent += result.sent;
+        totalExpired += result.expired;
+        this.logger.log(result, 'project tick completed');
+      } catch (err) {
+        this.logger.error({ projectId: project.id, err }, 'project tick failed — continuing');
+      }
+    }
+
+    return { projectsProcessed: projects.length, totalSent, totalExpired };
+  }
+
+  private async processProject(projectId: string, projectTz: string): Promise<ProjectTickResult> {
+    const now = DateTime.utc();
+    const result: ProjectTickResult = {
+      projectId,
+      sent: 0,
+      expired: 0,
+      skipped_quiet: 0,
+      skipped_throttle: 0,
+    };
+
+    // 2. Fetch Setting for this project.
+    const setting = await this.prisma.setting.findUnique({
+      where: { projectId },
+    });
+
+    // If no setting exists, defaults apply: autopilot ON, deadline 3h, quiet 22-8.
+    const autoSendEnabled = setting?.autoSendEnabled ?? true;
+    const quietHoursStart = setting?.quietHoursStart ?? 22;
+    const quietHoursEnd = setting?.quietHoursEnd ?? 8;
+
+    // 3. autopilot OFF: expire all pending drafts that are past their deadline.
+    if (!autoSendEnabled) {
+      const expired = await this.prisma.draft.updateMany({
+        where: {
+          projectId,
+          status: 'pending',
+          deadlineAt: { lte: now.toJSDate() },
+        },
+        data: {
+          status: 'expired',
+          // NOTE: `expiredAt` column does not exist in v0. We rely on `updatedAt`
+          // (auto-updated by Prisma @updatedAt) as the timestamp for the expiry.
+          // Feature task 3 may introduce explicit audit columns.
+        },
+      });
+      result.expired = expired.count;
+      return result;
+    }
+
+    // 4a. Compute hourly throttle: count drafts auto_sent in the last 1 hour.
+    const oneHourAgo = now.minus({ hours: 1 }).toJSDate();
+    const recentlySentCount = await this.prisma.draft.count({
+      where: {
+        projectId,
+        status: 'auto_sent',
+        sentAt: { gte: oneHourAgo },
+      },
+    });
+
+    const budget = HOURLY_SEND_BUDGET - recentlySentCount;
+
+    if (budget <= 0) {
+      this.logger.log({ projectId, recentlySentCount }, 'throttle budget exhausted — skipping');
+      result.skipped_throttle = 1; // sentinel: indicates entire project was throttled
+      return result;
+    }
+
+    // 4b. Select up to `budget` due pending drafts ordered by engagement score DESC,
+    //     deadline ASC. We use $queryRaw here because Prisma's relation include +
+    //     manual sort cannot be combined with LIMIT while preserving JOIN ordering.
+    // Use JS Date directly — Prisma's $queryRaw handles Date serialization to timestamptz.
+    const nowDate = now.toJSDate();
+    const dueDrafts = await this.prisma.$queryRaw<DueDraftRow[]>`
+      SELECT
+        d.id,
+        d.deadline_at,
+        d.tracked_user_id,
+        tu.timezone AS user_timezone
+      FROM drafts d
+      JOIN tracked_users tu ON tu.id = d.tracked_user_id
+      WHERE
+        d.project_id = ${Prisma.sql`${projectId}::uuid`}
+        AND d.status = 'pending'
+        AND d.deadline_at <= ${nowDate}
+      ORDER BY tu.engagement_score DESC, d.deadline_at ASC
+      LIMIT ${budget}
+    `;
+
+    // 4c. Process each due draft.
+    for (const draft of dueDrafts) {
+      const userTz = draft.user_timezone ?? null;
+
+      // Run quiet-hours combiner: combines project quiet window + user night window.
+      const combined = combineQuietHours(now, projectTz, userTz, quietHoursStart, quietHoursEnd);
+
+      if (combined > now) {
+        // We are inside a quiet window. Bump deadline_at and skip for this tick.
+        await this.prisma.draft.update({
+          where: { id: draft.id },
+          data: { deadlineAt: combined.toJSDate() },
+        });
+        result.skipped_quiet++;
+        continue;
+      }
+
+      // Outside quiet hours — flip to auto_sent.
+      // SEAM: This only flips the status flag. Feature 08 owns the actual SMTP
+      // dispatch by reading rows with status='auto_sent'. Until feature 08 ships,
+      // drafts transition visibly but no email is sent to the end user.
+      await this.prisma.draft.update({
+        where: { id: draft.id },
+        data: {
+          status: 'auto_sent',
+          sentAt: now.toJSDate(),
+        },
+      });
+      result.sent++;
+    }
+
+    return result;
+  }
+}

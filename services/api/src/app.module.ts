@@ -20,6 +20,7 @@ import { TrackedUsersModule } from './modules/tracked-users/tracked-users.module
 import { KnowledgeBaseModule } from './modules/knowledge-base/knowledge-base.module.js';
 import { OnboardingImportModule } from './modules/knowledge-base/onboarding-import/onboarding-import.module.js';
 import { AiEngineModule } from './modules/ai-engine/index.js';
+import { DraftsModule } from './modules/drafts/drafts.module.js';
 import { RedisModule } from './common/redis/redis.module.js';
 import { RateLimitModule } from './common/rate-limit/rate-limit.module.js';
 import { IdempotencyModule } from './common/idempotency/idempotency.module.js';
@@ -38,6 +39,7 @@ import { IdempotencyModule } from './common/idempotency/idempotency.module.js';
     RateLimitModule,
     IdempotencyModule,
     AiEngineModule,
+    DraftsModule,
     AuthModule,
     HealthModule,
     ApiKeysModule,
