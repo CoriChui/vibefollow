@@ -1,4 +1,4 @@
-updated_at: 2026-04-28T09:09:05Z
+updated_at: 2026-04-28T10:45:43Z
 focus:
   release: '2026-04-24-foundations'
   feature: '07-draft-queue'
@@ -16,5 +16,5 @@ releases:
 session:
   run_active: false
   run_started_at: null
-  last_action: 'Started feature 07-draft-queue: worktree created at ../.ai-followups-worktrees/07-draft-queue, status=researching'
-  resume: 'Phase 2 (research + plan) for feature 07-draft-queue. Re-run /yolo:feature start 07 to resume.'
+  last_action: 'Plan approved for feature 07-draft-queue (5 tasks, linear DAG); status=in_progress'
+  resume: 'Phase 3 (execute) for feature 07-draft-queue. Task 1/5: setting-extend-schema-and-shared-types.'
