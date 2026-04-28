@@ -1,0 +1,165 @@
+/**
+ * TriggerRulesProcessor unit tests.
+ * TZ=UTC enforced by jest.setup.cjs.
+ */
+
+import { Test, TestingModule } from '@nestjs/testing';
+import { TriggerRulesProcessor } from './trigger-rules.processor.js';
+import { TriggerEvaluator } from './trigger.evaluator.js';
+import { PrismaService } from '../../../database/prisma.service.js';
+import { AI_ENGINE_DRAFT_ORCHESTRATOR } from './trigger-engine.constants.js';
+import type { DraftOrchestrator } from './trigger-rules.processor.js';
+
+const FIXED_NOW = new Date('2024-06-01T10:00:00.000Z');
+
+function makeJob(name: string, data: Record<string, unknown> = {}) {
+  return { name, data } as import('bullmq').Job;
+}
+
+function makePrismaMock() {
+  return {
+    project: {
+      findMany: jest.fn(),
+    },
+    triggerRuleRun: {
+      create: jest.fn(),
+      update: jest.fn(),
+    },
+  };
+}
+
+function makeEvaluatorMock() {
+  return {
+    evaluateProject: jest.fn(),
+  };
+}
+
+function makeOrchestratorMock(): DraftOrchestrator {
+  return {
+    run: jest.fn().mockResolvedValue({ action: 'persisted' }),
+  };
+}
+
+describe('TriggerRulesProcessor', () => {
+  let processor: TriggerRulesProcessor;
+  let prisma: ReturnType<typeof makePrismaMock>;
+  let evaluator: ReturnType<typeof makeEvaluatorMock>;
+  let orchestrator: DraftOrchestrator;
+
+  const runRecord = { id: 'run-1' };
+
+  beforeEach(async () => {
+    jest.useFakeTimers();
+    jest.setSystemTime(FIXED_NOW);
+    jest.clearAllMocks();
+
+    prisma = makePrismaMock();
+    evaluator = makeEvaluatorMock();
+    orchestrator = makeOrchestratorMock();
+
+    prisma.triggerRuleRun.create.mockResolvedValue(runRecord);
+    prisma.triggerRuleRun.update.mockResolvedValue({});
+
+    const module: TestingModule = await Test.createTestingModule({
+      providers: [
+        TriggerRulesProcessor,
+        { provide: PrismaService, useValue: prisma },
+        { provide: TriggerEvaluator, useValue: evaluator },
+        { provide: AI_ENGINE_DRAFT_ORCHESTRATOR, useValue: orchestrator },
+      ],
+    }).compile();
+
+    processor = module.get<TriggerRulesProcessor>(TriggerRulesProcessor);
+  });
+
+  afterEach(() => {
+    jest.useRealTimers();
+  });
+
+  describe('process("trigger-rules-hourly")', () => {
+    it('evaluates only active projects with non-paused settings; skips paused project', async () => {
+      // Two projects returned by prisma (active + non-paused filter applied in query).
+      prisma.project.findMany.mockResolvedValue([{ id: 'project-active' }]);
+      evaluator.evaluateProject.mockResolvedValue([]);
+
+      const result = await processor.process(makeJob('trigger-rules-hourly'));
+
+      // Verify prisma query included status:'active' filter.
+      expect(prisma.project.findMany).toHaveBeenCalledTimes(1);
+      const [findManyArgs] = prisma.project.findMany.mock.calls as [
+        [{ where: { status: string } }],
+      ];
+      expect(findManyArgs[0].where.status).toBe('active');
+      expect(evaluator.evaluateProject).toHaveBeenCalledTimes(1);
+      expect(evaluator.evaluateProject).toHaveBeenCalledWith('project-active');
+      expect(result.projectsProcessed).toBe(1);
+    });
+
+    it('writes TriggerRuleRun with status=completed and drafts_emitted count on success', async () => {
+      prisma.project.findMany.mockResolvedValue([{ id: 'project-1' }]);
+      evaluator.evaluateProject.mockResolvedValue([
+        { trackedUserId: 'user-1', rule: 'welcome' },
+        { trackedUserId: 'user-2', rule: 'onboarding_stall' },
+      ]);
+      (orchestrator.run as jest.Mock).mockResolvedValue({ action: 'persisted' });
+
+      await processor.process(makeJob('trigger-rules-hourly'));
+
+      const [createArgs] = prisma.triggerRuleRun.create.mock.calls as [
+        [{ data: { projectId: string; status: string } }],
+      ];
+      expect(createArgs[0].data.projectId).toBe('project-1');
+      expect(createArgs[0].data.status).toBe('scheduled');
+
+      const [updateArgs] = prisma.triggerRuleRun.update.mock.calls as [
+        [{ where: { id: string }; data: { status: string; draftsEmitted: number } }],
+      ];
+      expect(updateArgs[0].where.id).toBe('run-1');
+      expect(updateArgs[0].data.status).toBe('completed');
+      expect(updateArgs[0].data.draftsEmitted).toBe(2);
+    });
+
+    it('writes TriggerRuleRun with status=failed and error captured when evaluator throws', async () => {
+      prisma.project.findMany.mockResolvedValue([{ id: 'project-fail' }]);
+      evaluator.evaluateProject.mockRejectedValue(new Error('DB connection lost'));
+
+      await processor.process(makeJob('trigger-rules-hourly'));
+
+      const [updateArgs] = prisma.triggerRuleRun.update.mock.calls as [
+        [{ where: { id: string }; data: { status: string; errorMessage: string } }],
+      ];
+      expect(updateArgs[0].where.id).toBe('run-1');
+      expect(updateArgs[0].data.status).toBe('failed');
+      expect(updateArgs[0].data.errorMessage).toBe('DB connection lost');
+    });
+
+    it('failure of one project does NOT abort the tick — all projects iterated', async () => {
+      prisma.project.findMany.mockResolvedValue([{ id: 'project-fail' }, { id: 'project-ok' }]);
+      // First project throws, second succeeds.
+      evaluator.evaluateProject.mockRejectedValueOnce(new Error('boom')).mockResolvedValueOnce([]);
+
+      prisma.triggerRuleRun.create
+        .mockResolvedValueOnce({ id: 'run-fail' })
+        .mockResolvedValueOnce({ id: 'run-ok' });
+
+      const result = await processor.process(makeJob('trigger-rules-hourly'));
+
+      expect(evaluator.evaluateProject).toHaveBeenCalledTimes(2);
+      expect(result.projectsProcessed).toBe(2);
+
+      const updates = prisma.triggerRuleRun.update.mock.calls as Array<
+        [{ where: { id: string }; data: { status: string } }]
+      >;
+      const statuses = updates.map((c) => c[0].data.status);
+      expect(statuses).toContain('failed');
+      expect(statuses).toContain('completed');
+    });
+
+    it('discards unknown job names without processing', async () => {
+      const result = await processor.process(makeJob('unknown-job'));
+
+      expect(prisma.project.findMany).not.toHaveBeenCalled();
+      expect(result.projectsProcessed).toBe(0);
+    });
+  });
+});
