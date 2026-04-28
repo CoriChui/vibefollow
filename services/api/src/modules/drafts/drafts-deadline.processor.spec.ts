@@ -9,6 +9,7 @@ import { DraftsDeadlineProcessor } from './drafts-deadline.processor.js';
 import { PrismaService } from '../../database/prisma.service.js';
 import { ClockService } from '../../common/clock/clock.service.js';
 import { DRAFTS_DEADLINE_JOB_NAME } from './drafts-deadline.constants.js';
+import { SendOrchestrator } from '../email-sending/send-orchestrator.service.js';
 
 // Fixed test clock.
 const FIXED_NOW = new Date('2024-06-15T14:00:00.000Z');
@@ -52,9 +53,16 @@ function makeSettingOn(
   };
 }
 
+function makeSendOrchestratorMock() {
+  return {
+    sendDraft: jest.fn().mockResolvedValue({ skipped: false, messageId: 'mock-msg-id' }),
+  };
+}
+
 describe('DraftsDeadlineProcessor', () => {
   let processor: DraftsDeadlineProcessor;
   let prisma: ReturnType<typeof makePrismaMock>;
+  let sendOrchestrator: ReturnType<typeof makeSendOrchestratorMock>;
 
   let clock: ClockService;
 
@@ -64,12 +72,14 @@ describe('DraftsDeadlineProcessor', () => {
     jest.clearAllMocks();
 
     prisma = makePrismaMock();
+    sendOrchestrator = makeSendOrchestratorMock();
 
     const module: TestingModule = await Test.createTestingModule({
       providers: [
         DraftsDeadlineProcessor,
         ClockService,
         { provide: PrismaService, useValue: prisma },
+        { provide: SendOrchestrator, useValue: sendOrchestrator },
       ],
     }).compile();
 
@@ -133,22 +143,21 @@ describe('DraftsDeadlineProcessor', () => {
         user_timezone: 'UTC',
       }));
       prisma.$queryRaw.mockResolvedValue(dueDrafts);
-      prisma.draft.update.mockResolvedValue({});
 
       await processor.process(makeJob());
 
       // Verify $queryRaw was called (budget-based selection).
       expect(prisma.$queryRaw).toHaveBeenCalledTimes(1);
 
-      // All 20 drafts should be updated to auto_sent — FIXED_NOW=14:00 UTC
+      // All 20 drafts should be delegated to SendOrchestrator — FIXED_NOW=14:00 UTC
       // is outside the default quiet window 22–08 UTC.
-      expect(prisma.draft.update).toHaveBeenCalledTimes(20);
-      const updateCalls = prisma.draft.update.mock.calls as Array<
-        [{ where: { id: string }; data: { status: string; sentAt: Date } }]
+      expect(sendOrchestrator.sendDraft).toHaveBeenCalledTimes(20);
+      const orchestratorCalls = sendOrchestrator.sendDraft.mock.calls as Array<
+        [string, { targetStatus: string }]
       >;
-      updateCalls.forEach((call) => {
-        expect(call[0].data.status).toBe('auto_sent');
-        expect(call[0].data.sentAt).toBeInstanceOf(Date);
+      orchestratorCalls.forEach((call, i) => {
+        expect(call[0]).toBe(`draft-${i}`);
+        expect(call[1]).toEqual({ targetStatus: 'auto_sent' });
       });
     });
 
@@ -164,11 +173,10 @@ describe('DraftsDeadlineProcessor', () => {
         user_timezone: null,
       }));
       prisma.$queryRaw.mockResolvedValue(dueDrafts);
-      prisma.draft.update.mockResolvedValue({});
 
       await processor.process(makeJob());
 
-      expect(prisma.draft.update).toHaveBeenCalledTimes(15);
+      expect(sendOrchestrator.sendDraft).toHaveBeenCalledTimes(15);
     });
 
     it('with 20 already sent this hour, budget=0; no $queryRaw call', async () => {
@@ -248,10 +256,10 @@ describe('DraftsDeadlineProcessor', () => {
   });
 
   // ──────────────────────────────────────────────────────────────────────────────
-  // (e) Status transition: pending → auto_sent persists sentAt = now().
+  // (e) Status transition: delegated to SendOrchestrator.sendDraft with targetStatus='auto_sent'.
   // ──────────────────────────────────────────────────────────────────────────────
-  describe('(e) status transition — pending → auto_sent persists sentAt', () => {
-    it('updates draft with status=auto_sent and sentAt matching current time', async () => {
+  describe('(e) status transition — delegates to SendOrchestrator with targetStatus=auto_sent', () => {
+    it('calls SendOrchestrator.sendDraft with the draft id and targetStatus=auto_sent', async () => {
       prisma.project.findMany.mockResolvedValue([{ id: 'proj-1', timezone: 'UTC' }]);
       // Default quiet 22–08 UTC; FIXED_NOW=14:00 UTC is outside this window.
       prisma.setting.findUnique.mockResolvedValue(makeSettingOn());
@@ -264,21 +272,21 @@ describe('DraftsDeadlineProcessor', () => {
         user_timezone: null,
       };
       prisma.$queryRaw.mockResolvedValue([dueDraft]);
-      prisma.draft.update.mockResolvedValue({});
 
       await processor.process(makeJob());
 
-      expect(prisma.draft.update).toHaveBeenCalledTimes(1);
-      const [updateArgs] = prisma.draft.update.mock.calls as [
-        [{ where: { id: string }; data: { status: string; sentAt: Date } }],
+      // SendOrchestrator is responsible for the status flip + email send.
+      // The processor should NOT call prisma.draft.update for the auto_sent flip.
+      expect(sendOrchestrator.sendDraft).toHaveBeenCalledTimes(1);
+      const [draftId, opts] = sendOrchestrator.sendDraft.mock.calls[0] as [
+        string,
+        { targetStatus: string },
       ];
-      expect(updateArgs[0].where.id).toBe('draft-1');
-      expect(updateArgs[0].data.status).toBe('auto_sent');
-      // sentAt should be FIXED_NOW (fake timer set above).
-      expect(updateArgs[0].data.sentAt).toBeInstanceOf(Date);
-      expect(Math.abs(updateArgs[0].data.sentAt.getTime() - FIXED_NOW.getTime())).toBeLessThan(
-        1000,
-      );
+      expect(draftId).toBe('draft-1');
+      expect(opts).toEqual({ targetStatus: 'auto_sent' });
+
+      // prisma.draft.update should NOT have been called for the auto_sent flip.
+      expect(prisma.draft.update).not.toHaveBeenCalled();
     });
   });
 

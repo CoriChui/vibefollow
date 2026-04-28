@@ -38,6 +38,20 @@ const baseSchema = z.object({
   AWS_SES_REGION: z.string().optional(),
   SENDGRID_INBOUND_VERIFY: z.string().optional(),
 
+  // Postmark deliverability webhook basic-auth (required in production)
+  POSTMARK_WEBHOOK_USER: z.string().min(1).optional(),
+  POSTMARK_WEBHOOK_PASS: z.string().min(8).optional(),
+
+  // Default From: address when Setting.fromAddress is null (required in prod)
+  EMAIL_FROM_FALLBACK: z.string().email().optional(),
+
+  // Unsubscribe (RFC 8058 one-click) — required in production, must be https://
+  UNSUBSCRIBE_HMAC_SECRET: z
+    .string()
+    .min(32, 'UNSUBSCRIBE_HMAC_SECRET must be at least 32 chars')
+    .optional(),
+  UNSUBSCRIBE_PUBLIC_URL_BASE: z.string().url().optional(),
+
   // Server
   FRONTEND_URL: z.string().url().default('http://localhost:4731'),
   LOG_LEVEL: z.string().default('log'),
@@ -82,6 +96,60 @@ const envSchema = baseSchema.superRefine((val, ctx) => {
         path: ['POSTMARK_SERVER_TOKEN'],
         message:
           'In production, at least one of POSTMARK_SERVER_TOKEN, RESEND_API_KEY, or AWS_ACCESS_KEY_ID must be set.',
+      });
+    }
+
+    if (!val.POSTMARK_WEBHOOK_USER) {
+      ctx.addIssue({
+        code: z.ZodIssueCode.custom,
+        path: ['POSTMARK_WEBHOOK_USER'],
+        message:
+          'In production, POSTMARK_WEBHOOK_USER must be set to secure the deliverability webhook.',
+      });
+    }
+
+    if (!val.POSTMARK_WEBHOOK_PASS) {
+      ctx.addIssue({
+        code: z.ZodIssueCode.custom,
+        path: ['POSTMARK_WEBHOOK_PASS'],
+        message:
+          'In production, POSTMARK_WEBHOOK_PASS must be set to secure the deliverability webhook.',
+      });
+    }
+
+    if (!val.UNSUBSCRIBE_HMAC_SECRET) {
+      ctx.addIssue({
+        code: z.ZodIssueCode.custom,
+        path: ['UNSUBSCRIBE_HMAC_SECRET'],
+        message: 'required in production',
+      });
+    }
+
+    if (!val.UNSUBSCRIBE_PUBLIC_URL_BASE) {
+      ctx.addIssue({
+        code: z.ZodIssueCode.custom,
+        path: ['UNSUBSCRIBE_PUBLIC_URL_BASE'],
+        message: 'required in production',
+      });
+    }
+
+    if (
+      val.UNSUBSCRIBE_PUBLIC_URL_BASE &&
+      !val.UNSUBSCRIBE_PUBLIC_URL_BASE.startsWith('https://')
+    ) {
+      ctx.addIssue({
+        code: z.ZodIssueCode.custom,
+        path: ['UNSUBSCRIBE_PUBLIC_URL_BASE'],
+        message: 'must be https in production (RFC 8058)',
+      });
+    }
+
+    if (!val.EMAIL_FROM_FALLBACK) {
+      ctx.addIssue({
+        code: z.ZodIssueCode.custom,
+        path: ['EMAIL_FROM_FALLBACK'],
+        message:
+          'required in production — used as fallback From: address when Setting.fromAddress is null',
       });
     }
   }

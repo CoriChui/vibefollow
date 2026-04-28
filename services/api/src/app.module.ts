@@ -24,6 +24,7 @@ import { DraftsModule } from './modules/drafts/drafts.module.js';
 import { RedisModule } from './common/redis/redis.module.js';
 import { RateLimitModule } from './common/rate-limit/rate-limit.module.js';
 import { IdempotencyModule } from './common/idempotency/idempotency.module.js';
+import { EmailSendingModule } from './modules/email-sending/email-sending.module.js';
 
 @Module({
   imports: [
@@ -49,6 +50,7 @@ import { IdempotencyModule } from './common/idempotency/idempotency.module.js';
     OnboardingImportModule,
     ProjectsModule,
     TrackedUsersModule,
+    EmailSendingModule,
   ],
   providers: [
     EnvelopeInterceptor,
