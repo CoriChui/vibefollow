@@ -27,9 +27,16 @@ import { DraftsDeadlineScheduler } from './drafts-deadline.scheduler.js';
 import { DraftsDeadlineProcessor } from './drafts-deadline.processor.js';
 import { DraftActionsService } from './drafts.service.js';
 import { DraftsController, DraftsListController } from './drafts.controller.js';
+import { EmailSendingModule } from '../email-sending/email-sending.module.js';
 
 @Module({
-  imports: [PrismaModule, BullModule.registerQueue({ name: QueueName.DraftsDeadline })],
+  imports: [
+    PrismaModule,
+    BullModule.registerQueue({ name: QueueName.DraftsDeadline }),
+    // EmailSendingModule exports SendOrchestrator — injected into DraftsDeadlineProcessor.
+    // EmailSendingModule does NOT reverse-import DraftsModule (no circular dep).
+    EmailSendingModule,
+  ],
   providers: [ClockService, DraftsDeadlineScheduler, DraftsDeadlineProcessor, DraftActionsService],
   controllers: [DraftsListController, DraftsController],
   exports: [DraftActionsService, ClockService],

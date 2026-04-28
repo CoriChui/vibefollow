@@ -5,14 +5,14 @@
  *   1. Fetch all active projects.
  *   2. For each project, fetch its Setting.
  *   3. autopilot OFF → expire pending drafts whose deadlineAt <= now.
- *   4. autopilot ON  → apply 20/h throttle + quiet-hours combiner, then flip
- *      status pending → auto_sent for due drafts.
+ *   4. autopilot ON  → apply 20/h throttle + quiet-hours combiner, then
+ *      invoke SendOrchestrator.sendDraft() for each due draft.
  *
  * SEAM — feature 08:
- *   This processor flips status to 'auto_sent' ONLY. It does NOT dispatch
- *   email via SMTP. Feature 08 picks up rows with status='auto_sent' and
- *   sends them via the client's configured SMTP / SES / etc. Until feature 08
- *   ships, auto_sent drafts are visible in the queue but no email goes out.
+ *   Feature 08 sends via SendOrchestrator within this processor; no separate
+ *   worker required. The orchestrator handles suppression gate, transactional
+ *   EmailSendLog write, Draft.status flip, actual SMTP send, and compensation
+ *   on send failure.
  *
  * expiredAt field:
  *   The Draft model does not have an `expiredAt` column in v0. When expiring
@@ -36,6 +36,7 @@ import { PrismaService } from '../../database/prisma.service.js';
 import { ClockService } from '../../common/clock/clock.service.js';
 import { DRAFTS_DEADLINE_JOB_NAME } from './drafts-deadline.constants.js';
 import { combineQuietHours } from './quiet-hours.combiner.js';
+import { SendOrchestrator } from '../email-sending/send-orchestrator.service.js';
 
 const HOURLY_SEND_BUDGET = 20;
 
@@ -61,6 +62,7 @@ export class DraftsDeadlineProcessor extends WorkerHost {
   constructor(
     private readonly prisma: PrismaService,
     private readonly clock: ClockService,
+    private readonly sendOrchestrator: SendOrchestrator,
   ) {
     super();
   }
@@ -195,18 +197,20 @@ export class DraftsDeadlineProcessor extends WorkerHost {
         continue;
       }
 
-      // Outside quiet hours — flip to auto_sent.
-      // SEAM: This only flips the status flag. Feature 08 owns the actual SMTP
-      // dispatch by reading rows with status='auto_sent'. Until feature 08 ships,
-      // drafts transition visibly but no email is sent to the end user.
-      await this.prisma.draft.update({
-        where: { id: draft.id },
-        data: {
-          status: 'auto_sent',
-          sentAt: now.toJSDate(),
-        },
-      });
-      result.sent++;
+      // Outside quiet hours — delegate to SendOrchestrator.
+      // The orchestrator handles: suppression gate, transactional EmailSendLog write,
+      // Draft.status flip to 'auto_sent', actual SMTP send, and compensation on failure.
+      try {
+        await this.sendOrchestrator.sendDraft(draft.id, { targetStatus: 'auto_sent' });
+        result.sent++;
+      } catch (err) {
+        this.logger.error(
+          { draftId: draft.id, err },
+          'sendDraft failed — orchestrator compensated; continuing to next draft',
+        );
+        // The orchestrator's compensation already reverted the draft on failure,
+        // so the next tick will retry. Continue to the next draft.
+      }
     }
 
     return result;

@@ -42,6 +42,9 @@ const baseSchema = z.object({
   POSTMARK_WEBHOOK_USER: z.string().min(1).optional(),
   POSTMARK_WEBHOOK_PASS: z.string().min(8).optional(),
 
+  // Default From: address when Setting.fromAddress is null (required in prod)
+  EMAIL_FROM_FALLBACK: z.string().email().optional(),
+
   // Unsubscribe (RFC 8058 one-click) — required in production, must be https://
   UNSUBSCRIBE_HMAC_SECRET: z
     .string()
@@ -100,7 +103,8 @@ const envSchema = baseSchema.superRefine((val, ctx) => {
       ctx.addIssue({
         code: z.ZodIssueCode.custom,
         path: ['POSTMARK_WEBHOOK_USER'],
-        message: 'In production, POSTMARK_WEBHOOK_USER must be set to secure the deliverability webhook.',
+        message:
+          'In production, POSTMARK_WEBHOOK_USER must be set to secure the deliverability webhook.',
       });
     }
 
@@ -108,7 +112,8 @@ const envSchema = baseSchema.superRefine((val, ctx) => {
       ctx.addIssue({
         code: z.ZodIssueCode.custom,
         path: ['POSTMARK_WEBHOOK_PASS'],
-        message: 'In production, POSTMARK_WEBHOOK_PASS must be set to secure the deliverability webhook.',
+        message:
+          'In production, POSTMARK_WEBHOOK_PASS must be set to secure the deliverability webhook.',
       });
     }
 
@@ -128,11 +133,23 @@ const envSchema = baseSchema.superRefine((val, ctx) => {
       });
     }
 
-    if (val.UNSUBSCRIBE_PUBLIC_URL_BASE && !val.UNSUBSCRIBE_PUBLIC_URL_BASE.startsWith('https://')) {
+    if (
+      val.UNSUBSCRIBE_PUBLIC_URL_BASE &&
+      !val.UNSUBSCRIBE_PUBLIC_URL_BASE.startsWith('https://')
+    ) {
       ctx.addIssue({
         code: z.ZodIssueCode.custom,
         path: ['UNSUBSCRIBE_PUBLIC_URL_BASE'],
         message: 'must be https in production (RFC 8058)',
+      });
+    }
+
+    if (!val.EMAIL_FROM_FALLBACK) {
+      ctx.addIssue({
+        code: z.ZodIssueCode.custom,
+        path: ['EMAIL_FROM_FALLBACK'],
+        message:
+          'required in production — used as fallback From: address when Setting.fromAddress is null',
       });
     }
   }
