@@ -21,13 +21,21 @@ import { PrismaModule } from '../../database/prisma.module.js';
 import { EmailSendLogRepository } from '../email-sending/hallucination-log/email-send-log.repository.js';
 import { InboundWebhookController } from './inbound-webhook.controller.js';
 import { ReplyService } from './reply.service.js';
+import { RepliesController } from './replies.controller.js';
+import { RepliesService } from './replies.service.js';
 import { ToneAnalyserService } from './tone-analyser.service.js';
 import { ToneAnthropicProvider } from './tone-anthropic.provider.js';
 
 @Module({
   imports: [PrismaModule],
-  controllers: [InboundWebhookController],
-  providers: [ReplyService, EmailSendLogRepository, ToneAnalyserService, ToneAnthropicProvider],
+  controllers: [InboundWebhookController, RepliesController],
+  providers: [
+    ReplyService,
+    RepliesService,
+    EmailSendLogRepository,
+    ToneAnalyserService,
+    ToneAnthropicProvider,
+  ],
   exports: [ReplyService],
 })
 export class ReplyHandlingModule {}

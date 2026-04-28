@@ -6,6 +6,8 @@ import { GoogleCallback } from './routes/auth/google-callback';
 import { Protected } from './routes/_protected';
 import { ProjectsPicker } from './routes/projects/index';
 import { Queue } from './routes/projects/queue';
+import { Replies } from './routes/projects/replies';
+import { ReplyDetail } from './routes/projects/reply-detail';
 
 function HomeRedirect() {
   const { status } = useAuth();
@@ -61,6 +63,14 @@ const router = createBrowserRouter([
       {
         path: 'queue',
         element: <Queue />,
+      },
+      {
+        path: 'replies',
+        element: <Replies />,
+      },
+      {
+        path: 'replies/:id',
+        element: <ReplyDetail />,
       },
     ],
   },
