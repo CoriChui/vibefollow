@@ -73,4 +73,16 @@ export class EmailSendLogRepository {
   async findByDraftId(draftId: string): Promise<EmailSendLog | null> {
     return this.prisma.emailSendLog.findUnique({ where: { draftId } });
   }
+
+  /**
+   * Persists the provider-assigned message ID (e.g. Postmark's MessageID) after a
+   * successful send. Called outside any transaction — the email already left, so a
+   * failure here must NOT cause a retry. Callers should catch and log any error.
+   */
+  async updateProviderMessageId(id: string, providerMessageId: string): Promise<void> {
+    await this.prisma.emailSendLog.update({
+      where: { id },
+      data: { providerMessageId },
+    });
+  }
 }

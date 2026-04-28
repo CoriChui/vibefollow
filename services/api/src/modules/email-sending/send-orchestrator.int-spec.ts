@@ -182,6 +182,15 @@ function makeMockPrisma() {
         }
         return Promise.resolve(row ?? null);
       }),
+      update: jest.fn(
+        ({ where, data }: { where: { id: string }; data: Partial<EmailSendLogRow> }) => {
+          const row = logStore.get(where.id);
+          if (row) {
+            Object.assign(row, data);
+          }
+          return Promise.resolve(row ?? null);
+        },
+      ),
     },
     $transaction: jest.fn().mockImplementation(async (cb: (tx: unknown) => Promise<unknown>) => {
       // Pass `self` as the transaction client so in-memory mutations are shared.
@@ -295,6 +304,8 @@ describe('SendOrchestrator (integration)', () => {
       const logRow = Array.from(logStore.values()).find((r) => r.draftId === 'draft-uuid-1');
       expect(logRow).toBeDefined();
       expect(logRow?.status).toBe('sent');
+      // providerMessageId must be persisted from the sender's returned value.
+      expect(logRow?.providerMessageId).toBe('msg-int-123');
 
       // Draft status should be 'auto_sent' in the store.
       const draft = draftStore.get('draft-uuid-1');
