@@ -3,10 +3,10 @@ name: knowledge-base
 title: "Knowledge Base (URL/file/text ingest, chunking, ada-002 embeddings, pgvector RAG)"
 release: "2026-04-24-foundations"
 created_at: 2026-04-25T15:00:00Z
-updated_at: 2026-04-28T11:30:00Z
-status: verifying
+updated_at: 2026-04-28T11:45:00Z
+status: completed
 started_at: 2026-04-27T19:00:00Z
-completed_at: null
+completed_at: 2026-04-28T11:45:00Z
 bypass_reason: null
 bypass_from_status: null
 run_failure_count: 0
@@ -35,6 +35,10 @@ tasks:
     - "kb-onboarding-import@88bf4f9b519f697d200b0a7c2ab02778830a4c6f"
     - "kb-prompt-caching-and-rag-wiring-doc@01a100a50792e88f451b882ff8f2cbc2f1730060"
   current: null
+verify_retry_count: 0
+hook_gate_bypass_count: 0
+research_retry_count: 0
+run_failure_count: 0
 goal: |
   Ingest and index product knowledge that later grounds every AI-generated draft. Ship all three
   input types: URL fetch, file upload (HTML/PDF/DOCX extraction), and raw text paste; chunk into
