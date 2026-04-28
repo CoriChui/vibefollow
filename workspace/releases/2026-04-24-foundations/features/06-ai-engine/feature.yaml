@@ -3,7 +3,7 @@ name: ai-engine
 title: "AI Decision Engine (hourly trigger rules, grounded Claude draft generation, escalation)"
 release: "2026-04-24-foundations"
 created_at: 2026-04-25T15:00:00Z
-updated_at: 2026-04-28T06:25:57Z
+updated_at: 2026-04-28T06:44:46Z
 status: in_progress
 started_at: 2026-04-28T06:00:10Z
 completed_at: null
@@ -23,8 +23,9 @@ test_commands:
   - "pnpm --filter @ai-revenue-manager/api test"
 tasks:
   total: 5
-  completed: 0
-  completed_ids: []
+  completed: 1
+  completed_ids:
+    - "schema-and-shared-types@8a2a036"
   current: null
 goal: |
   The "brain" of the Revenue Manager. Ship the hourly trigger-rules cron (all 8 rules), the three
