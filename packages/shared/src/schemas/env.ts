@@ -42,6 +42,10 @@ const baseSchema = z.object({
   POSTMARK_WEBHOOK_USER: z.string().min(1).optional(),
   POSTMARK_WEBHOOK_PASS: z.string().min(8).optional(),
 
+  // Postmark inbound webhook basic-auth (required in production)
+  POSTMARK_INBOUND_USER: z.string().min(1).optional(),
+  POSTMARK_INBOUND_PASS: z.string().min(8).optional(),
+
   // Default From: address when Setting.fromAddress is null (required in prod)
   EMAIL_FROM_FALLBACK: z.string().email().optional(),
 
@@ -114,6 +118,22 @@ const envSchema = baseSchema.superRefine((val, ctx) => {
         path: ['POSTMARK_WEBHOOK_PASS'],
         message:
           'In production, POSTMARK_WEBHOOK_PASS must be set to secure the deliverability webhook.',
+      });
+    }
+
+    if (!val.POSTMARK_INBOUND_USER) {
+      ctx.addIssue({
+        code: z.ZodIssueCode.custom,
+        path: ['POSTMARK_INBOUND_USER'],
+        message: 'In production, POSTMARK_INBOUND_USER must be set to secure the inbound webhook.',
+      });
+    }
+
+    if (!val.POSTMARK_INBOUND_PASS) {
+      ctx.addIssue({
+        code: z.ZodIssueCode.custom,
+        path: ['POSTMARK_INBOUND_PASS'],
+        message: 'In production, POSTMARK_INBOUND_PASS must be set to secure the inbound webhook.',
       });
     }
 
