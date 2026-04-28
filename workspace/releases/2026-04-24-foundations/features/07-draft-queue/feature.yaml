@@ -3,7 +3,7 @@ name: draft-queue
 title: "Draft Queue (3h deadline, quiet hours, 20/h throttle, founder actions)"
 release: "2026-04-24-foundations"
 created_at: 2026-04-25T15:00:00Z
-updated_at: 2026-04-28T11:04:19Z
+updated_at: 2026-04-28T11:18:14Z
 status: in_progress
 started_at: 2026-04-28T09:09:05Z
 completed_at: null
@@ -26,10 +26,11 @@ test_commands:
   - "pnpm --filter @ai-revenue-manager/web test"
 tasks:
   total: 5
-  completed: 2
+  completed: 3
   completed_ids:
     - "setting-extend-schema-and-shared-types@ebffd43"
     - "drafts-module-deadline-cron-and-throttle@31ed3da"
+    - "drafts-controller-founder-actions@ab2fa27"
   current: null
 goal: |
   The autopilot runtime: `Setting` entity (per-project auto_send_enabled, deadline_hours, quiet
