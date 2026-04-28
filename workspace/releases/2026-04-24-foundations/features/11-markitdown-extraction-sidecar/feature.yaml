@@ -1,0 +1,81 @@
+id: "11"
+name: markitdown-extraction-sidecar
+title: "Markitdown extraction sidecar (Python service replaces pdf-parse / mammoth / HTML-regex)"
+release: "2026-04-24-foundations"
+created_at: 2026-04-28T05:58:35Z
+updated_at: 2026-04-28T05:58:35Z
+status: pending
+started_at: null
+completed_at: null
+bypass_reason: null
+bypass_from_status: null
+run_failure_count: 0
+research_retry_count: 0
+verify_retry_count: 0
+hook_gate_bypass_count: 0
+research_skipped: false
+branch_point: null
+previous_failure: null
+lint_commands: []
+test_commands: []
+tasks:
+  total: 0
+  completed: 0
+  completed_ids: []
+  current: null
+goal: |
+  Replace the in-process PDF / DOCX / HTML extraction in
+  `services/api/src/modules/knowledge-base/extractors/` with a Python sidecar at
+  `services/markitdown/` that wraps microsoft/markitdown. The sidecar exposes a
+  synchronous `POST /extract` endpoint over the docker-compose internal network
+  (no auth, no shared secret, no caching). v1 supports HTML, PDF, and DOCX —
+  the same coverage as today, but with Markdown-structured output (headings,
+  lists, tables preserved) feeding the existing chunking + embedding pipeline.
+
+  KB ingest controllers in `services/api` POST file bytes + mime type to the
+  sidecar instead of calling `pdf-parse`, `mammoth`, or the regex HTML stripper;
+  those dependencies / functions are removed from `services/api`.
+
+  SSRF guard stays in `services/api`: the api fetches URLs (with the existing
+  private-IP check in `common/geoip/private-ip.ts`) and POSTs the bytes to the
+  sidecar. The sidecar itself never resolves outbound URLs in v1.
+success_criteria:
+  - "`services/markitdown/` ships a Dockerfile, a pinned `requirements.txt` (microsoft/markitdown + FastAPI/Flask), and a service exposing `POST /extract` that accepts file bytes + mime type and returns the extracted Markdown text in a JSON envelope."
+  - "`docker-compose.yml` adds the markitdown service on the internal network; `services/api` resolves it by service name via a new env var (e.g., `MARKITDOWN_URL`) wired through `@ai-revenue-manager/shared` Zod env validation."
+  - "KB ingest paths (file upload + URL) in `services/api` call the sidecar over HTTP; `pdf-parse`, `mammoth`, and the regex HTML stripper are removed from `services/api/package.json` and the extractors module."
+  - "SSRF guard for URL ingest is preserved: `services/api` resolves the hostname, rejects private IPs via `common/geoip/private-ip.ts`, fetches the bytes, and forwards them to the sidecar. The sidecar does not perform outbound URL fetches in v1."
+  - "Existing KB e2e tests (`services/api/src/modules/knowledge-base/knowledge-base.e2e-spec.ts`) pass against the new pipeline with no fixture-level regressions."
+  - "Chunk-size invariant (500–1000 tokens, last chunk may be shorter, controlled by `KB_CHUNK_MIN_TOKENS` / `KB_CHUNK_MAX_TOKENS`) still holds against the Markdown output."
+scope:
+  directories:
+    - "services/markitdown/"
+    - "services/api/src/modules/knowledge-base/extractors/"
+    - "services/api/src/modules/knowledge-base/onboarding-import/"
+    - "packages/shared/src/schemas/"
+  patterns: []
+depends_on: ["05-knowledge-base"]
+services_touched: ["services/markitdown", "services/api", "packages/shared"]
+domain_entities: []
+business_rules:
+  - rule: "Chunks 500–1000 tokens (last chunk may be shorter); enforced via env vars KB_CHUNK_MIN_TOKENS / KB_CHUNK_MAX_TOKENS — preserved against Markdown output."
+    enforcement: "app_layer_service"
+    applies_to: ["KnowledgeChunk"]
+  - rule: "SSRF guard rejects RFC 1918 / loopback / link-local IPs on URL ingest; check stays in services/api before bytes are POSTed to the sidecar."
+    enforcement: "app_layer_service"
+    applies_to: ["KnowledgeSource"]
+integration_map:
+  - type: http_outbound
+    name: "markitdown sidecar (POST /extract)"
+    from_service: "services/api"
+    to_service: "services/markitdown"
+    entities_involved: ["KnowledgeSource", "KnowledgeChunk"]
+intent_qa:
+  - question: "Does the markitdown sidecar replace the current pdf-parse/mammoth/HTML-regex extractors, or run alongside them? And which formats must v1 support?"
+    answer: "Replace existing extractors; v1 = HTML/PDF/DOCX (same format coverage as today, no PPTX/XLSX/image-OCR in v1)."
+    asked_at: 2026-04-28T05:58:35Z
+  - question: "What does this feature explicitly NOT do?"
+    answer: "Sync HTTP only, internal-network trust (no auth or shared secret), no caching, no async queue."
+    asked_at: 2026-04-28T05:58:35Z
+  - question: "Where should SSRF guard live in v1?"
+    answer: "Keep in services/api: api resolves DNS + private-IP check via common/geoip/private-ip.ts, fetches the URL bytes, then POSTs them to the sidecar. The sidecar does not perform outbound URL fetches in v1."
+    asked_at: 2026-04-28T05:58:35Z

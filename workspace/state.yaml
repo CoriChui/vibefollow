@@ -1,4 +1,4 @@
-updated_at: 2026-04-28T11:45:00Z
+updated_at: 2026-04-28T05:58:35Z
 focus:
   release: '2026-04-24-foundations'
   feature: null
@@ -10,11 +10,11 @@ releases:
       current: 'foundations-v1'
       locked: false
     progress:
-      features_total: 10
+      features_total: 11
       features_completed: 5
-      percentage: 50
+      percentage: 45.45
 session:
   run_active: false
   run_started_at: null
-  last_action: 'Feature 05-knowledge-base completed and merged into main (4ae3b48); 5/10 features done'
-  resume: 'Next pending feature: 06-ai-engine. Run /yolo:feature start 06 or /yolo:release run.'
+  last_action: 'Added feature 11-markitdown-extraction-sidecar'
+  resume: 'New feature added. Start with /yolo:feature start 11-markitdown-extraction-sidecar (after 06).'
