@@ -48,6 +48,11 @@ const envShape = {
   KB_FETCH_MAX_BYTES: z.coerce.number().int().min(1).default(5000000),
   KB_RAG_TOP_K: z.coerce.number().int().min(1).default(5),
   ANTHROPIC_EXTRACTION_MODEL: z.string().default('claude-sonnet-4-5-20250929'),
+  ANTHROPIC_DRAFT_MODEL: z.string().default('claude-sonnet-4-5-20250929'),
+  ANTHROPIC_DRAFT_MAX_TOKENS: z.coerce.number().int().min(1).default(1024),
+  AI_ENGINE_HOURLY_CRON: z.string().default('0 * * * *'),
+  DRAFT_CONFIDENCE_ESCALATION_THRESHOLD: z.coerce.number().min(0).max(1).default(0.7),
+  AI_ENGINE_MIN_RECENT_INACTIVE_HOURS: z.coerce.number().int().min(0).default(4),
 };
 
 type SchemaEntry = {
@@ -92,6 +97,13 @@ const descriptions: Record<string, string> = {
   KB_FETCH_MAX_BYTES: 'Maximum response body size for knowledge-base URL import (bytes)',
   KB_RAG_TOP_K: 'Number of top-k chunks returned by RAG retrieval',
   ANTHROPIC_EXTRACTION_MODEL: 'Anthropic model used for onboarding knowledge extraction',
+  ANTHROPIC_DRAFT_MODEL: 'Anthropic model used for draft email generation',
+  ANTHROPIC_DRAFT_MAX_TOKENS: 'Max tokens for Claude draft generation response',
+  AI_ENGINE_HOURLY_CRON: 'Cron expression for the hourly trigger-rules job',
+  DRAFT_CONFIDENCE_ESCALATION_THRESHOLD:
+    'Confidence score below which a draft is escalated to human review',
+  AI_ENGINE_MIN_RECENT_INACTIVE_HOURS:
+    'Minimum hours since last event before a user is eligible for a draft',
 };
 
 function describeField(key: string, field: z.ZodTypeAny): SchemaEntry {

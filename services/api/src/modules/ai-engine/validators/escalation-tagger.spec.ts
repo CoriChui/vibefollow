@@ -1,0 +1,135 @@
+import { tagEscalation } from './escalation-tagger.js';
+import type { LlmDraftOutput } from '@ai-revenue-manager/shared';
+import type { EscalationContext } from './escalation-tagger.js';
+
+// ── Fixtures ──────────────────────────────────────────────────────────────────
+
+function buildParsed(overrides: Partial<LlmDraftOutput> = {}): LlmDraftOutput {
+  return {
+    subject: 'Your onboarding progress',
+    body_html: '<p>Hello, let us help you get started.</p>',
+    body_text: 'Hello, let us help you get started.',
+    cta_text: 'Continue setup',
+    cta_url: 'https://example.com/onboarding',
+    reasoning: 'User is stuck in onboarding.',
+    confidence: 0.9,
+    escalate_to_human: false,
+    escalation_reason: null,
+    ...overrides,
+  };
+}
+
+function buildCtx(overrides: Partial<EscalationContext> = {}): EscalationContext {
+  return {
+    kbCoverageScore: 0.85,
+    userHasNegativeReply: false,
+    subscriptionTransition: null,
+    userAskedForHuman: false,
+    ...overrides,
+  };
+}
+
+/** Default confidence threshold (mirrors env default 0.7). */
+const DEFAULT_THRESHOLD = 0.7;
+
+// ── Tests ─────────────────────────────────────────────────────────────────────
+
+describe('tagEscalation', () => {
+  // Case 1: Low confidence → 'low_confidence'
+  it('escalates with reason=low_confidence when confidence < threshold', () => {
+    const result = tagEscalation(buildParsed({ confidence: 0.65 }), buildCtx(), DEFAULT_THRESHOLD);
+    expect(result.escalate).toBe(true);
+    expect(result.reason).toBe('low_confidence');
+  });
+
+  // Case 2: Confidence ≥ threshold + clean ctx → no escalation
+  it('does not escalate when confidence >= threshold and context is clean', () => {
+    const result = tagEscalation(buildParsed({ confidence: 0.75 }), buildCtx(), DEFAULT_THRESHOLD);
+    expect(result.escalate).toBe(false);
+    expect(result.reason).toBeNull();
+  });
+
+  // Case 3: Good confidence but low KB coverage → 'topic_not_in_kb'
+  it('escalates with reason=topic_not_in_kb when kbCoverageScore < 0.4', () => {
+    const result = tagEscalation(
+      buildParsed({ confidence: 0.85 }),
+      buildCtx({ kbCoverageScore: 0.3 }),
+      DEFAULT_THRESHOLD,
+    );
+    expect(result.escalate).toBe(true);
+    expect(result.reason).toBe('topic_not_in_kb');
+  });
+
+  // Case 4: Good confidence, good KB coverage, but negative reply → 'negative_reply_history'
+  it('escalates with reason=negative_reply_history when userHasNegativeReply is true', () => {
+    const result = tagEscalation(
+      buildParsed({ confidence: 0.85 }),
+      buildCtx({ kbCoverageScore: 0.8, userHasNegativeReply: true }),
+      DEFAULT_THRESHOLD,
+    );
+    expect(result.escalate).toBe(true);
+    expect(result.reason).toBe('negative_reply_history');
+  });
+
+  // Case 5: Paid → cancelled (no negative reply) → 'churn_signal'
+  it('escalates with reason=churn_signal for paid_to_cancelled transition', () => {
+    const result = tagEscalation(
+      buildParsed({ confidence: 0.85 }),
+      buildCtx({ kbCoverageScore: 0.8, subscriptionTransition: 'paid_to_cancelled' }),
+      DEFAULT_THRESHOLD,
+    );
+    expect(result.escalate).toBe(true);
+    expect(result.reason).toBe('churn_signal');
+  });
+
+  // Case 6: User asked for a human → 'user_asked_for_human'
+  it('escalates with reason=user_asked_for_human when userAskedForHuman is true', () => {
+    const result = tagEscalation(
+      buildParsed({ confidence: 0.85 }),
+      buildCtx({ kbCoverageScore: 0.8, userAskedForHuman: true }),
+      DEFAULT_THRESHOLD,
+    );
+    expect(result.escalate).toBe(true);
+    expect(result.reason).toBe('user_asked_for_human');
+  });
+
+  // Case 7: Model self-escalated with custom reason
+  it('escalates with model-provided reason when parsed.escalate_to_human is true', () => {
+    const result = tagEscalation(
+      buildParsed({
+        confidence: 0.85,
+        escalate_to_human: true,
+        escalation_reason: 'user_expressed_frustration',
+      }),
+      buildCtx(),
+      DEFAULT_THRESHOLD,
+    );
+    expect(result.escalate).toBe(true);
+    expect(result.reason).toBe('user_expressed_frustration');
+  });
+
+  // Precedence: model self-escalate beats low confidence
+  it('uses model_self_escalated reason (not low_confidence) when both apply', () => {
+    const result = tagEscalation(
+      buildParsed({
+        confidence: 0.5, // below threshold — would normally be low_confidence
+        escalate_to_human: true,
+        escalation_reason: null, // no custom reason → fallback to 'model_self_escalated'
+      }),
+      buildCtx(),
+      DEFAULT_THRESHOLD,
+    );
+    expect(result.escalate).toBe(true);
+    expect(result.reason).toBe('model_self_escalated');
+  });
+
+  // Fallback reason when escalate_to_human=true but escalation_reason is null
+  it('falls back to model_self_escalated when parsed.escalation_reason is null', () => {
+    const result = tagEscalation(
+      buildParsed({ escalate_to_human: true, escalation_reason: null }),
+      buildCtx(),
+      DEFAULT_THRESHOLD,
+    );
+    expect(result.reason).toBe('model_self_escalated');
+  });
+});

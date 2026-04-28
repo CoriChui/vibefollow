@@ -1,0 +1,71 @@
+/**
+ * reEngagementRule unit tests.
+ * TZ=UTC enforced by jest.setup.cjs.
+ */
+
+import { DateTime } from 'luxon';
+import { reEngagementRule } from './re-engagement.rule.js';
+
+const FIXED_NOW = new Date('2024-06-10T12:00:00.000Z');
+
+function makePrisma(users: Array<{ id: string }>) {
+  return {
+    trackedUser: {
+      findMany: jest.fn().mockResolvedValue(users),
+    },
+  };
+}
+
+describe('reEngagementRule', () => {
+  beforeEach(() => {
+    jest.useFakeTimers();
+    jest.setSystemTime(FIXED_NOW);
+    jest.clearAllMocks();
+  });
+
+  afterEach(() => jest.useRealTimers());
+
+  it('returns at_risk users who have been at_risk for 3+ days', async () => {
+    const prisma = makePrisma([{ id: 'user-at-risk' }]);
+
+    const result = await reEngagementRule('project-1', prisma as never);
+
+    expect(result).toHaveLength(1);
+    expect(result[0]).toEqual({ trackedUserId: 'user-at-risk', ruleName: 'at_risk_winback' });
+  });
+
+  it('returns empty array when no matching users', async () => {
+    const prisma = makePrisma([]);
+
+    const result = await reEngagementRule('project-1', prisma as never);
+
+    expect(result).toHaveLength(0);
+  });
+
+  it('queries with lifecycle=at_risk and updatedAt <= 3 days ago', async () => {
+    const prisma = makePrisma([]);
+
+    await reEngagementRule('project-1', prisma as never);
+
+    const expectedCutoff = DateTime.fromJSDate(FIXED_NOW).minus({ days: 3 }).toJSDate();
+    const [firstCallArgs] = prisma.trackedUser.findMany.mock.calls as [
+      [{ where: { lifecycleStage: string; updatedAt: { lte: Date }; manuallyDisabled: boolean } }],
+    ];
+    expect(firstCallArgs[0].where.lifecycleStage).toBe('at_risk');
+    expect(firstCallArgs[0].where.updatedAt.lte.getTime()).toBeCloseTo(
+      expectedCutoff.getTime(),
+      -2,
+    );
+  });
+
+  it('excludes manuallyDisabled users via prisma where clause', async () => {
+    const prisma = makePrisma([]);
+
+    await reEngagementRule('project-1', prisma as never);
+
+    const [firstCallArgs] = prisma.trackedUser.findMany.mock.calls as [
+      [{ where: { manuallyDisabled: boolean } }],
+    ];
+    expect(firstCallArgs[0].where.manuallyDisabled).toBe(false);
+  });
+});

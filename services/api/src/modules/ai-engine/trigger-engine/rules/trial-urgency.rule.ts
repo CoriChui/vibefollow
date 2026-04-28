@@ -1,0 +1,51 @@
+/**
+ * TrialUrgencyRule (trial_expiring) matcher.
+ *
+ * Matches TrackedUsers whose trial expires within 48 hours and who have not converted.
+ *
+ * v0 stand-in: reads traits.trial_ends_at (ISO string) from TrackedUser.traits (jsonb).
+ * Condition: trial_ends_at is within (now, now + 48h) AND lifecycle_stage != 'converted'.
+ */
+
+import { DateTime } from 'luxon';
+import { PrismaService } from '../../../../database/prisma.service.js';
+import { TriggerRule } from '@ai-revenue-manager/shared';
+
+export interface RuleMatch {
+  trackedUserId: string;
+  ruleName: TriggerRule;
+}
+
+const URGENCY_WINDOW_HOURS = 48;
+
+export async function trialUrgencyRule(
+  projectId: string,
+  prisma: PrismaService,
+): Promise<RuleMatch[]> {
+  const users = await prisma.trackedUser.findMany({
+    where: {
+      projectId,
+      manuallyDisabled: false,
+      // Exclude already-converted users.
+      lifecycleStage: { not: 'converted' },
+    },
+    select: { id: true, traits: true },
+  });
+
+  const now = DateTime.utc();
+  const windowEnd = now.plus({ hours: URGENCY_WINDOW_HOURS });
+
+  return users
+    .filter((u) => {
+      const traits = u.traits as Record<string, unknown>;
+      const trialEndsAtRaw = traits.trial_ends_at;
+      if (typeof trialEndsAtRaw !== 'string') return false;
+
+      const trialEndsAt = DateTime.fromISO(trialEndsAtRaw, { zone: 'UTC' });
+      if (!trialEndsAt.isValid) return false;
+
+      // Trial must expire in the future (> now) but within the urgency window.
+      return trialEndsAt > now && trialEndsAt <= windowEnd;
+    })
+    .map((u) => ({ trackedUserId: u.id, ruleName: 'trial_expiring' satisfies TriggerRule }));
+}

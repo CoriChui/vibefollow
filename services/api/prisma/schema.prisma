@@ -79,6 +79,9 @@ model Project {
   knowledgeSources KnowledgeSource[]
   knowledgeChunks  KnowledgeChunk[]
   productFacts     ProductFacts?
+  setting          Setting?
+  drafts           Draft[]
+  triggerRuleRuns  TriggerRuleRun[]
 
   @@index([founderId])
   @@map("projects")
@@ -101,20 +104,22 @@ model ApiKey {
 }
 
 model TrackedUser {
-  id             String         @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
-  projectId      String         @map("project_id") @db.Uuid
-  externalUserId String         @map("external_user_id")
-  email          String?        @db.Citext
-  timezone       String?
-  traits         Json           @default("{}") @db.JsonB
-  lifecycleStage LifecycleStage @default(signed_up) @map("lifecycle_stage")
-  engagementScore Int           @default(0) @map("engagement_score")
-  createdAt      DateTime       @default(now()) @map("created_at") @db.Timestamptz
-  updatedAt      DateTime       @updatedAt @map("updated_at") @db.Timestamptz
-  lastEventAt    DateTime?      @map("last_event_at") @db.Timestamptz
+  id               String         @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  projectId        String         @map("project_id") @db.Uuid
+  externalUserId   String         @map("external_user_id")
+  email            String?        @db.Citext
+  timezone         String?
+  traits           Json           @default("{}") @db.JsonB
+  lifecycleStage   LifecycleStage @default(signed_up) @map("lifecycle_stage")
+  engagementScore  Int            @default(0) @map("engagement_score")
+  manuallyDisabled Boolean        @default(false) @map("manually_disabled")
+  createdAt        DateTime       @default(now()) @map("created_at") @db.Timestamptz
+  updatedAt        DateTime       @updatedAt @map("updated_at") @db.Timestamptz
+  lastEventAt      DateTime?      @map("last_event_at") @db.Timestamptz
 
   project Project @relation(fields: [projectId], references: [id], onDelete: Cascade)
   events  Event[]
+  drafts  Draft[]
 
   @@unique([projectId, externalUserId])
   @@index([projectId, lastEventAt])
@@ -219,4 +224,111 @@ model ProductFacts {
   project Project @relation(fields: [projectId], references: [id], onDelete: Cascade)
 
   @@map("product_facts")
+}
+
+// ---------------------------------------------------------------------------
+// AI Engine (feature 06)
+// ---------------------------------------------------------------------------
+
+enum DraftStatus {
+  pending
+  approved
+  edited
+  auto_sent
+  postponed
+  skipped
+  escalated
+  expired
+
+  @@map("draft_status")
+}
+
+enum FrequencyPreset {
+  lite
+  balanced
+  aggressive
+
+  @@map("frequency_preset")
+}
+
+enum TriggerRule {
+  welcome
+  onboarding_stall
+  activation_nudge
+  feature_highlight
+  at_risk_winback
+  churned_reactivation
+  trial_expiring
+  upsell_ready
+
+  @@map("trigger_rule")
+}
+
+enum TriggerRuleRunStatus {
+  scheduled
+  completed
+  failed
+
+  @@map("trigger_rule_run_status")
+}
+
+/// Project-level AI engine settings (one row per project).
+model Setting {
+  id                String          @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  projectId         String          @unique @map("project_id") @db.Uuid
+  frequencyPreset   FrequencyPreset @default(balanced) @map("frequency_preset")
+  deadlineHours     Int             @default(24) @map("deadline_hours")
+  quietHoursStart   Int             @default(22) @map("quiet_hours_start")
+  quietHoursEnd     Int             @default(8) @map("quiet_hours_end")
+  createdAt         DateTime        @default(now()) @map("created_at") @db.Timestamptz
+  updatedAt         DateTime        @updatedAt @map("updated_at") @db.Timestamptz
+
+  project Project @relation(fields: [projectId], references: [id], onDelete: Cascade)
+
+  @@map("settings")
+}
+
+/// AI-generated email draft awaiting founder approval or auto-send.
+model Draft {
+  id              String      @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  projectId       String      @map("project_id") @db.Uuid
+  trackedUserId   String      @map("tracked_user_id") @db.Uuid
+  triggerRule     TriggerRule @map("trigger_rule")
+  status          DraftStatus @default(pending) @map("status")
+  subject         String?
+  bodyHtml        String?     @map("body_html")
+  bodyText        String?     @map("body_text")
+  ctaText         String?     @map("cta_text")
+  ctaUrl          String?     @map("cta_url")
+  reasoning       String?
+  confidence      Float?
+  escalateToHuman Boolean     @default(false) @map("escalate_to_human")
+  escalationReason String?    @map("escalation_reason")
+  deadlineAt      DateTime?   @map("deadline_at") @db.Timestamptz
+  sentAt          DateTime?   @map("sent_at") @db.Timestamptz
+  createdAt       DateTime    @default(now()) @map("created_at") @db.Timestamptz
+  updatedAt       DateTime    @updatedAt @map("updated_at") @db.Timestamptz
+
+  project     Project     @relation(fields: [projectId], references: [id], onDelete: Cascade)
+  trackedUser TrackedUser @relation(fields: [trackedUserId], references: [id], onDelete: Cascade)
+
+  @@index([projectId, status])
+  @@index([trackedUserId, createdAt])
+  @@map("drafts")
+}
+
+/// Record of each hourly trigger-rules cron tick per project.
+model TriggerRuleRun {
+  id           String               @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  projectId    String               @map("project_id") @db.Uuid
+  status       TriggerRuleRunStatus @default(scheduled) @map("status")
+  draftsEmitted Int                 @default(0) @map("drafts_emitted")
+  errorMessage  String?             @map("error_message")
+  startedAt    DateTime             @default(now()) @map("started_at") @db.Timestamptz
+  finishedAt   DateTime?            @map("finished_at") @db.Timestamptz
+
+  project Project @relation(fields: [projectId], references: [id], onDelete: Cascade)
+
+  @@index([projectId, startedAt])
+  @@map("trigger_rule_runs")
 }

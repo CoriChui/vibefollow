@@ -63,6 +63,13 @@ const baseSchema = z.object({
   KB_FETCH_MAX_BYTES: z.coerce.number().int().min(1).default(5000000),
   KB_RAG_TOP_K: z.coerce.number().int().min(1).default(5),
   ANTHROPIC_EXTRACTION_MODEL: z.string().default('claude-sonnet-4-5-20250929'),
+
+  // AI engine — draft generation
+  ANTHROPIC_DRAFT_MODEL: z.string().default('claude-sonnet-4-5-20250929'),
+  ANTHROPIC_DRAFT_MAX_TOKENS: z.coerce.number().int().min(1).default(1024),
+  AI_ENGINE_HOURLY_CRON: z.string().default('0 * * * *'),
+  DRAFT_CONFIDENCE_ESCALATION_THRESHOLD: z.coerce.number().min(0).max(1).default(0.7),
+  AI_ENGINE_MIN_RECENT_INACTIVE_HOURS: z.coerce.number().int().min(0).default(4),
 });
 
 const envSchema = baseSchema.superRefine((val, ctx) => {

@@ -1,4 +1,5 @@
 export * from './schemas/env.js';
+export * from './schemas/llm-draft.js';
 export * from './types/lifecycle.js';
 export * from './types/draft.js';
 export * from './types/suppression.js';
