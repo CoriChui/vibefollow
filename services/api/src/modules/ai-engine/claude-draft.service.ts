@@ -1,0 +1,143 @@
+/**
+ * ClaudeDraftService
+ *
+ * Orchestrates the full LLM-call pipeline for generating a personalized draft:
+ *   1. Compute a query embedding (lifecycle + rule + traits).
+ *   2. Retrieve top-K KB chunks via KnowledgeRagService.
+ *   3. Build the cacheable system prefix via buildPromptCachePrefix.
+ *   4. Call the Anthropic Messages API with the cached prefix + dynamic user prompt.
+ *   5. Parse and Zod-validate the response; throw DraftGenerationError on failure.
+ *
+ * Requirements: REQ-044, REQ-045, REQ-047
+ */
+
+import { Injectable, Logger } from '@nestjs/common';
+import { ConfigService } from '@nestjs/config';
+import Anthropic from '@anthropic-ai/sdk';
+import type { Env, LlmDraftOutput, RagQueryResultDto } from '@ai-revenue-manager/shared';
+import { LlmDraftOutputSchema } from '@ai-revenue-manager/shared';
+import type { LifecycleStage, TriggerRule } from '@ai-revenue-manager/shared';
+import { parseEnv } from '@ai-revenue-manager/shared';
+import { KnowledgeRagService } from '../knowledge-base/index.js';
+import { buildPromptCachePrefix } from '../knowledge-base/prompt-cache-prefix.js';
+import { SYSTEM_INSTRUCTION } from './prompts/system-prompt.js';
+import { buildAssistantUserPrompt } from './prompts/build-user-prompt.js';
+import { DraftGenerationError } from './claude-draft.errors.js';
+import { AnthropicProvider } from './anthropic.provider.js';
+import { EmbeddingAdapter } from './embedding.adapter.js';
+
+export interface DraftGenInput {
+  projectId: string;
+  project: { name: string; productFactsBlob: string };
+  trackedUser: {
+    lifecycle: LifecycleStage;
+    trait_summary: string;
+    key_actions_done: number;
+    days_since_signup: number;
+  };
+  triggerRule: TriggerRule;
+}
+
+export interface DraftGenResult {
+  parsed: LlmDraftOutput;
+  rawResponse: Anthropic.Message;
+  retrievedChunks: RagQueryResultDto[];
+}
+
+@Injectable()
+export class ClaudeDraftService {
+  private readonly logger = new Logger(ClaudeDraftService.name);
+
+  constructor(
+    private readonly anthropicProvider: AnthropicProvider,
+    private readonly rag: KnowledgeRagService,
+    private readonly embeddingAdapter: EmbeddingAdapter,
+    private readonly config: ConfigService<Env, true>,
+  ) {}
+
+  async generateDraft(input: DraftGenInput): Promise<DraftGenResult> {
+    const env = parseEnv(process.env);
+
+    // Step 1: Compute query embedding
+    const queryText = `${input.trackedUser.lifecycle} ${input.triggerRule} ${input.trackedUser.trait_summary}`;
+    const embedding = await this.embeddingAdapter.embedOne(queryText);
+
+    // Step 2: RAG retrieval
+    const topK = env.KB_RAG_TOP_K;
+    const retrievedChunks = await this.rag.queryTopK(input.projectId, embedding, topK);
+
+    // Step 3: Build the cacheable prefix
+    // productFacts is a deterministic sort-stable concatenation of the blob + top chunks.
+    // Sort chunks by chunkId for byte-stable ordering across calls.
+    const sortedChunks = [...retrievedChunks].sort((a, b) => a.chunkId.localeCompare(b.chunkId));
+    const chunksText = sortedChunks.map((c) => `[chunk:${c.chunkId}] ${c.content}`).join('\n');
+    const productFacts = `${input.project.productFactsBlob}\n\n${chunksText}`.trimEnd();
+
+    const cacheablePrefix = buildPromptCachePrefix({
+      systemInstruction: SYSTEM_INSTRUCTION,
+      projectName: input.project.name,
+      productFacts,
+    });
+
+    // Step 4: Call Anthropic Messages API with prompt caching on the system block
+    const model = env.ANTHROPIC_DRAFT_MODEL;
+    const maxTokens = env.ANTHROPIC_DRAFT_MAX_TOKENS;
+
+    const userPrompt = buildAssistantUserPrompt({
+      lifecycle: input.trackedUser.lifecycle,
+      trait_summary: input.trackedUser.trait_summary,
+      key_actions_done: input.trackedUser.key_actions_done,
+      days_since_signup: input.trackedUser.days_since_signup,
+      trigger_rule: input.triggerRule,
+      rag_chunks: retrievedChunks,
+    });
+
+    let rawResponse: Anthropic.Message;
+    try {
+      rawResponse = await this.anthropicProvider.getClient().messages.create({
+        model,
+        max_tokens: maxTokens,
+        system: [
+          {
+            type: 'text',
+            text: cacheablePrefix,
+            cache_control: { type: 'ephemeral' },
+          },
+        ],
+        messages: [
+          {
+            role: 'user',
+            content: userPrompt,
+          },
+        ],
+      });
+    } catch (err) {
+      this.logger.error({ error: String(err) }, 'Anthropic API call failed');
+      throw new DraftGenerationError({ code: 'API_ERROR', cause: err });
+    }
+
+    // Step 5: Extract text block and parse JSON
+    const firstBlock = rawResponse.content.find((block) => block.type === 'text');
+    const rawText = firstBlock && firstBlock.type === 'text' ? firstBlock.text : '';
+
+    let rawJson: unknown;
+    try {
+      rawJson = JSON.parse(rawText);
+    } catch (err) {
+      this.logger.warn({ rawText }, 'Claude response was not valid JSON');
+      throw new DraftGenerationError({ code: 'INVALID_JSON', cause: err });
+    }
+
+    const parseResult = LlmDraftOutputSchema.safeParse(rawJson);
+    if (!parseResult.success) {
+      this.logger.warn({ zodError: parseResult.error }, 'Claude response failed Zod validation');
+      throw new DraftGenerationError({ code: 'SCHEMA_MISMATCH', cause: parseResult.error });
+    }
+
+    return {
+      parsed: parseResult.data,
+      rawResponse,
+      retrievedChunks,
+    };
+  }
+}
