@@ -1,0 +1,69 @@
+/**
+ * AiEngineModule
+ *
+ * Wires all AI-engine providers into a single NestJS module:
+ *   - Anthropic client + Claude draft generation
+ *   - Embedding adapter (OpenAI ada-002 thin wrapper)
+ *   - Trigger-rules engine (scheduler, processor, evaluator, 8 rule matchers, gates)
+ *   - DraftOrchestrator (the real implementation, bound to AI_ENGINE_DRAFT_ORCHESTRATOR)
+ *
+ * Import pattern: other modules should `import { AiEngineModule } from './ai-engine/index.js'`.
+ *
+ * Exports:
+ *   - DraftOrchestrator — consumed by feature 07 (draft queue).
+ *   - ClaudeDraftService — available for potential reuse in feature 09 (email sending).
+ */
+
+import { Module } from '@nestjs/common';
+import { BullModule } from '@nestjs/bullmq';
+import { PrismaModule } from '../../database/prisma.module.js';
+import { KnowledgeBaseModule } from '../knowledge-base/index.js';
+import { QueueName } from '../../queues/queue-names.js';
+
+// Anthropic / LLM layer
+import { AnthropicProvider } from './anthropic.provider.js';
+import { ClaudeDraftService } from './claude-draft.service.js';
+import { EmbeddingAdapter } from './embedding.adapter.js';
+
+// Trigger-engine layer
+import { TriggerRulesScheduler } from './trigger-engine/trigger-rules.scheduler.js';
+import { TriggerRulesProcessor } from './trigger-engine/trigger-rules.processor.js';
+import { TriggerEvaluator } from './trigger-engine/trigger.evaluator.js';
+
+// Orchestrator
+import { DraftOrchestrator } from './draft-orchestrator.service.js';
+import { AI_ENGINE_DRAFT_ORCHESTRATOR } from './trigger-engine/trigger-engine.constants.js';
+
+@Module({
+  imports: [
+    PrismaModule,
+    KnowledgeBaseModule,
+    // BullModule is already registered globally by QueuesModule; re-registering
+    // the specific queue here ensures the @InjectQueue and @Processor decorators
+    // inside this module can resolve correctly.
+    BullModule.registerQueue({ name: QueueName.TriggerRules }),
+  ],
+  providers: [
+    // Anthropic / LLM
+    AnthropicProvider,
+    ClaudeDraftService,
+    EmbeddingAdapter,
+
+    // Trigger-engine
+    TriggerRulesScheduler,
+    TriggerRulesProcessor,
+    TriggerEvaluator,
+
+    // Orchestrator (concrete implementation)
+    DraftOrchestrator,
+
+    // Bind the injection token used by TriggerRulesProcessor to the real
+    // DraftOrchestrator, replacing the NoOpDraftOrchestrator default.
+    {
+      provide: AI_ENGINE_DRAFT_ORCHESTRATOR,
+      useExisting: DraftOrchestrator,
+    },
+  ],
+  exports: [DraftOrchestrator, ClaudeDraftService],
+})
+export class AiEngineModule {}

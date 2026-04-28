@@ -1,0 +1,253 @@
+/**
+ * DraftOrchestrator
+ *
+ * Per-user pipeline: gate → RAG/LLM → validate → escalate → persist Draft.
+ *
+ * Invoked by TriggerRulesProcessor for each survivor returned by TriggerEvaluator.
+ * One failure per user is isolated — the caller wraps each invocation in a try/catch.
+ *
+ * Requirements: REQ-040, REQ-042, REQ-046, REQ-047, REQ-053
+ */
+
+import { Injectable, Logger } from '@nestjs/common';
+import { DateTime } from 'luxon';
+import { parseEnv } from '@ai-revenue-manager/shared';
+import type { TriggerRule } from '@ai-revenue-manager/shared';
+import { PrismaService } from '../../database/prisma.service.js';
+import { ClaudeDraftService } from './claude-draft.service.js';
+import { DraftGenerationError } from './claude-draft.errors.js';
+import { validateDraftContent, tagEscalation } from './validators/index.js';
+import type { EscalationContext, ContentViolation } from './validators/index.js';
+import { doNotSendGate } from './trigger-engine/do-not-send.gate.js';
+import type { TrackedUserSnapshot, SettingSnapshot } from './trigger-engine/do-not-send.gate.js';
+import { COMPETITORS } from './competitors.js';
+import { pushOutOfQuietHours } from './quiet-hours.js';
+import type { DraftOrchestrator as DraftOrchestratorContract } from './trigger-engine/trigger-rules.processor.js';
+
+/** Result when the draft was persisted (pending or escalated). */
+export interface DraftPersistedResult {
+  action: 'persisted';
+  draftId: string;
+  status: 'pending' | 'escalated';
+}
+
+/** Result when the do-not-send gate blocked execution. */
+export interface DraftSkippedResult {
+  action: 'skipped';
+  reason: string;
+}
+
+/** Result when content validation or LLM generation failed. */
+export interface DraftRejectedResult {
+  action: 'rejected';
+  violations?: ContentViolation[];
+  code?: string;
+}
+
+export type DraftOrchestratorResult =
+  | DraftPersistedResult
+  | DraftSkippedResult
+  | DraftRejectedResult;
+
+/** Input shape required by the trigger-engine's AI_ENGINE_DRAFT_ORCHESTRATOR token. */
+export interface DraftOrchestratorInput {
+  projectId: string;
+  trackedUserId: string;
+  triggerRule: string;
+}
+
+@Injectable()
+export class DraftOrchestrator implements DraftOrchestratorContract {
+  private readonly logger = new Logger(DraftOrchestrator.name);
+
+  constructor(
+    private readonly prisma: PrismaService,
+    private readonly claude: ClaudeDraftService,
+  ) {}
+
+  async run(
+    input: DraftOrchestratorInput,
+  ): Promise<{ action: 'persisted' | 'skipped' | 'rejected' }> {
+    return this._run(input);
+  }
+
+  /**
+   * Full implementation — returns the richer DraftOrchestratorResult.
+   * Callers that need the full result (e.g. tests) can cast the return value.
+   */
+  async _run(input: DraftOrchestratorInput): Promise<DraftOrchestratorResult> {
+    const { projectId, trackedUserId, triggerRule } = input;
+    const env = parseEnv(process.env);
+
+    // ── Step 1: Load TrackedUser + Project + Setting + ProductFacts ───────────
+    const [trackedUser, project] = await Promise.all([
+      this.prisma.trackedUser.findUniqueOrThrow({
+        where: { id: trackedUserId },
+        select: {
+          id: true,
+          lifecycleStage: true,
+          traits: true,
+          lastEventAt: true,
+          manuallyDisabled: true,
+        },
+      }),
+      this.prisma.project.findUniqueOrThrow({
+        where: { id: projectId },
+        select: {
+          id: true,
+          name: true,
+          timezone: true,
+          setting: true,
+          productFacts: true,
+        },
+      }),
+    ]);
+
+    const setting = project.setting;
+    const productFactsBlob =
+      project.productFacts?.facts != null ? JSON.stringify(project.productFacts.facts) : '';
+
+    // ── Step 2: Re-run DoNotSendGate (defensive) ─────────────────────────────
+    const snapshot: TrackedUserSnapshot = {
+      id: trackedUser.id,
+      lifecycleStage: trackedUser.lifecycleStage,
+      traits: trackedUser.traits as Record<string, unknown>,
+      lastEventAt: trackedUser.lastEventAt,
+      manuallyDisabled: trackedUser.manuallyDisabled,
+    };
+
+    const settingSnapshot: SettingSnapshot = {
+      frequencyPreset: setting?.frequencyPreset ?? 'balanced',
+    };
+
+    const dnsResult = await doNotSendGate(snapshot, settingSnapshot, this.prisma);
+    if (!dnsResult.pass) {
+      this.logger.debug(
+        { projectId, trackedUserId, reason: dnsResult.reason },
+        'do-not-send gate blocked user in orchestrator',
+      );
+      return { action: 'skipped', reason: dnsResult.reason ?? 'gate_blocked' };
+    }
+
+    // ── Step 3: Generate draft via ClaudeDraftService ─────────────────────────
+    const traits = trackedUser.traits as Record<string, unknown>;
+    const traitSummary =
+      typeof traits['summary'] === 'string' ? traits['summary'] : JSON.stringify(traits);
+
+    const createdAt = trackedUser.lastEventAt ?? new Date();
+    const daysSinceSignup = Math.floor(
+      DateTime.utc().diff(DateTime.fromJSDate(createdAt, { zone: 'UTC' }), 'days').days,
+    );
+
+    let claudeResult: Awaited<ReturnType<ClaudeDraftService['generateDraft']>>;
+    try {
+      claudeResult = await this.claude.generateDraft({
+        projectId,
+        project: {
+          name: project.name,
+          productFactsBlob,
+        },
+        trackedUser: {
+          lifecycle: trackedUser.lifecycleStage,
+          trait_summary: traitSummary,
+          key_actions_done:
+            typeof traits['key_actions_done'] === 'number' ? traits['key_actions_done'] : 0,
+          days_since_signup: daysSinceSignup,
+        },
+        triggerRule: triggerRule as TriggerRule,
+      });
+    } catch (err) {
+      if (err instanceof DraftGenerationError) {
+        this.logger.warn({ projectId, trackedUserId, code: err.code }, 'Draft generation failed');
+        return { action: 'rejected', code: err.code };
+      }
+      throw err;
+    }
+
+    const { parsed, retrievedChunks } = claudeResult;
+
+    // ── Step 4: Validate draft content ────────────────────────────────────────
+    const validationResult = validateDraftContent(parsed, retrievedChunks, COMPETITORS);
+    if (!validationResult.ok) {
+      this.logger.warn(
+        { projectId, trackedUserId, violations: validationResult.violations },
+        'Draft content validation failed — rejecting without persisting',
+      );
+      return { action: 'rejected', violations: validationResult.violations };
+    }
+
+    // ── Step 5: Tag escalation ────────────────────────────────────────────────
+    const traits2 = trackedUser.traits as Record<string, unknown>;
+    const kbCoverageScore = retrievedChunks[0]?.score ?? 0;
+    const userHasNegativeReply = traits2['last_reply_sentiment'] === 'negative';
+    const userAskedForHuman = traits2['asked_for_human'] === true;
+
+    // v0 heuristic: check recent events for paid→cancelled transition.
+    // A proper check requires the Reply table (feature 10). For now we check
+    // whether the user traits carry an explicit flag, or fall back to null.
+    const subscriptionTransition: 'paid_to_cancelled' | null =
+      traits2['subscription_transition'] === 'paid_to_cancelled' ? 'paid_to_cancelled' : null;
+
+    const escalationCtx: EscalationContext = {
+      kbCoverageScore,
+      userHasNegativeReply,
+      subscriptionTransition,
+      userAskedForHuman,
+    };
+
+    const confidenceThreshold = env.DRAFT_CONFIDENCE_ESCALATION_THRESHOLD;
+    const escalation = tagEscalation(parsed, escalationCtx, confidenceThreshold);
+
+    // ── Step 6: Compute deadline_at with quiet-hours adjustment ──────────────
+    const deadlineHours = setting?.deadlineHours ?? 24;
+    const quietStart = setting?.quietHoursStart ?? 22;
+    const quietEnd = setting?.quietHoursEnd ?? 8;
+    const projectTimezone = project.timezone;
+
+    const nowUtc = DateTime.utc();
+    const rawDeadline = nowUtc.plus({ hours: deadlineHours });
+    const adjustedDeadline = pushOutOfQuietHours(
+      rawDeadline,
+      projectTimezone,
+      quietStart,
+      quietEnd,
+    );
+    const deadlineAt = adjustedDeadline.toJSDate();
+
+    // ── Step 7: Persist Draft ─────────────────────────────────────────────────
+    const draftStatus = escalation.escalate ? 'escalated' : 'pending';
+
+    const draft = await this.prisma.$transaction(async (tx) => {
+      return tx.draft.create({
+        data: {
+          projectId,
+          trackedUserId,
+          triggerRule: triggerRule as TriggerRule,
+          status: draftStatus,
+          subject: parsed.subject,
+          bodyHtml: parsed.body_html,
+          bodyText: parsed.body_text,
+          ctaText: parsed.cta_text,
+          ctaUrl: parsed.cta_url,
+          reasoning: parsed.reasoning,
+          confidence: parsed.confidence,
+          escalateToHuman: parsed.escalate_to_human,
+          escalationReason: escalation.reason,
+          deadlineAt,
+        },
+      });
+    });
+
+    this.logger.log(
+      { projectId, trackedUserId, draftId: draft.id, status: draftStatus },
+      'Draft persisted',
+    );
+
+    // ── Step 8: Return result ─────────────────────────────────────────────────
+    return {
+      action: 'persisted',
+      draftId: draft.id,
+      status: draftStatus,
+    };
+  }
+}

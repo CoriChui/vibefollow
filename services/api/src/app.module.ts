@@ -19,6 +19,7 @@ import { IngestModule } from './modules/ingest/ingest.module.js';
 import { TrackedUsersModule } from './modules/tracked-users/tracked-users.module.js';
 import { KnowledgeBaseModule } from './modules/knowledge-base/knowledge-base.module.js';
 import { OnboardingImportModule } from './modules/knowledge-base/onboarding-import/onboarding-import.module.js';
+import { AiEngineModule } from './modules/ai-engine/index.js';
 import { RedisModule } from './common/redis/redis.module.js';
 import { RateLimitModule } from './common/rate-limit/rate-limit.module.js';
 import { IdempotencyModule } from './common/idempotency/idempotency.module.js';
@@ -36,15 +37,16 @@ import { IdempotencyModule } from './common/idempotency/idempotency.module.js';
     RedisModule,
     RateLimitModule,
     IdempotencyModule,
-    HealthModule,
+    AiEngineModule,
     AuthModule,
-    ProjectsModule,
+    HealthModule,
     ApiKeysModule,
-    KeyActionsModule,
     IngestModule,
-    TrackedUsersModule,
+    KeyActionsModule,
     KnowledgeBaseModule,
     OnboardingImportModule,
+    ProjectsModule,
+    TrackedUsersModule,
   ],
   providers: [
     EnvelopeInterceptor,
