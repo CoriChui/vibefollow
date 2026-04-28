@@ -1,0 +1,184 @@
+import { parseWebEnv } from './env';
+
+function getApiUrl(): string {
+  try {
+    return parseWebEnv(import.meta.env).VITE_API_URL;
+  } catch {
+    const raw = (import.meta.env as Record<string, string | undefined>).VITE_API_URL;
+    return raw ?? '';
+  }
+}
+
+const API_URL = getApiUrl();
+const TOKEN_KEY = 'arm.token';
+
+/** Local Draft type — mirrors the API shape without importing api types. */
+export interface Draft {
+  id: string;
+  projectId: string;
+  trackedUserId: string;
+  triggerRule: string;
+  status:
+    | 'pending'
+    | 'approved'
+    | 'edited'
+    | 'auto_sent'
+    | 'postponed'
+    | 'skipped'
+    | 'escalated'
+    | 'expired';
+  subject: string;
+  bodyHtml: string;
+  bodyText: string;
+  ctaText: string | null;
+  ctaUrl: string | null;
+  reasoning: string | null;
+  confidence: number | null;
+  escalateToHuman: boolean;
+  escalationReason: string | null;
+  deadlineAt: string;
+  sentAt: string | null;
+  editedAt: string | null;
+  postponedAt: string | null;
+  skippedAt: string | null;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface PaginationMeta {
+  total: number;
+  offset: number;
+  limit: number;
+}
+
+export interface DraftsListResponse {
+  data: Draft[];
+  meta: { pagination: PaginationMeta };
+}
+
+interface ApiErrors {
+  errors: Array<{ code: string; message: string; field?: string }>;
+}
+
+interface ApiEnvelope<T> {
+  data: T;
+}
+
+function getToken(): string | null {
+  return localStorage.getItem(TOKEN_KEY);
+}
+
+function makeHeaders(): HeadersInit {
+  const headers: Record<string, string> = {
+    'Content-Type': 'application/json',
+  };
+  const token = getToken();
+  if (token) {
+    headers['Authorization'] = `Bearer ${token}`;
+  }
+  return headers;
+}
+
+async function handleResponse<T>(res: Response): Promise<T> {
+  if (!res.ok) {
+    let body: unknown;
+    try {
+      body = await res.json();
+    } catch {
+      throw new Error(`HTTP ${res.status}`);
+    }
+    const errBody = body as ApiErrors;
+    if (errBody?.errors?.length) {
+      throw new Error(errBody.errors[0].message);
+    }
+    throw new Error(`HTTP ${res.status}`);
+  }
+
+  const body = (await res.json()) as ApiEnvelope<T>;
+  return body.data;
+}
+
+export async function listDrafts(
+  projectId: string,
+  opts: { status?: string; offset?: number; limit?: number } = {},
+): Promise<DraftsListResponse> {
+  const params = new URLSearchParams();
+  if (opts.status !== undefined) params.set('status', opts.status);
+  if (opts.offset !== undefined) params.set('offset', String(opts.offset));
+  if (opts.limit !== undefined) params.set('limit', String(opts.limit));
+
+  const qs = params.toString();
+  const url = `${API_URL}/projects/${projectId}/drafts${qs ? `?${qs}` : ''}`;
+
+  const res = await fetch(url, {
+    method: 'GET',
+    credentials: 'include',
+    headers: makeHeaders(),
+  });
+
+  if (!res.ok) {
+    let body: unknown;
+    try {
+      body = await res.json();
+    } catch {
+      throw new Error(`HTTP ${res.status}`);
+    }
+    const errBody = body as ApiErrors;
+    if (errBody?.errors?.length) {
+      throw new Error(errBody.errors[0].message);
+    }
+    throw new Error(`HTTP ${res.status}`);
+  }
+
+  return res.json() as Promise<DraftsListResponse>;
+}
+
+export async function approveDraft(draftId: string): Promise<Draft> {
+  const res = await fetch(`${API_URL}/drafts/${draftId}/approve`, {
+    method: 'POST',
+    credentials: 'include',
+    headers: makeHeaders(),
+  });
+  return handleResponse<Draft>(res);
+}
+
+export async function editDraft(
+  draftId: string,
+  body: {
+    subject?: string;
+    bodyHtml?: string;
+    bodyText?: string;
+    ctaText?: string;
+    ctaUrl?: string;
+  },
+): Promise<Draft> {
+  const res = await fetch(`${API_URL}/drafts/${draftId}`, {
+    method: 'PATCH',
+    credentials: 'include',
+    headers: makeHeaders(),
+    body: JSON.stringify(body),
+  });
+  return handleResponse<Draft>(res);
+}
+
+export async function postponeDraft(
+  draftId: string,
+  hours: 1 | 2 | 3 | 4 | 8 | 24,
+): Promise<Draft> {
+  const res = await fetch(`${API_URL}/drafts/${draftId}/postpone`, {
+    method: 'POST',
+    credentials: 'include',
+    headers: makeHeaders(),
+    body: JSON.stringify({ hours }),
+  });
+  return handleResponse<Draft>(res);
+}
+
+export async function skipDraft(draftId: string): Promise<Draft> {
+  const res = await fetch(`${API_URL}/drafts/${draftId}/skip`, {
+    method: 'POST',
+    credentials: 'include',
+    headers: makeHeaders(),
+  });
+  return handleResponse<Draft>(res);
+}
