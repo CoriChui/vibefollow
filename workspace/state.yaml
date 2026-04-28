@@ -1,7 +1,7 @@
-updated_at: 2026-04-28T11:54:11Z
+updated_at: 2026-04-28T12:30:24Z
 focus:
   release: '2026-04-24-foundations'
-  feature: '07-draft-queue'
+  feature: null
 releases:
   - id: '2026-04-24-foundations'
     slug: 'foundations'
@@ -11,10 +11,10 @@ releases:
       locked: false
     progress:
       features_total: 11
-      features_completed: 6
-      percentage: 54.55
+      features_completed: 7
+      percentage: 63.64
 session:
   run_active: false
   run_started_at: null
-  last_action: 'Hook gate passed for feature 07-draft-queue (commit c8a6cb5; commitlint subject case fix)'
-  resume: 'Phase 5 (verify) for feature 07-draft-queue.'
+  last_action: 'Feature 07-draft-queue completed and merged into main (51e13ca); 7/11 features done'
+  resume: 'Next pending feature: 08-email-sending-and-hallucination-log. Run /yolo:feature start 08 or /yolo:release run.'
