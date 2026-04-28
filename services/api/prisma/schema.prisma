@@ -56,7 +56,8 @@ model Founder {
   createdAt    DateTime      @default(now()) @map("created_at") @db.Timestamptz
   updatedAt    DateTime      @updatedAt @map("updated_at") @db.Timestamptz
 
-  projects Project[]
+  projects    Project[]
+  editAudits  DraftEditAudit[]
 
   @@map("users")
 }
@@ -294,31 +295,50 @@ model Setting {
 
 /// AI-generated email draft awaiting founder approval or auto-send.
 model Draft {
-  id              String      @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
-  projectId       String      @map("project_id") @db.Uuid
-  trackedUserId   String      @map("tracked_user_id") @db.Uuid
-  triggerRule     TriggerRule @map("trigger_rule")
-  status          DraftStatus @default(pending) @map("status")
-  subject         String?
-  bodyHtml        String?     @map("body_html")
-  bodyText        String?     @map("body_text")
-  ctaText         String?     @map("cta_text")
-  ctaUrl          String?     @map("cta_url")
-  reasoning       String?
-  confidence      Float?
-  escalateToHuman Boolean     @default(false) @map("escalate_to_human")
-  escalationReason String?    @map("escalation_reason")
-  deadlineAt      DateTime?   @map("deadline_at") @db.Timestamptz
-  sentAt          DateTime?   @map("sent_at") @db.Timestamptz
-  createdAt       DateTime    @default(now()) @map("created_at") @db.Timestamptz
-  updatedAt       DateTime    @updatedAt @map("updated_at") @db.Timestamptz
+  id               String      @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  projectId        String      @map("project_id") @db.Uuid
+  trackedUserId    String      @map("tracked_user_id") @db.Uuid
+  triggerRule      TriggerRule @map("trigger_rule")
+  status           DraftStatus @default(pending) @map("status")
+  subject          String?
+  bodyHtml         String?     @map("body_html")
+  bodyText         String?     @map("body_text")
+  ctaText          String?     @map("cta_text")
+  ctaUrl           String?     @map("cta_url")
+  reasoning        String?
+  confidence       Float?
+  escalateToHuman  Boolean     @default(false) @map("escalate_to_human")
+  escalationReason String?     @map("escalation_reason")
+  deadlineAt       DateTime?   @map("deadline_at") @db.Timestamptz
+  sentAt           DateTime?   @map("sent_at") @db.Timestamptz
+  editedAt         DateTime?   @map("edited_at") @db.Timestamptz
+  postponedAt      DateTime?   @map("postponed_at") @db.Timestamptz
+  skippedAt        DateTime?   @map("skipped_at") @db.Timestamptz
+  createdAt        DateTime    @default(now()) @map("created_at") @db.Timestamptz
+  updatedAt        DateTime    @updatedAt @map("updated_at") @db.Timestamptz
 
   project     Project     @relation(fields: [projectId], references: [id], onDelete: Cascade)
   trackedUser TrackedUser @relation(fields: [trackedUserId], references: [id], onDelete: Cascade)
+  editAudits  DraftEditAudit[]
 
   @@index([projectId, status])
   @@index([trackedUserId, createdAt])
   @@map("drafts")
+}
+
+/// Audit log of founder edits to a draft (before/after diff).
+model DraftEditAudit {
+  id        String   @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  draftId   String   @map("draft_id") @db.Uuid
+  founderId String   @map("founder_id") @db.Uuid
+  changes   Json     @db.JsonB
+  createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz
+
+  draft   Draft   @relation(fields: [draftId], references: [id], onDelete: Cascade)
+  founder Founder @relation(fields: [founderId], references: [id], onDelete: Restrict)
+
+  @@index([draftId, createdAt])
+  @@map("draft_edit_audits")
 }
 
 /// Record of each hourly trigger-rules cron tick per project.

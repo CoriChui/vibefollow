@@ -1,0 +1,298 @@
+/**
+ * DraftActionsService — business logic for founder-driven draft status transitions.
+ *
+ * Ownership model:
+ *   Every action verifies that the draft's project belongs to the requesting founder.
+ *   A draft is found via: draft.projectId → project.founderId === founderId.
+ *   If the draft is not found or not owned, throws NotFoundException (404).
+ *   If the current status does not allow the requested transition, throws
+ *   UnprocessableEntityException (422).
+ *
+ * Transition table:
+ *   approve  : pending | edited → approved  (idempotent if already approved)
+ *   edit     : pending | approved → edited  (writes DraftEditAudit in same tx)
+ *   postpone : pending → postponed          (recomputes deadline_at via combineQuietHours)
+ *   skip     : pending | approved | edited → skipped
+ *
+ * Logging:
+ *   All actions log the draftId, founderId, and resulting status so that
+ *   audit/debugging is possible without querying the DB.
+ */
+
+import {
+  Injectable,
+  Logger,
+  NotFoundException,
+  UnprocessableEntityException,
+} from '@nestjs/common';
+import { DateTime } from 'luxon';
+import { Draft, DraftStatus, Prisma } from '@prisma/client';
+import { PrismaService } from '../../database/prisma.service.js';
+import { EditDraftDto } from './dto/edit-draft.dto.js';
+import { PostponeDraftDto } from './dto/postpone-draft.dto.js';
+import { combineQuietHours } from './quiet-hours.combiner.js';
+import { ListDraftsQueryDto } from './dto/list-drafts.query.dto.js';
+
+// Editable draft fields (keys that can appear in EditDraftDto).
+type EditableFields = Pick<Draft, 'subject' | 'bodyHtml' | 'bodyText' | 'ctaText' | 'ctaUrl'>;
+
+/** Compute a before/after diff of only the fields that changed. */
+function computeDiff(
+  before: EditableFields,
+  after: Partial<EditableFields>,
+): Record<string, { before: unknown; after: unknown }> {
+  const diff: Record<string, { before: unknown; after: unknown }> = {};
+  for (const key of Object.keys(after) as (keyof EditableFields)[]) {
+    if (after[key] !== undefined && after[key] !== before[key]) {
+      diff[key] = { before: before[key], after: after[key] };
+    }
+  }
+  return diff;
+}
+
+@Injectable()
+export class DraftActionsService {
+  private readonly logger = new Logger(DraftActionsService.name);
+
+  constructor(private readonly prisma: PrismaService) {}
+
+  // ────────────────────────────────────────────────────────────────────────────
+  // List
+  // ────────────────────────────────────────────────────────────────────────────
+
+  async listForProject(
+    founderId: string,
+    projectId: string,
+    opts: ListDraftsQueryDto,
+  ): Promise<{
+    data: Draft[];
+    meta: { pagination: { total: number; offset: number; limit: number } };
+  }> {
+    // Verify the founder owns this project.
+    const project = await this.prisma.project.findFirst({
+      where: { id: projectId, founderId },
+      select: { id: true },
+    });
+
+    if (!project) {
+      throw new NotFoundException({ code: 'project_not_found', message: 'Project not found' });
+    }
+
+    const where: Prisma.DraftWhereInput = {
+      projectId,
+      ...(opts.status !== undefined ? { status: opts.status } : {}),
+    };
+
+    const [data, total] = await Promise.all([
+      this.prisma.draft.findMany({
+        where,
+        skip: opts.offset,
+        take: opts.limit,
+        orderBy: { createdAt: 'asc' },
+      }),
+      this.prisma.draft.count({ where }),
+    ]);
+
+    return {
+      data,
+      meta: { pagination: { total, offset: opts.offset, limit: opts.limit } },
+    };
+  }
+
+  // ────────────────────────────────────────────────────────────────────────────
+  // Approve
+  // ────────────────────────────────────────────────────────────────────────────
+
+  async approve(founderId: string, draftId: string): Promise<Draft> {
+    const draft = await this.findOwned(founderId, draftId);
+
+    // Idempotent if already approved.
+    if (draft.status === DraftStatus.approved) {
+      return draft;
+    }
+
+    const allowedStatuses: DraftStatus[] = [DraftStatus.pending, DraftStatus.edited];
+    this.assertTransition(draft.status, allowedStatuses, 'approve');
+
+    const updated = await this.prisma.draft.update({
+      where: { id: draftId },
+      data: { status: DraftStatus.approved },
+    });
+
+    this.logger.log({ draftId, founderId, status: updated.status }, 'draft approved');
+    return updated;
+  }
+
+  // ────────────────────────────────────────────────────────────────────────────
+  // Edit
+  // ────────────────────────────────────────────────────────────────────────────
+
+  async edit(founderId: string, draftId: string, dto: EditDraftDto): Promise<Draft> {
+    const draft = await this.findOwned(founderId, draftId);
+
+    const allowedStatuses: DraftStatus[] = [DraftStatus.pending, DraftStatus.approved];
+    this.assertTransition(draft.status, allowedStatuses, 'edit');
+
+    const before: EditableFields = {
+      subject: draft.subject,
+      bodyHtml: draft.bodyHtml,
+      bodyText: draft.bodyText,
+      ctaText: draft.ctaText,
+      ctaUrl: draft.ctaUrl,
+    };
+
+    const after: Partial<EditableFields> = {};
+    if (dto.subject !== undefined) after.subject = dto.subject;
+    if (dto.bodyHtml !== undefined) after.bodyHtml = dto.bodyHtml;
+    if (dto.bodyText !== undefined) after.bodyText = dto.bodyText;
+    if (dto.ctaText !== undefined) after.ctaText = dto.ctaText;
+    if (dto.ctaUrl !== undefined) after.ctaUrl = dto.ctaUrl;
+
+    const changes = computeDiff(before, after);
+    const now = DateTime.utc().toJSDate();
+
+    const [updated] = await this.prisma.$transaction([
+      this.prisma.draft.update({
+        where: { id: draftId },
+        data: {
+          ...after,
+          status: DraftStatus.edited,
+          editedAt: now,
+        },
+      }),
+      this.prisma.draftEditAudit.create({
+        data: {
+          draftId,
+          founderId,
+          changes: changes as Prisma.InputJsonValue,
+        },
+      }),
+    ]);
+
+    this.logger.log({ draftId, founderId, status: updated.status }, 'draft edited');
+    return updated;
+  }
+
+  // ────────────────────────────────────────────────────────────────────────────
+  // Postpone
+  // ────────────────────────────────────────────────────────────────────────────
+
+  async postpone(founderId: string, draftId: string, dto: PostponeDraftDto): Promise<Draft> {
+    const draft = await this.findOwned(founderId, draftId);
+
+    const allowedStatuses: DraftStatus[] = [DraftStatus.pending];
+    this.assertTransition(draft.status, allowedStatuses, 'postpone');
+
+    // Fetch the project setting for quiet-hours parameters.
+    const project = await this.prisma.project.findUnique({
+      where: { id: draft.projectId },
+      include: { setting: true },
+    });
+
+    const now = DateTime.utc();
+    const baseDeadline = now.plus({ hours: dto.hours });
+
+    // Apply quiet-hours combiner using project + no user TZ (TrackedUser.timezone
+    // resolved separately; for postpone we use the project window as primary gate).
+    const trackedUser = await this.prisma.trackedUser.findUnique({
+      where: { id: draft.trackedUserId },
+      select: { timezone: true },
+    });
+
+    const projectTz = project?.timezone ?? 'UTC';
+    const userTz = trackedUser?.timezone ?? null;
+    const quietStart = project?.setting?.quietHoursStart ?? 22;
+    const quietEnd = project?.setting?.quietHoursEnd ?? 8;
+
+    const newDeadline = combineQuietHours(baseDeadline, projectTz, userTz, quietStart, quietEnd);
+
+    const postponedAt = now.toJSDate();
+    const updated = await this.prisma.draft.update({
+      where: { id: draftId },
+      data: {
+        status: DraftStatus.postponed,
+        deadlineAt: newDeadline.toJSDate(),
+        postponedAt,
+      },
+    });
+
+    this.logger.log(
+      { draftId, founderId, newDeadlineAt: newDeadline.toISO(), status: updated.status },
+      'draft postponed',
+    );
+    return updated;
+  }
+
+  // ────────────────────────────────────────────────────────────────────────────
+  // Skip
+  // ────────────────────────────────────────────────────────────────────────────
+
+  async skip(founderId: string, draftId: string): Promise<Draft> {
+    const draft = await this.findOwned(founderId, draftId);
+
+    const allowedStatuses: DraftStatus[] = [
+      DraftStatus.pending,
+      DraftStatus.approved,
+      DraftStatus.edited,
+    ];
+    this.assertTransition(draft.status, allowedStatuses, 'skip');
+
+    const skippedAt = DateTime.utc().toJSDate();
+    const updated = await this.prisma.draft.update({
+      where: { id: draftId },
+      data: {
+        status: DraftStatus.skipped,
+        skippedAt,
+        // Explicitly ensure sentAt is NEVER set on skip.
+      },
+    });
+
+    this.logger.log({ draftId, founderId, status: updated.status }, 'draft skipped');
+    return updated;
+  }
+
+  // ────────────────────────────────────────────────────────────────────────────
+  // Internal helpers
+  // ────────────────────────────────────────────────────────────────────────────
+
+  /** Fetches a draft and verifies it belongs to a project owned by founderId. */
+  private async findOwned(founderId: string, draftId: string): Promise<Draft> {
+    const draft = await this.prisma.draft.findUnique({
+      where: { id: draftId },
+    });
+
+    if (!draft) {
+      throw new NotFoundException({ code: 'draft_not_found', message: 'Draft not found' });
+    }
+
+    // Verify founder owns the project.
+    const project = await this.prisma.project.findFirst({
+      where: { id: draft.projectId, founderId },
+      select: { id: true },
+    });
+
+    if (!project) {
+      throw new NotFoundException({ code: 'draft_not_found', message: 'Draft not found' });
+    }
+
+    return draft;
+  }
+
+  /** Throws 422 if currentStatus is not in allowedStatuses. */
+  private assertTransition(
+    currentStatus: DraftStatus,
+    allowedStatuses: DraftStatus[],
+    action: string,
+  ): void {
+    if (!allowedStatuses.includes(currentStatus)) {
+      throw new UnprocessableEntityException({
+        errors: [
+          {
+            code: 'invalid_transition',
+            message: `Cannot ${action} a draft with status '${currentStatus}'. Allowed: ${allowedStatuses.join(', ')}`,
+          },
+        ],
+      });
+    }
+  }
+}

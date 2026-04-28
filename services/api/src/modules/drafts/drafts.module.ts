@@ -1,13 +1,15 @@
 /**
- * DraftsModule — owns the drafts-deadline cron processor and scheduler.
+ * DraftsModule — owns the drafts-deadline cron processor, scheduler, and
+ * founder-action controller/service for the draft queue.
  *
- * Scope (this task — task 2):
+ * Scope (task 2 — cron):
  *   - DraftsDeadlineScheduler: registers the per-minute BullMQ repeatable job.
  *   - DraftsDeadlineProcessor: processes due drafts on each tick.
  *
- * Out of scope (added in task 3):
- *   - DraftsController, DraftActionsService, DTOs — task 3 will add those
- *     providers and update this module accordingly.
+ * Scope (task 3 — founder actions, added here):
+ *   - DraftsListController: GET /projects/:projectId/drafts (paginated list).
+ *   - DraftsController: POST/PATCH /drafts/:id/* (approve/edit/postpone/skip).
+ *   - DraftActionsService: business logic for the four founder actions.
  *
  * Imports:
  *   - PrismaModule: provides PrismaService (global, re-exported).
@@ -22,10 +24,13 @@ import { PrismaModule } from '../../database/prisma.module.js';
 import { QueueName } from '../../queues/queue-names.js';
 import { DraftsDeadlineScheduler } from './drafts-deadline.scheduler.js';
 import { DraftsDeadlineProcessor } from './drafts-deadline.processor.js';
+import { DraftActionsService } from './drafts.service.js';
+import { DraftsController, DraftsListController } from './drafts.controller.js';
 
 @Module({
   imports: [PrismaModule, BullModule.registerQueue({ name: QueueName.DraftsDeadline })],
-  providers: [DraftsDeadlineScheduler, DraftsDeadlineProcessor],
-  exports: [],
+  providers: [DraftsDeadlineScheduler, DraftsDeadlineProcessor, DraftActionsService],
+  controllers: [DraftsListController, DraftsController],
+  exports: [DraftActionsService],
 })
 export class DraftsModule {}
