@@ -25,6 +25,7 @@ import { RedisModule } from './common/redis/redis.module.js';
 import { RateLimitModule } from './common/rate-limit/rate-limit.module.js';
 import { IdempotencyModule } from './common/idempotency/idempotency.module.js';
 import { SuppressionModule } from './modules/email-sending/suppression/suppression.module.js';
+import { UnsubscribeModule } from './modules/email-sending/unsubscribe/unsubscribe.module.js';
 
 @Module({
   imports: [
@@ -51,6 +52,7 @@ import { SuppressionModule } from './modules/email-sending/suppression/suppressi
     ProjectsModule,
     TrackedUsersModule,
     SuppressionModule,
+    UnsubscribeModule,
   ],
   providers: [
     EnvelopeInterceptor,

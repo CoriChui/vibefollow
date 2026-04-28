@@ -42,6 +42,13 @@ const baseSchema = z.object({
   POSTMARK_WEBHOOK_USER: z.string().min(1).optional(),
   POSTMARK_WEBHOOK_PASS: z.string().min(8).optional(),
 
+  // Unsubscribe (RFC 8058 one-click) — required in production, must be https://
+  UNSUBSCRIBE_HMAC_SECRET: z
+    .string()
+    .min(32, 'UNSUBSCRIBE_HMAC_SECRET must be at least 32 chars')
+    .optional(),
+  UNSUBSCRIBE_PUBLIC_URL_BASE: z.string().url().optional(),
+
   // Server
   FRONTEND_URL: z.string().url().default('http://localhost:4731'),
   LOG_LEVEL: z.string().default('log'),
@@ -102,6 +109,30 @@ const envSchema = baseSchema.superRefine((val, ctx) => {
         code: z.ZodIssueCode.custom,
         path: ['POSTMARK_WEBHOOK_PASS'],
         message: 'In production, POSTMARK_WEBHOOK_PASS must be set to secure the deliverability webhook.',
+      });
+    }
+
+    if (!val.UNSUBSCRIBE_HMAC_SECRET) {
+      ctx.addIssue({
+        code: z.ZodIssueCode.custom,
+        path: ['UNSUBSCRIBE_HMAC_SECRET'],
+        message: 'required in production',
+      });
+    }
+
+    if (!val.UNSUBSCRIBE_PUBLIC_URL_BASE) {
+      ctx.addIssue({
+        code: z.ZodIssueCode.custom,
+        path: ['UNSUBSCRIBE_PUBLIC_URL_BASE'],
+        message: 'required in production',
+      });
+    }
+
+    if (val.UNSUBSCRIBE_PUBLIC_URL_BASE && !val.UNSUBSCRIBE_PUBLIC_URL_BASE.startsWith('https://')) {
+      ctx.addIssue({
+        code: z.ZodIssueCode.custom,
+        path: ['UNSUBSCRIBE_PUBLIC_URL_BASE'],
+        message: 'must be https in production (RFC 8058)',
       });
     }
   }
