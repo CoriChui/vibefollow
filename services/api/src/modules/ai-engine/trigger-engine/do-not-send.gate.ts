@@ -5,10 +5,12 @@
  * returns { pass: false, reason }. If the prisma call throws, the gate returns
  * { pass: false, reason: 'gate_error' } (defensive fail-closed).
  *
- * v0 stand-in notes:
- *   - Rule 3 (no negative reply): reads TrackedUser.traits.last_reply_sentiment.
- *     The Reply table ships in feature 10; until then, this trait field is the
- *     authoritative signal.
+ * Rule 3 (no negative reply) migration notes:
+ *   - Primary signal: TrackedUser.negativelyRepliedAt — set by ToneAnalyserService
+ *     when a reply is classified as negative.
+ *   - Backward-compat: traits.last_reply_sentiment === 'negative' is still checked
+ *     via OR to support users whose sentiment was recorded before negativelyRepliedAt
+ *     was introduced.
  */
 
 import { DateTime } from 'luxon';
@@ -21,6 +23,8 @@ export interface TrackedUserSnapshot {
   traits: Record<string, unknown>;
   lastEventAt: Date | null;
   manuallyDisabled: boolean;
+  /** Set by ToneAnalyserService when a reply with tone='negative' is persisted. */
+  negativelyRepliedAt: Date | null;
 }
 
 export interface SettingSnapshot {
@@ -61,9 +65,14 @@ export function doNotSendGate(
       return Promise.resolve({ pass: false, reason: 'user_unsubscribed' });
     }
 
-    // Rule 3: no negative reply (v0: read from traits.last_reply_sentiment).
-    const lastReplySentiment = trackedUser.traits.last_reply_sentiment;
-    if (lastReplySentiment === 'negative') {
+    // Rule 3: no negative reply.
+    //   Primary:  trackedUser.negativelyRepliedAt is set by ToneAnalyserService.
+    //   Fallback: traits.last_reply_sentiment === 'negative' (legacy — kept for backward compat
+    //             during migration from v0 sentiment-in-traits encoding).
+    const hasNegativeReply =
+      trackedUser.negativelyRepliedAt !== null ||
+      trackedUser.traits.last_reply_sentiment === 'negative';
+    if (hasNegativeReply) {
       return Promise.resolve({ pass: false, reason: 'negative_reply' });
     }
 

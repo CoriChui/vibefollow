@@ -20,6 +20,7 @@ const BASE_USER: TrackedUserSnapshot = {
   traits: {},
   lastEventAt: new Date('2024-06-10T06:00:00.000Z'), // 6h ago — passes rule 4
   manuallyDisabled: false,
+  negativelyRepliedAt: null,
 };
 
 const BASE_SETTINGS: SettingSnapshot = {
@@ -59,15 +60,40 @@ describe('doNotSendGate', () => {
     expect(result).toEqual({ pass: false, reason: 'user_unsubscribed' });
   });
 
-  it('Rule 3: fails when traits.last_reply_sentiment === "negative"', async () => {
+  it('Rule 3: fails when traits.last_reply_sentiment === "negative" (backward-compat)', async () => {
     const user: TrackedUserSnapshot = {
       ...BASE_USER,
       traits: { last_reply_sentiment: 'negative' },
+      negativelyRepliedAt: null,
     };
 
     const result = await doNotSendGate(user, BASE_SETTINGS, fakePrisma);
 
     expect(result).toEqual({ pass: false, reason: 'negative_reply' });
+  });
+
+  it('Rule 3: fails when negativelyRepliedAt is set (primary signal)', async () => {
+    const user: TrackedUserSnapshot = {
+      ...BASE_USER,
+      traits: {},
+      negativelyRepliedAt: new Date('2024-06-10T11:00:00.000Z'),
+    };
+
+    const result = await doNotSendGate(user, BASE_SETTINGS, fakePrisma);
+
+    expect(result).toEqual({ pass: false, reason: 'negative_reply' });
+  });
+
+  it('Rule 3: passes when negativelyRepliedAt is null and no legacy trait', async () => {
+    const user: TrackedUserSnapshot = {
+      ...BASE_USER,
+      traits: {},
+      negativelyRepliedAt: null,
+    };
+
+    const result = await doNotSendGate(user, BASE_SETTINGS, fakePrisma);
+
+    expect(result).toEqual({ pass: true });
   });
 
   it('Rule 4: fails when last_event_at is within the minimum inactive hours (< 4h ago)', async () => {

@@ -5,12 +5,8 @@
  *  - Thread the inbound email back to the originating Draft via In-Reply-To /
  *    providerMessageId lookup on EmailSendLog.
  *  - Persist a Reply row with state='received' and the full raw headers.
+ *  - Fire tone analysis asynchronously after the Reply row commits (fire-and-forget).
  *  - Return { skipped, replyId?, draftId? } to the caller.
- *
- * NOTE: Tone analysis is wired in task 4 (tone-analyser). This service
- * intentionally does NOT inject ToneAnalyserService. The seam is the return
- * value (replyId) — the next task injects the analyser and calls it after
- * persistReply() returns.
  */
 
 import { Injectable, Logger } from '@nestjs/common';
@@ -18,6 +14,7 @@ import { Reply } from '@prisma/client';
 import { PrismaService } from '../../database/prisma.service.js';
 import { EmailSendLogRepository } from '../email-sending/hallucination-log/email-send-log.repository.js';
 import type { PostmarkInboundPayload } from './dto/postmark-inbound.dto.js';
+import { ToneAnalyserService } from './tone-analyser.service.js';
 
 export type PersistReplyResult =
   | { skipped: true; reason: 'no_project_match' | 'no_tracked_user' }
@@ -30,6 +27,7 @@ export class ReplyService {
   constructor(
     private readonly prisma: PrismaService,
     private readonly emailSendLogRepository: EmailSendLogRepository,
+    private readonly toneAnalyser: ToneAnalyserService,
   ) {}
 
   /**
@@ -106,6 +104,14 @@ export class ReplyService {
     this.logger.log(
       `ReplyService.persistReply: persisted Reply id=${reply.id} draftId=${draftId ?? 'n/a'} projectId=${projectId}`,
     );
+
+    // Fire tone analysis asynchronously — fire-and-forget so the webhook returns 200 immediately.
+    void this.toneAnalyser.analyse(reply.id).catch((err: unknown) => {
+      this.logger.warn(
+        { replyId: reply.id, err },
+        'ReplyService: tone analysis fire-and-forget rejected unexpectedly',
+      );
+    });
 
     return { skipped: false, replyId: reply.id, draftId: draftId ?? null };
   }

@@ -9,6 +9,7 @@ import { Test, TestingModule } from '@nestjs/testing';
 import { ReplyService } from './reply.service.js';
 import { PrismaService } from '../../database/prisma.service.js';
 import { EmailSendLogRepository } from '../email-sending/hallucination-log/email-send-log.repository.js';
+import { ToneAnalyserService } from './tone-analyser.service.js';
 import type { PostmarkInboundPayload } from './dto/postmark-inbound.dto.js';
 
 // ── Fixtures ──────────────────────────────────────────────────────────────────
@@ -85,6 +86,7 @@ describe('ReplyService', () => {
   let service: ReplyService;
   let mockPrisma: { reply: { create: jest.Mock } };
   let mockEmailSendLogRepo: { findByProviderMessageId: jest.Mock };
+  let mockToneAnalyser: { analyse: jest.Mock };
 
   beforeEach(async () => {
     mockPrisma = {
@@ -97,11 +99,17 @@ describe('ReplyService', () => {
       findByProviderMessageId: jest.fn().mockResolvedValue(makeSendLog()),
     };
 
+    // ToneAnalyserService is fire-and-forget; mock it to resolve immediately.
+    mockToneAnalyser = {
+      analyse: jest.fn().mockResolvedValue(undefined),
+    };
+
     const module: TestingModule = await Test.createTestingModule({
       providers: [
         ReplyService,
         { provide: PrismaService, useValue: mockPrisma },
         { provide: EmailSendLogRepository, useValue: mockEmailSendLogRepo },
+        { provide: ToneAnalyserService, useValue: mockToneAnalyser },
       ],
     }).compile();
 

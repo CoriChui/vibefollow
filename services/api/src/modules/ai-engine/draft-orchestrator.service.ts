@@ -89,6 +89,7 @@ export class DraftOrchestrator implements DraftOrchestratorContract {
           traits: true,
           lastEventAt: true,
           manuallyDisabled: true,
+          negativelyRepliedAt: true,
         },
       }),
       this.prisma.project.findUniqueOrThrow({
@@ -114,6 +115,7 @@ export class DraftOrchestrator implements DraftOrchestratorContract {
       traits: trackedUser.traits as Record<string, unknown>,
       lastEventAt: trackedUser.lastEventAt,
       manuallyDisabled: trackedUser.manuallyDisabled,
+      negativelyRepliedAt: trackedUser.negativelyRepliedAt,
     };
 
     const settingSnapshot: SettingSnapshot = {
