@@ -72,10 +72,13 @@ model Project {
 
   founder Founder @relation(fields: [founderId], references: [id], onDelete: Cascade)
 
-  apiKeys      ApiKey[]
-  trackedUsers TrackedUser[]
-  events       Event[]
-  keyActions   KeyAction[]
+  apiKeys          ApiKey[]
+  trackedUsers     TrackedUser[]
+  events           Event[]
+  keyActions       KeyAction[]
+  knowledgeSources KnowledgeSource[]
+  knowledgeChunks  KnowledgeChunk[]
+  productFacts     ProductFacts?
 
   @@index([founderId])
   @@map("projects")
@@ -152,4 +155,68 @@ model KeyAction {
   @@unique([projectId, name])
   @@index([projectId])
   @@map("key_actions")
+}
+
+enum KnowledgeSourceType {
+  url
+  file
+  text
+
+  @@map("knowledge_source_type")
+}
+
+enum KnowledgeSourceStatus {
+  auto_imported
+  client_added
+  stale
+
+  @@map("knowledge_source_status")
+}
+
+model KnowledgeSource {
+  id        String                @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  projectId String                @map("project_id") @db.Uuid
+  type      KnowledgeSourceType
+  status    KnowledgeSourceStatus @default(client_added)
+  title     String?
+  url       String?
+  filename  String?               @map("file_name")
+  mimeType  String?               @map("mime_type")
+  createdAt DateTime              @default(now()) @map("created_at") @db.Timestamptz
+  updatedAt DateTime              @updatedAt @map("updated_at") @db.Timestamptz
+
+  project Project          @relation(fields: [projectId], references: [id], onDelete: Cascade)
+  chunks  KnowledgeChunk[]
+
+  @@index([projectId])
+  @@map("knowledge_sources")
+}
+
+model KnowledgeChunk {
+  id        String                      @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  projectId String                      @map("project_id") @db.Uuid
+  sourceId  String                      @map("source_id") @db.Uuid
+  content   String
+  embedding Unsupported("vector(1536)")?
+  tokenCount Int                        @default(0) @map("token_count")
+  position  Int                         @default(0)
+  createdAt DateTime                    @default(now()) @map("created_at") @db.Timestamptz
+
+  project Project         @relation(fields: [projectId], references: [id], onDelete: Cascade)
+  source  KnowledgeSource @relation(fields: [sourceId], references: [id], onDelete: Cascade)
+
+  @@index([projectId])
+  @@index([sourceId])
+  @@map("knowledge_chunks")
+}
+
+model ProductFacts {
+  id           String   @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  projectId    String   @unique @map("project_id") @db.Uuid
+  facts        Json     @db.JsonB
+  lastEditedAt DateTime @map("last_edited_at") @db.Timestamptz(6)
+
+  project Project @relation(fields: [projectId], references: [id], onDelete: Cascade)
+
+  @@map("product_facts")
 }

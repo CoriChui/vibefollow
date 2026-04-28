@@ -1,0 +1,174 @@
+import { Injectable, Logger } from '@nestjs/common';
+import { DateTime } from 'luxon';
+import { Prisma } from '@prisma/client';
+import { PrismaService } from '../../../database/prisma.service.js';
+import { KnowledgeBaseService } from '../knowledge-base.service.js';
+import { HomepagePricingFetcher } from './homepage-pricing.fetcher.js';
+import { ClaudeExtractionClient } from './claude-extraction.client.js';
+import type { OnboardingImportExtraction } from '@ai-revenue-manager/shared';
+import type { UpdateProductFactsDto } from './dto/update-product-facts.dto.js';
+
+export interface AutoImportResult {
+  extraction: OnboardingImportExtraction;
+  productFactsId: string;
+  sourceIds: string[];
+}
+
+@Injectable()
+export class OnboardingImportService {
+  private readonly logger = new Logger(OnboardingImportService.name);
+
+  constructor(
+    private readonly prisma: PrismaService,
+    private readonly fetcher: HomepagePricingFetcher,
+    private readonly extractor: ClaudeExtractionClient,
+    private readonly kb: KnowledgeBaseService,
+  ) {}
+
+  /**
+   * Full onboarding auto-import flow:
+   *  1. Fetch homepage (hard) + /pricing (soft).
+   *  2. Send text to Claude for extraction.
+   *  3. Persist ProductFacts.
+   *  4. Seed KnowledgeSources (status=auto_imported) for each fetched page.
+   *  5. Kick off chunk+embed via KnowledgeBaseService.
+   */
+  async autoImport(projectId: string, homepageUrl: string): Promise<AutoImportResult> {
+    this.logger.log({ projectId, homepageUrl }, 'Starting onboarding auto-import');
+
+    // 1. Fetch pages
+    const { homepageText, pricingText } = await this.fetcher.fetch(homepageUrl);
+
+    // 2. Extract via Claude
+    const extraction = await this.extractor.extract({ homepageText, pricingText });
+
+    this.logger.log(
+      { projectId, productName: extraction.product_name },
+      'Extraction successful — persisting',
+    );
+
+    // 3. Persist ProductFacts (upsert: one row per project)
+    const now = DateTime.utc().toJSDate();
+    const productFacts = await this.prisma.productFacts.upsert({
+      where: { projectId },
+      create: {
+        projectId,
+        facts: extraction,
+        lastEditedAt: now,
+      },
+      update: {
+        facts: extraction,
+        lastEditedAt: now,
+      },
+    });
+
+    // 4. Seed KnowledgeSources for each fetched page
+    const sourceIds: string[] = [];
+
+    const homepageSource = await this.seedAutoImportedSource(projectId, homepageUrl, homepageText);
+    sourceIds.push(homepageSource);
+
+    if (pricingText) {
+      const pricingUrl = buildPricingUrl(homepageUrl);
+      const pricingSource = await this.seedAutoImportedSource(projectId, pricingUrl, pricingText);
+      sourceIds.push(pricingSource);
+    }
+
+    return { extraction, productFactsId: productFacts.id, sourceIds };
+  }
+
+  /**
+   * Upsert ProductFacts with founder-corrected data and re-seed a derived KB chunk
+   * reflecting the corrected facts as a text source.
+   */
+  async updateProductFacts(
+    projectId: string,
+    dto: UpdateProductFactsDto,
+  ): Promise<OnboardingImportExtraction> {
+    const now = DateTime.utc().toJSDate();
+
+    const dtoFacts = dto as unknown as Prisma.InputJsonValue;
+    const updated = await this.prisma.productFacts.upsert({
+      where: { projectId },
+      create: {
+        projectId,
+        facts: dtoFacts,
+        lastEditedAt: now,
+      },
+      update: {
+        facts: dtoFacts,
+        lastEditedAt: now,
+      },
+    });
+
+    // Re-seed a text KB source with the corrected facts as plain text
+    const factsText = buildFactsText(dto);
+    await this.kb.addText(projectId, `Product facts (corrected) — ${dto.product_name}`, factsText);
+
+    this.logger.log({ projectId }, 'ProductFacts updated and KB text source re-seeded');
+
+    return updated.facts as unknown as OnboardingImportExtraction;
+  }
+
+  // ── Private helpers ─────────────────────────────────────────────────────────
+
+  /** Creates a KnowledgeSource with status=auto_imported, then kicks off chunk+embed. */
+  private async seedAutoImportedSource(
+    projectId: string,
+    url: string,
+    text: string,
+  ): Promise<string> {
+    const source = await this.prisma.knowledgeSource.create({
+      data: {
+        projectId,
+        type: 'url',
+        status: 'auto_imported',
+        url,
+        title: url,
+      },
+    });
+
+    // Kick off chunk + embed with pre-fetched text (no refetch needed)
+    this.kb
+      .runIngest(source.id, () => Promise.resolve(text))
+      .catch((err: unknown) => {
+        this.logger.error(
+          { sourceId: source.id, error: String(err) },
+          'Auto-import ingest failed for source',
+        );
+      });
+
+    return source.id;
+  }
+}
+
+function buildPricingUrl(homepageUrl: string): string {
+  return `${homepageUrl.replace(/\/+$/, '')}/pricing`;
+}
+
+/** Serialises the extraction/dto into plain text for KB ingestion. */
+function buildFactsText(dto: UpdateProductFactsDto): string {
+  const lines: string[] = [
+    `Product: ${dto.product_name}`,
+    `Value Proposition: ${dto.value_prop}`,
+    '',
+  ];
+
+  if (dto.tariffs.length > 0) {
+    lines.push('Pricing Plans:');
+    for (const t of dto.tariffs) {
+      const price = t.price ? ` (${t.price})` : '';
+      lines.push(`  - ${t.name}${price}: ${t.summary}`);
+    }
+    lines.push('');
+  }
+
+  if (dto.features.length > 0) {
+    lines.push('Features:');
+    for (const f of dto.features) {
+      lines.push(`  - ${f.name}: ${f.summary}`);
+    }
+  }
+
+  return lines.join('\n').trim();
+}

@@ -1,0 +1,257 @@
+/**
+ * OnboardingImportService unit tests.
+ * All external dependencies are mocked.
+ * TZ=UTC set by jest.setup.cjs.
+ */
+
+// Set env before imports.
+process.env['JWT_SECRET'] = 'a'.repeat(40);
+process.env['DATABASE_URL'] = 'postgresql://x:x@localhost/x';
+process.env['ANTHROPIC_API_KEY'] = 'sk-ant-test';
+process.env['OPENAI_API_KEY'] = 'sk-openai-test';
+process.env['ENCRYPTION_KEY'] = 'a'.repeat(64);
+process.env['NODE_ENV'] = 'test';
+
+import { Test, TestingModule } from '@nestjs/testing';
+import { OnboardingImportService } from './onboarding-import.service.js';
+import type { HomepagePricingFetcher } from './homepage-pricing.fetcher.js';
+import type { ClaudeExtractionClient } from './claude-extraction.client.js';
+import type { KnowledgeBaseService } from '../knowledge-base.service.js';
+import type { PrismaService } from '../../../database/prisma.service.js';
+import type { OnboardingImportExtraction } from '@ai-revenue-manager/shared';
+
+// ── Fixture data ──────────────────────────────────────────────────────────────
+
+const PROJECT_ID = '00000000-0000-4000-8000-000000000001';
+const HOMEPAGE_URL = 'https://acme.example.com';
+
+const VALID_EXTRACTION: OnboardingImportExtraction = {
+  product_name: 'Acme SaaS',
+  value_prop: 'Automate your revenue',
+  tariffs: [{ name: 'Starter', price: '$9/mo', summary: 'Small teams' }],
+  features: [{ name: 'Auto emails', summary: 'Send emails automatically' }],
+};
+
+// ── Mock factories ────────────────────────────────────────────────────────────
+
+function makeMockFetcher(): jest.Mocked<HomepagePricingFetcher> {
+  return {
+    fetch: jest.fn().mockResolvedValue({
+      homepageText: 'Homepage content',
+      pricingText: 'Pricing content',
+    }),
+  } as unknown as jest.Mocked<HomepagePricingFetcher>;
+}
+
+function makeMockExtractor(): jest.Mocked<ClaudeExtractionClient> {
+  return {
+    extract: jest.fn().mockResolvedValue(VALID_EXTRACTION),
+  } as unknown as jest.Mocked<ClaudeExtractionClient>;
+}
+
+function makeMockKb(): jest.Mocked<KnowledgeBaseService> {
+  return {
+    runIngest: jest.fn().mockResolvedValue(undefined),
+    addText: jest.fn().mockResolvedValue({ id: 'text-source-id' }),
+  } as unknown as jest.Mocked<KnowledgeBaseService>;
+}
+
+function makeMockPrisma() {
+  const sources: Map<string, { id: string; projectId: string; status: string; url: string }> =
+    new Map();
+  let idCounter = 0;
+
+  return {
+    productFacts: {
+      upsert: jest
+        .fn()
+        .mockImplementation(
+          ({ create }: { create: { projectId: string; facts: unknown; lastEditedAt: Date } }) => {
+            return Promise.resolve({
+              id: 'product-facts-id',
+              projectId: create.projectId,
+              facts: create.facts,
+              lastEditedAt: create.lastEditedAt,
+            });
+          },
+        ),
+    },
+    knowledgeSource: {
+      create: jest.fn().mockImplementation(
+        ({
+          data,
+        }: {
+          data: {
+            projectId: string;
+            type: string;
+            status: string;
+            url: string;
+            title: string;
+          };
+        }) => {
+          const id = `source-${++idCounter}`;
+          const row = { id, projectId: data.projectId, status: data.status, url: data.url };
+          sources.set(id, row);
+          return Promise.resolve(row);
+        },
+      ),
+    },
+    _sources: sources,
+  };
+}
+
+// ── Tests ─────────────────────────────────────────────────────────────────────
+
+describe('OnboardingImportService', () => {
+  let service: OnboardingImportService;
+  let mockFetcher: jest.Mocked<HomepagePricingFetcher>;
+  let mockExtractor: jest.Mocked<ClaudeExtractionClient>;
+  let mockKb: jest.Mocked<KnowledgeBaseService>;
+  let mockPrisma: ReturnType<typeof makeMockPrisma>;
+
+  beforeEach(async () => {
+    mockFetcher = makeMockFetcher();
+    mockExtractor = makeMockExtractor();
+    mockKb = makeMockKb();
+    mockPrisma = makeMockPrisma();
+
+    const module: TestingModule = await Test.createTestingModule({
+      providers: [
+        OnboardingImportService,
+        { provide: 'HomepagePricingFetcher', useValue: mockFetcher },
+        { provide: 'ClaudeExtractionClient', useValue: mockExtractor },
+        { provide: 'KnowledgeBaseService', useValue: mockKb },
+        { provide: 'PrismaService', useValue: mockPrisma },
+      ],
+    })
+      .overrideProvider(OnboardingImportService)
+      .useFactory({
+        factory: () =>
+          new OnboardingImportService(
+            mockPrisma as unknown as PrismaService,
+            mockFetcher,
+            mockExtractor,
+            mockKb,
+          ),
+      })
+      .compile();
+
+    service = module.get(OnboardingImportService);
+  });
+
+  // ── autoImport ──────────────────────────────────────────────────────────────
+
+  describe('autoImport()', () => {
+    it('returns extraction, productFactsId and sourceIds on success', async () => {
+      const result = await service.autoImport(PROJECT_ID, HOMEPAGE_URL);
+
+      expect(result.extraction).toEqual(VALID_EXTRACTION);
+      expect(result.productFactsId).toBe('product-facts-id');
+      expect(result.sourceIds).toHaveLength(2); // homepage + pricing
+    });
+
+    it('creates KnowledgeSources with status auto_imported', async () => {
+      await service.autoImport(PROJECT_ID, HOMEPAGE_URL);
+
+      const createCalls = mockPrisma.knowledgeSource.create.mock.calls as Array<
+        [{ data: { status: string } }]
+      >;
+      expect(createCalls.length).toBeGreaterThanOrEqual(1);
+      for (const [call] of createCalls) {
+        expect(call.data.status).toBe('auto_imported');
+      }
+    });
+
+    it('seeds only homepage source when /pricing fetch returns undefined', async () => {
+      mockFetcher.fetch.mockResolvedValueOnce({
+        homepageText: 'Homepage only',
+        pricingText: undefined,
+      });
+
+      const result = await service.autoImport(PROJECT_ID, HOMEPAGE_URL);
+
+      expect(result.sourceIds).toHaveLength(1);
+    });
+
+    it('persists ProductFacts with lastEditedAt set via Luxon (UTC Date)', async () => {
+      await service.autoImport(PROJECT_ID, HOMEPAGE_URL);
+
+      const upsertCall = mockPrisma.productFacts.upsert.mock.calls[0] as [
+        { create: { lastEditedAt: Date } },
+      ];
+      const lastEditedAt = upsertCall[0].create.lastEditedAt;
+      expect(lastEditedAt).toBeInstanceOf(Date);
+      // Should be a recent timestamp
+      const nowMs = Date.now();
+      expect(Math.abs(nowMs - lastEditedAt.getTime())).toBeLessThan(5000);
+    });
+
+    it('calls KnowledgeBaseService.runIngest for each seeded source', async () => {
+      await service.autoImport(PROJECT_ID, HOMEPAGE_URL);
+
+      // Two sources → two runIngest calls (fire-and-forget, but mock is synchronous)
+      expect(mockKb.runIngest).toHaveBeenCalledTimes(2);
+    });
+
+    it('propagates homepage fetch errors', async () => {
+      mockFetcher.fetch.mockRejectedValueOnce(new Error('DNS failed'));
+
+      await expect(service.autoImport(PROJECT_ID, HOMEPAGE_URL)).rejects.toThrow('DNS failed');
+    });
+
+    it('propagates extraction errors', async () => {
+      mockExtractor.extract.mockRejectedValueOnce(
+        Object.assign(new Error('EXTRACTION_FAILED'), { response: { statusCode: 500 } }),
+      );
+
+      await expect(service.autoImport(PROJECT_ID, HOMEPAGE_URL)).rejects.toThrow();
+    });
+  });
+
+  // ── updateProductFacts ──────────────────────────────────────────────────────
+
+  describe('updateProductFacts()', () => {
+    const dto = {
+      product_name: 'Acme Updated',
+      value_prop: 'Updated value prop',
+      tariffs: [{ name: 'Pro', price: '$29/mo', summary: 'For power users' }],
+      features: [{ name: 'Analytics', summary: 'Deep insights' }],
+    };
+
+    it('upserts ProductFacts row with lastEditedAt', async () => {
+      mockPrisma.productFacts.upsert.mockResolvedValueOnce({
+        id: 'facts-id',
+        projectId: PROJECT_ID,
+        facts: dto,
+        lastEditedAt: new Date(),
+      });
+
+      await service.updateProductFacts(PROJECT_ID, dto);
+
+      expect(mockPrisma.productFacts.upsert).toHaveBeenCalledWith(
+        expect.objectContaining({
+          where: { projectId: PROJECT_ID },
+          // eslint-disable-next-line @typescript-eslint/no-unsafe-assignment
+          update: expect.objectContaining({ facts: dto }),
+        }),
+      );
+    });
+
+    it('calls KnowledgeBaseService.addText to re-seed a derived KB chunk', async () => {
+      mockPrisma.productFacts.upsert.mockResolvedValueOnce({
+        id: 'facts-id',
+        projectId: PROJECT_ID,
+        facts: dto,
+        lastEditedAt: new Date(),
+      });
+
+      await service.updateProductFacts(PROJECT_ID, dto);
+
+      expect(mockKb.addText).toHaveBeenCalledWith(
+        PROJECT_ID,
+        expect.stringContaining('Acme Updated'),
+        expect.stringContaining('Updated value prop'),
+      );
+    });
+  });
+});

@@ -43,4 +43,47 @@ describe('parseEnv', () => {
     const raw = { ...validEnv, NODE_ENV: 'stage' };
     expect(() => parseEnv(raw)).toThrow(/NODE_ENV/);
   });
+
+  describe('knowledge-base env vars', () => {
+    it('applies correct defaults for all KB vars when absent', () => {
+      const env = parseEnv(validEnv);
+      expect(env.EMBEDDING_MODEL).toBe('text-embedding-ada-002');
+      expect(env.KB_CHUNK_MIN_TOKENS).toBe(500);
+      expect(env.KB_CHUNK_MAX_TOKENS).toBe(1000);
+      expect(env.KB_FETCH_TIMEOUT_MS).toBe(10000);
+      expect(env.KB_FETCH_MAX_BYTES).toBe(5000000);
+      expect(env.KB_RAG_TOP_K).toBe(5);
+      expect(env.ANTHROPIC_EXTRACTION_MODEL).toBe('claude-sonnet-4-5-20250929');
+    });
+
+    it('accepts explicitly supplied KB vars', () => {
+      const env = parseEnv({
+        ...validEnv,
+        EMBEDDING_MODEL: 'text-embedding-3-small',
+        KB_CHUNK_MIN_TOKENS: '200',
+        KB_CHUNK_MAX_TOKENS: '800',
+        KB_FETCH_TIMEOUT_MS: '5000',
+        KB_FETCH_MAX_BYTES: '1000000',
+        KB_RAG_TOP_K: '10',
+        ANTHROPIC_EXTRACTION_MODEL: 'claude-3-5-haiku-20241022',
+      });
+      expect(env.EMBEDDING_MODEL).toBe('text-embedding-3-small');
+      expect(env.KB_CHUNK_MIN_TOKENS).toBe(200);
+      expect(env.KB_CHUNK_MAX_TOKENS).toBe(800);
+      expect(env.KB_FETCH_TIMEOUT_MS).toBe(5000);
+      expect(env.KB_FETCH_MAX_BYTES).toBe(1000000);
+      expect(env.KB_RAG_TOP_K).toBe(10);
+      expect(env.ANTHROPIC_EXTRACTION_MODEL).toBe('claude-3-5-haiku-20241022');
+    });
+
+    it('rejects KB_CHUNK_MIN_TOKENS=-1 (below min(1))', () => {
+      const raw = { ...validEnv, KB_CHUNK_MIN_TOKENS: '-1' };
+      expect(() => parseEnv(raw)).toThrow(/KB_CHUNK_MIN_TOKENS/);
+    });
+
+    it('rejects KB_RAG_TOP_K=0 (below min(1))', () => {
+      const raw = { ...validEnv, KB_RAG_TOP_K: '0' };
+      expect(() => parseEnv(raw)).toThrow(/KB_RAG_TOP_K/);
+    });
+  });
 });
