@@ -4,10 +4,14 @@ import { Login } from './routes/auth/login';
 import { Register } from './routes/auth/register';
 import { GoogleCallback } from './routes/auth/google-callback';
 import { Protected } from './routes/_protected';
+import { DashboardLayout } from './components/dashboard-layout';
 import { ProjectsPicker } from './routes/projects/index';
 import { Queue } from './routes/projects/queue';
 import { Replies } from './routes/projects/replies';
 import { ReplyDetail } from './routes/projects/reply-detail';
+import { Users } from './routes/projects/users';
+import { Settings } from './routes/projects/settings';
+import { Analytics } from './routes/projects/analytics';
 import { Unsubscribe } from './routes/unsubscribe';
 
 function HomeRedirect() {
@@ -66,16 +70,33 @@ const router = createBrowserRouter([
         element: <ProjectsPicker />,
       },
       {
-        path: 'queue',
-        element: <Queue />,
-      },
-      {
-        path: 'replies',
-        element: <Replies />,
-      },
-      {
-        path: 'replies/:id',
-        element: <ReplyDetail />,
+        element: <DashboardLayout />,
+        children: [
+          {
+            path: 'queue',
+            element: <Queue />,
+          },
+          {
+            path: 'users',
+            element: <Users />,
+          },
+          {
+            path: 'replies',
+            element: <Replies />,
+          },
+          {
+            path: 'replies/:id',
+            element: <ReplyDetail />,
+          },
+          {
+            path: 'settings',
+            element: <Settings />,
+          },
+          {
+            path: 'analytics',
+            element: <Analytics />,
+          },
+        ],
       },
     ],
   },
