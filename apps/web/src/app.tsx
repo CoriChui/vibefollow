@@ -8,6 +8,7 @@ import { ProjectsPicker } from './routes/projects/index';
 import { Queue } from './routes/projects/queue';
 import { Replies } from './routes/projects/replies';
 import { ReplyDetail } from './routes/projects/reply-detail';
+import { Unsubscribe } from './routes/unsubscribe';
 
 function HomeRedirect() {
   const { status } = useAuth();
@@ -51,6 +52,10 @@ const router = createBrowserRouter([
   {
     path: '/auth/google/callback',
     element: <GoogleCallback />,
+  },
+  {
+    path: '/unsubscribe/:token',
+    element: <Unsubscribe />,
   },
   {
     path: '/projects',
