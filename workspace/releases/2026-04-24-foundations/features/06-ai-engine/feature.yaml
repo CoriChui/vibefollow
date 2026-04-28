@@ -3,10 +3,10 @@ name: ai-engine
 title: "AI Decision Engine (hourly trigger rules, grounded Claude draft generation, escalation)"
 release: "2026-04-24-foundations"
 created_at: 2026-04-25T15:00:00Z
-updated_at: 2026-04-28T08:56:44Z
-status: verifying
+updated_at: 2026-04-28T09:02:02Z
+status: completed
 started_at: 2026-04-28T06:00:10Z
-completed_at: null
+completed_at: 2026-04-28T09:02:02Z
 bypass_reason: null
 bypass_from_status: null
 run_failure_count: 0

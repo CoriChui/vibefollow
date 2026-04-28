@@ -1,7 +1,7 @@
-updated_at: 2026-04-28T08:56:44Z
+updated_at: 2026-04-28T09:02:02Z
 focus:
   release: '2026-04-24-foundations'
-  feature: '06-ai-engine'
+  feature: null
 releases:
   - id: '2026-04-24-foundations'
     slug: 'foundations'
@@ -11,10 +11,10 @@ releases:
       locked: false
     progress:
       features_total: 11
-      features_completed: 5
-      percentage: 45.45
+      features_completed: 6
+      percentage: 54.55
 session:
   run_active: false
   run_started_at: null
-  last_action: 'Hook gate passed for feature 06-ai-engine (commit 4ebce69)'
-  resume: 'Phase 5 (verify) for feature 06-ai-engine.'
+  last_action: 'Feature 06-ai-engine completed and merged into main (d3a859d); 6/11 features done'
+  resume: 'Next pending feature: 07-draft-queue. Run /yolo:feature start 07 or /yolo:release run.'
