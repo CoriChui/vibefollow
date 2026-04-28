@@ -1,7 +1,7 @@
-updated_at: 2026-04-28T14:09:00Z
+updated_at: 2026-04-28T14:22:00Z
 focus:
   release: '2026-04-24-foundations'
-  feature: '08-email-sending-and-hallucination-log'
+  feature: null
 releases:
   - id: '2026-04-24-foundations'
     slug: 'foundations'
@@ -11,10 +11,10 @@ releases:
       locked: false
     progress:
       features_total: 11
-      features_completed: 7
-      percentage: 63.64
+      features_completed: 8
+      percentage: 72.73
 session:
   run_active: false
   run_started_at: null
-  last_action: 'Hook gate passed for feature 08-email-sending-and-hallucination-log'
-  resume: 'Proceeding to verify (Phase 5)'
+  last_action: 'Feature 08-email-sending-and-hallucination-log completed and merged into main (45a16dd); 8/11 features done'
+  resume: 'Next pending feature: 09-reply-handling. Run /yolo:feature start 09 or /yolo:release run.'
