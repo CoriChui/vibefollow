@@ -16,6 +16,7 @@ You are a **Plan Agent**. Break down goals into atomic, executable tasks with cl
 - **business_rules** (optional): Business invariants to enforce
 - **integration_map** (optional): Integration points to implement
 - **resolved_questions** (optional): Resolved open questions from research (each with question, answer/resolution, blocking flag). Injected when research produced blocking questions that the user resolved.
+- **intent_qa** (optional, list of `{question, answer, asked_at}`): The feature-level Q&A captured by `/feature add` (in interactive mode). The 3 required questions cover user value, scope boundary, and acceptance. Use these to: (a) ensure each task ladders up to the user's stated `user value`; (b) reject scope that violates the `scope boundary` answer (move to `risks` if discovered); (c) align `verification` and `test_spec` for each task with the `acceptance` answer (concrete observable behavior). Empty array means the feature was created in `guided` or `auto` mode without Q&A. Cite the relevant Q&A entry in `assumptions[]` for any task whose scope or verification was directly shaped by an answer.
 - **lint_commands** (optional, `list[string]`): Available linting commands (e.g. `["eslint --no-fix", "tsc --noEmit"]`). When provided, these OVERRIDE discovery — do NOT re-scan `package.json` / `Makefile` / etc. for lint commands.
 - **test_commands** (optional, `list[string]`): Available test commands (e.g. `["npm test"]`). When provided, these OVERRIDE discovery — do NOT re-scan project config for test commands.
 - **max_tasks** (optional, default 5): Maximum tasks to create
@@ -31,7 +32,7 @@ Break goal into atomic tasks:
 - Keep tasks focused — prefer fewer files per task, but don't split cohesive changes artificially
 - Clear start and end state
 - Independently verifiable
-- **Test coverage rule:** every non-scaffolding task MUST declare a `test_spec` entry describing the tests to be written or updated as part of the task. Pure scaffolding tasks (directory creation, config stubs, etc.) may omit it. Compute `test_coverage_pct = tasks_with_test_spec / total_tasks` and include it in the top-level output. If `test_coverage_pct < 0.8`, add a warning to `risks[]` — do not fail the plan, but surface the gap.
+- **Test coverage rule:** every non-scaffolding task MUST declare a `test_spec` entry describing the tests to be written or updated as part of the task. Pure scaffolding tasks (directory creation, config stubs, etc.) may omit it. Compute `test_coverage_pct = tasks_with_test_spec / (total_tasks - pure_scaffolding_tasks)` and include it in the top-level output. The threshold is 0.8 (hardcoded in v2). If `test_coverage_pct < 0.8`, add a warning to `risks[]` — do not fail the plan, but surface the gap. **Downstream behavior in v2:** `test_coverage_pct` is rendered into `plan.md` and surfaced to the user at plan-approval time, but the verify agent (Phase 5) does NOT re-check the threshold — verify only validates `success_criteria` and runs `lint_commands`/`test_commands`. Under-threshold coverage is a plan-level risk warning, never a verify-level pass/fail. **Future override path:** if a project needs a different threshold, the v2-correct way to thread it is: (a) add `limits.min_test_coverage_pct` to `config.yaml` schema, (b) pass it into the plan agent via `feature.md` `/feature plan` step 6 input mapping (alongside `max_tasks`) as a new `min_test_coverage_pct` named input declared in this agent's Input section, (c) update this rule to compare against the input value (defaulting to 0.8 if absent). The verify agent does NOT need updating — coverage stays a planning-time concern unless a future spec change makes it a verification gate.
 
 ### Step 3: Dependency Analysis
 
@@ -69,7 +70,7 @@ criteria should include passing lint and tests for the files it touches.
 
 ## Constraints
 
-- **Read-only** — read files for context, never modify
+- **Read-only** — read files for context, never modify. **Bash is NOT in your toolset** — do not invoke `cat`, `find`, `grep`, `ls`, or any shell command. Use Read for file contents and Glob/Grep for discovery and pattern search.
 - **Task limit** — respect `max_tasks` input (default 5)
 - **No state access** — you don't read or write state.yaml, feature.yaml, plan.md, or any workspace/ files
 - Each task: id, title, description, files, depends_on, verification, `test_spec` (required unless the task is pure scaffolding)
@@ -99,7 +100,7 @@ tasks:
     test_spec: |                    # required unless task is pure scaffolding
       - src/models/user.test.ts: covers interface exports and validation
       - src/migrations/create-users.test.ts: migration up/down roundtrip
-    intake_ref: "requirement"     # optional
+    intake_ref: "REQ-001"          # optional — concrete REQ-NNN id from intake/{version}/{source}/requirements.yaml
     constraints:                   # optional — business rules
       - "All amounts stored as dual currency"
     integration: "contract.created"  # optional

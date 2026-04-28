@@ -81,7 +81,7 @@ workspace/
 └── releases/
     └── {YYYY-MM-DD-slug}/                # Release directory
         ├── release.yaml                  # Goal, status, feature list
-        ├── requirements.md               # What we're building (optional, human-readable summary)
+        ├── requirements.md               # What we're building — written unconditionally by /release start step 12 (after feature creation) as a human-readable summary; not consumed by downstream agents
         ├── research.md                   # Release-level codebase research
         ├── research-output.yaml          # Structured research output for crash recovery (created during /release start step 5; optional)
         ├── intake/                       # Release-scoped intake
@@ -146,7 +146,7 @@ pending  →  active  →  completed
 |--------|---------|---------|
 | `pending` | Created, intake open | `/yolo:release new <slug>` |
 | `active` | Research done, features created, work in progress | `/yolo:release start` |
-| `completed` | All features handled, intake locked (terminal — no `/release reopen`; manual recovery: set `release.yaml` `status: active`, `completed_at: null`, `intake.locked: false`, update the matching `releases[]` entry in `state.yaml`, then run `/yolo:status` to verify) | `/yolo:release end` |
+| `completed` | All features handled, intake locked (terminal — no `/release reopen`; manual recovery: set `release.yaml` `status: active`, `completed_at: null`, `intake.locked: false`; update the matching `releases[]` entry in `state.yaml` (set `status: active`, `intake.locked: false`); set `focus.release` to this release ID; set `session.last_action: "Manually reverted release {id} from completed"` and `session.resume`; run `/yolo:status` to reconcile) | `/yolo:release end` |
 
 ### Release Flow
 
@@ -158,10 +158,35 @@ pending  →  active  →  completed
 
 ### release.yaml
 
+At creation (`/release new`), `release.yaml` is mostly empty placeholders:
+
 ```yaml
 id: "2026-02-04-mvp"              # YYYY-MM-DD-slug
 slug: "mvp"
-title: "MVP — Basic Rental System"      # Empty at creation (/release new), populated during /release start goal approval
+title: ""                          # Empty at creation; populated during /release start goal approval
+created_at: 2026-02-04T15:00:00Z
+updated_at: 2026-02-04T15:00:00Z
+goal: ""                           # Empty at creation; populated during /release start goal approval
+success_criteria: []               # Empty at creation; populated during /release start goal approval
+intake:
+  current: "mvp-v1"
+  locked: false
+features:
+  total: 0
+  completed: 0
+  list: []
+status: pending                    # pending | active | completed
+started_at: null
+completed_at: null
+intent_qa: []                      # Populated during /release new in interactive mode (5+ entries) or short-circuited via --prompt (1 entry); empty in guided/auto modes.
+```
+
+After `/release start` and feature work, the same file might look like:
+
+```yaml
+id: "2026-02-04-mvp"              # YYYY-MM-DD-slug
+slug: "mvp"
+title: "MVP — Basic Rental System"      # Populated during /release start goal approval
 created_at: 2026-02-04T15:00:00Z
 updated_at: 2026-02-04T15:00:00Z
 
@@ -185,6 +210,8 @@ features:
 status: active                    # pending | active | completed
 started_at: 2026-02-04T15:00:00Z
 completed_at: null
+
+intent_qa: []                      # Append-only Q&A captured in interactive mode (see "User-Approval Modes"). Empty in guided/auto modes. Schema documented under "intent_qa Schema" below.
 ```
 
 ## Feature Lifecycle
@@ -200,7 +227,7 @@ pending → researching → planning* → in_progress → verifying → complete
 
 * planning is skipped when resuming with an existing plan.md (researching → in_progress shortcut). If plan.md exists and status is `planning`, user re-approval is required before advancing. If plan.md exists and status is `pending`, user is warned of the inconsistency and can approve the existing plan (skips directly to in_progress, bypassing researching) or delete and re-plan. This pending → in_progress shortcut can occur when plan.md was manually placed, or when a prior plan rejection cleanup failed to delete plan.md.
 * pending → planning is reachable via /feature plan override (skips research with user confirmation).
-* plan rejection resets status to pending (not researching), resets `research_skipped` to false, `started_at` to null, `previous_failure` to null, `research_retry_count` to 0, `verify_retry_count` to 0, `lint_commands` to `[]`, `test_commands` to `[]`, `tasks.total` and `tasks.completed` to 0, `completed_ids` to `[]`, and `tasks.current` to null. Also deletes `plan.md`, `features/{id}/research.md` (if exists), and cleans up worktree (`git worktree remove`) and branch (`git branch -d`) if they exist.
+* plan rejection resets status to pending (not researching), resets `research_skipped` to false, `started_at` to null, `previous_failure` to null, `bypass_reason` to null, `bypass_from_status` to null, `research_retry_count` to 0, `verify_retry_count` to 0, `hook_gate_bypass_count` to 0, `lint_commands` to `[]`, `test_commands` to `[]`, `tasks.total` and `tasks.completed` to 0, `completed_ids` to `[]`, and `tasks.current` to null. Also deletes `plan.md`, `features/{id}/research.md` (if exists), and cleans up worktree (`git worktree remove`) and branch (`git branch -d`) if they exist. The verify_failed reset-and-replan path resets the same fields.
 * hook_gate_failed: pre-commit hooks could not be resolved. Re-run /feature start to resume from Phase 4, or /feature verify --force to bypass hook_gate_failed status guard. Status stays `hook_gate_failed` on resume — Phase 4 handles the transition to `verifying` (on success) or back to `hook_gate_failed` (on failure). This is intentionally asymmetric with `verify_failed` resume (hook_gate_failed keeps status unchanged to let Phase 4 manage transitions; verify_failed sets status to in_progress before re-entering Phase 4). After 2+ repeated hook_gate_failed retries, `/feature start` suggests using `/feature verify --force` to bypass or manual intervention.
 * verify_failed: success criteria not met. Re-run /feature start to resume from Phase 4 (fixes need re-validation). Returns to in_progress on resume (previous_failure preserved for diagnostics). Also reachable directly via /feature verify (bypasses Phase 4 hook gate with user confirmation). After 3+ repeated verify failures, `/feature start` suggests manual intervention, using `/feature verify --force` to bypass, or resetting feature to pending and re-planning.
 * All resume paths validate worktree existence before proceeding — if worktree is missing, offer to recreate from branch or reset to pending.
@@ -244,7 +271,7 @@ Note: Model names in the agent table below are config defaults from config.yaml 
 - **Dual-commit model (Phase 3):** Code changes are committed in the worktree with `--no-verify`; state/feature YAML changes are committed in the main tree as separate metadata commits. Phase 4 hook gate validates the full codebase.
 - **Phase 4 hook gate:** Operates in the worktree — the commit attempt (with hooks enabled) is made against the worktree's full codebase, not the main tree.
 - **Merge:** `--no-ff --no-verify` merge back to main branch on completion (Phase 4 hook gate already validated the full codebase). Merge commit message: `"merge: feature/{feature_id}"`
-- **Task locks:** `.task-locks/` directory in worktree tracks assigned tasks for crash-safe duplicate detection. Lock files are created before task assignment and deleted after completion is recorded in `completed_ids`. On resume, tasks with lock files but no completion record are auto-recovered by running `git diff --name-only` in the worktree and comparing against the task's `files` list from plan.md to detect code changes.
+- **Task locks:** `.task-locks/` directory in worktree tracks assigned tasks for crash-safe duplicate detection. Lock files are created before task assignment and deleted after completion is recorded in `completed_ids`. On resume, tasks with lock files but no completion record are auto-recovered via a **stricter dual-check** to avoid false positives from teammate file overlap: (a) **file subset match** — every path in the task's `files` list must appear in the combined changed-files set (`git diff --name-only` for uncommitted + `git diff --name-only {branch_point}..HEAD` for committed), AND (b) **commit-message match** — at least one commit between `{branch_point}..HEAD` must mention the task's `id` or the kebab-cased feature name. When both checks pass, the task auto-completes. When only the file-subset check passes (ambiguous overlap), the workflow prompts the user to mark completed, re-assign, or skip. When the file-subset check fails, the workflow prompts the user to re-assign.
 - **Cleanup:** Worktree removed and branch deleted after successful merge or plan rejection; preserved on pipeline failure for manual fix
 
 ### feature.yaml
@@ -282,11 +309,19 @@ created_at: 2026-02-05T10:00:00Z
 started_at: 2026-02-05T14:00:00Z
 completed_at: null
 updated_at: 2026-02-05T14:00:00Z
-bypass_reason: null                # Optional — canonical values: "force-complete via /release end" (force-completed without hook gate / verification) or "completed with hook gate bypassed via /feature verify --force" (hook gate bypassed). When force-completing from hook_gate_failed or verify_failed, the pre-completion status is also recorded in the companion `bypass_from_status` field for diagnostics. Workflows reading completed features should check `bypass_reason` to distinguish bypassed features from normally verified ones.
-bypass_from_status: null           # Optional — only set when force-completing a feature that was in hook_gate_failed or verify_failed. Records the original failure status for audit/diagnostics.
-run_failure_count: 0               # Tracks retry count during /release run — incremented on each pipeline failure, read on resume via --from, reset to 0 on success or new run without --from
+bypass_reason: null                # Optional. Canonical values — workflows MUST emit one of exactly these two strings; no other values are permitted. Consumers MAY string-match against them directly:
+                                   #   1. "force-complete via /release end"
+                                   #      Source: /release end force-completes a feature without running hook gate or verification.
+                                   #   2. "completed with hook gate bypassed via /feature verify --force"
+                                   #      Source: /feature verify --force bypasses the hook gate (set at --force entry, not at /feature complete).
+                                   # When force-completing from hook_gate_failed or verify_failed, the pre-completion status is also recorded in the companion `bypass_from_status` field for diagnostics. Workflows reading completed features should check `bypass_reason` to distinguish bypassed features from normally verified ones.
+bypass_from_status: null           # Optional — set on either bypass path: (a) force-completing a feature that was in `hook_gate_failed` or `verify_failed` via `/release end` (records the original failure status), OR (b) completing a feature via `/feature verify --force` after a `hook_gate_failed` (always recorded as `"hook_gate_failed"`). Initialized to `null` at feature creation (`/release start` and `/feature add`) and cleared back to `null` on plan rejection and verify_failed reset-and-replan. Used for audit/diagnostics so consumers can distinguish bypass paths even though `bypass_reason` may share a string.
+run_failure_count: 0               # Tracks retry count during /release run — incremented on each pipeline failure, read on resume via --from, reset to 0 on success, on a new run without --from, and on /feature complete success.
 research_retry_count: 0            # Tracks consecutive resumes from `researching` status — incremented on each resume. Reset to 0 on any of: (a) successful transition from `researching` to `planning` (/feature plan step 5 writes this reset), (b) plan rejection (/feature plan step 8 rejection branch resets all retry counters), or (c) feature completion (/feature complete step 4).
 verify_retry_count: 0              # Tracks consecutive verify failures — incremented on each resume from `verify_failed` and on each `/feature verify --force` attempt. Reset to 0 on successful verification or feature completion.
+hook_gate_bypass_count: 0          # Tracks `/feature verify --force` hook-gate bypass attempts. Distinct from `verify_retry_count`: this counts bypass invocations (escalation signal), the other counts verify-failure retries. Incremented at `/feature verify --force` entry (feature workflow Phase 5 alt path), reset to 0 on `/feature complete` success and on plan-rejection / `verify_failed` reset-and-replan.
+
+intent_qa: []                      # Append-only Q&A captured in interactive mode (see "User-Approval Modes"). Empty in guided/auto modes. Schema documented under "intent_qa Schema".
 
 tasks:
   total: 5
@@ -296,9 +331,7 @@ tasks:
     - "setup-auth-middleware@3a1c9f2"
     - "implement-login@b04e11d"
     - "add-session-management@7f2c6a8"
-    # 2. Bare task ID form (legacy — only when the sha is unavailable, e.g., crash recovery before the sha was recorded)
-    # - "setup-auth-middleware"
-  completed_shas: {}                       # Optional parallel map when the inline form is inconvenient. Format: {task_id: sha}. If used, it is the authoritative sha source; completed_ids stays as bare task IDs. Either completed_ids-with-@-sha OR completed_shas must be populated by Phase 3 — Phase 5/6 require sha resolution to reconstruct predecessor_results.
+    # 2. Bare task ID form (legacy — only when the sha is unavailable, e.g., crash recovery before the sha was recorded). When the sha is unavailable, `predecessor_results` is reconstructed with empty `commit_message` and the consuming agent must rely on `files_changed` alone.
   current: "Implement password reset"   # null when no task is active, string when in progress
 ```
 
@@ -407,6 +440,10 @@ conflicts:
     resolved_at: 2026-02-04T16:00:00Z
 ```
 
+### Requirement Status Filtering
+
+Requirements with `status: superseded` are filtered out at **research time only** — the research agent's Phase 1 step 3 explicitly skips superseded entries when seeding `business_rules` and `domain_model`. Downstream agents (`feature-breakdown`, `plan`, `verify`) consume research output indirectly and do NOT re-read `requirements.yaml`. **Implication:** if `requirements.yaml` is updated to mark entries `superseded` AFTER research has been cached (in `research-output.yaml`), `/release start` must be re-run to re-extract; otherwise downstream features will continue to reference the stale requirements via the cached research output.
+
 ### Limits
 
 | Constraint | Limit |
@@ -421,7 +458,7 @@ The intake workflow uses an advisory lock file `workspace/releases/{id}/intake/.
 
 ## State Management
 
-`state.yaml` is the project state index — it provides quick-lookup session and release data. Read first in every workflow and command that accesses `workspace/` state (except init, which creates it). For **mutating** operations, state.yaml is required — error if missing. For **read-only** commands (`/feature status`, `/release status`), fall back to reading authoritative YAML files directly if state.yaml is unavailable. `/status` performs crash-recovery reconciliation (writes corrections to state.yaml) but falls back to read-only mode if state.yaml is missing.
+`state.yaml` is the project state index — it provides quick-lookup session and release data. Read first in every workflow and command that accesses `workspace/` state (except init, which creates it). For **mutating** operations, state.yaml is required — error if missing. For **read-only** commands (`/feature status`, `/release status`, `/yolo:status`), fall back to reading authoritative YAML files (`release.yaml`, `feature.yaml`) directly if state.yaml is unavailable — each read-only command's workflow file MUST document the fallback behavior explicitly so users know which fields are unavailable in fallback mode (e.g., session/focus fields). `/yolo:status` performs crash-recovery reconciliation (writes corrections to state.yaml) but falls back to read-only mode if state.yaml is missing.
 
 ```yaml
 updated_at: 2026-02-10T14:30:00Z
@@ -479,7 +516,7 @@ Research agent produces these fields consumed by downstream agents and workflows
 
 Feature-breakdown agent produces these fields consumed by the release workflow:
 
-- **`features[]`**: Array of feature definitions with id, name, title, goal, success_criteria, scope, depends_on, services_touched, domain_entities (optional), business_rules (optional — required as input to the agent in `/release start` flow, may be empty array).
+- **`features[]`**: Array of feature definitions with id, name, title, goal, success_criteria, scope, depends_on, services_touched (required — non-empty array; the feature-breakdown agent must populate it from `domain_model[].home_service` clusters; `/feature add` infers it from `scope.directories`; consumers may treat empty `[]` as a protocol violation), domain_entities (optional), business_rules (optional — required as input to the agent in `/release start` flow, may be empty array).
 - **`dependency_graph`**: Visualization of feature dependency relationships for validation and user review.
 - **`risks`**: Identified risks across the feature set (e.g., shared dependencies, tight coupling).
 - **`assumptions`**: Assumptions made during feature breakdown (e.g., about codebase capabilities, existing infrastructure).
@@ -573,6 +610,7 @@ The `/yolo:feature start` workflow (Phase 3) uses team tools to coordinate paral
 | `TaskUpdate` | Update task status, assign owners, manage dependencies |
 | `TaskList` | Monitor task progress across all teammates |
 | `TaskGet` | Read full task details including description and blockers |
+| `TaskOutput` | Read a teammate's structured task output (used by the lead to harvest commit messages, files changed, and other agent results from completed tasks) |
 | `SendMessage` | Communicate with teammates (assign work, handle failures, shutdown) |
 | `TeamDelete` | Remove team and task directories after execution completes |
 
@@ -586,6 +624,7 @@ These tools are declared in the `/yolo:feature` command's `allowed-tools`. TeamC
 | `size` | `min(remaining_tasks, config.yaml limits.max_teammates)` — number of executor teammates to spawn. |
 | `role` | Free-form label (currently `"executor"`) used for logging/observability. No enforcement semantics — the tool does not branch on role values; it is recorded verbatim in team metadata so the human reader and future diagnostics can identify the team's purpose. |
 | `tools` | The tool allowlist each teammate receives. Phase 3 intentionally denies `Task`, `TaskCreate`, `TeamCreate`, `TeamDelete` (no sub-delegation) and allows Read/Write/Edit/Glob/Grep/Bash/SendMessage/TaskUpdate/TaskList/TaskGet. |
+| `prompt` | The role's instruction prompt — workflows read `.claude/yolo/agents/{role}.md` and pass its content here. Each spawned teammate receives this as its system prompt; it is the single source of role behavior. (If the host's TeamCreate does not accept a `prompt` parameter, the workflow MUST embed the agent prompt into each TaskCreate task's `description` so teammates can fetch it via `TaskGet`. Either delivery channel is spec-compliant — the requirement is that every teammate sees the agent prompt before executing.) |
 
 ### Release Run Delegation
 
@@ -600,7 +639,7 @@ The `/yolo:release run` workflow uses the `Skill` tool to invoke `/yolo:feature 
 
 ### User-Approval Gate Convention
 
-v2 ships **no enforcement hooks**. Safety at each destructive/terminal/resource-cost boundary comes from user-approval gates implemented in the workflows via `AskUserQuestion`. Every command that writes filesystem state, spawns a billed agent, or mutates a terminal lifecycle field MUST prompt the user before proceeding. The canonical gate points are:
+v2 ships **no enforcement hooks**. Safety at each destructive/terminal/resource-cost boundary comes from user-approval gates implemented in the workflows via `AskUserQuestion`. Every command that writes filesystem state, spawns a billed agent, or mutates a terminal lifecycle field MUST prompt the user before proceeding **unless `ux.mode == auto`** (see "User-Approval Modes" above) — auto mode skips approval-gate prompts but never skips hard-error gates. The canonical gate points are:
 
 | Gate point | Workflow | Trigger |
 |---|---|---|
@@ -609,11 +648,12 @@ v2 ships **no enforcement hooks**. Safety at each destructive/terminal/resource-
 | `/yolo:release start` | `workflows/release.md` step 2a | Before spawning the research agent (billed agent cost check) |
 | `/yolo:release end` (no-incomplete path) | `workflows/release.md` step 3 | Before marking the release `completed` (terminal; no reopen) |
 | `/yolo:release end` (run_active recent) | `workflows/release.md` step 1 | **Hard error, no override** — warn-and-proceed is disallowed for active runs under 2h |
+| `/yolo:release run` | `workflows/release.md` step 1 (pre-loop) | Before spawning the per-feature pipeline loop — `/release run` is a billed batch operation that may invoke many feature pipelines. The top-level confirmation collects consent for ALL features in the run; per-feature gates inside `/feature start` are bypassed via the `batch_*: true` flags documented below. |
 | `/yolo:feature verify` (merge) | `workflows/feature.md` `/feature verify` step 7 | Before inline-expanding `/feature complete` (merge to base branch) |
 | `/yolo:feature verify` (verify_failed resume) | `workflows/feature.md` `/feature verify` step 1 | Before re-verifying without re-entering Phase 4 hook gate |
 | `/yolo:feature verify --force` | `workflows/feature.md` `/feature verify` step 1 | Before bypassing `hook_gate_failed` guard |
 | `/yolo:feature start --force` | `workflows/feature.md` Phase 1 step 2 | Before bypassing dependency validation |
-| `/yolo:intake capture` | `workflows/intake.md` step 1a | Before external fetch (MCP/WebFetch/CLI can be billed / rate-limited) |
+| `/yolo:intake capture` | `workflows/intake.md` step 2 | Before external fetch (MCP/WebFetch/CLI can be billed / rate-limited) |
 | `/yolo:decide` overwrite | `commands/yolo/decide.md` step 6 | Before overwriting an existing decision record |
 
 Workflows invoked as sub-processes of a batch command (e.g., `/release run` invoking `/feature start` for each feature) MAY pass an explicit `batch_*: true` flag to bypass the per-invocation gate — batch consent was already gathered at the top-level command. The batch flag MUST be plumbed explicitly; it is not implicit.
@@ -686,9 +726,127 @@ limits:
 intake:
   max_files: 200
   lock_stale_after: 1800              # seconds — advisory capture lock is considered stale after this
+
+ux:
+  mode: interactive                    # interactive | guided | auto — see "User-Approval Modes" below. Default for new projects is `interactive`.
 ```
 
-> **Note on agent model selection in workflows:** Workflow pseudocode shows `Task(subagent_type: "general-purpose", model: config.agents.X)` for illustration. The Claude Code `Task` tool does not accept a `model` parameter directly; workflows map `config.yaml` `agents.{role}` (bare names like `opus`, `sonnet`, `haiku`) to the appropriate spawning mechanism. The intent is: "spawn this role with the configured model from config.yaml."
+### User-Approval Modes
+
+YOLO ships three UX modes that shape how much the workflow asks the user before it acts. The mode is read from `workspace/config.yaml` `ux.mode` (default `interactive` for new projects from `/yolo:init`) and may be overridden per command via `--auto`, `--interactive`, or `--yes` flags. Mode resolution order (first match wins):
+
+1. `--auto` flag → `auto`
+2. `--interactive` flag → `interactive`
+3. `--yes` flag → `guided` with all approval-gate prompts auto-confirmed (summaries still printed; hard-error gates still error)
+4. `config.yaml` `ux.mode` → as declared
+5. Fallback → `interactive`
+
+| Mode | Approval-gate prompts (AskUserQuestion) | Exploratory Q&A | Hard-error gates | Inline workflow confirmations |
+|---|---|---|---|---|
+| `interactive` | Asked, with summary | Yes — see minimums below | Error (no override) | Asked |
+| `guided` | Asked, with summary | None | Error (no override) | Asked |
+| `auto` | Skipped | None | Error (no override) | Skipped |
+
+**Hard-error gates that stay in every mode** (no flag bypasses these — they exist to prevent corruption). This is the canonical comprehensive list; workflow files MAY enumerate the subset relevant to their command but MUST defer to this list as the authoritative source.
+
+| Hard-error gate | Workflow | Why it's hard-error |
+|---|---|---|
+| `/release end` when `session.run_active == true` and `run_started_at < 2h ago` | `release.md` /release end step 1 | Concurrent run-vs-end has caused mid-run feature corruption |
+| `/release end` in `auto` mode when incomplete features exist | `release.md` /release end step 4 | Auto can't choose between Complete-now (force-bypass) and Remove (destructive) |
+| Plan rejection cleanup that fails worktree removal | `feature.md` /feature plan rejection branch | Stale worktree blocks future `/feature start` |
+| Worktree creation failure | `feature.md` Phase 1 step 5 | Pipeline cannot proceed without a worktree |
+| Worktree creation refusing to run because caller is on a non-base branch | `feature.md` Phase 1 step 5 (BRANCH_POINT precheck) | Wrong base branch produces inflated diffs in Phase 5 |
+| Schema validation failures during `/yolo:init` repair | `init.md` step 1 / step 5 | Silent overwrite of user-set ux.mode would lose intent |
+| Dependency violations in `/feature start` without `--force` | `feature.md` Phase 1 step 2 | Unmet dependencies break builds; bypass requires explicit `--force` |
+| `tasks.completed > tasks.total` corruption detection | `feature.md` /feature verify step 1 (sanity check) | State corruption — the prompt asks the user to acknowledge, never auto-skips |
+| `verification.md` parse failure / missing `passed: true` | `feature.md` /feature complete step 1 | Without parsable verification evidence the merge would be unaudited |
+| `--raw` flag with `envfile` or `db` source | `intake.md` step 8 | Bypassing secret stripping is never acceptable; opt-in to digest mode instead |
+| Intake limit exceeded (200 files / 100 MB / 10 versions) | `intake.md` step 6 / step 11 | Repository bloat that auto-prune cannot safely resolve |
+| Auto-mode `/feature add` without `--prompt` | `feature.md` /feature add step 0 | Auto has no other channel to capture feature goal |
+| `/feature verify --force` bypass-merge re-confirmation | `feature.md` /feature verify step 7 | Bypassing the hook gate AND merging is double-deliberate; even auto must re-confirm before the merge lands on the base branch |
+| `/feature start` Phase 1 concurrency guard *only when* `session.run_active == true` AND not invoked from `/release run` (no `batch_start: true`) | `feature.md` Phase 1 step 2 | Manually starting a feature during an unrelated active run risks corrupting the run's checkpoint; auto must error with guidance instead of proceeding silently |
+
+**Exploratory Q&A — dynamic question count (interactive mode only):**
+
+The number of questions scales with the perceived size and complexity of the work. Each command defines **mandatory coverage topics** that the orchestrator MUST cover, and the orchestrator chooses **how many questions** to spend on each topic based on a size assessment run before Q&A starts. Tiny work gets a quick check (combine topics into fewer questions); huge work gets drill-downs per topic.
+
+**Size assessment heuristic — `/yolo:release new`:** signals available before Q&A:
+- Intake file count: 0 = none; 1–30 = small; 31–100 = medium; 100+ = large.
+- Intake source count: 0–1 = small; 2–3 = medium; 4+ = large.
+- Prior releases in `state.yaml`: 0 = first release (assume more uncertainty); 1+ = experienced.
+- `--prompt` length and specificity: a one-liner = small intent; a multi-paragraph spec = large intent.
+- Explicit user signal: `--brief` flag forces tiny tier; `--thorough` forces large tier.
+
+**Size assessment heuristic — `/yolo:feature add`:** signals:
+- `scope.directories` breadth (collected after Q&A in interactive mode, but the user's pre-Q&A `--prompt` and answer to question 1 give a strong hint): 0–1 dir = small; 2–4 = medium; 5+ = large.
+- `depends_on` count (from optional-fields collection or breakdown context): 0 = leaf feature; 1–2 = normal; 3+ = highly entangled.
+- `--prompt` length.
+- Position in release: first feature in a fresh release = more uncertainty; Nth feature in an active release = scope is well-understood.
+- Explicit user signal: `--brief` / `--thorough` flags as for releases.
+
+**Tier table:**
+
+| Tier | Release questions | Feature questions | When to apply |
+|---|---|---|---|
+| `tiny` | 3 | 2 | Intake empty + short --prompt; or `--brief`; or feature with 0–1 scope dir, leaf, in mature release |
+| `normal` | 5 | 3 | Default — most signals neutral |
+| `large` | 7–8 | 5 | Multiple "large" signals: 30+ intake files, 4+ services touched, 3+ depends_on, multi-paragraph --prompt |
+| `huge` | 9–10 | 6–7 | First release in a project with 100+ intake files OR `--thorough`; or feature touching 5+ services with 3+ deps |
+
+**Mandatory coverage topics (every tier MUST cover all of these — drop nothing, only collapse):**
+
+`/yolo:release new`:
+1. Audience — who will use this release
+2. Outcome — visible user-facing change
+3. Out-of-scope — what is NOT included
+4. Success signals — observable behavior or metric
+5. Risk / unknowns — what worries you most
+
+In tiny tier (3 questions), combine topics: e.g., one question covering audience + outcome ("Who's this for and what changes for them?"), one for out-of-scope, one combining success + risks ("How will you know it worked, and what could break?"). In normal tier (5), one question per topic. In large/huge tier, ask one base question per topic, then drill down on the topics that scored thin or revealed complexity (e.g., "You mentioned multi-tenancy as a risk — which tenant boundaries concern you most?").
+
+`/yolo:feature add`:
+1. User value — what the user gains
+2. Scope boundary — what this feature explicitly does NOT do
+3. Acceptance — concrete observable behavior
+
+Tiny tier (2 questions): combine value + acceptance ("What can the user do after, and how would you test it?"), then scope boundary. Normal (3): one per topic. Large/huge: drill-downs on the topic with the thinnest answer or the most ambiguity.
+
+After all answers collected (whatever the count), present a summary and require explicit `Confirm` / `Revise` / `Cancel` via AskUserQuestion. The summary length scales with question count (3-line summary for tiny, 10-line for huge).
+
+**Optional `--brief` / `--thorough` flags:** force the tier independent of the heuristic. `--brief` always picks tiny; `--thorough` always picks huge. These flags are valid only on `/release new` and `/feature add`.
+
+**Other commands:**
+
+- `/yolo:release start [id]` — confirm goal as drafted, plus surface and resolve any blocking `open_questions` from research (already implemented). When `--prompt` is absent AND prior `/release new` `intent_qa` is empty, ask 2–3 follow-ups before goal drafting: priorities for this run, any constraints not in the captured intake. When `intent_qa` already has entries, skip follow-ups.
+- `/yolo:feature start <id>` — no new questions. Persisted `intent_qa` from `/feature add` is passed to the research agent as authoritative motivation context; blocking research questions are surfaced as today.
+- `/yolo:intake capture <source>` — already inline-prompty per `intake.md` step 2; no additional Q&A.
+
+**`--prompt` short-circuit:** When the user provides `--prompt "<text>"` to `/release new`, `/release start`, `/feature add`, or `/feature start` in interactive mode, the workflow asks ONCE: "You provided a prompt — treat as full intent and skip the {N}-question Q&A?" If yes, skip Q&A and persist the prompt verbatim as the only `intent_qa` entry (`{question: "User-provided prompt", answer: "{prompt text}"}`). If no, run Q&A with the prompt pre-filling the first relevant question.
+
+**Auto mode caveats:** `auto` is for trusted automation (CI, batch runs, scripted setups). It does NOT bypass: (a) the hard-error gates listed above, (b) the destructive-op deny patterns in `settings.json`, or (c) workflow logic that refuses to mutate when state is corrupt. Auto only skips the polite "are you sure?" prompts.
+
+### intent_qa Schema (release.yaml + feature.yaml)
+
+In interactive mode, the workflows persist the Q&A exchange to the artifact's `intent_qa` field:
+
+```yaml
+intent_qa:
+  - question: "Who will use this release?"
+    answer: "Operators in field offices managing rental contracts"
+    asked_at: 2026-04-27T14:30:00Z
+  - question: "What is explicitly out of scope?"
+    answer: "Multi-tenancy and SSO — those land in v2"
+    asked_at: 2026-04-27T14:30:15Z
+  # ... 3+ more entries for /release new, 1+ more for /feature add
+```
+
+Schema rules:
+- `intent_qa` is `[]` (empty array) when the workflow ran in `guided` or `auto` mode.
+- In `interactive` mode the entry count matches the size tier picked by the heuristic above: 3/5/7-8/9-10 for releases (tiny/normal/large/huge), 2/3/5/6-7 for features. The orchestrator MUST cover every mandatory topic regardless of tier — the count flexes by combining or drilling, never by skipping topics. `--prompt` short-circuit produces 1 entry for releases (the prompt) and 2 entries for features (prompt + the success_criteria follow-up).
+- Entries are append-only — `/release start` and `/feature start` MAY append follow-up resolutions but MUST NOT modify or delete prior entries.
+- Downstream agents (research, feature-breakdown, plan) receive `intent_qa` as a structured input alongside their existing fields. They use it to weight scope, prioritize gaps, and frame open questions — see each agent's Input section for usage rules.
+
+> **Note on agent model selection in workflows:** Workflow pseudocode shows `Task(subagent_type: "general-purpose", model: config.agents.X)` for illustration. The Claude Code `Task` tool does not accept a `model` parameter directly; workflows map `config.yaml` `agents.{role}` (bare names like `opus`, `sonnet`, `haiku`) to the appropriate spawning mechanism. The intent is: "spawn this role with the configured model from config.yaml." **Bare-name → spawning mechanism is orchestrator-implementation-defined:** the orchestrator is responsible for selecting the correct `subagent_type` (or equivalent) for the configured model tier — workflows do not enforce a specific mapping. Acceptable approaches include (a) using `general-purpose` and relying on the host's per-call model override, (b) selecting a model-specific subagent_type if the host exposes one, or (c) using the `Skill` tool to delegate to a model-specific skill. Workflows simply read the bare name from `config.yaml` and pass it to the orchestrator's spawning helper.
 
 ## Conventions
 

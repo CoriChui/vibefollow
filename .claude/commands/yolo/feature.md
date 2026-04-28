@@ -1,7 +1,7 @@
 ---
 name: yolo:feature
 description: Manage features within releases
-argument-hint: "[start|plan|verify|complete|status|add] [args] [--prompt] [--amend] [subcommand-specific flags]"
+argument-hint: "[start|plan|verify|complete|status|add] [args] [--prompt] [--amend] [--auto|--interactive|--yes] [--brief|--thorough] [subcommand-specific flags]"
 allowed-tools:
   - Read
   - Write
@@ -21,6 +21,11 @@ allowed-tools:
   - TaskGet
   - SendMessage
   - TeamDelete
+# Note: `Skill` is intentionally omitted from this command's allowed-tools.
+# /yolo:feature does NOT invoke other slash commands. It IS invoked by
+# /yolo:release run via the Skill tool from .claude/commands/yolo/release.md
+# (where Skill is properly declared). Do NOT add Skill here "for symmetry" —
+# it would broaden this command's privileges without need.
 ---
 
 <objective>
@@ -72,6 +77,17 @@ Parse flags:
   - `--force` on `verify`: bypass `hook_gate_failed` guard.
   - `--force` on `start`: bypass missing dependency checks.
   - `--force` on `plan`: override researching-recency check.
+
+## Mode Flags (apply to all subcommands)
+
+- `--auto` → run without approval prompts or exploratory Q&A; hard-error gates still error
+- `--interactive` → force interactive Q&A (3+ questions on `add`) even if config says otherwise
+- `--yes` → auto-confirm approval prompts but still print summaries; no exploratory Q&A
+- `--brief` → in interactive mode on `/feature add`, force the `tiny` tier (2 questions). Ignored on other subcommands.
+- `--thorough` → in interactive mode on `/feature add`, force the `huge` tier (6-7 questions). Ignored elsewhere.
+- (no flag) → use `workspace/config.yaml` `ux.mode` (default `interactive`); question count picked by size heuristic.
+
+Mode resolution and the full per-mode behavior table live in `.claude/yolo/spec.md` § "User-Approval Modes".
 
 Read `.claude/yolo/workflows/feature.md` and follow the matching subcommand section.
 

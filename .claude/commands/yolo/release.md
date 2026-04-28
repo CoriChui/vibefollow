@@ -1,7 +1,7 @@
 ---
 name: yolo:release
 description: Create and manage releases (major feature sets)
-argument-hint: "[new|start|run|status|end] [args] [--from] [--prompt]"
+argument-hint: "[new|start|run|status|end] [args] [--from] [--prompt] [--auto|--interactive|--yes] [--brief|--thorough]"
 allowed-tools:
   - Read
   - Write
@@ -46,6 +46,17 @@ Arguments: $ARGUMENTS
 - `status [id]` → Show release state (default if empty)
 - `end [id]` → Complete active release
 - **else** → Error: "Unknown subcommand '{arg}'. Run `/yolo:help` for usage."
+
+## Mode Flags (apply to all subcommands)
+
+- `--auto` → run without approval prompts or exploratory Q&A; hard-error gates still error
+- `--interactive` → force interactive Q&A (5+ questions on `new`, follow-ups on `start`) even if config says otherwise
+- `--yes` → auto-confirm approval prompts but still print summaries; no exploratory Q&A
+- `--brief` → in interactive mode on `/release new`, force the `tiny` tier (3 questions). Ignored on other subcommands and other modes.
+- `--thorough` → in interactive mode on `/release new`, force the `huge` tier (9-10 questions). Ignored elsewhere.
+- (no flag) → use `workspace/config.yaml` `ux.mode` (default `interactive`); question count picked by size heuristic.
+
+Mode resolution and the full per-mode behavior table live in `.claude/yolo/spec.md` § "User-Approval Modes".
 
 Read `.claude/yolo/workflows/release.md` and follow the matching subcommand section.
 

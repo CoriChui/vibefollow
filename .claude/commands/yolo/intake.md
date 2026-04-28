@@ -1,7 +1,7 @@
 ---
 name: yolo:intake
 description: Capture and manage auxiliary intake materials from 26 source types
-argument-hint: "[capture|add|list|status] [args] [--raw|--as|--release|--prompt]"
+argument-hint: "[capture|add|list|status] [args] [--raw|--as|--release|--prompt] [--auto|--yes]"
 allowed-tools:
   - Read
   - Write
@@ -53,6 +53,19 @@ Parse flags:
 - `--release <id>` or `-r` → Override focused release
 - `--as <name>` → Name for the intake source (for `add` subcommand)
 - `--prompt "<text>"` → Custom instructions for capture/extraction
+
+## Mode Flags
+
+- `--auto` → run without preview/confirmation prompts (sets the existing `batch_capture: true` / `batch_add: true` bypass internally); hard-error gates still error (release locked, intake limit exceeded, secret-bearing source with --raw)
+- `--yes` → auto-confirm preview prompts but still print summaries
+- `--interactive` → intentionally NOT advertised in argument-hint because intake has no exploratory Q&A — the source/url/path arguments already specify what to capture. The flag is silently accepted and treated as equivalent to the default (preview + confirm); it does not enable any additional questioning.
+- (no flag) → use `workspace/config.yaml` `ux.mode` (default `interactive`)
+
+Intake does NOT have an exploratory Q&A phase — the source/url/path arguments already specify what to capture. `interactive` and `guided` behave identically here (preview + confirm before fetch).
+
+## MCP tool authorization
+
+This command's `allowed-tools` does NOT explicitly list `mcp__*` patterns. MCP tools (figma, notionApi, linear, slack, notebooklm, atlassian) are authorized via wildcard entries in `.claude/settings.json` `permissions.allow`, which is additive to per-command `allowed-tools` per spec.md "Tool Permission Layering". If you add a new MCP-backed source that uses an MCP server NOT already in `settings.json`, also add the new `mcp__<server>__*` pattern to `settings.json` — declaring it here without settings.json coverage will trigger permission prompts in automated flows.
 
 Read `.claude/yolo/workflows/intake.md` and follow the matching subcommand section.
 

@@ -37,9 +37,17 @@ Arguments: $ARGUMENTS
 2. Get question from $ARGUMENTS or ask user
 3. Gather codebase context: use Glob and Grep to find files relevant to the question, then Read key files to build a markdown context summary
 4. Ensure `workspace/decisions/` directory exists (create with `mkdir -p` if missing)
-5. Spawn decide agent via Task tool (model from `workspace/config.yaml` `agents.decide`) with the question and the gathered codebase context
+5. Spawn decide agent via Task tool (model from `workspace/config.yaml` `agents.decide`) with the question and the gathered codebase context. **Note on optional agent inputs:** the decide agent declares optional inputs `options`, `constraints`, `priority`, and `additional_context` in its prompt (see `.claude/yolo/agents/decide.md`). This command does NOT currently populate these — the agent will discover options from context, default `priority` to `quality`, and run without explicit constraints or extra files. If you need to pass them, extend this command's argument parser to accept dedicated flags (e.g., `--options A,B,C`, `--priority security`, `--read path/to/file.md`); ad-hoc embedding of these in the question text is acceptable but the agent treats free-text mentions as soft hints rather than authoritative inputs.
 
 ## Post-Agent Orchestrator Steps
+
+5a. **Validate agent output:** Parse the agent's structured YAML. **If the output contains a top-level `error` field instead of `slug`** (the agent emits this when the question yields no valid kebab-case slug — see `.claude/yolo/agents/decide.md` Output section), surface the error to the user via AskUserQuestion:
+   > "The decide agent could not derive a valid slug from your question: `{error}`.
+   > Options: `Rephrase` (provide a new question) / `Cancel`."
+   > — On `Rephrase`: prompt for a new question and re-spawn the agent (return to step 5).
+   > — On `Cancel`: exit without writing any files or mutating state.yaml.
+
+   Do NOT write a decision file when `error` is present — that would persist a malformed/empty record. Also reject if `slug` is present but does not match the documented regex (`^[a-z0-9]+(-[a-z0-9]+)*$`) — the agent is expected to enforce this, but the orchestrator validates defensively before writing.
 
 6. **Overwrite check:** Before writing, test whether `workspace/decisions/{slug}.md` already exists. If it does, prompt via AskUserQuestion:
    > "A decision already exists at `workspace/decisions/{slug}.md` (titled '{existing_title}', decided `{existing_decision}`). Overwriting will replace the prior decision record.
