@@ -7,6 +7,7 @@ import { Test, TestingModule } from '@nestjs/testing';
 import { DateTime } from 'luxon';
 import { DraftsDeadlineProcessor } from './drafts-deadline.processor.js';
 import { PrismaService } from '../../database/prisma.service.js';
+import { ClockService } from '../../common/clock/clock.service.js';
 import { DRAFTS_DEADLINE_JOB_NAME } from './drafts-deadline.constants.js';
 
 // Fixed test clock.
@@ -55,6 +56,8 @@ describe('DraftsDeadlineProcessor', () => {
   let processor: DraftsDeadlineProcessor;
   let prisma: ReturnType<typeof makePrismaMock>;
 
+  let clock: ClockService;
+
   beforeEach(async () => {
     jest.useFakeTimers();
     jest.setSystemTime(FIXED_NOW);
@@ -63,13 +66,21 @@ describe('DraftsDeadlineProcessor', () => {
     prisma = makePrismaMock();
 
     const module: TestingModule = await Test.createTestingModule({
-      providers: [DraftsDeadlineProcessor, { provide: PrismaService, useValue: prisma }],
+      providers: [
+        DraftsDeadlineProcessor,
+        ClockService,
+        { provide: PrismaService, useValue: prisma },
+      ],
     }).compile();
 
     processor = module.get<DraftsDeadlineProcessor>(DraftsDeadlineProcessor);
+    clock = module.get<ClockService>(ClockService);
+    // Freeze the clock to FIXED_NOW for deterministic tests.
+    clock.setSystemTime(DateTime.fromJSDate(FIXED_NOW, { zone: 'UTC' }));
   });
 
   afterEach(() => {
+    clock.setSystemTime(null);
     jest.useRealTimers();
   });
 

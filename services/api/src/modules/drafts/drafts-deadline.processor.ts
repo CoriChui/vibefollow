@@ -30,10 +30,10 @@
 import { Logger } from '@nestjs/common';
 import { Processor, WorkerHost } from '@nestjs/bullmq';
 import { Job } from 'bullmq';
-import { DateTime } from 'luxon';
 import { Prisma } from '@prisma/client';
 import { QueueName } from '../../queues/queue-names.js';
 import { PrismaService } from '../../database/prisma.service.js';
+import { ClockService } from '../../common/clock/clock.service.js';
 import { DRAFTS_DEADLINE_JOB_NAME } from './drafts-deadline.constants.js';
 import { combineQuietHours } from './quiet-hours.combiner.js';
 
@@ -58,7 +58,10 @@ interface ProjectTickResult {
 export class DraftsDeadlineProcessor extends WorkerHost {
   private readonly logger = new Logger(DraftsDeadlineProcessor.name);
 
-  constructor(private readonly prisma: PrismaService) {
+  constructor(
+    private readonly prisma: PrismaService,
+    private readonly clock: ClockService,
+  ) {
     super();
   }
 
@@ -98,7 +101,7 @@ export class DraftsDeadlineProcessor extends WorkerHost {
   }
 
   private async processProject(projectId: string, projectTz: string): Promise<ProjectTickResult> {
-    const now = DateTime.utc();
+    const now = this.clock.nowUtc();
     const result: ProjectTickResult = {
       projectId,
       sent: 0,

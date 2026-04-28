@@ -21,6 +21,7 @@
 import { Module } from '@nestjs/common';
 import { BullModule } from '@nestjs/bullmq';
 import { PrismaModule } from '../../database/prisma.module.js';
+import { ClockService } from '../../common/clock/clock.service.js';
 import { QueueName } from '../../queues/queue-names.js';
 import { DraftsDeadlineScheduler } from './drafts-deadline.scheduler.js';
 import { DraftsDeadlineProcessor } from './drafts-deadline.processor.js';
@@ -29,8 +30,8 @@ import { DraftsController, DraftsListController } from './drafts.controller.js';
 
 @Module({
   imports: [PrismaModule, BullModule.registerQueue({ name: QueueName.DraftsDeadline })],
-  providers: [DraftsDeadlineScheduler, DraftsDeadlineProcessor, DraftActionsService],
+  providers: [ClockService, DraftsDeadlineScheduler, DraftsDeadlineProcessor, DraftActionsService],
   controllers: [DraftsListController, DraftsController],
-  exports: [DraftActionsService],
+  exports: [DraftActionsService, ClockService],
 })
 export class DraftsModule {}
