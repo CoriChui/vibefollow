@@ -3,10 +3,10 @@ name: reply-handling
 title: 'Inbound Reply Parsing + Tone Analysis + Auto-Pause'
 release: '2026-04-24-foundations'
 created_at: 2026-04-25T15:00:00Z
-updated_at: 2026-04-28T16:25:00Z
-status: verifying
+updated_at: 2026-04-28T16:35:00Z
+status: completed
 started_at: 2026-04-28T14:35:00Z
-completed_at: null
+completed_at: 2026-04-28T16:35:00Z
 bypass_reason: null
 bypass_from_status: null
 run_failure_count: 0

@@ -1,7 +1,7 @@
-updated_at: 2026-04-28T16:25:00Z
+updated_at: 2026-04-28T16:35:00Z
 focus:
   release: '2026-04-24-foundations'
-  feature: '09-reply-handling'
+  feature: null
 releases:
   - id: '2026-04-24-foundations'
     slug: 'foundations'
@@ -11,10 +11,10 @@ releases:
       locked: false
     progress:
       features_total: 11
-      features_completed: 8
-      percentage: 72.73
+      features_completed: 9
+      percentage: 81.82
 session:
   run_active: false
   run_started_at: null
-  last_action: 'Hook gate passed for feature 09-reply-handling. Transitioning to verifying.'
-  resume: 'Phase 5 (verify) for feature 09-reply-handling. Resume with /yolo:feature start 09.'
+  last_action: 'Feature 09-reply-handling completed and merged into main (6eccfc4); 9/11 features done'
+  resume: 'Next pending feature: 10-onboarding-and-dashboard. Run /yolo:feature start 10 or /yolo:release run.'
