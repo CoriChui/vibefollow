@@ -274,14 +274,18 @@ enum TriggerRuleRunStatus {
 
 /// Project-level AI engine settings (one row per project).
 model Setting {
-  id                String          @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
-  projectId         String          @unique @map("project_id") @db.Uuid
-  frequencyPreset   FrequencyPreset @default(balanced) @map("frequency_preset")
-  deadlineHours     Int             @default(24) @map("deadline_hours")
-  quietHoursStart   Int             @default(22) @map("quiet_hours_start")
-  quietHoursEnd     Int             @default(8) @map("quiet_hours_end")
-  createdAt         DateTime        @default(now()) @map("created_at") @db.Timestamptz
-  updatedAt         DateTime        @updatedAt @map("updated_at") @db.Timestamptz
+  id                         String          @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  projectId                  String          @unique @map("project_id") @db.Uuid
+  frequencyPreset            FrequencyPreset @default(balanced) @map("frequency_preset")
+  deadlineHours              Int             @default(3) @map("deadline_hours")
+  quietHoursStart            Int             @default(22) @map("quiet_hours_start")
+  quietHoursEnd              Int             @default(8) @map("quiet_hours_end")
+  autoSendEnabled            Boolean         @default(true) @map("auto_send_enabled")
+  fromAddress                String?         @map("from_address")
+  replyTo                    String?         @map("reply_to")
+  smtpCredentialsEncrypted   Bytes?          @map("smtp_credentials_encrypted")
+  createdAt                  DateTime        @default(now()) @map("created_at") @db.Timestamptz
+  updatedAt                  DateTime        @updatedAt @map("updated_at") @db.Timestamptz
 
   project Project @relation(fields: [projectId], references: [id], onDelete: Cascade)
 
