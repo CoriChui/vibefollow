@@ -105,7 +105,8 @@ const descriptions: Record<string, string> = {
     'Confidence score below which a draft is escalated to human review',
   AI_ENGINE_MIN_RECENT_INACTIVE_HOURS:
     'Minimum hours since last event before a user is eligible for a draft',
-  METERING_NIGHTLY_CRON: 'Cron expression for the nightly metering recompute job (default: 3 AM UTC)',
+  METERING_NIGHTLY_CRON:
+    'Cron expression for the nightly metering recompute job (default: 3 AM UTC)',
 };
 
 function describeField(key: string, field: z.ZodTypeAny): SchemaEntry {

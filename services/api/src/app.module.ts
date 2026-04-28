@@ -27,6 +27,7 @@ import { IdempotencyModule } from './common/idempotency/idempotency.module.js';
 import { EmailSendingModule } from './modules/email-sending/email-sending.module.js';
 import { ReplyHandlingModule } from './modules/reply-handling/reply-handling.module.js';
 import { MeteringModule } from './modules/metering/metering.module.js';
+import { SettingsModule } from './modules/settings/settings.module.js';
 
 @Module({
   imports: [
@@ -55,6 +56,7 @@ import { MeteringModule } from './modules/metering/metering.module.js';
     EmailSendingModule,
     ReplyHandlingModule,
     MeteringModule,
+    SettingsModule,
   ],
   providers: [
     EnvelopeInterceptor,

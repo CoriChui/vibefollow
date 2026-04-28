@@ -374,6 +374,44 @@ function makeMockPrisma() {
       findFirst: jest.fn((opts: { where: { id: string; projectId: string } }) =>
         findFirstTrackedUser(opts),
       ),
+      findMany: jest.fn(
+        (opts: {
+          where: { projectId: string; lifecycleStage?: string; email?: { contains: string } };
+          skip?: number;
+          take?: number;
+        }) => {
+          let rows = Array.from(trackedUserStore.values()).filter(
+            (u) => u.projectId === opts.where.projectId,
+          );
+          if (opts.where.lifecycleStage) {
+            rows = rows.filter((u) => u.lifecycleStage === opts.where.lifecycleStage);
+          }
+          if (opts.where.email?.contains) {
+            const search = opts.where.email.contains.toLowerCase();
+            rows = rows.filter((u) => u.email?.toLowerCase().includes(search));
+          }
+          const skip = opts.skip ?? 0;
+          const take = opts.take ?? 50;
+          return Promise.resolve(rows.slice(skip, skip + take));
+        },
+      ),
+      count: jest.fn(
+        (opts: {
+          where: { projectId: string; lifecycleStage?: string; email?: { contains: string } };
+        }) => {
+          let rows = Array.from(trackedUserStore.values()).filter(
+            (u) => u.projectId === opts.where.projectId,
+          );
+          if (opts.where.lifecycleStage) {
+            rows = rows.filter((u) => u.lifecycleStage === opts.where.lifecycleStage);
+          }
+          if (opts.where.email?.contains) {
+            const search = opts.where.email.contains.toLowerCase();
+            rows = rows.filter((u) => u.email?.toLowerCase().includes(search));
+          }
+          return Promise.resolve(rows.length);
+        },
+      ),
     },
     event: {
       groupBy: jest.fn(
@@ -516,6 +554,44 @@ describe('TrackedUsers profile (e2e)', () => {
     );
     mockPrisma.trackedUser.findFirst.mockImplementation(
       (opts: { where: { id: string; projectId: string } }) => findFirstTrackedUser(opts),
+    );
+    mockPrisma.trackedUser.findMany.mockImplementation(
+      (opts: {
+        where: { projectId: string; lifecycleStage?: string; email?: { contains: string } };
+        skip?: number;
+        take?: number;
+      }) => {
+        let rows = Array.from(trackedUserStore.values()).filter(
+          (u) => u.projectId === opts.where.projectId,
+        );
+        if (opts.where.lifecycleStage) {
+          rows = rows.filter((u) => u.lifecycleStage === opts.where.lifecycleStage);
+        }
+        if (opts.where.email?.contains) {
+          const search = opts.where.email.contains.toLowerCase();
+          rows = rows.filter((u) => u.email?.toLowerCase().includes(search));
+        }
+        const skip = opts.skip ?? 0;
+        const take = opts.take ?? 50;
+        return Promise.resolve(rows.slice(skip, skip + take));
+      },
+    );
+    mockPrisma.trackedUser.count.mockImplementation(
+      (opts: {
+        where: { projectId: string; lifecycleStage?: string; email?: { contains: string } };
+      }) => {
+        let rows = Array.from(trackedUserStore.values()).filter(
+          (u) => u.projectId === opts.where.projectId,
+        );
+        if (opts.where.lifecycleStage) {
+          rows = rows.filter((u) => u.lifecycleStage === opts.where.lifecycleStage);
+        }
+        if (opts.where.email?.contains) {
+          const search = opts.where.email.contains.toLowerCase();
+          rows = rows.filter((u) => u.email?.toLowerCase().includes(search));
+        }
+        return Promise.resolve(rows.length);
+      },
     );
     mockPrisma.event.groupBy.mockImplementation(
       (opts: {
@@ -757,6 +833,121 @@ describe('TrackedUsers profile (e2e)', () => {
       expect(body.data.keyActionsMissing).toHaveLength(1);
       expect(body.data.keyActionsMissing[0]).toHaveProperty('name', 'Purchase');
       expect(body.data.keyActionsMissing[0]).toHaveProperty('satisfied', false);
+    });
+  });
+
+  // ── GET /api/projects/:projectId/tracked-users (list) ─────────────────────
+
+  describe('GET /api/projects/:projectId/tracked-users', () => {
+    it('returns 200 with paginated envelope', async () => {
+      const founder = seedFounder({ email: 'f@test.com' });
+      const project = seedProject({ founderId: founder.id, name: 'P', timezone: 'UTC' });
+      seedTrackedUser({ projectId: project.id, externalUserId: 'ext-1', email: 'a@example.com' });
+      seedTrackedUser({ projectId: project.id, externalUserId: 'ext-2', email: 'b@example.com' });
+
+      const token = issueToken(jwtService, founder.id);
+      const server = app.getHttpServer() as Server;
+
+      const res = await request(server)
+        .get(`/api/projects/${project.id}/tracked-users`)
+        .set('Authorization', `Bearer ${token}`)
+        .expect(200);
+
+      const body = res.body as {
+        data: unknown[];
+        meta: { pagination: { total: number; offset: number; limit: number } };
+      };
+      expect(body.data).toHaveLength(2);
+      expect(body.meta.pagination.total).toBe(2);
+      expect(body.meta.pagination.offset).toBe(0);
+      expect(body.meta.pagination.limit).toBe(50);
+    });
+
+    it('returns 401 without auth token', async () => {
+      const founder = seedFounder({ email: 'f@test.com' });
+      const project = seedProject({ founderId: founder.id, name: 'P', timezone: 'UTC' });
+      const server = app.getHttpServer() as Server;
+
+      await request(server).get(`/api/projects/${project.id}/tracked-users`).expect(401);
+    });
+
+    it('returns 404 for cross-founder access', async () => {
+      const founderA = seedFounder({ email: 'a@test.com' });
+      const founderB = seedFounder({ email: 'b@test.com' });
+      const projectB = seedProject({ founderId: founderB.id, name: 'B', timezone: 'UTC' });
+
+      const tokenA = issueToken(jwtService, founderA.id);
+      const server = app.getHttpServer() as Server;
+
+      await request(server)
+        .get(`/api/projects/${projectB.id}/tracked-users`)
+        .set('Authorization', `Bearer ${tokenA}`)
+        .expect(404);
+    });
+
+    it('filters by lifecycleStage', async () => {
+      const founder = seedFounder({ email: 'f@test.com' });
+      const project = seedProject({ founderId: founder.id, name: 'P', timezone: 'UTC' });
+      seedTrackedUser({
+        projectId: project.id,
+        externalUserId: 'ext-1',
+        lifecycleStage: 'activated',
+      });
+      seedTrackedUser({
+        projectId: project.id,
+        externalUserId: 'ext-2',
+        lifecycleStage: 'churned',
+      });
+
+      const token = issueToken(jwtService, founder.id);
+      const server = app.getHttpServer() as Server;
+
+      const res = await request(server)
+        .get(`/api/projects/${project.id}/tracked-users?lifecycleStage=activated`)
+        .set('Authorization', `Bearer ${token}`)
+        .expect(200);
+
+      const body = res.body as { data: unknown[]; meta: { pagination: { total: number } } };
+      expect(body.data).toHaveLength(1);
+      expect(body.meta.pagination.total).toBe(1);
+    });
+
+    it('returns 400 for invalid lifecycleStage', async () => {
+      const founder = seedFounder({ email: 'f@test.com' });
+      const project = seedProject({ founderId: founder.id, name: 'P', timezone: 'UTC' });
+
+      const token = issueToken(jwtService, founder.id);
+      const server = app.getHttpServer() as Server;
+
+      await request(server)
+        .get(`/api/projects/${project.id}/tracked-users?lifecycleStage=invalid_stage`)
+        .set('Authorization', `Bearer ${token}`)
+        .expect(400);
+    });
+
+    it('supports pagination via offset and limit', async () => {
+      const founder = seedFounder({ email: 'f@test.com' });
+      const project = seedProject({ founderId: founder.id, name: 'P', timezone: 'UTC' });
+      for (let i = 0; i < 5; i++) {
+        seedTrackedUser({ projectId: project.id, externalUserId: `ext-${i}` });
+      }
+
+      const token = issueToken(jwtService, founder.id);
+      const server = app.getHttpServer() as Server;
+
+      const res = await request(server)
+        .get(`/api/projects/${project.id}/tracked-users?offset=2&limit=2`)
+        .set('Authorization', `Bearer ${token}`)
+        .expect(200);
+
+      const body = res.body as {
+        data: unknown[];
+        meta: { pagination: { total: number; offset: number; limit: number } };
+      };
+      expect(body.data).toHaveLength(2);
+      expect(body.meta.pagination.total).toBe(5);
+      expect(body.meta.pagination.offset).toBe(2);
+      expect(body.meta.pagination.limit).toBe(2);
     });
   });
 });

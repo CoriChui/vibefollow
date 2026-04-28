@@ -3,6 +3,7 @@ import { NotFoundException } from '@nestjs/common';
 import { TrackedUsersController } from './tracked-users.controller.js';
 import { ProjectsService } from '../projects/projects.service.js';
 import { LifecycleService } from '../lifecycle/lifecycle.service.js';
+import { TrackedUsersService } from './tracked-users.service.js';
 import type { TrackedUserProfile } from '../lifecycle/lifecycle.types.js';
 
 describe('TrackedUsersController', () => {
@@ -43,6 +44,12 @@ describe('TrackedUsersController', () => {
           provide: LifecycleService,
           useValue: {
             buildProfile: jest.fn(),
+          },
+        },
+        {
+          provide: TrackedUsersService,
+          useValue: {
+            listForProject: jest.fn(),
           },
         },
       ],
