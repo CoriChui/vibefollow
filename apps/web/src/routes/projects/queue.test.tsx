@@ -1,5 +1,6 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { render, screen, waitFor, act } from '@testing-library/react';
+import { MemoryRouter } from 'react-router';
 import userEvent from '@testing-library/user-event';
 import type { Draft } from '@/lib/drafts-client';
 
@@ -120,7 +121,11 @@ describe('Queue route', () => {
       const draft = makeDraft('d1', 'pending', { deadlineAt: '2025-06-01T13:00:00Z' });
       vi.mocked(draftsClientMock.listDrafts).mockResolvedValue(makeListResponse([draft]));
 
-      render(<Queue />);
+      render(
+        <MemoryRouter>
+          <Queue />
+        </MemoryRouter>,
+      );
 
       // Flush the async fetch without using setTimeout (fake timer compat)
       await act(async () => {
@@ -144,7 +149,11 @@ describe('Queue route', () => {
       const draft = makeDraft('d1', 'pending', { deadlineAt: '2025-06-01T11:00:00Z' });
       vi.mocked(draftsClientMock.listDrafts).mockResolvedValue(makeListResponse([draft]));
 
-      render(<Queue />);
+      render(
+        <MemoryRouter>
+          <Queue />
+        </MemoryRouter>,
+      );
 
       await act(async () => {
         await flushMicrotasks();
@@ -171,7 +180,11 @@ describe('Queue route', () => {
       );
       vi.mocked(draftsClientMock.listDrafts).mockResolvedValue(makeListResponse([...drafts]));
 
-      render(<Queue />);
+      render(
+        <MemoryRouter>
+          <Queue />
+        </MemoryRouter>,
+      );
 
       await waitFor(() => {
         for (const status of allStatuses) {
@@ -208,7 +221,11 @@ describe('Queue route', () => {
       vi.mocked(draftsClientMock.listDrafts).mockResolvedValue(makeListResponse([draft]));
       vi.mocked(draftsClientMock.approveDraft).mockResolvedValue(approvedDraft);
 
-      render(<Queue />);
+      render(
+        <MemoryRouter>
+          <Queue />
+        </MemoryRouter>,
+      );
 
       // Wait for drafts to load
       await waitFor(() => {
@@ -237,7 +254,11 @@ describe('Queue route', () => {
       vi.mocked(draftsClientMock.listDrafts).mockResolvedValue(makeListResponse([draft]));
       vi.mocked(draftsClientMock.postponeDraft).mockResolvedValue(postponedDraft);
 
-      render(<Queue />);
+      render(
+        <MemoryRouter>
+          <Queue />
+        </MemoryRouter>,
+      );
 
       await waitFor(() => {
         expect(screen.getByText('Subject for d2')).toBeInTheDocument();
@@ -278,7 +299,11 @@ describe('Queue route', () => {
       vi.mocked(draftsClientMock.listDrafts).mockResolvedValue(makeListResponse([draft]));
       vi.mocked(draftsClientMock.skipDraft).mockResolvedValue(skippedDraft);
 
-      render(<Queue />);
+      render(
+        <MemoryRouter>
+          <Queue />
+        </MemoryRouter>,
+      );
 
       await waitFor(() => {
         expect(screen.getByText('Subject for d3')).toBeInTheDocument();
@@ -311,7 +336,11 @@ describe('Queue route', () => {
     it('shows error message when no project is selected', async () => {
       _localStorageMock.clear(); // Remove the projectId
 
-      render(<Queue />);
+      render(
+        <MemoryRouter>
+          <Queue />
+        </MemoryRouter>,
+      );
 
       await waitFor(() => {
         expect(screen.getByText(/no active project selected/i)).toBeInTheDocument();
@@ -321,7 +350,11 @@ describe('Queue route', () => {
     it('shows empty state when no drafts returned', async () => {
       vi.mocked(draftsClientMock.listDrafts).mockResolvedValue(makeListResponse([]));
 
-      render(<Queue />);
+      render(
+        <MemoryRouter>
+          <Queue />
+        </MemoryRouter>,
+      );
 
       await waitFor(() => {
         expect(screen.getByText(/no pending drafts/i)).toBeInTheDocument();
@@ -333,7 +366,11 @@ describe('Queue route', () => {
       const draft = makeDraft('d4', 'pending');
       vi.mocked(draftsClientMock.listDrafts).mockResolvedValue(makeListResponse([draft]));
 
-      render(<Queue />);
+      render(
+        <MemoryRouter>
+          <Queue />
+        </MemoryRouter>,
+      );
 
       // Flush initial fetch using microtask-only approach
       await act(async () => {

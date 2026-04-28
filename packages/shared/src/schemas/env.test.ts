@@ -44,6 +44,51 @@ describe('parseEnv', () => {
     expect(() => parseEnv(raw)).toThrow(/NODE_ENV/);
   });
 
+  describe('POSTMARK_INBOUND_USER / POSTMARK_INBOUND_PASS', () => {
+    const prodBase: Record<string, unknown> = {
+      ...validEnv,
+      NODE_ENV: 'production',
+      POSTMARK_SERVER_TOKEN: 'pm-token',
+      POSTMARK_WEBHOOK_USER: 'webhook-user',
+      POSTMARK_WEBHOOK_PASS: 'webhook-pass-secure',
+      POSTMARK_INBOUND_USER: 'inbound-user',
+      POSTMARK_INBOUND_PASS: 'inbound-pass-secure',
+      EMAIL_FROM_FALLBACK: 'noreply@example.com',
+      UNSUBSCRIBE_HMAC_SECRET: 'a-very-long-hmac-secret-min-32-chars-long',
+      UNSUBSCRIBE_PUBLIC_URL_BASE: 'https://example.com',
+    };
+
+    it('passes in production when both POSTMARK_INBOUND_USER and POSTMARK_INBOUND_PASS are set', () => {
+      const env = parseEnv(prodBase);
+      expect(env.POSTMARK_INBOUND_USER).toBe('inbound-user');
+      expect(env.POSTMARK_INBOUND_PASS).toBe('inbound-pass-secure');
+    });
+
+    it('fails in production when POSTMARK_INBOUND_USER is missing', () => {
+      const raw = { ...prodBase };
+      delete raw.POSTMARK_INBOUND_USER;
+      expect(() => parseEnv(raw)).toThrow(/POSTMARK_INBOUND_USER/);
+    });
+
+    it('fails in production when POSTMARK_INBOUND_PASS is missing', () => {
+      const raw = { ...prodBase };
+      delete raw.POSTMARK_INBOUND_PASS;
+      expect(() => parseEnv(raw)).toThrow(/POSTMARK_INBOUND_PASS/);
+    });
+
+    it('is optional in development (no error when both are absent)', () => {
+      const env = parseEnv({ ...validEnv, NODE_ENV: 'development' });
+      expect(env.POSTMARK_INBOUND_USER).toBeUndefined();
+      expect(env.POSTMARK_INBOUND_PASS).toBeUndefined();
+    });
+
+    it('is optional in test environment (no error when both are absent)', () => {
+      const env = parseEnv({ ...validEnv, NODE_ENV: 'test' });
+      expect(env.POSTMARK_INBOUND_USER).toBeUndefined();
+      expect(env.POSTMARK_INBOUND_PASS).toBeUndefined();
+    });
+  });
+
   describe('knowledge-base env vars', () => {
     it('applies correct defaults for all KB vars when absent', () => {
       const env = parseEnv(validEnv);

@@ -218,6 +218,16 @@ export class SendOrchestrator {
       throw err;
     }
 
+    // ── 9. Persist provider message ID (best-effort, non-retryable) ──────
+    try {
+      await this.logRepo.updateProviderMessageId(logId!, sendResult.messageId);
+    } catch (updateErr) {
+      this.logger.warn(
+        { draftId, logId: logId!, messageId: sendResult.messageId, updateErr },
+        'Failed to persist providerMessageId on EmailSendLog — email was sent; send is NOT retried',
+      );
+    }
+
     this.logger.log({ draftId, messageId: sendResult.messageId }, 'Email sent successfully');
     return { skipped: false, messageId: sendResult.messageId };
   }

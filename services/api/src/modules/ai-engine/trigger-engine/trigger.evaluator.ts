@@ -65,6 +65,7 @@ export class TriggerEvaluator {
             traits: true,
             lastEventAt: true,
             manuallyDisabled: true,
+            negativelyRepliedAt: true,
           },
         });
 
@@ -76,6 +77,7 @@ export class TriggerEvaluator {
           traits: trackedUser.traits as Record<string, unknown>,
           lastEventAt: trackedUser.lastEventAt,
           manuallyDisabled: trackedUser.manuallyDisabled,
+          negativelyRepliedAt: trackedUser.negativelyRepliedAt,
         };
 
         // Apply do-not-send gate.

@@ -4,4 +4,10 @@ module.exports = {
   testEnvironment: 'node',
   testMatch: ['**/*.test.ts', '**/*.spec.ts'],
   globalSetup: './jest.setup.cjs',
+  moduleNameMapper: {
+    // Remap .js imports to the TypeScript source so Jest can resolve them.
+    // Required because tsconfig uses "module": "NodeNext" which mandates
+    // explicit .js extensions in import paths.
+    '^(\\.{1,2}/.*)\\.js$': '$1',
+  },
 };

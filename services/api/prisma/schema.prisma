@@ -85,6 +85,7 @@ model Project {
   triggerRuleRuns  TriggerRuleRun[]
   emailSendLogs    EmailSendLog[]
   suppressions     Suppression[]
+  replies          Reply[]
 
   @@index([founderId])
   @@map("projects")
@@ -120,10 +121,13 @@ model TrackedUser {
   updatedAt        DateTime       @updatedAt @map("updated_at") @db.Timestamptz
   lastEventAt      DateTime?      @map("last_event_at") @db.Timestamptz
 
+  negativelyRepliedAt DateTime? @map("negatively_replied_at") @db.Timestamptz
+
   project Project @relation(fields: [projectId], references: [id], onDelete: Cascade)
   events  Event[]
   drafts  Draft[]
   emailSendLogs EmailSendLog[]
+  replies       Reply[]
 
   @@unique([projectId, externalUserId])
   @@index([projectId, lastEventAt])
@@ -348,6 +352,7 @@ model Draft {
   trackedUser TrackedUser @relation(fields: [trackedUserId], references: [id], onDelete: Cascade)
   editAudits  DraftEditAudit[]
   emailSendLog EmailSendLog?
+  replies      Reply[]
 
   @@index([projectId, status])
   @@index([trackedUserId, createdAt])
@@ -429,4 +434,56 @@ model Suppression {
   @@unique([projectId, emailLower])
   @@index([projectId, createdAt])
   @@map("suppressions")
+}
+
+// ---------------------------------------------------------------------------
+// Reply Handling (feature 09)
+// ---------------------------------------------------------------------------
+
+enum ReplyState {
+  received
+  analysed
+  failed
+
+  @@map("reply_state")
+}
+
+enum ReplyTone {
+  positive
+  neutral
+  negative
+
+  @@map("reply_tone")
+}
+
+/// Inbound reply email received from a tracked user via Postmark inbound webhook.
+model Reply {
+  id                String     @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  projectId         String     @map("project_id") @db.Uuid
+  trackedUserId     String     @map("tracked_user_id") @db.Uuid
+  draftId           String?    @map("draft_id") @db.Uuid
+  providerMessageId String?    @map("provider_message_id")
+  inReplyTo         String?    @map("in_reply_to")
+  references        String?
+  fromEmail         String     @map("from_email")
+  subject           String?
+  bodyText          String     @map("body_text") @db.Text
+  bodyHtml          String?    @map("body_html") @db.Text
+  headersRaw        Json       @map("headers_raw") @db.JsonB
+  state             ReplyState @default(received)
+  tone              ReplyTone?
+  toneReasoning     String?    @map("tone_reasoning") @db.Text
+  analysedAt        DateTime?  @map("analysed_at") @db.Timestamptz
+  receivedAt        DateTime   @map("received_at") @db.Timestamptz
+  createdAt         DateTime   @default(now()) @map("created_at") @db.Timestamptz
+  updatedAt         DateTime   @updatedAt @map("updated_at") @db.Timestamptz
+
+  project     Project     @relation(fields: [projectId], references: [id], onDelete: Cascade)
+  trackedUser TrackedUser @relation(fields: [trackedUserId], references: [id], onDelete: Cascade)
+  draft       Draft?      @relation(fields: [draftId], references: [id], onDelete: SetNull)
+
+  @@index([projectId, receivedAt(sort: Desc)])
+  @@index([trackedUserId, receivedAt(sort: Desc)])
+  @@index([providerMessageId])
+  @@map("replies")
 }

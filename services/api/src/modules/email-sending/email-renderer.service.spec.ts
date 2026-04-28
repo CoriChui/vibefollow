@@ -55,6 +55,7 @@ function makeTrackedUser(): TrackedUser {
     lifecycleStage: 'signed_up',
     engagementScore: 50,
     manuallyDisabled: false,
+    negativelyRepliedAt: null,
     createdAt: new Date(),
     updatedAt: new Date(),
     lastEventAt: null,

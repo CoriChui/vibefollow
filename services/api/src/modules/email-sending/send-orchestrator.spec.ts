@@ -156,6 +156,7 @@ function makeLogRepoMock() {
     createWithinTransaction: jest.fn().mockResolvedValue(makeLogRow()),
     deleteById: jest.fn().mockResolvedValue(undefined),
     findByDraftId: jest.fn().mockResolvedValue(null),
+    updateProviderMessageId: jest.fn().mockResolvedValue(undefined),
   };
 }
 
@@ -248,6 +249,8 @@ describe('SendOrchestrator', () => {
       // Log must be created before draft update, and send must happen after tx.
       expect(callOrder.indexOf('createLog')).toBeLessThan(callOrder.indexOf('updateDraft'));
       expect(callOrder.indexOf('updateDraft')).toBeLessThan(callOrder.indexOf('send'));
+      // providerMessageId must be persisted after a successful send.
+      expect(logRepo.updateProviderMessageId).toHaveBeenCalledWith('log-uuid-1', 'msg-abc');
     });
   });
 
