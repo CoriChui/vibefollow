@@ -1,4 +1,4 @@
-updated_at: 2026-04-29T06:21:18Z
+updated_at: 2026-04-29T06:44:00Z
 focus:
   release: '2026-04-24-foundations'
   feature: '11-markitdown-extraction-sidecar'
@@ -16,5 +16,5 @@ releases:
 session:
   run_active: false
   run_started_at: null
-  last_action: 'Phase 3 task 3/4 (replace-file-extractor-with-sidecar-client) committed in worktree at affa889; api lint + check-types green; 39 unit tests pass; new error code extractor_unavailable introduced for sidecar network/timeout failures'
-  resume: 'Phase 3 task 4/4: dispatch update-onboarding-import-and-e2e (depends_on: replace-file-extractor-with-sidecar-client).'
+  last_action: 'Phase 3 task 4/4 (update-onboarding-import-and-e2e) committed in worktree at 85693b9; 21 e2e tests pass + 6 fetcher unit tests; api lint + check-types green; all 4 tasks complete'
+  resume: 'Phase 4: hook gate. Re-stage feature files in worktree and amend the last commit with hooks enabled to validate pre-commit hooks against the feature changes.'
