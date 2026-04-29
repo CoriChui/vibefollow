@@ -1,4 +1,4 @@
-updated_at: 2026-04-29T06:05:28Z
+updated_at: 2026-04-29T06:21:18Z
 focus:
   release: '2026-04-24-foundations'
   feature: '11-markitdown-extraction-sidecar'
@@ -16,5 +16,5 @@ releases:
 session:
   run_active: false
   run_started_at: null
-  last_action: 'Phase 3 task 2/4 (wire-compose-and-env) committed in worktree at 29c1a4d; lead also fixed pre-existing drift between env.ts and scripts/generate-env-example.ts so .env.example is now complete and lockstep --check passes'
-  resume: 'Phase 3 task 3/4: dispatch replace-file-extractor-with-sidecar-client (depends_on: wire-compose-and-env).'
+  last_action: 'Phase 3 task 3/4 (replace-file-extractor-with-sidecar-client) committed in worktree at affa889; api lint + check-types green; 39 unit tests pass; new error code extractor_unavailable introduced for sidecar network/timeout failures'
+  resume: 'Phase 3 task 4/4: dispatch update-onboarding-import-and-e2e (depends_on: replace-file-extractor-with-sidecar-client).'
