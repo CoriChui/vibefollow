@@ -7,7 +7,7 @@ const STEPS: Array<{ label: string; path: string; number: number }> = [
   { number: 3, label: 'Knowledge', path: '/onboarding/kb' },
   { number: 4, label: 'Key Actions', path: '/onboarding/key-actions' },
   { number: 5, label: 'Frequency', path: '/onboarding/frequency' },
-  { number: 6, label: 'Email & SMTP', path: '/onboarding/email-smtp' },
+  { number: 6, label: 'Email domain', path: '/onboarding/email-domain' },
   { number: 7, label: 'API Key', path: '/onboarding/api-key' },
   { number: 8, label: 'Test Email', path: '/onboarding/test-email' },
 ];

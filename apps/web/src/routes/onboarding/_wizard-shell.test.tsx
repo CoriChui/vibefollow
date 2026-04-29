@@ -70,6 +70,20 @@ describe('WizardShell', () => {
     }
   });
 
+  it('renders "Email domain" as step 6 label', () => {
+    vi.mocked(useWizardStateMock.useWizardState).mockReturnValue(makeWizardState(0));
+
+    render(
+      <MemoryRouter initialEntries={['/onboarding/project']}>
+        <WizardShell />
+      </MemoryRouter>,
+    );
+
+    // Step 6 should be labelled "Email domain" (not "Email & SMTP")
+    expect(screen.getByLabelText('Step 6: Email domain')).toBeInTheDocument();
+    expect(screen.queryByLabelText('Step 6: Email & SMTP')).not.toBeInTheDocument();
+  });
+
   it('highlights the current step with blue styling', () => {
     vi.mocked(useWizardStateMock.useWizardState).mockReturnValue(makeWizardState(1));
 
