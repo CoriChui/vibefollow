@@ -32,6 +32,25 @@ const baseSchema = z.object({
   // Email — at least one must be set in production (enforced via superRefine)
   POSTMARK_SERVER_TOKEN: z.string().optional(),
   POSTMARK_INBOUND_TOKEN: z.string().optional(),
+
+  // Postmark account-level token (Domains + Sender Signatures APIs). Different from POSTMARK_SERVER_TOKEN.
+  POSTMARK_ACCOUNT_TOKEN: z
+    .string()
+    .min(1, 'POSTMARK_ACCOUNT_TOKEN required')
+    .describe(
+      'Account-level Postmark token (Domains + Signatures APIs). Different from POSTMARK_SERVER_TOKEN.',
+    )
+    .optional(),
+
+  // Pre-verified parent domain on operator Postmark account; per-project trial Sender Signatures
+  // created under this (e.g. acme.send.aifollowups.com).
+  POSTMARK_TRIAL_PARENT_DOMAIN: z
+    .string()
+    .min(1)
+    .default('send.aifollowups.com')
+    .describe(
+      'Pre-verified parent domain on operator Postmark account; per-project trial Sender Signatures created under this.',
+    ),
   RESEND_API_KEY: z.string().optional(),
   AWS_ACCESS_KEY_ID: z.string().optional(),
   AWS_SECRET_ACCESS_KEY: z.string().optional(),

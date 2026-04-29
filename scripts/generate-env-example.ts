@@ -29,6 +29,8 @@ const envShape = {
   ENCRYPTION_KEY: z.string().regex(hexKey64),
   POSTMARK_SERVER_TOKEN: z.string().optional(),
   POSTMARK_INBOUND_TOKEN: z.string().optional(),
+  POSTMARK_ACCOUNT_TOKEN: z.string().min(1).optional(),
+  POSTMARK_TRIAL_PARENT_DOMAIN: z.string().min(1).default('send.aifollowups.com'),
   RESEND_API_KEY: z.string().optional(),
   AWS_ACCESS_KEY_ID: z.string().optional(),
   AWS_SECRET_ACCESS_KEY: z.string().optional(),
@@ -88,6 +90,10 @@ const descriptions: Record<string, string> = {
   ENCRYPTION_KEY: '32-byte hex key (64 hex chars) for field encryption',
   POSTMARK_SERVER_TOKEN: 'Postmark server token (optional — one email provider required in prod)',
   POSTMARK_INBOUND_TOKEN: 'Postmark inbound webhook token (optional)',
+  POSTMARK_ACCOUNT_TOKEN:
+    'Account-level Postmark token (Domains + Signatures APIs). Different from POSTMARK_SERVER_TOKEN.',
+  POSTMARK_TRIAL_PARENT_DOMAIN:
+    'Pre-verified parent domain on operator Postmark account; per-project trial Sender Signatures created under this.',
   RESEND_API_KEY: 'Resend API key (optional — one email provider required in prod)',
   AWS_ACCESS_KEY_ID: 'AWS access key for SES (optional — one email provider required in prod)',
   AWS_SECRET_ACCESS_KEY: 'AWS secret access key for SES (optional)',

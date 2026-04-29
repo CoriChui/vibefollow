@@ -152,7 +152,8 @@ export class EmailRendererService {
     };
 
     // ── from address ───────────────────────────────────────────────────────
-    const from = setting?.fromAddress ?? '';
+    // from_address removed in migration 0013; derived from Domain in task email-domains-module-and-sender-swap.
+    const from = '';
 
     // ── metadata for deliverability webhook routing ────────────────────────
     const metadata: Record<string, string> = {

@@ -83,9 +83,8 @@ function makeSetting(): Setting {
     quietHoursStart: 22,
     quietHoursEnd: 8,
     autoSendEnabled: true,
-    fromAddress: 'noreply@myapp.com',
+    // fromAddress and smtpCredentialsEncrypted removed in migration 0013
     replyTo: null,
-    smtpCredentialsEncrypted: null,
     createdAt: new Date(),
     updatedAt: new Date(),
   };

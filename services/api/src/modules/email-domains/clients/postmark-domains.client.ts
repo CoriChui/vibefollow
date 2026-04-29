@@ -1,0 +1,135 @@
+/**
+ * PostmarkDomainsClient — manages Postmark Domain objects at the account level.
+ *
+ * Uses POSTMARK_ACCOUNT_TOKEN (account-level), not the server token.
+ * Methods map to the Postmark Domains API:
+ *   POST   /domains
+ *   GET    /domains/{id}
+ *   PUT    /domains/{id}/verifyDkim  → verifyDomainDKIM in SDK
+ */
+
+import { Injectable, Logger } from '@nestjs/common';
+import { ConfigService } from '@nestjs/config';
+import { AccountClient, Errors } from 'postmark';
+import type { Env } from '@ai-revenue-manager/shared';
+import {
+  PostmarkAuthError,
+  PostmarkClientError,
+  PostmarkNetworkError,
+  PostmarkServerError,
+} from './postmark-error.js';
+
+export interface CreateDomainParams {
+  /** Bare domain name, e.g. `acme.io`. */
+  name: string;
+  /** Optional subdomain for return-path bounce handling, e.g. `pm-bounces.acme.io`. */
+  returnPathDomain?: string;
+}
+
+export interface DomainRecord {
+  /** Postmark numeric Domain ID. */
+  id: number;
+  dkimHost: string;
+  dkimTextValue: string;
+  returnPathCNAMEValue: string;
+  dkimVerified: boolean;
+}
+
+export interface VerifyDkimResult {
+  dkimUpdateStatus: string;
+  dkimVerified: boolean;
+}
+
+@Injectable()
+export class PostmarkDomainsClient {
+  private readonly logger = new Logger(PostmarkDomainsClient.name);
+  private readonly client: AccountClient | null;
+
+  constructor(private readonly config: ConfigService<Env, true>) {
+    const token = this.config.get('POSTMARK_ACCOUNT_TOKEN' as keyof Env, { infer: true });
+    if (!token) {
+      this.logger.warn(
+        'POSTMARK_ACCOUNT_TOKEN is not configured — PostmarkDomainsClient is disabled.',
+      );
+      this.client = null;
+    } else {
+      this.client = new AccountClient(token);
+    }
+  }
+
+  async createDomain(params: CreateDomainParams): Promise<DomainRecord> {
+    this.assertConfigured();
+    try {
+      const res = await this.client!.createDomain({
+        Name: params.name,
+        ReturnPathDomain: params.returnPathDomain,
+      });
+      this.logger.log({ domainId: res.ID, name: params.name }, 'Postmark domain created');
+      return {
+        id: res.ID,
+        dkimHost: res.DKIMHost,
+        dkimTextValue: res.DKIMTextValue,
+        returnPathCNAMEValue: res.ReturnPathDomainCNAMEValue,
+        dkimVerified: res.DKIMVerified,
+      };
+    } catch (err) {
+      throw this.translateError(err);
+    }
+  }
+
+  async getDomain(id: number): Promise<DomainRecord> {
+    this.assertConfigured();
+    try {
+      const res = await this.client!.getDomain(id);
+      return {
+        id: res.ID,
+        dkimHost: res.DKIMHost,
+        dkimTextValue: res.DKIMTextValue,
+        returnPathCNAMEValue: res.ReturnPathDomainCNAMEValue,
+        dkimVerified: res.DKIMVerified,
+      };
+    } catch (err) {
+      throw this.translateError(err);
+    }
+  }
+
+  async verifyDkim(id: number): Promise<VerifyDkimResult> {
+    this.assertConfigured();
+    try {
+      const res = await this.client!.verifyDomainDKIM(id);
+      return {
+        dkimUpdateStatus: res.DKIMUpdateStatus,
+        dkimVerified: res.DKIMVerified,
+      };
+    } catch (err) {
+      throw this.translateError(err);
+    }
+  }
+
+  private assertConfigured(): void {
+    if (!this.client) {
+      throw new PostmarkAuthError(
+        'PostmarkDomainsClient: POSTMARK_ACCOUNT_TOKEN is not configured.',
+      );
+    }
+  }
+
+  private translateError(err: unknown): Error {
+    if (err instanceof Errors.InvalidAPIKeyError) {
+      return new PostmarkAuthError(err.message);
+    }
+    if (
+      err instanceof Errors.InternalServerError ||
+      err instanceof Errors.ServiceUnavailablerError
+    ) {
+      return new PostmarkServerError(err.message, err.statusCode);
+    }
+    if (err instanceof Errors.HttpError) {
+      return new PostmarkClientError(err.message, err.statusCode, err.code);
+    }
+    if (err instanceof Error) {
+      return new PostmarkNetworkError(err.message, err);
+    }
+    return new PostmarkNetworkError(String(err));
+  }
+}

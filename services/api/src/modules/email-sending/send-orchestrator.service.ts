@@ -155,16 +155,9 @@ export class SendOrchestrator {
     });
 
     // ── 6. Pick sender ────────────────────────────────────────────────────
-    let sender: EmailSender;
-    if (setting?.smtpCredentialsEncrypted) {
-      sender = this.smtpBuilder.build({
-        projectId: project.id,
-        smtpCredentialsEncrypted: setting.smtpCredentialsEncrypted,
-        updatedAt: setting.updatedAt,
-      });
-    } else {
-      sender = this.globalSender;
-    }
+    // smtp_credentials_encrypted removed in migration 0013; always use global sender.
+    // Full SMTP branch removal is in task email-domains-module-and-sender-swap.
+    const sender: EmailSender = this.globalSender;
 
     // ── 7. Open transaction: log first, flip status second ────────────────
     const targetStatus = opts.targetStatus ?? DraftStatus.auto_sent;

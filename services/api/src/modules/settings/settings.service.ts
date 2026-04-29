@@ -25,16 +25,8 @@ export interface SettingsReadDto {
   smtpUserMasked?: string;
 }
 
-function maskSmtpHost(host: string): string {
-  // Show first 6 chars then ****
-  const prefix = host.slice(0, 6);
-  return `${prefix}****`;
-}
-
-function maskSmtpUser(user: string): string {
-  const prefix = user.slice(0, 3);
-  return `${prefix}****`;
-}
+// maskSmtpHost and maskSmtpUser removed in migration 0013 (smtp_credentials_encrypted dropped).
+// Full cleanup happens in task autopilot-gate-and-settings-cleanup.
 
 @Injectable()
 export class SettingsService {
@@ -49,29 +41,11 @@ export class SettingsService {
     quietHoursStart: number;
     quietHoursEnd: number;
     autoSendEnabled: boolean;
-    fromAddress: string | null;
     replyTo: string | null;
-    smtpCredentialsEncrypted: Uint8Array | null;
   }): SettingsReadDto {
-    let smtpConfigured = false;
-    let smtpHostMasked: string | undefined;
-    let smtpUserMasked: string | undefined;
-
-    if (setting.smtpCredentialsEncrypted) {
-      try {
-        const buf = Buffer.isBuffer(setting.smtpCredentialsEncrypted)
-          ? setting.smtpCredentialsEncrypted
-          : Buffer.from(setting.smtpCredentialsEncrypted);
-        const json = this.crypto.decrypt(buf);
-        const creds = JSON.parse(json) as SmtpCredentials;
-        smtpConfigured = true;
-        smtpHostMasked = maskSmtpHost(creds.host);
-        smtpUserMasked = maskSmtpUser(creds.user);
-      } catch {
-        // Decryption failed — treat as not configured
-        smtpConfigured = false;
-      }
-    }
+    // smtp_credentials_encrypted and from_address were removed in migration 0013.
+    // Full settings cleanup happens in task autopilot-gate-and-settings-cleanup.
+    const smtpConfigured = false;
 
     const result: SettingsReadDto = {
       frequencyPreset: setting.frequencyPreset,
@@ -79,17 +53,10 @@ export class SettingsService {
       quietHoursStart: setting.quietHoursStart,
       quietHoursEnd: setting.quietHoursEnd,
       autoSendEnabled: setting.autoSendEnabled,
-      fromAddress: setting.fromAddress,
+      fromAddress: null,
       replyTo: setting.replyTo,
       smtpConfigured,
     };
-
-    if (smtpHostMasked !== undefined) {
-      result.smtpHostMasked = smtpHostMasked;
-    }
-    if (smtpUserMasked !== undefined) {
-      result.smtpUserMasked = smtpUserMasked;
-    }
 
     return result;
   }
@@ -117,18 +84,8 @@ export class SettingsService {
   }
 
   async updateForProject(projectId: string, dto: UpdateSettingsDto): Promise<SettingsReadDto> {
-    let smtpCredentialsEncrypted: Buffer | undefined;
-
-    if (dto.smtp) {
-      const json = JSON.stringify({
-        host: dto.smtp.host,
-        port: dto.smtp.port,
-        user: dto.smtp.user,
-        pass: dto.smtp.pass,
-        secure: dto.smtp.secure,
-      });
-      smtpCredentialsEncrypted = this.crypto.encrypt(json);
-    }
+    // smtp_credentials_encrypted and from_address removed in migration 0013.
+    // Full cleanup (SmtpDto, SMTP write paths) is done in task autopilot-gate-and-settings-cleanup.
 
     const updateData: Parameters<typeof this.prisma.setting.upsert>[0]['update'] = {
       ...(dto.frequencyPreset !== undefined && { frequencyPreset: dto.frequencyPreset }),
@@ -136,9 +93,7 @@ export class SettingsService {
       ...(dto.quietHoursStart !== undefined && { quietHoursStart: dto.quietHoursStart }),
       ...(dto.quietHoursEnd !== undefined && { quietHoursEnd: dto.quietHoursEnd }),
       ...(dto.autoSendEnabled !== undefined && { autoSendEnabled: dto.autoSendEnabled }),
-      ...(dto.fromAddress !== undefined && { fromAddress: dto.fromAddress }),
       ...(dto.replyTo !== undefined && { replyTo: dto.replyTo }),
-      ...(smtpCredentialsEncrypted !== undefined && { smtpCredentialsEncrypted }),
     };
 
     const setting = await this.prisma.setting.upsert({
@@ -150,9 +105,7 @@ export class SettingsService {
         ...(dto.quietHoursStart !== undefined && { quietHoursStart: dto.quietHoursStart }),
         ...(dto.quietHoursEnd !== undefined && { quietHoursEnd: dto.quietHoursEnd }),
         ...(dto.autoSendEnabled !== undefined && { autoSendEnabled: dto.autoSendEnabled }),
-        ...(dto.fromAddress !== undefined && { fromAddress: dto.fromAddress }),
         ...(dto.replyTo !== undefined && { replyTo: dto.replyTo }),
-        ...(smtpCredentialsEncrypted !== undefined && { smtpCredentialsEncrypted }),
       },
       update: updateData,
     });
