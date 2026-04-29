@@ -5,6 +5,7 @@ import { OpenAiEmbeddingsClient } from './embeddings/openai-embeddings.client.js
 import { chunkText } from './chunking/chunker.js';
 import { extractFromUrl } from './extractors/url.extractor.js';
 import { extractFromFile, type FileInput } from './extractors/file.extractor.js';
+import { MarkitdownClient } from './extractors/markitdown.client.js';
 import type { Env } from '@ai-revenue-manager/shared';
 
 export interface KnowledgeSourceWithChunkCount {
@@ -29,6 +30,7 @@ export class KnowledgeBaseService {
     private readonly prisma: PrismaService,
     private readonly embeddings: OpenAiEmbeddingsClient,
     private readonly config: ConfigService<Env, true>,
+    private readonly markitdown: MarkitdownClient,
   ) {}
 
   /** Add a URL source: creates the KnowledgeSource row with client_added status. Ingest runs async. */
@@ -46,7 +48,7 @@ export class KnowledgeBaseService {
     this.runIngest(source.id, async () => {
       const timeoutMs = this.config.get('KB_FETCH_TIMEOUT_MS', { infer: true });
       const maxBytes = this.config.get('KB_FETCH_MAX_BYTES', { infer: true });
-      return extractFromUrl(url, { timeoutMs, maxBytes });
+      return extractFromUrl(url, { timeoutMs, maxBytes }, this.markitdown);
     }).catch((err: unknown) => {
       this.logger.error({ sourceId: source.id, error: String(err) }, 'URL ingest failed');
     });
@@ -84,9 +86,11 @@ export class KnowledgeBaseService {
       },
     });
 
-    this.runIngest(source.id, async () => extractFromFile(file)).catch((err: unknown) => {
-      this.logger.error({ sourceId: source.id, error: String(err) }, 'File ingest failed');
-    });
+    this.runIngest(source.id, async () => extractFromFile(file, this.markitdown)).catch(
+      (err: unknown) => {
+        this.logger.error({ sourceId: source.id, error: String(err) }, 'File ingest failed');
+      },
+    );
 
     return { id: source.id };
   }
@@ -168,7 +172,7 @@ export class KnowledgeBaseService {
       if (source.type === 'url' && source.url) {
         const timeoutMs = this.config.get('KB_FETCH_TIMEOUT_MS', { infer: true });
         const maxBytes = this.config.get('KB_FETCH_MAX_BYTES', { infer: true });
-        return extractFromUrl(source.url, { timeoutMs, maxBytes });
+        return extractFromUrl(source.url, { timeoutMs, maxBytes }, this.markitdown);
       }
       throw new BadRequestException({
         code: 'reindex_not_supported',

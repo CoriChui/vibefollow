@@ -1,5 +1,6 @@
 import { extractFromUrl } from './url.extractor.js';
 import { BadRequestException } from '@nestjs/common';
+import type { MarkitdownClient } from './markitdown.client.js';
 
 // Mock dns/promises.lookup for SSRF guard tests
 jest.mock('dns/promises', () => ({
@@ -18,7 +19,7 @@ type ReadableStreamReadResult = { done: boolean; value?: Uint8Array };
  * Creates a mock Response with a streaming body backed by a Uint8Array.
  * Supports ReadableStream reader API used by the extractor.
  */
-function makeStreamResponse(body: string, status = 200): Response {
+function makeStreamResponse(body: string, status = 200, contentType = 'text/html'): Response {
   const encoder = new TextEncoder();
   const data = encoder.encode(body);
   let consumed = false;
@@ -35,13 +36,15 @@ function makeStreamResponse(body: string, status = 200): Response {
     releaseLock: jest.fn(),
   };
 
+  const headers = new Headers({ 'content-type': contentType });
+
   return {
     ok: status >= 200 && status < 300,
     status,
     statusText: status === 200 ? 'OK' : `HTTP ${status}`,
     body: { getReader: () => reader },
     json: () => Promise.resolve({}),
-    headers: new Headers(),
+    headers,
   } as unknown as Response;
 }
 
@@ -53,6 +56,12 @@ function makeErrorResponse(status: number): Response {
     body: null,
     headers: new Headers(),
   } as unknown as Response;
+}
+
+function makeFakeClient(markdown = '# Extracted\n\n- item'): jest.Mocked<MarkitdownClient> {
+  return {
+    extract: jest.fn().mockResolvedValue(markdown),
+  } as unknown as jest.Mocked<MarkitdownClient>;
 }
 
 describe('extractFromUrl', () => {
@@ -72,9 +81,10 @@ describe('extractFromUrl', () => {
   describe('SSRF guard', () => {
     it('rejects private IPs (10.x.x.x)', async () => {
       mockLookup.mockResolvedValue({ address: '10.0.0.1', family: 4 });
+      const client = makeFakeClient();
 
       await expect(
-        extractFromUrl('http://internal.example.com/page', DEFAULT_OPTS),
+        extractFromUrl('http://internal.example.com/page', DEFAULT_OPTS, client),
       ).rejects.toMatchObject({
         response: { code: 'url_ssrf_blocked' },
       });
@@ -82,17 +92,21 @@ describe('extractFromUrl', () => {
 
     it('rejects localhost (127.0.0.1)', async () => {
       mockLookup.mockResolvedValue({ address: '127.0.0.1', family: 4 });
+      const client = makeFakeClient();
 
-      await expect(extractFromUrl('http://localhost/secret', DEFAULT_OPTS)).rejects.toMatchObject({
+      await expect(
+        extractFromUrl('http://localhost/secret', DEFAULT_OPTS, client),
+      ).rejects.toMatchObject({
         response: { code: 'url_ssrf_blocked' },
       });
     });
 
     it('rejects link-local IPs (169.254.x.x)', async () => {
       mockLookup.mockResolvedValue({ address: '169.254.1.1', family: 4 });
+      const client = makeFakeClient();
 
       await expect(
-        extractFromUrl('http://metadata.example.com/', DEFAULT_OPTS),
+        extractFromUrl('http://metadata.example.com/', DEFAULT_OPTS, client),
       ).rejects.toMatchObject({
         response: { code: 'url_ssrf_blocked' },
       });
@@ -100,78 +114,124 @@ describe('extractFromUrl', () => {
 
     it('rejects IPv6 loopback (::1)', async () => {
       mockLookup.mockResolvedValue({ address: '::1', family: 6 });
+      const client = makeFakeClient();
 
       await expect(
-        extractFromUrl('http://ipv6host.example.com/', DEFAULT_OPTS),
+        extractFromUrl('http://ipv6host.example.com/', DEFAULT_OPTS, client),
       ).rejects.toMatchObject({
         response: { code: 'url_ssrf_blocked' },
       });
     });
 
-    it('allows public IPs', async () => {
+    it('allows public IPs and returns client markdown', async () => {
       mockLookup.mockResolvedValue({ address: '93.184.216.34', family: 4 });
       (global.fetch as jest.Mock).mockResolvedValue(
         makeStreamResponse('<html><body><p>Hello World</p></body></html>'),
       );
+      const client = makeFakeClient('# Hello World');
 
-      const text = await extractFromUrl('http://example.com/page', DEFAULT_OPTS);
-      expect(text).toContain('Hello World');
+      const result = await extractFromUrl('http://example.com/page', DEFAULT_OPTS, client);
+      expect(result).toBe('# Hello World');
     });
 
     it('does not call fetch before SSRF check passes', async () => {
       mockLookup.mockResolvedValue({ address: '192.168.1.1', family: 4 });
+      const client = makeFakeClient();
 
-      await expect(extractFromUrl('http://lan.example.com/', DEFAULT_OPTS)).rejects.toMatchObject({
+      await expect(
+        extractFromUrl('http://lan.example.com/', DEFAULT_OPTS, client),
+      ).rejects.toMatchObject({
         response: { code: 'url_ssrf_blocked' },
       });
 
       expect(global.fetch).not.toHaveBeenCalled();
     });
+
+    it('does not call markitdown client before SSRF check passes', async () => {
+      mockLookup.mockResolvedValue({ address: '10.0.0.1', family: 4 });
+      const client = makeFakeClient();
+
+      await expect(
+        extractFromUrl('http://internal.example.com/', DEFAULT_OPTS, client),
+      ).rejects.toMatchObject({ response: { code: 'url_ssrf_blocked' } });
+
+      expect(client.extract).not.toHaveBeenCalled();
+    });
   });
 
-  // ── HTML extraction ───────────────────────────────────────────────────────
+  // ── Happy path: client.extract called with fetched bytes ──────────────────
 
-  describe('HTML extraction', () => {
+  describe('happy path', () => {
     beforeEach(() => {
       mockLookup.mockResolvedValue({ address: '93.184.216.34', family: 4 });
     });
 
-    it('strips HTML tags and returns plain text', async () => {
+    it('forwards fetched bytes and content-type to client.extract', async () => {
+      const htmlBody = '<html><body><p>Content</p></body></html>';
       (global.fetch as jest.Mock).mockResolvedValue(
-        makeStreamResponse(
-          '<html><head><title>Page</title></head><body><h1>Title</h1><p>Content here.</p></body></html>',
-        ),
+        makeStreamResponse(htmlBody, 200, 'text/html; charset=utf-8'),
       );
+      const client = makeFakeClient('# Content');
 
-      const text = await extractFromUrl('http://example.com/article', DEFAULT_OPTS);
-      expect(text).toContain('Title');
-      expect(text).toContain('Content here');
-      expect(text).not.toContain('<h1>');
+      await extractFromUrl('http://example.com/article', DEFAULT_OPTS, client);
+
+      expect(client.extract).toHaveBeenCalledWith(
+        Buffer.from(htmlBody),
+        'text/html; charset=utf-8',
+        'http://example.com/article',
+      );
     });
 
-    it('strips <script> tags', async () => {
+    it('returns the markdown from client.extract', async () => {
       (global.fetch as jest.Mock).mockResolvedValue(
-        makeStreamResponse(
-          '<html><body><p>Visible</p><script>alert("evil")</script></body></html>',
-        ),
+        makeStreamResponse('<html><body>text</body></html>'),
       );
+      const client = makeFakeClient('# Title\n\nBody text here.');
 
-      const text = await extractFromUrl('http://example.com/scripts', DEFAULT_OPTS);
-      expect(text).toContain('Visible');
-      expect(text).not.toContain('alert');
-      expect(text).not.toContain('<script>');
+      const result = await extractFromUrl('http://example.com/', DEFAULT_OPTS, client);
+      expect(result).toBe('# Title\n\nBody text here.');
     });
 
-    it('strips <style> tags', async () => {
-      (global.fetch as jest.Mock).mockResolvedValue(
-        makeStreamResponse(
-          '<html><head><style>body { color: red; }</style></head><body><p>Text</p></body></html>',
-        ),
-      );
+    it('uses text/html as default content-type when header absent', async () => {
+      const response = makeStreamResponse('some html', 200);
+      // Override headers to return null for content-type
+      jest.spyOn(response.headers, 'get').mockReturnValue(null);
+      (global.fetch as jest.Mock).mockResolvedValue(response);
+      const client = makeFakeClient('# Default');
 
-      const text = await extractFromUrl('http://example.com/styled', DEFAULT_OPTS);
-      expect(text).not.toContain('color: red');
-      expect(text).toContain('Text');
+      await extractFromUrl('http://example.com/', DEFAULT_OPTS, client);
+
+      expect(client.extract).toHaveBeenCalledWith(
+        expect.any(Buffer),
+        'text/html',
+        'http://example.com/',
+      );
+    });
+  });
+
+  // ── Empty markdown ─────────────────────────────────────────────────────────
+
+  describe('empty markdown', () => {
+    beforeEach(() => {
+      mockLookup.mockResolvedValue({ address: '93.184.216.34', family: 4 });
+    });
+
+    it('throws url_no_text when client returns empty markdown', async () => {
+      (global.fetch as jest.Mock).mockResolvedValue(makeStreamResponse('<html></html>'));
+      const client = makeFakeClient('');
+
+      await expect(
+        extractFromUrl('http://example.com/', DEFAULT_OPTS, client),
+      ).rejects.toMatchObject({ response: { code: 'url_no_text' } });
+    });
+
+    it('throws url_no_text when client returns whitespace-only markdown', async () => {
+      (global.fetch as jest.Mock).mockResolvedValue(makeStreamResponse('<html></html>'));
+      const client = makeFakeClient('   \n  ');
+
+      await expect(
+        extractFromUrl('http://example.com/', DEFAULT_OPTS, client),
+      ).rejects.toMatchObject({ response: { code: 'url_no_text' } });
     });
   });
 
@@ -185,9 +245,10 @@ describe('extractFromUrl', () => {
     it('rejects responses that exceed maxBytes', async () => {
       const bigContent = 'A'.repeat(200);
       (global.fetch as jest.Mock).mockResolvedValue(makeStreamResponse(bigContent));
+      const client = makeFakeClient();
 
       await expect(
-        extractFromUrl('http://example.com/big', { timeoutMs: 5000, maxBytes: 100 }),
+        extractFromUrl('http://example.com/big', { timeoutMs: 5000, maxBytes: 100 }, client),
       ).rejects.toMatchObject({ response: { code: 'url_too_large' } });
     });
   });
@@ -201,23 +262,26 @@ describe('extractFromUrl', () => {
 
     it('throws BadRequestException for non-200 response', async () => {
       (global.fetch as jest.Mock).mockResolvedValue(makeErrorResponse(404));
+      const client = makeFakeClient();
 
       await expect(
-        extractFromUrl('http://example.com/missing', DEFAULT_OPTS),
+        extractFromUrl('http://example.com/missing', DEFAULT_OPTS, client),
       ).rejects.toBeInstanceOf(BadRequestException);
     });
 
     it('throws for invalid URL', async () => {
-      await expect(extractFromUrl('not-a-url', DEFAULT_OPTS)).rejects.toMatchObject({
+      const client = makeFakeClient();
+      await expect(extractFromUrl('not-a-url', DEFAULT_OPTS, client)).rejects.toMatchObject({
         response: { code: 'invalid_url' },
       });
     });
 
     it('throws for DNS resolution failure', async () => {
       mockLookup.mockRejectedValue(new Error('ENOTFOUND'));
+      const client = makeFakeClient();
 
       await expect(
-        extractFromUrl('http://nonexistent.invalid/', DEFAULT_OPTS),
+        extractFromUrl('http://nonexistent.invalid/', DEFAULT_OPTS, client),
       ).rejects.toMatchObject({ response: { code: 'url_dns_resolution_failed' } });
     });
   });

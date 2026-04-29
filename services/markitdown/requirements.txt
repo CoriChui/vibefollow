@@ -1,0 +1,14 @@
+# Core service
+fastapi==0.115.6
+uvicorn[standard]==0.34.0
+python-multipart==0.0.20
+
+# Markdown extraction — minimal extras (pdf + docx only; avoids onnxruntime / heavy native deps)
+markitdown[pdf,docx]==0.1.1
+
+# Dev / test
+httpx==0.28.1
+pytest==8.3.4
+pytest-asyncio==0.24.0
+ruff==0.9.1
+black==24.10.0

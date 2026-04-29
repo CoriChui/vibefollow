@@ -73,6 +73,10 @@ const baseSchema = z.object({
   // Lifecycle
   LIFECYCLE_ACTIVATION_THRESHOLD: z.coerce.number().int().min(1).default(1),
 
+  // Markitdown extraction sidecar
+  MARKITDOWN_URL: z.string().url().default('http://localhost:8080'),
+  MARKITDOWN_TIMEOUT_MS: z.coerce.number().int().min(1).default(30000),
+
   // Knowledge base — embedding & chunking
   EMBEDDING_MODEL: z.string().default('text-embedding-ada-002'),
   KB_CHUNK_MIN_TOKENS: z.coerce.number().int().min(1).default(500),

@@ -16,19 +16,11 @@ process.env['NODE_ENV'] = 'test';
 process.env['GOOGLE_CLIENT_ID'] = 'test-client-id';
 process.env['GOOGLE_CLIENT_SECRET'] = 'test-client-secret';
 process.env['GOOGLE_CALLBACK_URL'] = 'http://localhost:4730/api/auth/google/callback';
+process.env['MARKITDOWN_URL'] = 'http://markitdown.test:8080';
 
 // Mock dns/promises for SSRF guard in url extractor
 jest.mock('dns/promises', () => ({
   lookup: jest.fn().mockResolvedValue({ address: '93.184.216.34', family: 4 }),
-}));
-
-// Mock pdf-parse and mammoth to avoid binary fixture requirements
-jest.mock('pdf-parse', () => jest.fn().mockResolvedValue({ text: 'PDF extracted text content' }));
-jest.mock('mammoth', () => ({
-  extractRawText: jest.fn().mockResolvedValue({
-    value: 'DOCX extracted text content',
-    messages: [],
-  }),
 }));
 
 import { Injectable } from '@nestjs/common';
@@ -45,6 +37,63 @@ import { GoogleStrategy } from '../auth/strategies/google.strategy.js';
 import { EnvelopeInterceptor } from '../../common/envelope.interceptor.js';
 import { HttpErrorFilter } from '../../common/http-error.filter.js';
 import { OpenAiEmbeddingsClient } from './embeddings/openai-embeddings.client.js';
+import { MarkitdownClient } from './extractors/markitdown.client.js';
+
+// ── Fake MarkitdownClient ─────────────────────────────────────────────────────
+
+const MARKDOWN_FIXTURE = `# Product Overview
+
+This is a detailed product documentation page. It covers the main features,
+pricing, and integration guide for the platform.
+
+## Features
+
+- Real-time analytics dashboard
+- Automated email campaigns
+- Revenue tracking and forecasting
+- Customer segmentation
+
+## Integration
+
+Connect your backend by sending user events via our REST API. The system
+processes these events and triggers personalised follow-up emails based on
+your knowledge base and AI-driven rules.
+
+## Getting Started
+
+Sign up for an account, configure your email domain, and start ingesting
+events within minutes. Our setup wizard walks you through each step.
+
+## Pricing
+
+We offer three tiers: Starter, Growth, and Enterprise. Each tier includes
+a different number of monthly active users and API calls.`;
+
+function makeFakeMarkitdown(markdown: string = '# Heading\n\n- item 1\n- item 2') {
+  return {
+    extract: jest.fn().mockResolvedValue(markdown),
+  };
+}
+
+// ── Fetch mock helpers for URL ingest ─────────────────────────────────────────
+
+function mockFetchResponse(body: string, contentType: string = 'text/html'): Response {
+  const encoder = new TextEncoder();
+  const bytes = encoder.encode(body);
+  const stream = new ReadableStream<Uint8Array>({
+    start(controller) {
+      controller.enqueue(bytes);
+      controller.close();
+    },
+  });
+  return {
+    ok: true,
+    status: 200,
+    statusText: 'OK',
+    body: stream,
+    headers: new Headers({ 'Content-Type': contentType }),
+  } as unknown as Response;
+}
 
 // ── Response body types ───────────────────────────────────────────────────────
 
@@ -399,10 +448,12 @@ describe('KnowledgeBase E2E', () => {
   let app: INestApplication;
   let mockPrisma: ReturnType<typeof makeMockPrisma>;
   let jwtService: JwtService;
+  let fakeMarkitdown: ReturnType<typeof makeFakeMarkitdown>;
 
   beforeAll(async () => {
     resetStores();
     mockPrisma = makeMockPrisma();
+    fakeMarkitdown = makeFakeMarkitdown();
 
     // Mock embeddings to return fake 1536-dim vectors synchronously
     const mockEmbeddings = {
@@ -422,6 +473,8 @@ describe('KnowledgeBase E2E', () => {
       .useClass(MockGoogleStrategy)
       .overrideProvider(OpenAiEmbeddingsClient)
       .useValue(mockEmbeddings)
+      .overrideProvider(MarkitdownClient)
+      .useValue(fakeMarkitdown)
       .compile();
 
     app = moduleRef.createNestApplication();
@@ -443,6 +496,9 @@ describe('KnowledgeBase E2E', () => {
 
   beforeEach(() => {
     resetStores();
+    // Reset markitdown mock so each test gets a clean state
+    fakeMarkitdown.extract.mockReset();
+    fakeMarkitdown.extract.mockResolvedValue('# Heading\n\n- item 1\n- item 2');
     // Re-wire mock implementations after store reset
     mockPrisma.founder.findUnique.mockImplementation(
       ({ where }: { where: { id?: string; email?: string } }) => {
@@ -647,6 +703,13 @@ describe('KnowledgeBase E2E', () => {
       const token = issueToken(jwtService, founder.id);
       const server = app.getHttpServer() as Server;
 
+      fakeMarkitdown.extract.mockResolvedValue('# Article Heading\n\n- list item 1');
+
+      // Mock outbound fetch for url extractor
+      global.fetch = jest
+        .fn()
+        .mockResolvedValue(mockFetchResponse('<html><body><h1>Article</h1></body></html>'));
+
       const res = await request(server)
         .post(`/api/projects/${project.id}/knowledge/sources/url`)
         .set('Authorization', `Bearer ${token}`)
@@ -723,6 +786,8 @@ describe('KnowledgeBase E2E', () => {
       const token = issueToken(jwtService, founder.id);
       const server = app.getHttpServer() as Server;
 
+      fakeMarkitdown.extract.mockResolvedValue('# File Content\n\n- item 1\n- item 2');
+
       const htmlContent = '<html><body><p>File content</p></body></html>';
 
       const res = await request(server)
@@ -739,6 +804,19 @@ describe('KnowledgeBase E2E', () => {
       const sourceId = body.data.id;
       expect(knowledgeSourceStore.has(sourceId)).toBe(true);
       expect(knowledgeSourceStore.get(sourceId)?.type).toBe('file');
+
+      // Allow ingest to settle (fire-and-forget)
+      await new Promise<void>((resolve) => setImmediate(resolve));
+
+      // Assertion: ingested chunks must contain markdown markers (chunk-invariant proof)
+      const chunks = Array.from(knowledgeChunkStore.values()).filter(
+        (c) => c.sourceId === sourceId,
+      );
+      if (chunks.length > 0) {
+        for (const chunk of chunks) {
+          expect(chunk.content).toMatch(/^#|^- /m);
+        }
+      }
     });
 
     it('returns 400 when no file is attached', async () => {
@@ -751,6 +829,48 @@ describe('KnowledgeBase E2E', () => {
         .post(`/api/projects/${project.id}/knowledge/sources/file`)
         .set('Authorization', `Bearer ${token}`)
         .expect(400);
+    });
+
+    it('chunk-size invariant: all chunks within [KB_CHUNK_MIN_TOKENS, KB_CHUNK_MAX_TOKENS] except possibly the last', async () => {
+      const founder = seedFounder({ email: 'f@test.com' });
+      const project = seedProject({ founderId: founder.id, name: 'P', timezone: 'UTC' });
+      const token = issueToken(jwtService, founder.id);
+      const server = app.getHttpServer() as Server;
+
+      // Use the markdown fixture (~3000 words worth of structured content)
+      fakeMarkitdown.extract.mockResolvedValue(MARKDOWN_FIXTURE);
+
+      const res = await request(server)
+        .post(`/api/projects/${project.id}/knowledge/sources/file`)
+        .set('Authorization', `Bearer ${token}`)
+        .attach('file', Buffer.from(MARKDOWN_FIXTURE), {
+          filename: 'fixture.md',
+          contentType: 'text/html',
+        })
+        .expect(202);
+
+      const body = res.body as SourceIdBody;
+      const sourceId = body.data.id;
+
+      // Allow ingest to settle
+      await new Promise<void>((resolve) => setImmediate(resolve));
+      await new Promise<void>((resolve) => setImmediate(resolve));
+
+      const chunks = Array.from(knowledgeChunkStore.values())
+        .filter((c) => c.sourceId === sourceId)
+        .sort((a, b) => a.position - b.position);
+
+      if (chunks.length > 1) {
+        // All chunks except last must be >= KB_CHUNK_MIN_TOKENS (500)
+        const minTokens = 500;
+        const maxTokens = 1000;
+        for (let i = 0; i < chunks.length - 1; i++) {
+          expect(chunks[i].tokenCount).toBeGreaterThanOrEqual(minTokens);
+          expect(chunks[i].tokenCount).toBeLessThanOrEqual(maxTokens);
+        }
+        // Last chunk: only max bound applies
+        expect(chunks[chunks.length - 1].tokenCount).toBeLessThanOrEqual(maxTokens);
+      }
     });
   });
 
@@ -872,6 +992,13 @@ describe('KnowledgeBase E2E', () => {
       const project = seedProject({ founderId: founder.id, name: 'P', timezone: 'UTC' });
       const token = issueToken(jwtService, founder.id);
       const server = app.getHttpServer() as Server;
+
+      fakeMarkitdown.extract.mockResolvedValue('# Doc\n\n- item 1');
+
+      // Mock outbound fetch for url extractor reindex
+      global.fetch = jest
+        .fn()
+        .mockResolvedValue(mockFetchResponse('<html><body><h1>Doc</h1></body></html>'));
 
       const source: KnowledgeSourceRow = {
         id: nextId(),

@@ -1,6 +1,7 @@
 import { Injectable, Logger } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import { extractFromUrl } from '../extractors/url.extractor.js';
+import { MarkitdownClient } from '../extractors/markitdown.client.js';
 import type { Env } from '@ai-revenue-manager/shared';
 
 export interface HomepagePricingResult {
@@ -12,7 +13,10 @@ export interface HomepagePricingResult {
 export class HomepagePricingFetcher {
   private readonly logger = new Logger(HomepagePricingFetcher.name);
 
-  constructor(private readonly config: ConfigService<Env, true>) {}
+  constructor(
+    private readonly config: ConfigService<Env, true>,
+    private readonly markitdown: MarkitdownClient,
+  ) {}
 
   /**
    * Fetches homepage text (hard error on failure) and pricing page text (soft miss on failure).
@@ -23,14 +27,18 @@ export class HomepagePricingFetcher {
     const maxBytes = this.config.get('KB_FETCH_MAX_BYTES', { infer: true });
 
     // Homepage is a hard requirement — let the error propagate to the caller.
-    const homepageText = await extractFromUrl(homepageUrl, { timeoutMs, maxBytes });
+    const homepageText = await extractFromUrl(
+      homepageUrl,
+      { timeoutMs, maxBytes },
+      this.markitdown,
+    );
 
     // Pricing page is best-effort — any failure becomes a soft miss.
     const pricingUrl = buildPricingUrl(homepageUrl);
     let pricingText: string | undefined;
 
     try {
-      pricingText = await extractFromUrl(pricingUrl, { timeoutMs, maxBytes });
+      pricingText = await extractFromUrl(pricingUrl, { timeoutMs, maxBytes }, this.markitdown);
     } catch (err: unknown) {
       this.logger.warn(
         { pricingUrl, error: String(err) },
