@@ -3,9 +3,9 @@ name: email-provider-strategy
 title: "Single-provider Postmark email setup with domain authentication wizard"
 release: "2026-04-29-email-and-deliverability"
 created_at: 2026-04-29T17:45:01Z
-updated_at: 2026-04-29T17:45:01Z
-status: pending
-started_at: null
+updated_at: 2026-04-29T17:58:00Z
+status: in_progress
+started_at: 2026-04-29T17:53:30Z
 completed_at: null
 bypass_reason: null
 bypass_from_status: null
@@ -14,12 +14,16 @@ research_retry_count: 0
 verify_retry_count: 0
 hook_gate_bypass_count: 0
 research_skipped: false
-branch_point: null
+branch_point: "5d10213ce492418cbc201713680b514b28a97b2f"
 previous_failure: null
-lint_commands: []
-test_commands: []
+lint_commands:
+  - "pnpm lint"
+  - "pnpm check-types"
+test_commands:
+  - "pnpm --filter ./services/api test"
+  - "pnpm --filter ./apps/web test"
 tasks:
-  total: 0
+  total: 5
   completed: 0
   completed_ids: []
   current: null

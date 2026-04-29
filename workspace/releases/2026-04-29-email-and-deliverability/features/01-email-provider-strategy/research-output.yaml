@@ -1,0 +1,83 @@
+confidence_summary: "HIGH for existing module shape, deletion list, and webhook reuse path. MEDIUM for Postmark Domains-vs-Sender-Signatures API choice and trial-subdomain mechanism — both narrowed to 1-2 viable paths but needs sandbox verification at implementation time. LOW only on operational details (Postmark verifyDkim rate limits, DNS propagation timing) — surface as runtime tuning, not architectural risk."
+
+intake_insights: []
+
+gaps:
+  - requirement: "Single Postmark provider for all customers; founder enters domain → 2 DNS records → done"
+    requirement_id: "decision/email-provider-strategy"
+    current_state: "Onboarding step 6 collects free-text SMTP host/port/user/password. Setting.smtpCredentialsEncrypted holds AES-256-GCM-encrypted creds per project. SendOrchestrator branches on per-project SMTP vs global Postmark."
+    gap: "Need to: (a) replace the SMTP form with a 3-screen domain-verify wizard, (b) introduce Domain Prisma model 1:1 with Project, (c) introduce PostmarkDomainsApiClient wrapper, (d) replace PostmarkEmailSender SMTP-relay impl with HTTP-API impl, (e) delete SmtpTransportBuilder + Setting.smtpCredentialsEncrypted column + SmtpDto + step-6 form."
+    confidence: HIGH
+  - requirement: "Auto-send hard-gated by DKIM verification"
+    requirement_id: "decision/email-provider-strategy task 7"
+    current_state: "drafts-deadline.processor.ts gates on Project.status='active' + autopilot-on + throttle + quiet-hours, but has no domain-verification predicate."
+    gap: "Add Domain.dkimVerified === true predicate to processProject. Drafts that fail this gate must be deferred (deadline_at += 1h) rather than expired, since DNS propagation is multi-hour."
+    confidence: HIGH
+  - requirement: "Transient `<slug>.send.aifollowups.com` test-send path during DNS propagation"
+    requirement_id: "decision/email-provider-strategy task 4"
+    current_state: "No mechanism exists. test-email.controller.ts requires Setting.smtpCredentialsEncrypted; no project-level transient flag; no operator-managed parent domain."
+    gap: "Need (a) Domain.transientSendActive boolean column, (b) per-project Postmark Sender Signature on `<slug>.send.aifollowups.com` (parent pre-verified by operator once), (c) test-email.controller branch that picks transient vs verified-domain From, (d) flip-off of transientSendActive in same DB transaction as dkimVerified flip."
+    confidence: MEDIUM
+  - requirement: "Per-project Postmark MessageStream for deliverability isolation"
+    requirement_id: "decision/email-provider-strategy trade-off table"
+    current_state: "Current PostmarkEmailSender uses SMTP relay with no MessageStream. All sends go to default 'outbound' stream."
+    gap: "Switching to Postmark HTTP API enables MessageStream per project. Recommend (a) shared transactional stream + per-project metadata routing — MessageStream='outbound-managed' for verified domain, MessageStream='outbound-trial' for transient."
+    confidence: MEDIUM
+  - requirement: "Replies route via managed `replies.aifollowups.com` MX subdomain"
+    requirement_id: "decision/email-provider-strategy"
+    current_state: "Inbound webhook (POST /api/webhooks/inbound) is already token-authed and routes by In-Reply-To threading. No per-customer config in code."
+    gap: "Zero code change. Operator must configure MX records on replies.aifollowups.com → Postmark inbound MX, point Postmark inbound-server to existing webhook URL."
+    confidence: HIGH
+  - requirement: "Bounce/complaint webhook + auto-pause on threshold breach (REQ-065) — release-2 scope, not foundations"
+    requirement_id: "REQ-065"
+    current_state: "Deliverability webhook at services/api/src/modules/email-sending/suppression/webhooks.controller.ts:39 already handles HardBounce/SpamComplaint and writes to Suppression. Project status enum includes paused_bounce/paused_spam — auto-pause flip on threshold breach is NOT implemented."
+    gap: "Add a threshold-check counter (per-project bounce rate over 24h window) and a transition to project.status='paused_bounce' when threshold exceeded. Out of feature scope per intake (release-2 carries this separately)."
+    confidence: MEDIUM
+  - requirement: "Open/click tracking (REQ-066) — release-2 scope"
+    requirement_id: "REQ-066"
+    current_state: "Postmark HTTP API supports TrackOpens + TrackLinks request fields. Current SMTP-relay path does not pass these. EmailSendLogStatus enum includes 'opened' and 'clicked' values already."
+    gap: "When switching to HTTP API, pass TrackOpens=true and TrackLinks='HtmlAndText'. Wire deliverability webhook to update EmailSendLog.status on Postmark Open/Click webhook events."
+    confidence: HIGH
+
+resolved_questions:
+  - question: "Trial mode: one Sender Signature per project under operator's *.send.aifollowups.com parent, OR one shared signature with per-project MailboxHash?"
+    context: "Postmark Sender Signatures API supports either."
+    blocking: true
+    default_assumption: "One Sender Signature per project on *.send.aifollowups.com."
+    resolution: "One Sender Signature per project on *.send.aifollowups.com (POST /senders FromEmail='hello@<slug>.send.aifollowups.com'). Cleaner deliverability isolation. Cleanup the signature when transient flag flips off."
+    resolved_at: 2026-04-29T17:55:00Z
+  - question: "DMARC TXT record: required, recommended, or skipped at MVP?"
+    context: "Strategy doc line 28 lists 'DKIM CNAME + DMARC TXT' as 2-record onboarding. Postmark does NOT return DMARC — operator-configured."
+    blocking: false
+    default_assumption: "Recommended, not blocking — display TXT alongside DKIM, allow proceeding without it."
+    resolution: "Recommended, not blocking. Display DMARC TXT in the wizard with default value 'v=DMARC1; p=quarantine; rua=mailto:dmarc@aifollowups.com' and a copy button. Verification gate is DKIM-only. Founder can proceed without DMARC."
+    resolved_at: 2026-04-29T17:55:00Z
+  - question: "Does the founder pick the localpart (hello@, team@, hi@) in the wizard, or do we default to a fixed value?"
+    context: "Setting.fromAddress is free-text today. With managed Postmark, domain part is fixed by Domain.name."
+    blocking: false
+    default_assumption: "Default to 'hello@<domain.name>' with no founder input on the wizard."
+    resolution: "Default to hello@<domain.name>. No localpart input in the onboarding wizard. Customization can be added to post-onboarding Settings in a later release."
+    resolved_at: 2026-04-29T17:55:00Z
+
+# Non-blocking questions auto-applied via default_assumption (no user prompt):
+open_questions:
+  - question: "Domain rotation: what happens when a founder wants to change domains post-verification?"
+    context: "The wizard handles initial setup. But founders rebrand, sell SaaS, etc. No 'change domain' flow exists."
+    source: "Gap between MVP scope and founder lifecycle"
+    blocking: false
+    default_assumption: "Out of scope for this feature. Document as a phase-2 follow-up; in MVP, founders contact support to swap domains."
+  - question: "Stale Domain rows: what if DNS never propagates and the founder abandons setup?"
+    context: "Polling is capped, but Domain rows persist. No GC policy."
+    source: "Gap from polling-cadence research"
+    blocking: false
+    default_assumption: "Domain rows persist indefinitely. If `dkimVerified=false AND createdAt < now()-7d`, surface in admin dashboard as 'stale onboarding' for follow-up; do NOT auto-delete."
+  - question: "Does the new `Domain` model live in the `email-sending` module, the `settings` module, or its own `email-domains` module?"
+    context: "Conceptually it's email-infra; ergonomically, the controller for the wizard might be cleaner in its own module since it has its own DTO/wizard surface."
+    source: "Module boundary judgement"
+    blocking: false
+    default_assumption: "New module: services/api/src/modules/email-domains/ — owns Domain entity, domain-registration controller, Postmark Domains client, DKIM polling job. EmailSendingModule imports it for the dkimVerified predicate. SettingsModule does NOT touch it."
+  - question: "Does the EMAIL_FROM_FALLBACK env var stay, get repurposed, or get removed?"
+    context: "Currently used at email-renderer.service.ts:155 and test-email.controller.ts:96 as fallback when Setting.fromAddress is null. With managed Postmark, fromAddress derives from Domain.name."
+    source: "env.ts:50 vs decision doc"
+    blocking: false
+    default_assumption: "Repurpose to operator's `<noreply>@send.aifollowups.com` for trial mode + system emails. Update the comment in env.ts and update its consumers in email-renderer."
