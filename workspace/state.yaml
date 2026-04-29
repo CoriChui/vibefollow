@@ -1,7 +1,7 @@
-updated_at: 2026-04-29T00:55:00Z
+updated_at: 2026-04-29T05:46:25Z
 focus:
   release: '2026-04-24-foundations'
-  feature: null
+  feature: '11-markitdown-extraction-sidecar'
 releases:
   - id: '2026-04-24-foundations'
     slug: 'foundations'
@@ -16,5 +16,5 @@ releases:
 session:
   run_active: false
   run_started_at: null
-  last_action: 'Feature 10-onboarding-and-dashboard completed and merged into main (9eec6e4); 10/11 features done'
-  resume: 'Next pending feature: 11-markitdown-extraction-sidecar. Run /yolo:feature start 11 or /yolo:release run.'
+  last_action: 'Plan approved for feature 11; tasks.total=4; advancing to Phase 3 execution'
+  resume: 'Phase 3: dispatch executor team (sonnet) for tasks build-markitdown-sidecar → wire-compose-and-env → replace-file-extractor-with-sidecar-client → update-onboarding-import-and-e2e (linear chain).'
