@@ -34,6 +34,22 @@ services:
     networks:
       - ai-revenue-manager-internal
 
+  # ── Markitdown extraction sidecar ──
+  markitdown:
+    build:
+      context: services/markitdown
+    container_name: ai-revenue-manager-markitdown
+    restart: unless-stopped
+    expose:
+      - '8080'
+    healthcheck:
+      test: ['CMD-SHELL', 'curl -fsS http://localhost:8080/healthz || exit 1']
+      interval: 10s
+      timeout: 5s
+      retries: 3
+    networks:
+      - ai-revenue-manager-internal
+
   # ── API (production only — run via "turbo dev" for local dev) ──
   api:
     build:
@@ -43,10 +59,14 @@ services:
     depends_on:
       postgres:
         condition: service_healthy
+      markitdown:
+        condition: service_healthy
     env_file: services/api/.env
     environment:
       DATABASE_URL: postgresql://ai_revenue_manager:${POSTGRES_PASSWORD}@postgres:5432/ai_revenue_manager_db
       NODE_ENV: production
+      MARKITDOWN_URL: http://markitdown:8080
+      MARKITDOWN_TIMEOUT_MS: 30000
     ports:
       - '4730:4730'
     networks:

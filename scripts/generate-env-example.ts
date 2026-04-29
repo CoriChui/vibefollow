@@ -34,6 +34,13 @@ const envShape = {
   AWS_SECRET_ACCESS_KEY: z.string().optional(),
   AWS_SES_REGION: z.string().optional(),
   SENDGRID_INBOUND_VERIFY: z.string().optional(),
+  POSTMARK_WEBHOOK_USER: z.string().min(1).optional(),
+  POSTMARK_WEBHOOK_PASS: z.string().min(8).optional(),
+  POSTMARK_INBOUND_USER: z.string().min(1).optional(),
+  POSTMARK_INBOUND_PASS: z.string().min(8).optional(),
+  EMAIL_FROM_FALLBACK: z.string().email().optional(),
+  UNSUBSCRIBE_HMAC_SECRET: z.string().min(32).optional(),
+  UNSUBSCRIBE_PUBLIC_URL_BASE: z.string().url().optional(),
   FRONTEND_URL: z.string().url().default('http://localhost:4731'),
   LOG_LEVEL: z.string().default('log'),
   REDIS_URL: z.string().url().default('redis://localhost:55379'),
@@ -41,6 +48,8 @@ const envShape = {
   VITE_GOOGLE_CLIENT_ID: z.string().optional(),
   POSTGRES_PASSWORD: z.string().optional(),
   LIFECYCLE_ACTIVATION_THRESHOLD: z.coerce.number().int().min(1).default(1),
+  MARKITDOWN_URL: z.string().url().default('http://localhost:8080'),
+  MARKITDOWN_TIMEOUT_MS: z.coerce.number().int().min(1).default(30000),
   EMBEDDING_MODEL: z.string().default('text-embedding-ada-002'),
   KB_CHUNK_MIN_TOKENS: z.coerce.number().int().min(1).default(500),
   KB_CHUNK_MAX_TOKENS: z.coerce.number().int().min(1).default(1000),
@@ -84,6 +93,15 @@ const descriptions: Record<string, string> = {
   AWS_SECRET_ACCESS_KEY: 'AWS secret access key for SES (optional)',
   AWS_SES_REGION: 'AWS SES region (optional)',
   SENDGRID_INBOUND_VERIFY: 'SendGrid inbound webhook verify key (optional)',
+  POSTMARK_WEBHOOK_USER: 'Postmark deliverability webhook user (basic auth — required in prod)',
+  POSTMARK_WEBHOOK_PASS: 'Postmark deliverability webhook pass (basic auth — required in prod)',
+  POSTMARK_INBOUND_USER: 'Postmark inbound webhook user (basic auth — required in prod)',
+  POSTMARK_INBOUND_PASS: 'Postmark inbound webhook pass (basic auth — required in prod)',
+  EMAIL_FROM_FALLBACK: 'Default From: address when Setting.fromAddress is null (required in prod)',
+  UNSUBSCRIBE_HMAC_SECRET:
+    'Unsubscribe (RFC 8058 one-click) HMAC secret — required in prod, min 32 chars',
+  UNSUBSCRIBE_PUBLIC_URL_BASE:
+    'Unsubscribe (RFC 8058 one-click) public URL base — required in prod, must be https://',
   FRONTEND_URL: 'Frontend URL for CORS',
   LOG_LEVEL: 'Log level (log|debug|warn|error)',
   REDIS_URL: 'Redis connection URL (used by BullMQ)',
@@ -107,6 +125,8 @@ const descriptions: Record<string, string> = {
     'Minimum hours since last event before a user is eligible for a draft',
   METERING_NIGHTLY_CRON:
     'Cron expression for the nightly metering recompute job (default: 3 AM UTC)',
+  MARKITDOWN_URL: 'URL of the markitdown extraction sidecar (default: http://localhost:8080)',
+  MARKITDOWN_TIMEOUT_MS: 'HTTP timeout for markitdown sidecar requests (ms)',
 };
 
 function describeField(key: string, field: z.ZodTypeAny): SchemaEntry {

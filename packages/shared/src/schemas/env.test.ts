@@ -131,4 +131,41 @@ describe('parseEnv', () => {
       expect(() => parseEnv(raw)).toThrow(/KB_RAG_TOP_K/);
     });
   });
+
+  describe('markitdown sidecar env vars', () => {
+    it('applies default MARKITDOWN_URL (http://localhost:8080) when omitted', () => {
+      const env = parseEnv(validEnv);
+      expect(env.MARKITDOWN_URL).toBe('http://localhost:8080');
+    });
+
+    it('accepts a valid MARKITDOWN_URL', () => {
+      const env = parseEnv({ ...validEnv, MARKITDOWN_URL: 'http://markitdown:8080' });
+      expect(env.MARKITDOWN_URL).toBe('http://markitdown:8080');
+    });
+
+    it('rejects a non-URL string for MARKITDOWN_URL', () => {
+      const raw = { ...validEnv, MARKITDOWN_URL: 'not-a-url' };
+      expect(() => parseEnv(raw)).toThrow(/MARKITDOWN_URL/);
+    });
+
+    it('applies default MARKITDOWN_TIMEOUT_MS (30000) when omitted', () => {
+      const env = parseEnv(validEnv);
+      expect(env.MARKITDOWN_TIMEOUT_MS).toBe(30000);
+    });
+
+    it('coerces MARKITDOWN_TIMEOUT_MS from string to integer', () => {
+      const env = parseEnv({ ...validEnv, MARKITDOWN_TIMEOUT_MS: '15000' });
+      expect(env.MARKITDOWN_TIMEOUT_MS).toBe(15000);
+    });
+
+    it('rejects MARKITDOWN_TIMEOUT_MS=0 (below min(1))', () => {
+      const raw = { ...validEnv, MARKITDOWN_TIMEOUT_MS: '0' };
+      expect(() => parseEnv(raw)).toThrow(/MARKITDOWN_TIMEOUT_MS/);
+    });
+
+    it('rejects negative MARKITDOWN_TIMEOUT_MS', () => {
+      const raw = { ...validEnv, MARKITDOWN_TIMEOUT_MS: '-1' };
+      expect(() => parseEnv(raw)).toThrow(/MARKITDOWN_TIMEOUT_MS/);
+    });
+  });
 });
