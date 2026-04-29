@@ -1,4 +1,4 @@
-updated_at: 2026-04-29T05:46:25Z
+updated_at: 2026-04-29T05:59:01Z
 focus:
   release: '2026-04-24-foundations'
   feature: '11-markitdown-extraction-sidecar'
@@ -16,5 +16,5 @@ releases:
 session:
   run_active: false
   run_started_at: null
-  last_action: 'Plan approved for feature 11; tasks.total=4; advancing to Phase 3 execution'
-  resume: 'Phase 3: dispatch executor team (sonnet) for tasks build-markitdown-sidecar → wire-compose-and-env → replace-file-extractor-with-sidecar-client → update-onboarding-import-and-e2e (linear chain).'
+  last_action: 'Phase 3 task 1/4 (build-markitdown-sidecar) committed in worktree at f891eca'
+  resume: 'Phase 3 task 2/4: dispatch wire-compose-and-env (depends_on: build-markitdown-sidecar).'
