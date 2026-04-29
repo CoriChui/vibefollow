@@ -1,4 +1,4 @@
-updated_at: 2026-04-29T06:44:00Z
+updated_at: 2026-04-29T06:46:21Z
 focus:
   release: '2026-04-24-foundations'
   feature: '11-markitdown-extraction-sidecar'
@@ -16,5 +16,5 @@ releases:
 session:
   run_active: false
   run_started_at: null
-  last_action: 'Phase 3 task 4/4 (update-onboarding-import-and-e2e) committed in worktree at 85693b9; 21 e2e tests pass + 6 fetcher unit tests; api lint + check-types green; all 4 tasks complete'
-  resume: 'Phase 4: hook gate. Re-stage feature files in worktree and amend the last commit with hooks enabled to validate pre-commit hooks against the feature changes.'
+  last_action: 'Phase 4 hook gate passed: amend with hooks succeeded at cdae661 (commit message tightened to comply with commitlint header-max-length 100 and body-max-line-length 100; turbo lint + turbo check-types both green)'
+  resume: 'Phase 5: verify. Spawn verify agent against success_criteria with branch_point..HEAD diff and feature.yaml lint/test commands.'
