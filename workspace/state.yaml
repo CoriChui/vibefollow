@@ -1,7 +1,7 @@
-updated_at: 2026-04-29T00:50:00Z
+updated_at: 2026-04-29T00:55:00Z
 focus:
   release: '2026-04-24-foundations'
-  feature: '10-onboarding-and-dashboard'
+  feature: null
 releases:
   - id: '2026-04-24-foundations'
     slug: 'foundations'
@@ -11,10 +11,10 @@ releases:
       locked: false
     progress:
       features_total: 11
-      features_completed: 9
-      percentage: 81.82
+      features_completed: 10
+      percentage: 90.91
 session:
   run_active: false
   run_started_at: null
-  last_action: 'Hook gate passed for feature 10-onboarding-and-dashboard. Transitioning to verifying.'
-  resume: 'Phase 5 (verify) for feature 10-onboarding-and-dashboard. Resume with /yolo:feature start 10.'
+  last_action: 'Feature 10-onboarding-and-dashboard completed and merged into main (9eec6e4); 10/11 features done'
+  resume: 'Next pending feature: 11-markitdown-extraction-sidecar. Run /yolo:feature start 11 or /yolo:release run.'

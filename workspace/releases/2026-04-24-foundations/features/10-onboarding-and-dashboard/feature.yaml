@@ -3,10 +3,10 @@ name: onboarding-and-dashboard
 title: "8-Step Onboarding Wizard + Dashboard Shells (Queue / Users / Settings / Replies)"
 release: "2026-04-24-foundations"
 created_at: 2026-04-25T15:00:00Z
-updated_at: 2026-04-29T00:50:00Z
-status: verifying
+updated_at: 2026-04-29T00:55:00Z
+status: completed
 started_at: 2026-04-28T16:45:00Z
-completed_at: null
+completed_at: 2026-04-29T00:55:00Z
 bypass_reason: null
 bypass_from_status: null
 run_failure_count: 0

@@ -2,7 +2,7 @@ id: '2026-04-24-foundations'
 slug: 'foundations'
 title: 'Foundations — end-to-end thin-slice MVP'
 created_at: 2026-04-24T15:08:03Z
-updated_at: 2026-04-28T16:35:00Z
+updated_at: 2026-04-29T00:55:00Z
 goal: |
   Ship the full integration-surface + grounded-AI-draft + delegated-send pipeline end-to-end
   for one pilot project. By the end of this release a SaaS founder can: sign up, run the
@@ -26,7 +26,7 @@ intake:
   locked: false
 features:
   total: 11
-  completed: 9
+  completed: 10
   bypassed: 0
   list:
     - id: '01'
@@ -58,7 +58,7 @@ features:
       status: completed
     - id: '10'
       name: onboarding-and-dashboard
-      status: pending
+      status: completed
     - id: '11'
       name: markitdown-extraction-sidecar
       status: pending
