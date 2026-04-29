@@ -1,22 +1,9 @@
 import { BadRequestException, Logger } from '@nestjs/common';
 import { lookup } from 'dns/promises';
 import { isPrivateIp } from '../../../common/geoip/private-ip.js';
+import type { MarkitdownClient } from './markitdown.client.js';
 
 const logger = new Logger('UrlExtractor');
-
-/**
- * Strips HTML tags and normalises whitespace.
- * Removes <script>, <style>, <head> blocks first, then strips remaining tags.
- */
-function stripHtml(html: string): string {
-  return html
-    .replace(/<script[\s\S]*?<\/script>/gi, ' ')
-    .replace(/<style[\s\S]*?<\/style>/gi, ' ')
-    .replace(/<head[\s\S]*?<\/head>/gi, ' ')
-    .replace(/<[^>]+>/g, ' ')
-    .replace(/\s{2,}/g, ' ')
-    .trim();
-}
 
 export interface FetchUrlOptions {
   timeoutMs: number;
@@ -25,10 +12,14 @@ export interface FetchUrlOptions {
 
 /**
  * Fetches a URL, enforcing SSRF guards (rejects private/loopback IPs),
- * timeout, and maximum response size.
- * @returns Plain text extracted from the HTML response.
+ * timeout, and maximum response size. Extracted content is returned as Markdown
+ * via the markitdown sidecar.
  */
-export async function extractFromUrl(url: string, opts: FetchUrlOptions): Promise<string> {
+export async function extractFromUrl(
+  url: string,
+  opts: FetchUrlOptions,
+  client: MarkitdownClient,
+): Promise<string> {
   // Parse and validate URL structure
   let parsed: URL;
   try {
@@ -122,15 +113,15 @@ export async function extractFromUrl(url: string, opts: FetchUrlOptions): Promis
   }
 
   const buffer = Buffer.concat(chunks.map((c) => Buffer.from(c)));
-  const html = buffer.toString('utf-8');
-  const text = stripHtml(html);
+  const contentType = response.headers.get('content-type') ?? 'text/html';
+  const markdown = await client.extract(buffer, contentType, url);
 
-  if (!text) {
+  if (markdown.trim() === '') {
     throw new BadRequestException({
       code: 'url_no_text',
       message: 'No text content could be extracted from the URL',
     });
   }
 
-  return text;
+  return markdown;
 }
