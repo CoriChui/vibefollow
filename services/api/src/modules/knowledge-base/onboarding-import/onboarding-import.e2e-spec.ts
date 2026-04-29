@@ -17,18 +17,11 @@ process.env['NODE_ENV'] = 'test';
 process.env['GOOGLE_CLIENT_ID'] = 'test-client-id';
 process.env['GOOGLE_CLIENT_SECRET'] = 'test-client-secret';
 process.env['GOOGLE_CALLBACK_URL'] = 'http://localhost:4730/api/auth/google/callback';
+process.env['MARKITDOWN_URL'] = 'http://markitdown.test:8080';
 
 // Mock dns/promises for SSRF guard in url extractor.
 jest.mock('dns/promises', () => ({
   lookup: jest.fn().mockResolvedValue({ address: '93.184.216.34', family: 4 }),
-}));
-
-// Mock pdf-parse and mammoth to avoid binary fixture requirements.
-jest.mock('pdf-parse', () => jest.fn().mockResolvedValue({ text: 'PDF extracted text content' }));
-jest.mock('mammoth', () => ({
-  extractRawText: jest
-    .fn()
-    .mockResolvedValue({ value: 'DOCX extracted text content', messages: [] }),
 }));
 
 // Mock @anthropic-ai/sdk to avoid real API calls.
@@ -54,6 +47,15 @@ import { GoogleStrategy } from '../../auth/strategies/google.strategy.js';
 import { EnvelopeInterceptor } from '../../../common/envelope.interceptor.js';
 import { HttpErrorFilter } from '../../../common/http-error.filter.js';
 import { OpenAiEmbeddingsClient } from '../embeddings/openai-embeddings.client.js';
+import { MarkitdownClient } from '../extractors/markitdown.client.js';
+
+// ── Fake MarkitdownClient ─────────────────────────────────────────────────────
+
+function makeFakeMarkitdown(markdown: string = '# Heading\n\n- item 1\n- item 2') {
+  return {
+    extract: jest.fn().mockResolvedValue(markdown),
+  };
+}
 
 // ── Row types ──────────────────────────────────────────────────────────────────
 
@@ -511,10 +513,12 @@ describe('OnboardingImport E2E', () => {
   let app: INestApplication;
   let mockPrisma: ReturnType<typeof makeMockPrisma>;
   let jwtService: JwtService;
+  let fakeMarkitdown: ReturnType<typeof makeFakeMarkitdown>;
 
   beforeAll(async () => {
     resetStores();
     mockPrisma = makeMockPrisma();
+    fakeMarkitdown = makeFakeMarkitdown();
 
     const mockEmbeddings = {
       embedMany: jest
@@ -533,6 +537,8 @@ describe('OnboardingImport E2E', () => {
       .useClass(MockGoogleStrategy)
       .overrideProvider(OpenAiEmbeddingsClient)
       .useValue(mockEmbeddings)
+      .overrideProvider(MarkitdownClient)
+      .useValue(fakeMarkitdown)
       .compile();
 
     app = moduleRef.createNestApplication();
@@ -555,6 +561,9 @@ describe('OnboardingImport E2E', () => {
   beforeEach(() => {
     resetStores();
     mockMessagesCreate.mockReset();
+    // Reset markitdown mock
+    fakeMarkitdown.extract.mockReset();
+    fakeMarkitdown.extract.mockResolvedValue('# Heading\n\n- item 1\n- item 2');
     // Re-wire implementations
     mockPrisma.founder.findUnique.mockImplementation(
       ({ where }: { where: { id?: string; email?: string } }) => {
@@ -681,6 +690,11 @@ describe('OnboardingImport E2E', () => {
       const token = issueToken(jwtService, founder.id);
       const server = app.getHttpServer() as Server;
 
+      // Mock markitdown to return markdown for homepage and pricing
+      fakeMarkitdown.extract
+        .mockResolvedValueOnce('# Acme SaaS\n\n- Main product feature')
+        .mockResolvedValueOnce('# Pricing\n\n- Starter $9/mo');
+
       // Mock outbound HTTP for homepage + pricing page
       const homepageHtml = '<html><body><h1>Acme SaaS</h1></body></html>';
       const pricingHtml = '<html><body><p>Starter $9/mo</p></body></html>';
@@ -727,6 +741,9 @@ describe('OnboardingImport E2E', () => {
       const project = seedProject({ founderId: founder.id, name: 'P', timezone: 'UTC' });
       const token = issueToken(jwtService, founder.id);
       const server = app.getHttpServer() as Server;
+
+      // Markitdown only called for homepage (pricing returns 404 before reaching markitdown)
+      fakeMarkitdown.extract.mockResolvedValueOnce('# Acme SaaS\n\n- Main product');
 
       global.fetch = jest
         .fn()
