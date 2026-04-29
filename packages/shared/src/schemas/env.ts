@@ -88,6 +88,9 @@ const baseSchema = z.object({
   AI_ENGINE_HOURLY_CRON: z.string().default('0 * * * *'),
   DRAFT_CONFIDENCE_ESCALATION_THRESHOLD: z.coerce.number().min(0).max(1).default(0.7),
   AI_ENGINE_MIN_RECENT_INACTIVE_HOURS: z.coerce.number().int().min(0).default(4),
+
+  // Metering — nightly recompute cron
+  METERING_NIGHTLY_CRON: z.string().default('0 3 * * *'),
 });
 
 const envSchema = baseSchema.superRefine((val, ctx) => {

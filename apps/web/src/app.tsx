@@ -4,10 +4,24 @@ import { Login } from './routes/auth/login';
 import { Register } from './routes/auth/register';
 import { GoogleCallback } from './routes/auth/google-callback';
 import { Protected } from './routes/_protected';
+import { DashboardLayout } from './components/dashboard-layout';
 import { ProjectsPicker } from './routes/projects/index';
 import { Queue } from './routes/projects/queue';
 import { Replies } from './routes/projects/replies';
 import { ReplyDetail } from './routes/projects/reply-detail';
+import { Users } from './routes/projects/users';
+import { Settings } from './routes/projects/settings';
+import { Analytics } from './routes/projects/analytics';
+import { Unsubscribe } from './routes/unsubscribe';
+import { WizardShell } from './routes/onboarding/_wizard-shell';
+import { Step1Project } from './routes/onboarding/step-1-project';
+import { Step2SiteRead } from './routes/onboarding/step-2-site-read';
+import { Step3Kb } from './routes/onboarding/step-3-kb';
+import { Step4KeyActions } from './routes/onboarding/step-4-key-actions';
+import { Step5Frequency } from './routes/onboarding/step-5-frequency';
+import { Step6EmailSmtp } from './routes/onboarding/step-6-email-smtp';
+import { Step7ApiKey } from './routes/onboarding/step-7-api-key';
+import { Step8TestEmail } from './routes/onboarding/step-8-test-email';
 
 function HomeRedirect() {
   const { status } = useAuth();
@@ -53,6 +67,30 @@ const router = createBrowserRouter([
     element: <GoogleCallback />,
   },
   {
+    path: '/unsubscribe/:token',
+    element: <Unsubscribe />,
+  },
+  {
+    // Onboarding wizard — requires auth but has its own layout (not DashboardLayout)
+    path: '/onboarding',
+    element: <Protected />,
+    children: [
+      {
+        element: <WizardShell />,
+        children: [
+          { path: 'project', element: <Step1Project /> },
+          { path: 'site-read', element: <Step2SiteRead /> },
+          { path: 'kb', element: <Step3Kb /> },
+          { path: 'key-actions', element: <Step4KeyActions /> },
+          { path: 'frequency', element: <Step5Frequency /> },
+          { path: 'email-smtp', element: <Step6EmailSmtp /> },
+          { path: 'api-key', element: <Step7ApiKey /> },
+          { path: 'test-email', element: <Step8TestEmail /> },
+        ],
+      },
+    ],
+  },
+  {
     path: '/projects',
     element: <Protected />,
     children: [
@@ -61,16 +99,33 @@ const router = createBrowserRouter([
         element: <ProjectsPicker />,
       },
       {
-        path: 'queue',
-        element: <Queue />,
-      },
-      {
-        path: 'replies',
-        element: <Replies />,
-      },
-      {
-        path: 'replies/:id',
-        element: <ReplyDetail />,
+        element: <DashboardLayout />,
+        children: [
+          {
+            path: 'queue',
+            element: <Queue />,
+          },
+          {
+            path: 'users',
+            element: <Users />,
+          },
+          {
+            path: 'replies',
+            element: <Replies />,
+          },
+          {
+            path: 'replies/:id',
+            element: <ReplyDetail />,
+          },
+          {
+            path: 'settings',
+            element: <Settings />,
+          },
+          {
+            path: 'analytics',
+            element: <Analytics />,
+          },
+        ],
       },
     ],
   },

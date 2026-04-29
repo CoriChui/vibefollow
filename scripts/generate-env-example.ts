@@ -53,6 +53,7 @@ const envShape = {
   AI_ENGINE_HOURLY_CRON: z.string().default('0 * * * *'),
   DRAFT_CONFIDENCE_ESCALATION_THRESHOLD: z.coerce.number().min(0).max(1).default(0.7),
   AI_ENGINE_MIN_RECENT_INACTIVE_HOURS: z.coerce.number().int().min(0).default(4),
+  METERING_NIGHTLY_CRON: z.string().default('0 3 * * *'),
 };
 
 type SchemaEntry = {
@@ -104,6 +105,8 @@ const descriptions: Record<string, string> = {
     'Confidence score below which a draft is escalated to human review',
   AI_ENGINE_MIN_RECENT_INACTIVE_HOURS:
     'Minimum hours since last event before a user is eligible for a draft',
+  METERING_NIGHTLY_CRON:
+    'Cron expression for the nightly metering recompute job (default: 3 AM UTC)',
 };
 
 function describeField(key: string, field: z.ZodTypeAny): SchemaEntry {

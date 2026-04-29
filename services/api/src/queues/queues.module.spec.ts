@@ -17,14 +17,19 @@ describe('QueueName enum', () => {
     expect(QueueName.Lifecycle).toBe('lifecycle');
   });
 
-  it('ALL_QUEUES contains exactly four entries', () => {
-    expect(ALL_QUEUES).toHaveLength(4);
+  it('MonthlyUsage resolves to the string "monthly-usage"', () => {
+    expect(QueueName.MonthlyUsage).toBe('monthly-usage');
   });
 
-  it('ALL_QUEUES contains all four queue name values', () => {
+  it('ALL_QUEUES contains exactly five entries', () => {
+    expect(ALL_QUEUES).toHaveLength(5);
+  });
+
+  it('ALL_QUEUES contains all five queue name values', () => {
     expect(ALL_QUEUES).toContain(QueueName.Ingest);
     expect(ALL_QUEUES).toContain(QueueName.TriggerRules);
     expect(ALL_QUEUES).toContain(QueueName.DraftsDeadline);
     expect(ALL_QUEUES).toContain(QueueName.Lifecycle);
+    expect(ALL_QUEUES).toContain(QueueName.MonthlyUsage);
   });
 });

@@ -1,10 +1,47 @@
 // Stub — full dashboard ships in feature 10.
 import { useEffect, useState } from 'react';
+import { Link, Navigate } from 'react-router';
 import { DateTime } from 'luxon';
 import { getProjects, createProject } from '../../lib/auth-client';
 import type { Project } from '../../lib/auth-client';
 
 const ACTIVE_PROJECT_KEY = 'arm.activeProjectId';
+const ONBOARDING_KEY_PREFIX = 'arm.onboarding.';
+
+/** Return true if the wizard state for a project is incomplete (highestStep < 8) */
+function isWizardIncomplete(projectId: string): boolean {
+  try {
+    const raw = localStorage.getItem(`${ONBOARDING_KEY_PREFIX}${projectId}`);
+    if (!raw) return false;
+    const parsed = JSON.parse(raw) as { highestStep?: number };
+    return typeof parsed.highestStep === 'number' && parsed.highestStep < 8;
+  } catch {
+    return false;
+  }
+}
+
+/** Map step number to the route where onboarding should resume */
+function resumeStepPath(projectId: string): string {
+  try {
+    const raw = localStorage.getItem(`${ONBOARDING_KEY_PREFIX}${projectId}`);
+    if (!raw) return '/onboarding/project';
+    const parsed = JSON.parse(raw) as { highestStep?: number };
+    const step = typeof parsed.highestStep === 'number' ? parsed.highestStep + 1 : 1;
+    const paths: Record<number, string> = {
+      1: '/onboarding/site-read',
+      2: '/onboarding/kb',
+      3: '/onboarding/key-actions',
+      4: '/onboarding/frequency',
+      5: '/onboarding/email-smtp',
+      6: '/onboarding/api-key',
+      7: '/onboarding/test-email',
+      8: '/onboarding/test-email',
+    };
+    return paths[step] ?? '/onboarding/project';
+  } catch {
+    return '/onboarding/project';
+  }
+}
 
 const TIMEZONES: string[] = (() => {
   try {
@@ -26,6 +63,7 @@ export function ProjectsPicker() {
   const [activeId, setActiveId] = useState<string | null>(() =>
     localStorage.getItem(ACTIVE_PROJECT_KEY),
   );
+  const [redirectToOnboarding, setRedirectToOnboarding] = useState(false);
 
   // Create-project form state
   const [newName, setNewName] = useState('');
@@ -39,6 +77,10 @@ export function ProjectsPicker() {
     try {
       const data = await getProjects();
       setProjects(data);
+      // Redirect to onboarding if no projects exist
+      if (data.length === 0) {
+        setRedirectToOnboarding(true);
+      }
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Failed to load projects');
     } finally {
@@ -71,6 +113,14 @@ export function ProjectsPicker() {
     }
   }
 
+  // Redirect to onboarding when there are no projects
+  if (!loading && redirectToOnboarding) {
+    return <Navigate to="/onboarding/project" replace />;
+  }
+
+  // Check if active project has an incomplete wizard
+  const incompleteProjectId = activeId && isWizardIncomplete(activeId) ? activeId : null;
+
   return (
     <div className="min-h-screen bg-gray-50 py-12 px-4">
       <div className="max-w-2xl mx-auto space-y-8">
@@ -78,6 +128,30 @@ export function ProjectsPicker() {
           <h1 className="text-2xl font-semibold text-gray-900">Your Projects</h1>
           <p className="mt-1 text-sm text-gray-500">Select a project to continue.</p>
         </div>
+
+        {/* Resume onboarding banner — only shown when active project has incomplete wizard */}
+        {incompleteProjectId && (
+          <div
+            className="rounded-lg border border-amber-200 bg-amber-50 p-4 flex items-center justify-between"
+            role="status"
+            aria-label="Resume onboarding banner"
+          >
+            <div>
+              <p className="text-sm font-medium text-amber-800">Onboarding incomplete</p>
+              <p className="text-sm text-amber-700 mt-0.5">
+                You have an unfinished setup for the active project.
+              </p>
+            </div>
+            <Link
+              to={resumeStepPath(incompleteProjectId)}
+              onClick={() => localStorage.setItem(ACTIVE_PROJECT_KEY, incompleteProjectId)}
+              className="ml-4 flex-shrink-0 rounded-md bg-amber-600 px-3 py-1.5 text-xs font-medium text-white hover:bg-amber-700 focus:outline-none focus:ring-2 focus:ring-amber-500"
+              aria-label="Resume onboarding"
+            >
+              Resume onboarding
+            </Link>
+          </div>
+        )}
 
         {loading && <p className="text-sm text-gray-500">Loading projects…</p>}
         {error && (

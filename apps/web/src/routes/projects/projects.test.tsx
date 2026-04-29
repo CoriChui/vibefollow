@@ -56,6 +56,8 @@ function renderProjects() {
     <MemoryRouter>
       <Routes>
         <Route path="/" element={<ProjectsPicker />} />
+        {/* Stub for the onboarding redirect target */}
+        <Route path="/onboarding/project" element={<div>Onboarding</div>} />
       </Routes>
     </MemoryRouter>,
   );
@@ -67,13 +69,14 @@ describe('ProjectsPicker', () => {
     localStorageMock.clear();
   });
 
-  it('shows CTA when project list is empty', async () => {
+  it('redirects to /onboarding/project when project list is empty', async () => {
     mockGetProjects.mockResolvedValueOnce([]);
 
     renderProjects();
 
     await waitFor(() => {
-      expect(screen.getByText(/no projects yet/i)).toBeInTheDocument();
+      // When no projects exist, the component redirects to the onboarding wizard
+      expect(screen.getByText('Onboarding')).toBeInTheDocument();
     });
   });
 
@@ -107,15 +110,18 @@ describe('ProjectsPicker', () => {
 
   it('create-project form posts and re-fetches the list', async () => {
     const user = userEvent.setup();
+    const existingProject = { ...sampleProject, id: 'proj-0', name: 'Existing' };
     const newProject = { ...sampleProject, id: 'proj-2', name: 'New Project' };
 
-    // First fetch: empty; second fetch: after create
-    mockGetProjects.mockResolvedValueOnce([]).mockResolvedValueOnce([newProject]);
+    // First fetch: one existing project (so we don't redirect); second fetch: after create
+    mockGetProjects
+      .mockResolvedValueOnce([existingProject])
+      .mockResolvedValueOnce([existingProject, newProject]);
     mockCreateProject.mockResolvedValueOnce(newProject);
 
     renderProjects();
 
-    await waitFor(() => screen.getByText(/no projects yet/i));
+    await waitFor(() => screen.getByText('Existing'));
 
     // Fill the create form
     await user.type(screen.getByLabelText(/name/i), 'New Project');

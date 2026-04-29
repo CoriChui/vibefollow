@@ -2,7 +2,6 @@
 // Full dashboard ships in feature 10; this is the v0 queue view.
 // v0 note: error handling uses window.alert as a stand-in for a proper toast system.
 import { useEffect, useRef, useState } from 'react';
-import { Link } from 'react-router';
 import { DateTime, Duration } from 'luxon';
 import {
   listDrafts,
@@ -399,16 +398,11 @@ export function Queue() {
   return (
     <div className="min-h-screen bg-gray-50 py-12 px-4">
       <div className="max-w-3xl mx-auto space-y-6">
-        <div className="flex items-start justify-between gap-4">
-          <div>
-            <h1 className="text-2xl font-semibold text-gray-900">Draft Queue</h1>
-            <p className="mt-1 text-sm text-gray-500">
-              Pending drafts ready for review. Refreshes every 10 seconds.
-            </p>
-          </div>
-          <Link to="/projects/replies" className="shrink-0 text-sm text-blue-600 underline">
-            Replies
-          </Link>
+        <div>
+          <h1 className="text-2xl font-semibold text-gray-900">Draft Queue</h1>
+          <p className="mt-1 text-sm text-gray-500">
+            Pending drafts ready for review. Refreshes every 10 seconds.
+          </p>
         </div>
 
         {error && (
