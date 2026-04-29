@@ -8,7 +8,7 @@
  *  3. Verify draft.status is sendable (pending|approved|edited).
  *  4. Suppression gate: if suppressed → SHORT tx to set status='skipped'.
  *  5. Render body via EmailRendererService (FAIL-CLOSED on URL builder failure).
- *  6. Pick sender: per-project SMTP (if smtpCredentialsEncrypted) or global Postmark.
+ *  6. Always use global PostmarkEmailSender (SMTP branch removed in migration 0013).
  *  7. Open $transaction: create EmailSendLog + flip draft.status. Commits BEFORE send.
  *  8. After tx commits: sender.send(). On failure → compensating tx to undo step 7.
  *  9. Return { messageId, suppressed: false }.
@@ -19,8 +19,8 @@
  *  (reasoning, confidence) as stubs until the AI engine output is wired through.
  *
  * Security invariants:
- *  - SMTP credentials are never logged (CryptoService + SmtpTransportBuilder).
  *  - Every outbound email is logged BEFORE the network call (log-or-no-send).
+ *  - From: address is resolved from the Domain row (never hardcoded).
  */
 
 import { Inject, Injectable, Logger } from '@nestjs/common';
@@ -29,9 +29,11 @@ import { DraftStatus } from '@prisma/client';
 import { PrismaService } from '../../database/prisma.service.js';
 import { SuppressionService } from './suppression/suppression.service.js';
 import { EmailRendererService, HallucinationContext } from './email-renderer.service.js';
-import { SmtpTransportBuilder } from './smtp-transport-builder.js';
 import { EMAIL_SENDER, type EmailSender } from './email-sender.port.js';
 import { EmailSendLogRepository } from './hallucination-log/email-send-log.repository.js';
+import { EmailDomainService } from '../email-domains/email-domain.service.js';
+import { ConfigService } from '@nestjs/config';
+import type { Env } from '@ai-revenue-manager/shared';
 
 // ---------------------------------------------------------------------------
 // Sendable draft statuses
@@ -73,8 +75,9 @@ export class SendOrchestrator {
     private readonly prisma: PrismaService,
     private readonly suppression: SuppressionService,
     private readonly renderer: EmailRendererService,
-    private readonly smtpBuilder: SmtpTransportBuilder,
     private readonly logRepo: EmailSendLogRepository,
+    private readonly emailDomainService: EmailDomainService,
+    private readonly config: ConfigService<Env, true>,
     @Inject(EMAIL_SENDER) private readonly globalSender: EmailSender,
   ) {}
 
@@ -146,17 +149,20 @@ export class SendOrchestrator {
       confidenceScore: draft.confidence ?? 0,
     };
 
+    // Resolve From: address from the Domain row before rendering.
+    const fromAddress = await this.resolveFromAddress(project.id);
+
     const { message } = this.renderer.render({
       draft,
       trackedUser,
       project,
       setting,
       hallucinationContext,
+      fromAddress,
     });
 
-    // ── 6. Pick sender ────────────────────────────────────────────────────
-    // smtp_credentials_encrypted removed in migration 0013; always use global sender.
-    // Full SMTP branch removal is in task email-domains-module-and-sender-swap.
+    // ── 6. Always use global PostmarkEmailSender ──────────────────────────
+    // SMTP credentials removed in migration 0013; per-project SMTP transport deleted.
     const sender: EmailSender = this.globalSender;
 
     // ── 7. Open transaction: log first, flip status second ────────────────
@@ -223,5 +229,48 @@ export class SendOrchestrator {
 
     this.logger.log({ draftId, messageId: sendResult.messageId }, 'Email sent successfully');
     return { skipped: false, messageId: sendResult.messageId };
+  }
+
+  // ---------------------------------------------------------------------------
+  // Private helpers
+  // ---------------------------------------------------------------------------
+
+  /**
+   * Resolves the From: address for the given project from its Domain row.
+   *
+   * - dkimVerified       → hello@<domain.name>
+   * - transientSendActive → hello@<project-slug>.<POSTMARK_TRIAL_PARENT_DOMAIN>
+   * - no domain / neither flag → throws (draft should not have been queued without a domain)
+   */
+  private async resolveFromAddress(projectId: string): Promise<string> {
+    const domain = await this.emailDomainService.getDomainForProject(projectId);
+
+    if (!domain) {
+      throw new Error(
+        `SendOrchestrator: no Domain registered for project ${projectId} — cannot resolve From: address`,
+      );
+    }
+
+    if (domain.dkimVerified) {
+      return `hello@${domain.name}`;
+    }
+
+    if (domain.transientSendActive) {
+      const parentDomain = this.config.get('POSTMARK_TRIAL_PARENT_DOMAIN', { infer: true });
+      const project = await this.prisma.project.findUniqueOrThrow({
+        where: { id: projectId },
+        select: { name: true },
+      });
+      const slug = project.name
+        .toLowerCase()
+        .replace(/[^a-z0-9]+/g, '-')
+        .replace(/^-+|-+$/g, '')
+        .slice(0, 50);
+      return `hello@${slug}.${parentDomain}`;
+    }
+
+    throw new Error(
+      `SendOrchestrator: Domain for project ${projectId} is neither verified nor has transient send active — cannot resolve From: address`,
+    );
   }
 }

@@ -102,6 +102,7 @@ function makeInput(): RenderInput {
       llmReasoning: '',
       confidenceScore: 0.9,
     },
+    fromAddress: 'hello@acme.io',
   };
 }
 
@@ -173,6 +174,15 @@ describe('EmailRendererService', () => {
       });
 
       expect(() => renderer.render(makeInput())).toThrow(EmailRendererError);
+    });
+  });
+
+  // ── Case 4: Empty fromAddress → EmailRendererError ────────────────────────
+
+  describe('FAIL-CLOSED: empty fromAddress', () => {
+    it('throws EmailRendererError when fromAddress is empty', () => {
+      const input = { ...makeInput(), fromAddress: '' };
+      expect(() => renderer.render(input)).toThrow(EmailRendererError);
     });
   });
 });

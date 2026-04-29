@@ -16,7 +16,8 @@ import { SuppressionService } from './suppression/suppression.service.js';
 import { EmailRendererService } from './email-renderer.service.js';
 import { EMAIL_SENDER } from './email-sender.port.js';
 import { EmailSendLogRepository } from './hallucination-log/email-send-log.repository.js';
-import { SmtpTransportBuilder } from './smtp-transport-builder.js';
+import { EmailDomainService } from '../email-domains/email-domain.service.js';
+import { ConfigService } from '@nestjs/config';
 import { UnsubscribeTokenService } from './unsubscribe/unsubscribe-token.service.js';
 
 // ---------------------------------------------------------------------------
@@ -77,9 +78,7 @@ interface SettingRow {
   quietHoursStart: number;
   quietHoursEnd: number;
   autoSendEnabled: boolean;
-  fromAddress: string | null;
   replyTo: string | null;
-  smtpCredentialsEncrypted: Buffer | null;
   createdAt: Date;
   updatedAt: Date;
 }
@@ -192,6 +191,9 @@ function makeMockPrisma() {
         },
       ),
     },
+    project: {
+      findUniqueOrThrow: jest.fn().mockResolvedValue({ name: 'Test Project' }),
+    },
     $transaction: jest.fn().mockImplementation(async (cb: (tx: unknown) => Promise<unknown>) => {
       // Pass `self` as the transaction client so in-memory mutations are shared.
       return cb(self);
@@ -282,7 +284,22 @@ describe('SendOrchestrator (integration)', () => {
           provide: SuppressionService,
           useValue: { isSuppressed: jest.fn().mockResolvedValue(false) },
         },
-        { provide: SmtpTransportBuilder, useValue: { build: jest.fn() } },
+        {
+          provide: EmailDomainService,
+          useValue: {
+            getDomainForProject: jest.fn().mockResolvedValue({
+              id: 'domain-uuid-1',
+              projectId: 'project-uuid-1',
+              name: 'acme.io',
+              dkimVerified: true,
+              transientSendActive: false,
+            }),
+          },
+        },
+        {
+          provide: ConfigService,
+          useValue: { get: jest.fn().mockReturnValue('send.aifollowups.com') },
+        },
         { provide: EMAIL_SENDER, useValue: senderMock },
       ],
     }).compile();

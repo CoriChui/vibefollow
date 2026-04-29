@@ -58,6 +58,14 @@ export interface RenderInput {
   project: Project;
   setting: Setting | null;
   hallucinationContext: HallucinationContext;
+  /**
+   * Resolved From: address for this project's domain.
+   * Determined by the caller (SendOrchestrator) from the Domain row:
+   *   - dkimVerified       → hello@<domain.name>
+   *   - transientSendActive → hello@<slug>.<POSTMARK_TRIAL_PARENT_DOMAIN>
+   * Must be non-empty; renderer will throw EmailRendererError if empty.
+   */
+  fromAddress: string;
 }
 
 // ---------------------------------------------------------------------------
@@ -104,7 +112,7 @@ export class EmailRendererService {
   constructor(private readonly unsubscribeTokenService: UnsubscribeTokenService) {}
 
   render(input: RenderInput): RenderedEmail {
-    const { draft, trackedUser, project, setting, hallucinationContext } = input;
+    const { draft, trackedUser, project, setting, hallucinationContext, fromAddress } = input;
 
     // ── subject ────────────────────────────────────────────────────────────
     if (!draft.subject) {
@@ -152,8 +160,13 @@ export class EmailRendererService {
     };
 
     // ── from address ───────────────────────────────────────────────────────
-    // from_address removed in migration 0013; derived from Domain in task email-domains-module-and-sender-swap.
-    const from = '';
+    // Provided by the orchestrator from the Domain row (dkimVerified or transient path).
+    const from = fromAddress;
+    if (!from) {
+      throw new EmailRendererError(
+        `EmailRendererService: fromAddress is empty for draft ${draft.id} — cannot render email`,
+      );
+    }
 
     // ── metadata for deliverability webhook routing ────────────────────────
     const metadata: Record<string, string> = {

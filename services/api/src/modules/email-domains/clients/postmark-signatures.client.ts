@@ -50,7 +50,7 @@ export class PostmarkSignaturesClient {
       );
       this.client = null;
     } else {
-      this.client = new AccountClient(token);
+      this.client = new AccountClient(String(token));
     }
   }
 

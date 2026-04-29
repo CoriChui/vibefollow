@@ -2,18 +2,14 @@
  * EmailSendingModule — parent module for the complete email send pipeline.
  *
  * Sub-modules:
- *  - SuppressionModule  (Task C): SuppressionService + WebhooksController
- *  - UnsubscribeModule  (Task D): UnsubscribeTokenService + UnsubscribeController
- *  - CryptoModule       (Task A): CryptoService for SMTP credential decryption
- *
- * These sub-modules are imported here and re-exported so that AppModule only
- * needs to register EmailSendingModule (removing the direct SuppressionModule
- * and UnsubscribeModule registrations from AppModule).
+ *  - SuppressionModule  : SuppressionService + WebhooksController
+ *  - UnsubscribeModule  : UnsubscribeTokenService + UnsubscribeController
+ *  - EmailDomainsModule : EmailDomainService (Domain lookup for From + MessageStream)
  *
  * Providers:
- *  - PostmarkEmailSender       — global fallback SMTP sender via Postmark
+ *  - PostmarkApiClient         — Postmark HTTP API wrapper (from EmailDomainsModule clients)
+ *  - PostmarkEmailSender       — implements EmailSender via PostmarkApiClient
  *  - EMAIL_SENDER (symbol)     — DI token bound to PostmarkEmailSender
- *  - SmtpTransportBuilder      — builds per-project Nodemailer transports
  *  - EmailRendererService      — assembles email body + RFC 8058 headers
  *  - EmailSendLogRepository    — thin Prisma wrapper for EmailSendLog
  *  - SendOrchestrator          — the single funnel for all outbound sends
@@ -24,26 +20,26 @@
  */
 
 import { Module } from '@nestjs/common';
-import { CryptoModule } from '../../common/crypto/crypto.module.js';
 import { SuppressionModule } from './suppression/suppression.module.js';
 import { UnsubscribeModule } from './unsubscribe/unsubscribe.module.js';
+import { EmailDomainsModule } from '../email-domains/email-domains.module.js';
+import { PostmarkApiClient } from '../email-domains/clients/postmark-api.client.js';
 import { PostmarkEmailSender } from './postmark-email-sender.js';
 import { EMAIL_SENDER } from './email-sender.port.js';
-import { SmtpTransportBuilder } from './smtp-transport-builder.js';
 import { EmailRendererService } from './email-renderer.service.js';
 import { EmailSendLogRepository } from './hallucination-log/email-send-log.repository.js';
 import { SendOrchestrator } from './send-orchestrator.service.js';
 import { TestEmailController } from './test-email.controller.js';
 
 @Module({
-  imports: [CryptoModule, SuppressionModule, UnsubscribeModule],
+  imports: [SuppressionModule, UnsubscribeModule, EmailDomainsModule],
   providers: [
+    PostmarkApiClient,
     PostmarkEmailSender,
     {
       provide: EMAIL_SENDER,
       useExisting: PostmarkEmailSender,
     },
-    SmtpTransportBuilder,
     EmailRendererService,
     EmailSendLogRepository,
     SendOrchestrator,
