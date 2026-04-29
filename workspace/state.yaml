@@ -1,11 +1,11 @@
-updated_at: 2026-04-29T10:18:52Z
+updated_at: 2026-04-29T17:45:01Z
 focus:
-  release: '2026-04-24-foundations'
+  release: '2026-04-29-email-and-deliverability'
   feature: null
 releases:
   - id: '2026-04-24-foundations'
     slug: 'foundations'
-    status: active
+    status: completed
     intake:
       current: 'foundations-v1'
       locked: false
@@ -13,8 +13,18 @@ releases:
       features_total: 11
       features_completed: 11
       percentage: 100.0
+  - id: '2026-04-29-email-and-deliverability'
+    slug: 'email-and-deliverability'
+    status: active
+    intake:
+      current: 'email-and-deliverability-v1'
+      locked: false
+    progress:
+      features_total: 1
+      features_completed: 0
+      percentage: 0.0
 session:
   run_active: false
   run_started_at: null
-  last_action: 'Feature 11-markitdown-extraction-sidecar completed and merged into main (d7ece7a); 11/11 features done'
-  resume: 'Release 2026-04-24-foundations is fully implemented (100%). Run /yolo:release end to finalize the release, or /yolo:status for an overview.'
+  last_action: 'Closed foundations release (11/11). Started release 2026-04-29-email-and-deliverability with feature 01-email-provider-strategy (status: pending). Decision doc: workspace/decisions/email-provider-strategy.md.'
+  resume: 'Run /yolo:feature start 01 to begin the email-provider-strategy pipeline (research → plan → execute → verify), or /yolo:feature add to add more features to release 2 first.'

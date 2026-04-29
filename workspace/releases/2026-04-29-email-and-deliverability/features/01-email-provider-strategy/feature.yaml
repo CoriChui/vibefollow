@@ -1,0 +1,98 @@
+id: "01"
+name: email-provider-strategy
+title: "Single-provider Postmark email setup with domain authentication wizard"
+release: "2026-04-29-email-and-deliverability"
+created_at: 2026-04-29T17:45:01Z
+updated_at: 2026-04-29T17:45:01Z
+status: pending
+started_at: null
+completed_at: null
+bypass_reason: null
+bypass_from_status: null
+run_failure_count: 0
+research_retry_count: 0
+verify_retry_count: 0
+hook_gate_bypass_count: 0
+research_skipped: false
+branch_point: null
+previous_failure: null
+lint_commands: []
+test_commands: []
+tasks:
+  total: 0
+  completed: 0
+  completed_ids: []
+  current: null
+goal: |
+  Replace the BYO-SMTP onboarding step (which ~95% of founders cannot fill in correctly)
+  with a single-provider managed-Postmark architecture: every customer's emails route
+  through our Postmark account, on their own DKIM-authenticated domain. No SMTP form, no
+  provider selector, no BYO. Founder UX is "enter domain → add 2 DNS records → done."
+
+  Strategic context: the decision was made deliberately as Path A — single-provider, no
+  escape hatch — over the multi-provider "support everyone" alternative. The full reasoning
+  lives in `workspace/decisions/email-provider-strategy.md`.
+
+  Implementation involves:
+    - A new PostmarkSender (replacing the SMTP transport) and a PostmarkSenderSignaturesClient
+      (programmatic domain create + DKIM verification + status polling).
+    - A 3-screen onboarding wizard (Domain → DNS → Trial-during-propagation). The transient
+      `<project>.send.aifollowups.com` subdomain is available ONLY during DNS propagation
+      and self-revokes once the founder's own domain verifies.
+    - Auto-send hard gate: autopilot cannot fire until the domain DKIM-verifies.
+    - Inbound replies on a managed `replies.aifollowups.com` MX subdomain — founders never
+      configure inbound; replies just appear in the dashboard, tone-classified.
+    - Removal of the SMTP transport code, the AES-256-encrypted SMTP credential column on
+      Settings, and any "Advanced" provider-selection UI. This is a deletion-heavy feature.
+success_criteria:
+  - "Onboarding Step 6 is replaced with a 3-screen wizard: (1) enter domain, (2) display DKIM CNAME + DMARC TXT records with copy buttons, (3) auto-poll Postmark Sender Signatures verification API every 30s with realtime status. No SMTP form, no provider selector, no Advanced panel anywhere in the founder UI."
+  - "A `PostmarkSender` class implements the existing `EmailSender` interface using Postmark's Server API for outbound. The old SMTP-based sender is deleted, not deprecated."
+  - "A `PostmarkSenderSignaturesClient` wraps Postmark's Sender Signatures API: programmatic domain creation, DKIM record retrieval, verification polling. Used by the wizard."
+  - "A transient sending subdomain (`<project-slug>.send.aifollowups.com`) is pre-verified once on our managed Postmark account at deploy time; per-project access is gated by a `transient_send_active` server-side flag that auto-flips to false when the project's own domain DKIM-verifies."
+  - "Auto-send is hard-gated: drafts queued before domain verification do NOT auto-send at deadline. The deadline-check cron skips them with reason `domain_not_verified`. Test-sends through the transient subdomain remain available during this window for founder-driven verification."
+  - "All inbound replies route through a managed `replies.aifollowups.com` MX subdomain configured on our Postmark account. The existing inbound-webhook controller is updated to use the managed token; founders never see a webhook URL or token in their settings."
+  - "The `Setting.smtp_*` columns and AES-256-encrypted credential blob are dropped from the Prisma schema via migration. The encryption helper for SMTP creds is deleted. The frontend SMTP form component (`step-6-email-smtp.tsx`) is deleted; route is redirected to the new domain-auth wizard."
+  - "Existing onboarding e2e tests pass against the new wizard: a founder can complete onboarding end-to-end without ever typing SMTP credentials. A new e2e test asserts the auto-send gate (drafts produced before verification stay queued)."
+  - "All previously-shipped Foundations features (KB ingest, AI engine, draft queue, hallucination log, reply tone classification, auto-pause) continue to work unchanged against the new sender."
+scope:
+  directories:
+    - "services/api/src/modules/email-sending/"
+    - "services/api/src/modules/settings/"
+    - "services/api/prisma/"
+    - "apps/web/src/routes/onboarding/"
+    - "packages/shared/src/schemas/"
+  patterns: []
+depends_on: []
+services_touched: ["services/api", "apps/web", "packages/shared"]
+domain_entities: []
+business_rules:
+  - rule: "Autopilot must NOT fire before the founder's domain DKIM-verifies; deadline-check cron skips affected drafts with reason `domain_not_verified`."
+    enforcement: "app_layer_service"
+    applies_to: ["Draft", "Project", "Setting"]
+  - rule: "Transient sending subdomain (`<slug>.send.aifollowups.com`) is available only during DNS propagation. Once the project's own domain verifies, the transient flag flips to false and that route returns 410 Gone."
+    enforcement: "app_layer_service"
+    applies_to: ["Project"]
+  - rule: "All outbound mail flows through one managed Postmark account; no per-customer Postmark / Resend / SES / SMTP credentials are accepted, stored, or transported."
+    enforcement: "code_invariant"
+    applies_to: ["Setting", "EmailSendLog"]
+integration_map:
+  - type: http_outbound
+    name: "Postmark Server API (outbound + Sender Signatures)"
+    from_service: "services/api"
+    to_service: "postmarkapp.com"
+    entities_involved: ["Project", "Setting", "EmailSendLog"]
+  - type: http_inbound
+    name: "Postmark inbound webhook (managed `replies` subdomain)"
+    from_service: "postmarkapp.com"
+    to_service: "services/api"
+    entities_involved: ["Reply", "Draft", "TrackedUser"]
+intent_qa:
+  - question: "Why single-provider over multi-provider with auto-detect?"
+    answer: "Greatness is curatorial, not maximalist (Stripe / Loops / Linear pattern). Founders who refuse to migrate from their existing provider are not delegating to an AI employee — they're shopping for a tool. Self-selection is the point. Full reasoning in workspace/decisions/email-provider-strategy.md."
+    asked_at: 2026-04-29T17:45:01Z
+  - question: "What does this feature explicitly NOT do?"
+    answer: "No BYO Postmark / Resend / SES (deferred indefinitely). No Workspace / Gmail OAuth (different product). No SMTP form anywhere in founder UI. No 'Advanced settings' panel. No permanent shared-domain mode (transient during DNS only)."
+    asked_at: 2026-04-29T17:45:01Z
+  - question: "What's the deliverability fallback if Postmark has a bad day?"
+    answer: "None at the platform level. Concentration risk is accepted in exchange for unified monitoring + reputation management. Postmark message-stream separation + cross-project deliverability dashboard mitigate, but we do not build provider-fallback logic — adding fallback dilutes the reputation strategy across providers."
+    asked_at: 2026-04-29T17:45:01Z
