@@ -1,36 +1,6 @@
-import {
-  IsBoolean,
-  IsEmail,
-  IsEnum,
-  IsInt,
-  IsOptional,
-  IsString,
-  Max,
-  Min,
-  ValidateNested,
-} from 'class-validator';
+import { IsBoolean, IsEmail, IsEnum, IsInt, IsOptional, Max, Min } from 'class-validator';
 import { Type } from 'class-transformer';
 import { FrequencyPreset } from '@prisma/client';
-
-export class SmtpDto {
-  @IsString()
-  host!: string;
-
-  @IsInt()
-  @Min(1)
-  @Max(65535)
-  @Type(() => Number)
-  port!: number;
-
-  @IsString()
-  user!: string;
-
-  @IsString()
-  pass!: string;
-
-  @IsBoolean()
-  secure!: boolean;
-}
 
 export class UpdateSettingsDto {
   @IsEnum(FrequencyPreset)
@@ -64,14 +34,5 @@ export class UpdateSettingsDto {
 
   @IsEmail()
   @IsOptional()
-  fromAddress?: string;
-
-  @IsEmail()
-  @IsOptional()
   replyTo?: string;
-
-  @ValidateNested()
-  @Type(() => SmtpDto)
-  @IsOptional()
-  smtp?: SmtpDto;
 }

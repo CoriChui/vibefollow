@@ -103,7 +103,8 @@ const descriptions: Record<string, string> = {
   POSTMARK_WEBHOOK_PASS: 'Postmark deliverability webhook pass (basic auth — required in prod)',
   POSTMARK_INBOUND_USER: 'Postmark inbound webhook user (basic auth — required in prod)',
   POSTMARK_INBOUND_PASS: 'Postmark inbound webhook pass (basic auth — required in prod)',
-  EMAIL_FROM_FALLBACK: 'Default From: address when Setting.fromAddress is null (required in prod)',
+  EMAIL_FROM_FALLBACK:
+    'Operator-noreply address (e.g. noreply@aifollowups.com). Used for system emails where no project-Domain context exists. NOT used for autopilot drafts. Required in prod.',
   UNSUBSCRIBE_HMAC_SECRET:
     'Unsubscribe (RFC 8058 one-click) HMAC secret — required in prod, min 32 chars',
   UNSUBSCRIBE_PUBLIC_URL_BASE:

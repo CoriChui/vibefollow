@@ -7,7 +7,6 @@ import { Test, TestingModule } from '@nestjs/testing';
 import { FrequencyPreset } from '@prisma/client';
 import { SettingsService } from './settings.service.js';
 import { PrismaService } from '../../database/prisma.service.js';
-import { CryptoService } from '../../common/crypto/crypto.service.js';
 
 // ─── Helpers ─────────────────────────────────────────────────────────────────
 
@@ -17,17 +16,6 @@ function makePrismaMock() {
       findUnique: jest.fn(),
       upsert: jest.fn(),
     },
-  };
-}
-
-function makeCryptoMock() {
-  return {
-    encrypt: jest.fn((plaintext: string): Buffer => Buffer.from(`enc:${plaintext}`, 'utf8')),
-    decrypt: jest.fn((buf: Buffer): string => {
-      const str = buf.toString('utf8');
-      if (str.startsWith('enc:')) return str.slice(4);
-      throw new Error('bad ciphertext');
-    }),
   };
 }
 
@@ -42,9 +30,7 @@ function makeSettingRow(overrides: Partial<Record<string, unknown>> = {}): Recor
     quietHoursStart: 22,
     quietHoursEnd: 8,
     autoSendEnabled: true,
-    fromAddress: null,
     replyTo: null,
-    smtpCredentialsEncrypted: null,
     createdAt: new Date(),
     updatedAt: new Date(),
     ...overrides,
@@ -56,19 +42,13 @@ function makeSettingRow(overrides: Partial<Record<string, unknown>> = {}): Recor
 describe('SettingsService', () => {
   let service: SettingsService;
   let prisma: ReturnType<typeof makePrismaMock>;
-  let crypto: ReturnType<typeof makeCryptoMock>;
 
   beforeEach(async () => {
     jest.clearAllMocks();
     prisma = makePrismaMock();
-    crypto = makeCryptoMock();
 
     const module: TestingModule = await Test.createTestingModule({
-      providers: [
-        SettingsService,
-        { provide: PrismaService, useValue: prisma },
-        { provide: CryptoService, useValue: crypto },
-      ],
+      providers: [SettingsService, { provide: PrismaService, useValue: prisma }],
     }).compile();
 
     service = module.get<SettingsService>(SettingsService);
@@ -84,7 +64,6 @@ describe('SettingsService', () => {
 
       expect(result.frequencyPreset).toBe(FrequencyPreset.balanced);
       expect(result.deadlineHours).toBe(3);
-      expect(result.smtpConfigured).toBe(false);
     });
 
     it('returns setting fields when row exists', async () => {
@@ -97,45 +76,30 @@ describe('SettingsService', () => {
       expect(result.quietHoursStart).toBe(22);
       expect(result.quietHoursEnd).toBe(8);
       expect(result.autoSendEnabled).toBe(true);
-      expect(result.smtpConfigured).toBe(false);
     });
 
-    it('masks SMTP credentials on read and does not return password', async () => {
-      const creds = {
-        host: 'smtp.example.com',
-        port: 587,
-        user: 'user@example.com',
-        pass: 'secret-pass',
-        secure: true,
-      };
-      const plaintext = JSON.stringify(creds);
-      const encrypted = Buffer.from(`enc:${plaintext}`, 'utf8');
-
-      prisma.setting.findUnique.mockResolvedValue(
-        makeSettingRow({ smtpCredentialsEncrypted: encrypted }),
-      );
+    it('no_smtp_in_masked_summary — GET response has no smtp* or fromAddress fields', async () => {
+      prisma.setting.findUnique.mockResolvedValue(makeSettingRow());
 
       const result = await service.getForProject(projectId);
+      const keys = Object.keys(result);
 
-      expect(result.smtpConfigured).toBe(true);
-      expect(result.smtpHostMasked).toBeDefined();
-      expect(result.smtpHostMasked).toContain('smtp.e');
-      expect(result.smtpHostMasked).not.toContain('smtp.example.com');
-      expect(result.smtpUserMasked).toBeDefined();
-      // Password must never appear in output
-      expect(JSON.stringify(result)).not.toContain('secret-pass');
+      expect(keys).not.toContain('smtpConfigured');
+      expect(keys).not.toContain('smtpHostMasked');
+      expect(keys).not.toContain('smtpUserMasked');
+      expect(keys).not.toContain('fromAddress');
     });
 
-    it('sets smtpConfigured=false when decryption fails', async () => {
-      const badBuf = Buffer.from('definitely-not-valid-ciphertext', 'utf8');
-      prisma.setting.findUnique.mockResolvedValue(
-        makeSettingRow({ smtpCredentialsEncrypted: badBuf }),
-      );
+    it('no_smtp_in_masked_summary — defaults response has no smtp* or fromAddress fields', async () => {
+      prisma.setting.findUnique.mockResolvedValue(null);
 
       const result = await service.getForProject(projectId);
+      const keys = Object.keys(result);
 
-      expect(result.smtpConfigured).toBe(false);
-      expect(result.smtpHostMasked).toBeUndefined();
+      expect(keys).not.toContain('smtpConfigured');
+      expect(keys).not.toContain('smtpHostMasked');
+      expect(keys).not.toContain('smtpUserMasked');
+      expect(keys).not.toContain('fromAddress');
     });
   });
 
@@ -156,53 +120,6 @@ describe('SettingsService', () => {
       expect(result.deadlineHours).toBe(12);
     });
 
-    it('encrypts SMTP credentials via CryptoService when smtp is provided', async () => {
-      const creds = {
-        host: 'mail.example.com',
-        port: 465,
-        user: 'user@example.com',
-        pass: 'p@ss',
-        secure: true,
-      };
-      const encBuf = Buffer.from(`enc:${JSON.stringify(creds)}`, 'utf8');
-
-      prisma.setting.upsert.mockResolvedValue(makeSettingRow({ smtpCredentialsEncrypted: encBuf }));
-
-      await service.updateForProject(projectId, { smtp: creds });
-
-      expect(crypto.encrypt).toHaveBeenCalledTimes(1);
-      const encryptedArg = (crypto.encrypt.mock.calls as Array<[string]>)[0][0];
-      const parsed = JSON.parse(encryptedArg) as typeof creds;
-      expect(parsed.host).toBe(creds.host);
-      expect(parsed.user).toBe(creds.user);
-      expect(parsed.pass).toBe(creds.pass);
-    });
-
-    it('does not call crypto.encrypt when smtp is not provided', async () => {
-      prisma.setting.upsert.mockResolvedValue(makeSettingRow());
-
-      await service.updateForProject(projectId, { deadlineHours: 6 });
-
-      expect(crypto.encrypt).not.toHaveBeenCalled();
-    });
-
-    it('does not return password in PATCH response', async () => {
-      const creds = {
-        host: 'smtp.test.com',
-        port: 587,
-        user: 'a@b.com',
-        pass: 'supersecret',
-        secure: false,
-      };
-      const encBuf = Buffer.from(`enc:${JSON.stringify(creds)}`, 'utf8');
-
-      prisma.setting.upsert.mockResolvedValue(makeSettingRow({ smtpCredentialsEncrypted: encBuf }));
-
-      const result = await service.updateForProject(projectId, { smtp: creds });
-
-      expect(JSON.stringify(result)).not.toContain('supersecret');
-    });
-
     it('rejects invalid frequencyPreset at DTO validation level (BadRequestException passthrough)', async () => {
       // The DTO uses @IsEnum, so invalid enum values are rejected by ValidationPipe.
       // At the service layer, we test that the service does not choke on a valid enum.
@@ -215,6 +132,18 @@ describe('SettingsService', () => {
       });
 
       expect(result.frequencyPreset).toBe(FrequencyPreset.aggressive);
+    });
+
+    it('no_smtp_in_masked_summary — PATCH response has no smtp* or fromAddress fields', async () => {
+      prisma.setting.upsert.mockResolvedValue(makeSettingRow());
+
+      const result = await service.updateForProject(projectId, { deadlineHours: 6 });
+      const keys = Object.keys(result);
+
+      expect(keys).not.toContain('smtpConfigured');
+      expect(keys).not.toContain('smtpHostMasked');
+      expect(keys).not.toContain('smtpUserMasked');
+      expect(keys).not.toContain('fromAddress');
     });
   });
 });

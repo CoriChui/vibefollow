@@ -66,9 +66,7 @@ interface SettingRow {
   quietHoursStart: number;
   quietHoursEnd: number;
   autoSendEnabled: boolean;
-  fromAddress: string | null;
   replyTo: string | null;
-  smtpCredentialsEncrypted: Buffer | null;
   createdAt: Date;
   updatedAt: Date;
 }
@@ -136,9 +134,7 @@ function seedSetting(overrides: Partial<SettingRow> & { projectId: string }): Se
     quietHoursStart: overrides.quietHoursStart ?? 22,
     quietHoursEnd: overrides.quietHoursEnd ?? 8,
     autoSendEnabled: overrides.autoSendEnabled ?? true,
-    fromAddress: overrides.fromAddress ?? null,
     replyTo: overrides.replyTo ?? null,
-    smtpCredentialsEncrypted: overrides.smtpCredentialsEncrypted ?? null,
     createdAt: new Date(),
     updatedAt: new Date(),
   };
@@ -222,9 +218,7 @@ function makeMockPrisma() {
             quietHoursStart: 22,
             quietHoursEnd: 8,
             autoSendEnabled: true,
-            fromAddress: null,
             replyTo: null,
-            smtpCredentialsEncrypted: null,
             createdAt: new Date(),
             updatedAt: new Date(),
             ...create,
@@ -388,9 +382,7 @@ describe('Settings (e2e)', () => {
           quietHoursStart: 22,
           quietHoursEnd: 8,
           autoSendEnabled: true,
-          fromAddress: null,
           replyTo: null,
-          smtpCredentialsEncrypted: null,
           createdAt: new Date(),
           updatedAt: new Date(),
           ...create,
@@ -429,7 +421,6 @@ describe('Settings (e2e)', () => {
           quietHoursStart: number;
           quietHoursEnd: number;
           autoSendEnabled: boolean;
-          smtpConfigured: boolean;
         };
       };
       expect(body.data).toHaveProperty('frequencyPreset', 'lite');
@@ -437,7 +428,26 @@ describe('Settings (e2e)', () => {
       expect(body.data).toHaveProperty('quietHoursStart');
       expect(body.data).toHaveProperty('quietHoursEnd');
       expect(body.data).toHaveProperty('autoSendEnabled');
-      expect(body.data).toHaveProperty('smtpConfigured', false);
+    });
+
+    it('no_smtp_in_masked_summary — GET response has no smtp* or fromAddress fields', async () => {
+      const founder = seedFounder({ email: 'f@test.com' });
+      const project = seedProject({ founderId: founder.id, name: 'P', timezone: 'UTC' });
+      seedSetting({ projectId: project.id });
+
+      const token = jwtService.sign({ sub: founder.id });
+      const server = app.getHttpServer() as Server;
+
+      const res = await request(server)
+        .get(`/api/projects/${project.id}/settings`)
+        .set('Authorization', `Bearer ${token}`)
+        .expect(200);
+
+      const data = (res.body as { data: Record<string, unknown> }).data;
+      expect(data).not.toHaveProperty('smtpConfigured');
+      expect(data).not.toHaveProperty('smtpHostMasked');
+      expect(data).not.toHaveProperty('smtpUserMasked');
+      expect(data).not.toHaveProperty('fromAddress');
     });
 
     it('returns 401 without auth token', async () => {
@@ -525,6 +535,42 @@ describe('Settings (e2e)', () => {
         .expect(400);
     });
 
+    it('rejects_smtp_payload — PATCH with smtp: {...} returns 400 ValidationError', async () => {
+      const founder = seedFounder({ email: 'f@test.com' });
+      const project = seedProject({ founderId: founder.id, name: 'P', timezone: 'UTC' });
+
+      const token = jwtService.sign({ sub: founder.id });
+      const server = app.getHttpServer() as Server;
+
+      await request(server)
+        .patch(`/api/projects/${project.id}/settings`)
+        .set('Authorization', `Bearer ${token}`)
+        .send({
+          smtp: {
+            host: 'smtp.example.com',
+            port: 587,
+            user: 'admin@example.com',
+            pass: 'verysecretpassword',
+            secure: true,
+          },
+        })
+        .expect(400);
+    });
+
+    it('rejects_smtp_payload — PATCH with fromAddress field returns 400', async () => {
+      const founder = seedFounder({ email: 'f@test.com' });
+      const project = seedProject({ founderId: founder.id, name: 'P', timezone: 'UTC' });
+
+      const token = jwtService.sign({ sub: founder.id });
+      const server = app.getHttpServer() as Server;
+
+      await request(server)
+        .patch(`/api/projects/${project.id}/settings`)
+        .set('Authorization', `Bearer ${token}`)
+        .send({ fromAddress: 'hello@example.com' })
+        .expect(400);
+    });
+
     it('returns 404 for cross-founder access', async () => {
       const founderA = seedFounder({ email: 'a@test.com' });
       const founderB = seedFounder({ email: 'b@test.com' });
@@ -538,31 +584,6 @@ describe('Settings (e2e)', () => {
         .set('Authorization', `Bearer ${tokenA}`)
         .send({ deadlineHours: 5 })
         .expect(404);
-    });
-
-    it('does not return SMTP password in response', async () => {
-      const founder = seedFounder({ email: 'f@test.com' });
-      const project = seedProject({ founderId: founder.id, name: 'P', timezone: 'UTC' });
-
-      const token = jwtService.sign({ sub: founder.id });
-      const server = app.getHttpServer() as Server;
-
-      const res = await request(server)
-        .patch(`/api/projects/${project.id}/settings`)
-        .set('Authorization', `Bearer ${token}`)
-        .send({
-          smtp: {
-            host: 'smtp.example.com',
-            port: 587,
-            user: 'admin@example.com',
-            pass: 'verysecretpassword',
-            secure: true,
-          },
-        })
-        .expect(200);
-
-      const responseText = JSON.stringify(res.body);
-      expect(responseText).not.toContain('verysecretpassword');
     });
   });
 });

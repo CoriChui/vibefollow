@@ -37,6 +37,7 @@ import { ClockService } from '../../common/clock/clock.service.js';
 import { DRAFTS_DEADLINE_JOB_NAME } from './drafts-deadline.constants.js';
 import { combineQuietHours } from './quiet-hours.combiner.js';
 import { SendOrchestrator } from '../email-sending/send-orchestrator.service.js';
+import { EmailDomainService } from '../email-domains/email-domain.service.js';
 
 const HOURLY_SEND_BUDGET = 20;
 
@@ -53,6 +54,7 @@ interface ProjectTickResult {
   expired: number;
   skipped_quiet: number;
   skipped_throttle: number;
+  skipped_dkim_not_verified?: number;
 }
 
 @Processor(QueueName.DraftsDeadline, { concurrency: 1 })
@@ -63,6 +65,7 @@ export class DraftsDeadlineProcessor extends WorkerHost {
     private readonly prisma: PrismaService,
     private readonly clock: ClockService,
     private readonly sendOrchestrator: SendOrchestrator,
+    private readonly emailDomainService: EmailDomainService,
   ) {
     super();
   }
@@ -121,6 +124,40 @@ export class DraftsDeadlineProcessor extends WorkerHost {
     const autoSendEnabled = setting?.autoSendEnabled ?? true;
     const quietHoursStart = setting?.quietHoursStart ?? 22;
     const quietHoursEnd = setting?.quietHoursEnd ?? 8;
+
+    // 3a. DKIM gate: autopilot drafts must NEVER fire unless the project domain is
+    //     DKIM-verified. Even if autoSendEnabled=true, skip if no domain or unverified.
+    //     Test-sends through the transient subdomain remain available (separate path);
+    //     this gate only affects the automated cron-driven send.
+    const domain = await this.emailDomainService.getDomainForProject(projectId);
+    if (!domain || !domain.dkimVerified) {
+      // Bump deadline_at for all pending drafts that are past their deadline
+      // so they do not expire during the verification window.
+      const now2 = this.clock.nowUtc();
+      const nowPlus1h = now2.plus({ hours: 1 });
+
+      // Find drafts past deadline to bump.
+      const staleDrafts = await this.prisma.draft.findMany({
+        where: { projectId, status: 'pending', deadlineAt: { lte: now.toJSDate() } },
+        select: { id: true, deadlineAt: true },
+      });
+
+      for (const draft of staleDrafts) {
+        const currentDeadline = draft.deadlineAt
+          ? draft.deadlineAt.getTime()
+          : now.toJSDate().getTime();
+        const bumpedMs = Math.max(nowPlus1h.toMillis(), currentDeadline + 60 * 60 * 1000);
+        await this.prisma.draft.update({
+          where: { id: draft.id },
+          data: { deadlineAt: new Date(bumpedMs) },
+        });
+      }
+
+      this.logger.log({ projectId, draftCount: staleDrafts.length }, 'skipped_dkim_not_verified');
+
+      result.skipped_dkim_not_verified = staleDrafts.length;
+      return result;
+    }
 
     // 3. autopilot OFF: expire all pending drafts that are past their deadline.
     if (!autoSendEnabled) {

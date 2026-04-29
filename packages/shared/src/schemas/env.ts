@@ -65,8 +65,16 @@ const baseSchema = z.object({
   POSTMARK_INBOUND_USER: z.string().min(1).optional(),
   POSTMARK_INBOUND_PASS: z.string().min(8).optional(),
 
-  // Default From: address when Setting.fromAddress is null (required in prod)
-  EMAIL_FROM_FALLBACK: z.string().email().optional(),
+  // Operator-noreply address (e.g. noreply@aifollowups.com). Used for system emails
+  // (e.g., trial-mode founder verification reminders) where no project-Domain context exists.
+  // NOT used for autopilot drafts — those derive From from Domain.name.
+  EMAIL_FROM_FALLBACK: z
+    .string()
+    .email()
+    .optional()
+    .describe(
+      'Operator-noreply address (e.g. noreply@aifollowups.com). Used for system emails (e.g., trial-mode founder verification reminders) where no project-Domain context exists. NOT used for autopilot drafts — those derive From from Domain.name.',
+    ),
 
   // Unsubscribe (RFC 8058 one-click) — required in production, must be https://
   UNSUBSCRIBE_HMAC_SECRET: z
@@ -195,7 +203,7 @@ const envSchema = baseSchema.superRefine((val, ctx) => {
         code: z.ZodIssueCode.custom,
         path: ['EMAIL_FROM_FALLBACK'],
         message:
-          'required in production — used as fallback From: address when Setting.fromAddress is null',
+          'required in production — operator-noreply address for system emails (not used for autopilot drafts)',
       });
     }
   }
