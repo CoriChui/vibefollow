@@ -1,7 +1,7 @@
-updated_at: 2026-04-29T06:46:21Z
+updated_at: 2026-04-29T10:18:52Z
 focus:
   release: '2026-04-24-foundations'
-  feature: '11-markitdown-extraction-sidecar'
+  feature: null
 releases:
   - id: '2026-04-24-foundations'
     slug: 'foundations'
@@ -11,10 +11,10 @@ releases:
       locked: false
     progress:
       features_total: 11
-      features_completed: 10
-      percentage: 90.91
+      features_completed: 11
+      percentage: 100.0
 session:
   run_active: false
   run_started_at: null
-  last_action: 'Phase 4 hook gate passed: amend with hooks succeeded at cdae661 (commit message tightened to comply with commitlint header-max-length 100 and body-max-line-length 100; turbo lint + turbo check-types both green)'
-  resume: 'Phase 5: verify. Spawn verify agent against success_criteria with branch_point..HEAD diff and feature.yaml lint/test commands.'
+  last_action: 'Feature 11-markitdown-extraction-sidecar completed and merged into main (d7ece7a); 11/11 features done'
+  resume: 'Release 2026-04-24-foundations is fully implemented (100%). Run /yolo:release end to finalize the release, or /yolo:status for an overview.'
