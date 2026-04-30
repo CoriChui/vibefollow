@@ -42,6 +42,13 @@ vi.mock('@/lib/email-domain-client', () => ({
   get: vi.fn(),
 }));
 
+vi.mock('@/lib/onboarding-client', () => ({
+  listKeyActions: vi.fn().mockResolvedValue([]),
+  createKeyAction: vi.fn(),
+  updateKeyAction: vi.fn(),
+  deleteKeyAction: vi.fn(),
+}));
+
 vi.mock('@/lib/env', () => ({
   parseWebEnv: () => ({ VITE_API_URL: 'http://localhost:4730/api' }),
 }));

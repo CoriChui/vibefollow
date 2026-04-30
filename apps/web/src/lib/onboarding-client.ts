@@ -179,6 +179,50 @@ export async function createKeyAction(
   return handleResponse<KeyAction>(res);
 }
 
+/** Patch fields on an existing KeyAction. eventNames is intentionally not in
+ *  the DTO surface used by Settings — changing event names breaks the contract
+ *  with the customer's backend POSTing events under those names. To rename an
+ *  event, founders should delete + re-add. */
+export async function updateKeyAction(
+  projectId: string,
+  id: string,
+  dto: {
+    weight?: number;
+    requiredCount?: number;
+    isConversion?: boolean;
+  },
+): Promise<KeyAction> {
+  const res = await fetch(`${API_URL}/projects/${projectId}/key-actions/${id}`, {
+    method: 'PATCH',
+    credentials: 'include',
+    headers: makeHeaders(),
+    body: JSON.stringify(dto),
+  });
+  return handleResponse<KeyAction>(res);
+}
+
+/** Delete a KeyAction. Endpoint returns 204 No Content. */
+export async function deleteKeyAction(projectId: string, id: string): Promise<void> {
+  const res = await fetch(`${API_URL}/projects/${projectId}/key-actions/${id}`, {
+    method: 'DELETE',
+    credentials: 'include',
+    headers: makeHeaders(),
+  });
+  if (!res.ok) {
+    let body: unknown;
+    try {
+      body = await res.json();
+    } catch {
+      throw new Error(`HTTP ${res.status}`);
+    }
+    const errBody = body as { errors?: Array<{ message: string }> };
+    if (errBody?.errors?.length) {
+      throw new Error(errBody.errors[0].message);
+    }
+    throw new Error(`HTTP ${res.status}`);
+  }
+}
+
 /** API key shape — token is only present in the create response */
 export interface ApiKey {
   id: string;
