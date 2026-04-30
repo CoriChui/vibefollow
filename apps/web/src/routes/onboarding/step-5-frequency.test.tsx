@@ -102,9 +102,7 @@ describe('Step5Frequency', () => {
       quietHoursStart: 22,
       quietHoursEnd: 8,
       autoSendEnabled: true,
-      fromAddress: null,
       replyTo: null,
-      smtpConfigured: false,
     });
 
     render(

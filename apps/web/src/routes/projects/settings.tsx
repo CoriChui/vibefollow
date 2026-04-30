@@ -1,13 +1,13 @@
 // Settings route — project configuration form.
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import {
   getSettings,
   updateSettings,
-  sendTestEmail,
   type ProjectSettings,
   type UpdateSettingsDto,
   type FrequencyPreset,
 } from '@/lib/settings-client';
+import { get as getEmailDomain, type EmailDomain } from '@/lib/email-domain-client';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
@@ -34,14 +34,7 @@ interface FormState {
   quietHoursStart: number;
   quietHoursEnd: number;
   autoSendEnabled: boolean;
-  fromAddress: string;
   replyTo: string;
-  // SMTP fields — write-only (never pre-filled from server)
-  smtpHost: string;
-  smtpPort: string;
-  smtpUser: string;
-  smtpPass: string;
-  smtpSecure: boolean;
 }
 
 function settingsToForm(s: ProjectSettings): FormState {
@@ -51,29 +44,220 @@ function settingsToForm(s: ProjectSettings): FormState {
     quietHoursStart: s.quietHoursStart,
     quietHoursEnd: s.quietHoursEnd,
     autoSendEnabled: s.autoSendEnabled,
-    fromAddress: s.fromAddress ?? '',
     replyTo: s.replyTo ?? '',
-    // SMTP: never pre-fill from server response (write-only)
-    smtpHost: '',
-    smtpPort: '587',
-    smtpUser: '',
-    smtpPass: '',
-    smtpSecure: false,
   };
 }
 
+// ─────────────────────────────────────────────────────────────────────────────
+// Sending domain section — re-displays DKIM/Return-Path/DMARC records so the
+// founder can manage the domain after onboarding closes. Read-only for now;
+// "Change domain" flow tracked as a follow-up.
+// ─────────────────────────────────────────────────────────────────────────────
+
+function CopyButton({ value, ariaLabel }: { value: string; ariaLabel: string }) {
+  const [copied, setCopied] = useState(false);
+  const timerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+
+  function handleCopy() {
+    void navigator.clipboard.writeText(value).then(() => {
+      setCopied(true);
+      if (timerRef.current) clearTimeout(timerRef.current);
+      timerRef.current = setTimeout(() => setCopied(false), 2000);
+    });
+  }
+
+  useEffect(() => {
+    return () => {
+      if (timerRef.current) clearTimeout(timerRef.current);
+    };
+  }, []);
+
+  return (
+    <button
+      type="button"
+      onClick={handleCopy}
+      aria-label={ariaLabel}
+      className={[
+        'ml-2 shrink-0 rounded px-2 py-0.5 text-xs font-medium transition-colors',
+        copied ? 'bg-green-100 text-green-700' : 'bg-gray-100 text-gray-600 hover:bg-gray-200',
+      ].join(' ')}
+    >
+      {copied ? 'Copied' : 'Copy'}
+    </button>
+  );
+}
+
+function DnsRecordRow({
+  label,
+  hostLabel,
+  host,
+  valueLabel,
+  value,
+}: {
+  label: string;
+  hostLabel: string;
+  host: string;
+  valueLabel: string;
+  value: string;
+}) {
+  return (
+    <div className="space-y-1.5">
+      <div className="flex items-start gap-2">
+        <span className="w-20 shrink-0 text-xs font-medium text-gray-500 pt-0.5">{hostLabel}</span>
+        <div className="flex flex-1 items-center min-w-0">
+          <span className="break-all font-mono text-xs text-gray-900">{host}</span>
+          <CopyButton value={host} ariaLabel={`Copy ${label} host`} />
+        </div>
+      </div>
+      <div className="flex items-start gap-2">
+        <span className="w-20 shrink-0 text-xs font-medium text-gray-500 pt-0.5">{valueLabel}</span>
+        <div className="flex flex-1 items-center min-w-0">
+          <span className="break-all font-mono text-xs text-gray-900">{value}</span>
+          <CopyButton value={value} ariaLabel={`Copy ${label} value`} />
+        </div>
+      </div>
+    </div>
+  );
+}
+
+function StatusBadge({ status }: { status: EmailDomain['status'] }) {
+  if (status === 'verified') {
+    return (
+      <span className="inline-flex items-center gap-1 rounded-full bg-green-100 px-2 py-0.5 text-xs font-medium text-green-700">
+        ✓ DKIM verified
+      </span>
+    );
+  }
+  if (status === 'verification_failed') {
+    return (
+      <span className="inline-flex items-center gap-1 rounded-full bg-amber-100 px-2 py-0.5 text-xs font-medium text-amber-800">
+        ⚠ Verification failed
+      </span>
+    );
+  }
+  // pending_dns / trial_active
+  return (
+    <span className="inline-flex items-center gap-1 rounded-full bg-blue-100 px-2 py-0.5 text-xs font-medium text-blue-700">
+      Awaiting DNS
+    </span>
+  );
+}
+
+function SendingDomainSection({ projectId }: { projectId: string }) {
+  const [domain, setDomain] = useState<EmailDomain | null>(null);
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState<string | null>(null);
+  const [showDmarc, setShowDmarc] = useState(false);
+
+  useEffect(() => {
+    void getEmailDomain(projectId)
+      .then((d) => setDomain(d))
+      .catch((err) => setError(err instanceof Error ? err.message : 'Failed to load domain'))
+      .finally(() => setLoading(false));
+  }, [projectId]);
+
+  if (loading) {
+    return (
+      <section className="bg-white rounded-lg border border-gray-200 p-6">
+        <p className="text-sm text-gray-500">Loading sending domain…</p>
+      </section>
+    );
+  }
+
+  if (!domain) {
+    return (
+      <section className="bg-white rounded-lg border border-gray-200 p-6 space-y-2">
+        <h2 className="text-base font-semibold text-gray-900">Sending domain</h2>
+        <p className="text-sm text-gray-500">
+          You haven&apos;t configured a sending domain yet.{' '}
+          <a href="/onboarding/email-domain" className="text-blue-600 hover:underline">
+            Set one up →
+          </a>
+        </p>
+        {error && (
+          <p className="text-xs text-red-600" role="alert">
+            {error}
+          </p>
+        )}
+      </section>
+    );
+  }
+
+  return (
+    <section className="bg-white rounded-lg border border-gray-200 p-6 space-y-4">
+      <div className="flex items-start justify-between gap-4">
+        <div>
+          <h2 className="text-base font-semibold text-gray-900">Sending domain</h2>
+          <p className="mt-1 text-sm text-gray-500">
+            Emails send from <span className="font-mono font-medium">{domain.name}</span>.
+            {domain.transientSendActive && <> Trial subdomain active until DKIM verifies.</>}
+          </p>
+        </div>
+        <StatusBadge status={domain.status} />
+      </div>
+
+      <div className="rounded-md border border-gray-200 bg-gray-50 divide-y divide-gray-100">
+        <div className="p-3 space-y-2">
+          <div className="text-xs font-semibold text-gray-700">DKIM (TXT)</div>
+          <DnsRecordRow
+            label="DKIM"
+            hostLabel="Host"
+            host={domain.dkimHost}
+            valueLabel="Value"
+            value={domain.dkimTextValue}
+          />
+        </div>
+        <div className="p-3 space-y-2">
+          <div className="text-xs font-semibold text-gray-700">Return-Path (CNAME)</div>
+          <DnsRecordRow
+            label="Return-Path"
+            hostLabel="Host"
+            host={domain.returnPathHost}
+            valueLabel="Target"
+            value={domain.returnPathCNAMEValue}
+          />
+        </div>
+      </div>
+
+      <div>
+        <button
+          type="button"
+          onClick={() => setShowDmarc((s) => !s)}
+          className="text-xs text-gray-500 hover:text-gray-700"
+          aria-label={showDmarc ? 'Hide optional DMARC record' : 'Show optional DMARC record'}
+          aria-expanded={showDmarc}
+        >
+          {showDmarc ? '▾' : '▸'} Optional: DMARC record (improves deliverability)
+        </button>
+        {showDmarc && (
+          <div className="mt-2 rounded-md border border-gray-200 bg-gray-50 p-3 space-y-2">
+            <div className="text-xs font-semibold text-gray-700">DMARC (TXT)</div>
+            <DnsRecordRow
+              label="DMARC"
+              hostLabel="Host"
+              host="_dmarc"
+              valueLabel="Value"
+              value={domain.recommendedDmarcTxt}
+            />
+          </div>
+        )}
+      </div>
+    </section>
+  );
+}
+
+// ─────────────────────────────────────────────────────────────────────────────
+// Main settings route
+// ─────────────────────────────────────────────────────────────────────────────
+
 export function Settings() {
   const projectId = localStorage.getItem(ACTIVE_PROJECT_KEY);
-  const [settings, setSettings] = useState<ProjectSettings | null>(null);
+  const [, setSettings] = useState<ProjectSettings | null>(null);
   const [form, setForm] = useState<FormState | null>(null);
   const [loadError, setLoadError] = useState<string | null>(null);
   const [submitError, setSubmitError] = useState<string | null>(null);
   const [submitSuccess, setSubmitSuccess] = useState(false);
   const [saving, setSaving] = useState(false);
-  const [testEmailStatus, setTestEmailStatus] = useState<'idle' | 'sending' | 'sent' | 'error'>(
-    'idle',
-  );
-  const [testEmailError, setTestEmailError] = useState<string | null>(null);
 
   useEffect(() => {
     if (!projectId) {
@@ -110,44 +294,18 @@ export function Settings() {
       quietHoursStart: Number(form.quietHoursStart),
       quietHoursEnd: Number(form.quietHoursEnd),
       autoSendEnabled: form.autoSendEnabled,
-      fromAddress: form.fromAddress || undefined,
       replyTo: form.replyTo || undefined,
     };
-
-    // Only include SMTP if the user has entered a host
-    if (form.smtpHost.trim()) {
-      dto.smtp = {
-        host: form.smtpHost,
-        port: Number(form.smtpPort),
-        user: form.smtpUser,
-        pass: form.smtpPass,
-        secure: form.smtpSecure,
-      };
-    }
 
     try {
       const updated = await updateSettings(projectId, dto);
       setSettings(updated);
-      // Re-apply non-SMTP fields; keep SMTP fields cleared (write-only)
-      setForm((prev) => (prev ? { ...settingsToForm(updated) } : prev));
+      setForm(settingsToForm(updated));
       setSubmitSuccess(true);
     } catch (err) {
       setSubmitError(err instanceof Error ? err.message : 'Failed to save settings');
     } finally {
       setSaving(false);
-    }
-  }
-
-  async function handleTestEmail() {
-    if (!projectId) return;
-    setTestEmailStatus('sending');
-    setTestEmailError(null);
-    try {
-      await sendTestEmail(projectId);
-      setTestEmailStatus('sent');
-    } catch (err) {
-      setTestEmailStatus('error');
-      setTestEmailError(err instanceof Error ? err.message : 'Failed to send test email');
     }
   }
 
@@ -161,7 +319,7 @@ export function Settings() {
     );
   }
 
-  if (!form || !settings) {
+  if (!form) {
     return (
       <div className="min-h-screen bg-gray-50 py-8 px-6 flex items-center justify-center">
         <p className="text-sm text-gray-500">Loading settings…</p>
@@ -178,6 +336,8 @@ export function Settings() {
             Configure email sending and delivery preferences.
           </p>
         </div>
+
+        {projectId && <SendingDomainSection projectId={projectId} />}
 
         <form
           onSubmit={(e) => {
@@ -287,25 +447,15 @@ export function Settings() {
             </p>
           </section>
 
-          {/* From address + reply-to */}
+          {/* Reply-to */}
           <section className="bg-white rounded-lg border border-gray-200 p-6 space-y-4">
-            <h2 className="text-base font-semibold text-gray-900">Email address</h2>
+            <h2 className="text-base font-semibold text-gray-900">Reply-to address</h2>
+            <p className="text-sm text-gray-500">
+              Where replies should land. Leave blank to use your sending domain.
+            </p>
 
             <div>
-              <Label htmlFor="from-address">From address</Label>
-              <Input
-                id="from-address"
-                type="email"
-                value={form.fromAddress}
-                onChange={(e) => handleChange('fromAddress', e.target.value)}
-                placeholder="hello@yourdomain.com"
-                className="mt-1"
-                aria-label="From address"
-              />
-            </div>
-
-            <div>
-              <Label htmlFor="reply-to">Reply-to address</Label>
+              <Label htmlFor="reply-to">Reply-to</Label>
               <Input
                 id="reply-to"
                 type="email"
@@ -315,110 +465,6 @@ export function Settings() {
                 className="mt-1"
                 aria-label="Reply-to address"
               />
-            </div>
-          </section>
-
-          {/* SMTP configuration */}
-          <section className="bg-white rounded-lg border border-gray-200 p-6 space-y-4">
-            <div className="flex items-start justify-between">
-              <div>
-                <h2 className="text-base font-semibold text-gray-900">SMTP configuration</h2>
-                <p className="mt-1 text-sm text-gray-500">
-                  {settings.smtpConfigured
-                    ? `Configured (host: ${settings.smtpHostMasked ?? '***'}, user: ${settings.smtpUserMasked ?? '***'})`
-                    : 'Not configured — enter credentials below to enable custom SMTP.'}
-                </p>
-              </div>
-            </div>
-
-            <p className="text-xs text-gray-400">
-              Leave blank to keep existing SMTP credentials. Credentials are encrypted at rest.
-            </p>
-
-            <div className="grid grid-cols-2 gap-4">
-              <div className="col-span-2 sm:col-span-1">
-                <Label htmlFor="smtp-host">SMTP host</Label>
-                <Input
-                  id="smtp-host"
-                  type="text"
-                  value={form.smtpHost}
-                  onChange={(e) => handleChange('smtpHost', e.target.value)}
-                  placeholder="smtp.mailgun.org"
-                  className="mt-1"
-                  aria-label="SMTP host"
-                />
-              </div>
-              <div>
-                <Label htmlFor="smtp-port">Port</Label>
-                <Input
-                  id="smtp-port"
-                  type="number"
-                  min={1}
-                  max={65535}
-                  value={form.smtpPort}
-                  onChange={(e) => handleChange('smtpPort', e.target.value)}
-                  className="mt-1"
-                  aria-label="SMTP port"
-                />
-              </div>
-              <div>
-                <Label htmlFor="smtp-user">Username</Label>
-                <Input
-                  id="smtp-user"
-                  type="text"
-                  value={form.smtpUser}
-                  onChange={(e) => handleChange('smtpUser', e.target.value)}
-                  className="mt-1"
-                  aria-label="SMTP username"
-                />
-              </div>
-              <div>
-                <Label htmlFor="smtp-pass">Password</Label>
-                <Input
-                  id="smtp-pass"
-                  type="password"
-                  value={form.smtpPass}
-                  onChange={(e) => handleChange('smtpPass', e.target.value)}
-                  placeholder="Write-only — never displayed"
-                  className="mt-1"
-                  aria-label="SMTP password"
-                  autoComplete="new-password"
-                />
-              </div>
-              <div className="col-span-2 flex items-center gap-2">
-                <input
-                  id="smtp-secure"
-                  type="checkbox"
-                  checked={form.smtpSecure}
-                  onChange={(e) => handleChange('smtpSecure', e.target.checked)}
-                  className="h-4 w-4 rounded border-gray-300 text-blue-600 focus:ring-blue-500"
-                  aria-label="SMTP TLS/SSL secure"
-                />
-                <Label htmlFor="smtp-secure">Use TLS/SSL</Label>
-              </div>
-            </div>
-
-            {/* Test email */}
-            <div className="flex items-center gap-3 pt-2">
-              <Button
-                type="button"
-                variant="outline"
-                onClick={() => {
-                  void handleTestEmail();
-                }}
-                disabled={testEmailStatus === 'sending'}
-                aria-label="Send test email"
-              >
-                {testEmailStatus === 'sending' ? 'Sending…' : 'Send test email'}
-              </Button>
-              {testEmailStatus === 'sent' && (
-                <p className="text-sm text-green-600">Test email sent.</p>
-              )}
-              {testEmailStatus === 'error' && (
-                <p className="text-sm text-red-600" role="alert">
-                  {testEmailError}
-                </p>
-              )}
             </div>
           </section>
 

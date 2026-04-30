@@ -21,32 +21,18 @@ export interface ProjectSettings {
   quietHoursStart: number;
   quietHoursEnd: number;
   autoSendEnabled: boolean;
-  fromAddress: string | null;
   replyTo: string | null;
-  smtpConfigured: boolean;
-  smtpHostMasked?: string;
-  smtpUserMasked?: string;
 }
 
-/** SMTP sub-object for update requests */
-export interface SmtpUpdateDto {
-  host: string;
-  port: number;
-  user: string;
-  pass: string;
-  secure: boolean;
-}
-
-/** Partial update DTO — all fields optional */
+/** Partial update DTO — all fields optional. Backend rejects any smtp_* / fromAddress keys
+ *  with 400 ValidationError; sending is now provider-managed via the email-domain wizard. */
 export interface UpdateSettingsDto {
   frequencyPreset?: FrequencyPreset;
   deadlineHours?: number;
   quietHoursStart?: number;
   quietHoursEnd?: number;
   autoSendEnabled?: boolean;
-  fromAddress?: string;
   replyTo?: string;
-  smtp?: SmtpUpdateDto;
 }
 
 interface ApiErrors {

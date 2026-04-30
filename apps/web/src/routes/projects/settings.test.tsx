@@ -3,6 +3,7 @@ import { render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { MemoryRouter } from 'react-router';
 import type { ProjectSettings } from '@/lib/settings-client';
+import type { EmailDomain } from '@/lib/email-domain-client';
 
 // ── localStorage shim ─────────────────────────────────────────────────────────
 const _localStorageStore: Record<string, string> = {};
@@ -25,21 +26,28 @@ Object.defineProperty(globalThis, 'localStorage', {
   writable: true,
   configurable: true,
 });
+Object.defineProperty(globalThis, 'navigator', {
+  value: { clipboard: { writeText: vi.fn().mockResolvedValue(undefined) } },
+  writable: true,
+  configurable: true,
+});
 // ─────────────────────────────────────────────────────────────────────────────
 
-// Mock settings-client
 vi.mock('@/lib/settings-client', () => ({
   getSettings: vi.fn(),
   updateSettings: vi.fn(),
-  sendTestEmail: vi.fn(),
 }));
 
-// Mock env
+vi.mock('@/lib/email-domain-client', () => ({
+  get: vi.fn(),
+}));
+
 vi.mock('@/lib/env', () => ({
   parseWebEnv: () => ({ VITE_API_URL: 'http://localhost:4730/api' }),
 }));
 
 const settingsClientMock = await import('@/lib/settings-client');
+const emailDomainClientMock = await import('@/lib/email-domain-client');
 const { Settings } = await import('./settings');
 
 function makeSettings(overrides: Partial<ProjectSettings> = {}): ProjectSettings {
@@ -49,9 +57,23 @@ function makeSettings(overrides: Partial<ProjectSettings> = {}): ProjectSettings
     quietHoursStart: 22,
     quietHoursEnd: 8,
     autoSendEnabled: true,
-    fromAddress: 'hello@example.com',
     replyTo: null,
-    smtpConfigured: false,
+    ...overrides,
+  };
+}
+
+function makeDomain(overrides: Partial<EmailDomain> = {}): EmailDomain {
+  return {
+    id: 'domain-1',
+    name: 'acme.io',
+    dkimHost: 'pm._domainkey.acme.io',
+    dkimTextValue: 'k=rsa; p=AAAA...',
+    returnPathHost: 'pm-bounces.acme.io',
+    returnPathCNAMEValue: 'pm.mtasv.net',
+    dkimVerified: false,
+    transientSendActive: true,
+    status: 'pending_dns',
+    recommendedDmarcTxt: 'v=DMARC1; p=quarantine; rua=mailto:dmarc@aifollowups.kaonstudio.uk',
     ...overrides,
   };
 }
@@ -61,6 +83,8 @@ describe('Settings route', () => {
     vi.clearAllMocks();
     _localStorageMock.clear();
     _localStorageMock.setItem('arm.activeProjectId', 'proj-1');
+    // Default: domain GET resolves to a registered domain so the SendingDomainSection renders.
+    vi.mocked(emailDomainClientMock.get).mockResolvedValue(makeDomain());
   });
 
   afterEach(() => {
@@ -69,9 +93,9 @@ describe('Settings route', () => {
   });
 
   describe('form pre-filled from GET', () => {
-    it('pre-fills from address from loaded settings', async () => {
+    it('pre-fills reply-to from loaded settings', async () => {
       vi.mocked(settingsClientMock.getSettings).mockResolvedValue(
-        makeSettings({ fromAddress: 'from@myapp.com' }),
+        makeSettings({ replyTo: 'support@myapp.com' }),
       );
 
       render(
@@ -81,14 +105,14 @@ describe('Settings route', () => {
       );
 
       await waitFor(() => {
-        const fromInput = screen.getByLabelText('From address') as HTMLInputElement;
-        expect(fromInput.value).toBe('from@myapp.com');
+        const replyInput = screen.getByLabelText('Reply-to address') as HTMLInputElement;
+        expect(replyInput.value).toBe('support@myapp.com');
       });
     });
 
     it('pre-fills deadline hours from loaded settings', async () => {
       vi.mocked(settingsClientMock.getSettings).mockResolvedValue(
-        makeSettings({ deadlineHours: 6 }),
+        makeSettings({ deadlineHours: 8 }),
       );
 
       render(
@@ -98,8 +122,8 @@ describe('Settings route', () => {
       );
 
       await waitFor(() => {
-        const deadlineInput = screen.getByLabelText('Deadline hours') as HTMLInputElement;
-        expect(deadlineInput.value).toBe('6');
+        const input = screen.getByLabelText('Deadline hours') as HTMLInputElement;
+        expect(input.value).toBe('8');
       });
     });
 
@@ -122,7 +146,7 @@ describe('Settings route', () => {
 
     it('selects the correct frequency preset radio', async () => {
       vi.mocked(settingsClientMock.getSettings).mockResolvedValue(
-        makeSettings({ frequencyPreset: 'conservative' }),
+        makeSettings({ frequencyPreset: 'aggressive' }),
       );
 
       render(
@@ -132,8 +156,8 @@ describe('Settings route', () => {
       );
 
       await waitFor(() => {
-        const conservativeRadio = screen.getByDisplayValue('conservative') as HTMLInputElement;
-        expect(conservativeRadio.checked).toBe(true);
+        const radio = screen.getByDisplayValue('aggressive') as HTMLInputElement;
+        expect(radio.checked).toBe(true);
       });
     });
   });
@@ -141,9 +165,8 @@ describe('Settings route', () => {
   describe('PATCH submission', () => {
     it('calls updateSettings when Save is clicked', async () => {
       const user = userEvent.setup();
-      const settings = makeSettings();
-      vi.mocked(settingsClientMock.getSettings).mockResolvedValue(settings);
-      vi.mocked(settingsClientMock.updateSettings).mockResolvedValue(settings);
+      vi.mocked(settingsClientMock.getSettings).mockResolvedValue(makeSettings());
+      vi.mocked(settingsClientMock.updateSettings).mockResolvedValue(makeSettings());
 
       render(
         <MemoryRouter>
@@ -151,12 +174,8 @@ describe('Settings route', () => {
         </MemoryRouter>,
       );
 
-      await waitFor(() => {
-        expect(screen.getByLabelText('Save settings')).toBeInTheDocument();
-      });
-
-      const saveBtn = screen.getByLabelText('Save settings');
-      await user.click(saveBtn);
+      await waitFor(() => screen.getByLabelText('Save settings'));
+      await user.click(screen.getByLabelText('Save settings'));
 
       await waitFor(() => {
         expect(settingsClientMock.updateSettings).toHaveBeenCalledWith(
@@ -165,17 +184,32 @@ describe('Settings route', () => {
         );
       });
     });
+
+    it('does not include any smtp/fromAddress keys in PATCH dto', async () => {
+      const user = userEvent.setup();
+      vi.mocked(settingsClientMock.getSettings).mockResolvedValue(makeSettings());
+      vi.mocked(settingsClientMock.updateSettings).mockResolvedValue(makeSettings());
+
+      render(
+        <MemoryRouter>
+          <Settings />
+        </MemoryRouter>,
+      );
+
+      await waitFor(() => screen.getByLabelText('Save settings'));
+      await user.click(screen.getByLabelText('Save settings'));
+
+      await waitFor(() => {
+        const dto = vi.mocked(settingsClientMock.updateSettings).mock.calls[0]?.[1] ?? {};
+        expect(dto).not.toHaveProperty('smtp');
+        expect(dto).not.toHaveProperty('fromAddress');
+      });
+    });
   });
 
-  describe('SMTP password field', () => {
-    it('renders SMTP password as type="password"', async () => {
-      vi.mocked(settingsClientMock.getSettings).mockResolvedValue(
-        makeSettings({
-          smtpConfigured: true,
-          smtpHostMasked: 'smtp.e****',
-          smtpUserMasked: 'no****',
-        }),
-      );
+  describe('Sending domain section', () => {
+    it('renders the domain name and DKIM record', async () => {
+      vi.mocked(settingsClientMock.getSettings).mockResolvedValue(makeSettings());
 
       render(
         <MemoryRouter>
@@ -184,18 +218,15 @@ describe('Settings route', () => {
       );
 
       await waitFor(() => {
-        const passInput = screen.getByLabelText('SMTP password') as HTMLInputElement;
-        expect(passInput.type).toBe('password');
+        expect(screen.getByText('acme.io')).toBeInTheDocument();
+        expect(screen.getByText('DKIM (TXT)')).toBeInTheDocument();
       });
     });
 
-    it('SMTP password field has an empty value — never pre-filled from server', async () => {
-      vi.mocked(settingsClientMock.getSettings).mockResolvedValue(
-        makeSettings({
-          smtpConfigured: true,
-          smtpHostMasked: 'smtp.e****',
-          smtpUserMasked: 'no****',
-        }),
+    it('shows the verified badge when status is verified', async () => {
+      vi.mocked(settingsClientMock.getSettings).mockResolvedValue(makeSettings());
+      vi.mocked(emailDomainClientMock.get).mockResolvedValue(
+        makeDomain({ status: 'verified', dkimVerified: true }),
       );
 
       render(
@@ -205,9 +236,22 @@ describe('Settings route', () => {
       );
 
       await waitFor(() => {
-        const passInput = screen.getByLabelText('SMTP password') as HTMLInputElement;
-        // write-only: always empty on load, never shows existing password
-        expect(passInput.value).toBe('');
+        expect(screen.getByText(/DKIM verified/)).toBeInTheDocument();
+      });
+    });
+
+    it('renders an empty-state link to /onboarding/email-domain when no domain registered', async () => {
+      vi.mocked(settingsClientMock.getSettings).mockResolvedValue(makeSettings());
+      vi.mocked(emailDomainClientMock.get).mockResolvedValue(null as unknown as EmailDomain);
+
+      render(
+        <MemoryRouter>
+          <Settings />
+        </MemoryRouter>,
+      );
+
+      await waitFor(() => {
+        expect(screen.getByText(/Set one up/)).toBeInTheDocument();
       });
     });
   });
@@ -217,7 +261,7 @@ describe('Settings route', () => {
       const user = userEvent.setup();
       vi.mocked(settingsClientMock.getSettings).mockResolvedValue(makeSettings());
       vi.mocked(settingsClientMock.updateSettings).mockRejectedValue(
-        new Error('Deadline hours must be between 1 and 72'),
+        new Error('Validation failed'),
       );
 
       render(
@@ -226,15 +270,11 @@ describe('Settings route', () => {
         </MemoryRouter>,
       );
 
-      await waitFor(() => {
-        expect(screen.getByLabelText('Save settings')).toBeInTheDocument();
-      });
-
-      const saveBtn = screen.getByLabelText('Save settings');
-      await user.click(saveBtn);
+      await waitFor(() => screen.getByLabelText('Save settings'));
+      await user.click(screen.getByLabelText('Save settings'));
 
       await waitFor(() => {
-        expect(screen.getByText('Deadline hours must be between 1 and 72')).toBeInTheDocument();
+        expect(screen.getByRole('alert')).toHaveTextContent(/Validation failed/);
       });
     });
   });
