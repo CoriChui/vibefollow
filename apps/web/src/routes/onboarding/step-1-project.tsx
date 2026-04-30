@@ -16,12 +16,16 @@ const TIMEZONES: string[] = (() => {
 export function Step1Project() {
   const navigate = useNavigate();
 
-  // No projectId yet — we use a temporary key for scratch until the project is created
+  // If the founder already created a project earlier in this onboarding pass and is
+  // navigating back, ACTIVE_PROJECT_KEY is set. We use that project's scratch to
+  // pre-populate the form. Otherwise we use the temp scratch under '__new__'.
   const TEMP_PROJECT_ID = '__new__';
-  const { patchScratch, setStep } = useWizardState(TEMP_PROJECT_ID);
+  const existingProjectId = localStorage.getItem(ACTIVE_PROJECT_KEY) ?? '';
+  const scratchKey = existingProjectId || TEMP_PROJECT_ID;
+  const { state, patchScratch, setStep } = useWizardState(scratchKey);
 
-  const [name, setName] = useState('');
-  const [timezone, setTimezone] = useState('UTC');
+  const [name, setName] = useState(state.scratch.projectName ?? '');
+  const [timezone, setTimezone] = useState(state.scratch.projectTimezone ?? 'UTC');
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
@@ -32,13 +36,20 @@ export function Step1Project() {
     setSubmitting(true);
 
     try {
+      // If a project already exists for this onboarding pass, skip the create — just
+      // navigate forward. Editing the project name post-creation belongs in Settings.
+      if (existingProjectId) {
+        setStep(1);
+        await navigate('/onboarding/site-read');
+        return;
+      }
+
       const project = await createProject({ name: name.trim(), timezone });
 
       // Store the new project as active
       localStorage.setItem(ACTIVE_PROJECT_KEY, project.id);
 
       // Persist scratch state under the real project ID
-      // We use the real wizard hook for the new project
       const rawKey = `arm.onboarding.${project.id}`;
       const initial = {
         highestStep: 1,
@@ -85,7 +96,13 @@ export function Step1Project() {
             value={name}
             onChange={(e) => setName(e.target.value)}
             placeholder="My SaaS"
-            className="mt-1 block w-full rounded-md border border-gray-300 px-3 py-2 text-sm focus:border-blue-500 focus:outline-none focus:ring-1 focus:ring-blue-500"
+            readOnly={!!existingProjectId}
+            className={[
+              'mt-1 block w-full rounded-md border px-3 py-2 text-sm focus:outline-none focus:ring-1',
+              existingProjectId
+                ? 'border-gray-200 bg-gray-50 text-gray-600 cursor-not-allowed'
+                : 'border-gray-300 focus:border-blue-500 focus:ring-blue-500',
+            ].join(' ')}
             aria-label="Project name"
           />
         </div>
@@ -98,7 +115,13 @@ export function Step1Project() {
             id="project-timezone"
             value={timezone}
             onChange={(e) => setTimezone(e.target.value)}
-            className="mt-1 block w-full rounded-md border border-gray-300 px-3 py-2 text-sm focus:border-blue-500 focus:outline-none focus:ring-1 focus:ring-blue-500"
+            disabled={!!existingProjectId}
+            className={[
+              'mt-1 block w-full rounded-md border px-3 py-2 text-sm focus:outline-none focus:ring-1',
+              existingProjectId
+                ? 'border-gray-200 bg-gray-50 text-gray-600 cursor-not-allowed'
+                : 'border-gray-300 focus:border-blue-500 focus:ring-blue-500',
+            ].join(' ')}
             aria-label="Project timezone"
           >
             {TIMEZONES.map((tz) => (
@@ -115,13 +138,19 @@ export function Step1Project() {
           </p>
         )}
 
+        {existingProjectId && (
+          <p className="text-xs text-gray-500">
+            ✓ Project already created. Edit the name later in Settings.
+          </p>
+        )}
+
         <button
           type="submit"
           disabled={submitting}
           className="rounded-md bg-blue-600 px-4 py-2 text-sm font-medium text-white hover:bg-blue-700 focus:outline-none focus:ring-2 focus:ring-blue-500 focus:ring-offset-2 disabled:opacity-50"
           aria-label="Create project and continue"
         >
-          {submitting ? 'Creating…' : 'Create project & continue'}
+          {submitting ? 'Creating…' : existingProjectId ? 'Continue' : 'Create project & continue'}
         </button>
       </form>
     </div>
