@@ -45,7 +45,12 @@ async function handleResponse<T>(res: Response): Promise<T> {
     }
     const errBody = body as ApiErrors;
     if (errBody?.errors?.length) {
-      throw new Error(errBody.errors[0].message);
+      // Surface ALL validation errors so callers don't see a single misleading "first" message.
+      // Format: "field: message" joined by "; ".
+      const message = errBody.errors
+        .map((e) => (e.field ? `${e.field}: ${e.message}` : e.message))
+        .join('; ');
+      throw new Error(message);
     }
     throw new Error(`HTTP ${res.status}`);
   }
@@ -54,15 +59,30 @@ async function handleResponse<T>(res: Response): Promise<T> {
   return body.data;
 }
 
-/** Extracted product facts from the auto-import endpoint */
+/** Single tariff (matches services/api UpdateProductFactsDto.TariffDto) */
+export interface TariffSummary {
+  name: string;
+  price?: string;
+  summary: string;
+}
+
+/** Single feature (matches services/api UpdateProductFactsDto.FeatureDto) */
+export interface FeatureSummary {
+  name: string;
+  summary: string;
+}
+
+/** Extracted product facts. Canonical shape mirrors the api DTO (snake_case + arrays). */
 export interface ProductFacts {
   product_name: string;
   value_prop: string;
-  tariffs: string;
-  features: string;
+  tariffs: TariffSummary[];
+  features: FeatureSummary[];
 }
 
-/** Auto-import product facts from a homepage URL */
+/** Auto-import product facts from a homepage URL.
+ *  Endpoint: POST /api/projects/:id/onboarding/auto-import
+ *  Body: { homepageUrl } — camelCase per AutoImportDto. */
 export async function autoImportProductFacts(
   projectId: string,
   homepageUrl: string,
@@ -71,12 +91,14 @@ export async function autoImportProductFacts(
     method: 'POST',
     credentials: 'include',
     headers: makeHeaders(),
-    body: JSON.stringify({ url: homepageUrl }),
+    body: JSON.stringify({ homepageUrl }),
   });
   return handleResponse<ProductFacts>(res);
 }
 
-/** Confirm / save product facts */
+/** Confirm / save product facts.
+ *  Endpoint: PATCH /api/projects/:id/onboarding/product-facts
+ *  Body matches UpdateProductFactsDto (snake_case + arrays). */
 export async function saveProductFacts(
   projectId: string,
   facts: ProductFacts,
@@ -95,12 +117,14 @@ export interface KbSource {
   id: string;
   projectId: string;
   url: string;
+  status: string;
   createdAt: string;
 }
 
-/** Add a knowledge-base source */
+/** Add a knowledge-base source by URL.
+ *  Endpoint: POST /api/projects/:id/knowledge/sources/url (NOT /knowledge-base/sources). */
 export async function addKbSource(projectId: string, url: string): Promise<KbSource> {
-  const res = await fetch(`${API_URL}/projects/${projectId}/knowledge-base/sources`, {
+  const res = await fetch(`${API_URL}/projects/${projectId}/knowledge/sources/url`, {
     method: 'POST',
     credentials: 'include',
     headers: makeHeaders(),
@@ -109,20 +133,42 @@ export async function addKbSource(projectId: string, url: string): Promise<KbSou
   return handleResponse<KbSource>(res);
 }
 
-/** KeyAction shape */
+/** KeyAction shape (server-side) */
 export interface KeyAction {
   id: string;
   projectId: string;
-  eventName: string;
+  name: string;
+  eventNames: string[];
   weight: number;
-  description: string | null;
+  requiredCount: number;
+  isConversion: boolean;
+  position: number;
   createdAt: string;
 }
 
-/** Create a KeyAction */
+/** List existing KeyActions for a project. Used by step 4 to pre-populate the
+ *  form when the founder navigates back through onboarding.
+ *  Endpoint: GET /api/projects/:id/key-actions */
+export async function listKeyActions(projectId: string): Promise<KeyAction[]> {
+  const res = await fetch(`${API_URL}/projects/${projectId}/key-actions`, {
+    credentials: 'include',
+    headers: makeHeaders(),
+  });
+  return handleResponse<KeyAction[]>(res);
+}
+
+/** Create a KeyAction.
+ *  Endpoint: POST /api/projects/:id/key-actions
+ *  Body matches CreateKeyActionDto: { name, eventNames[], weight?, requiredCount?, isConversion? }. */
 export async function createKeyAction(
   projectId: string,
-  dto: { eventName: string; weight: number; description?: string },
+  dto: {
+    name: string;
+    eventNames: string[];
+    weight?: number;
+    requiredCount?: number;
+    isConversion?: boolean;
+  },
 ): Promise<KeyAction> {
   const res = await fetch(`${API_URL}/projects/${projectId}/key-actions`, {
     method: 'POST',
@@ -139,7 +185,9 @@ export interface ApiKey {
   projectId: string;
   name: string;
   prefix: string;
-  token?: string;
+  plaintext?: string;
+  last4: string;
+  status: string;
   createdAt: string;
 }
 

@@ -8,9 +8,11 @@ const ACTIVE_PROJECT_KEY = 'arm.activeProjectId';
 export function Step2SiteRead() {
   const navigate = useNavigate();
   const projectId = localStorage.getItem(ACTIVE_PROJECT_KEY) ?? '';
-  const { patchScratch, setStep } = useWizardState(projectId);
+  const { state, patchScratch, setStep } = useWizardState(projectId);
 
-  const [url, setUrl] = useState('');
+  // Pre-populate from previously-entered URL in wizard scratch so navigating back
+  // through onboarding doesn't drop the founder's input.
+  const [url, setUrl] = useState(state.scratch.homepageUrl ?? '');
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState<string | null>(null);
 

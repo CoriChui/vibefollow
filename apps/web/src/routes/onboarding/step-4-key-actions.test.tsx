@@ -28,6 +28,7 @@ Object.defineProperty(globalThis, 'localStorage', {
 
 vi.mock('@/lib/onboarding-client', () => ({
   createKeyAction: vi.fn(),
+  listKeyActions: vi.fn().mockResolvedValue([]),
 }));
 
 vi.mock('@/lib/use-wizard-state', () => ({
@@ -100,9 +101,12 @@ describe('Step4KeyActions', () => {
     const keyAction = {
       id: 'ka-1',
       projectId: 'proj-1',
-      eventName: 'signed_up',
+      name: 'signed_up',
+      eventNames: ['signed_up'],
       weight: 5,
-      description: null,
+      requiredCount: 1,
+      isConversion: false,
+      position: 0,
       createdAt: '2026-01-01T00:00:00Z',
     };
     vi.mocked(onboardingClientMock.createKeyAction).mockResolvedValue(keyAction);
@@ -117,9 +121,14 @@ describe('Step4KeyActions', () => {
     await user.click(screen.getByLabelText('Save key actions and continue'));
 
     await waitFor(() => {
+      // Body matches CreateKeyActionDto: { name, eventNames[], weight }.
+      // Name falls back to the technical event name when no description is typed.
       expect(onboardingClientMock.createKeyAction).toHaveBeenCalledWith(
         'proj-1',
-        expect.objectContaining({ eventName: 'signed_up' }),
+        expect.objectContaining({
+          name: 'signed_up',
+          eventNames: ['signed_up'],
+        }),
       );
       expect(setStep).toHaveBeenCalledWith(4);
     });

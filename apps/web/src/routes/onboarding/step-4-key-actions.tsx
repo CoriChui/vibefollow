@@ -1,6 +1,6 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { Link, useNavigate } from 'react-router';
-import { createKeyAction } from '@/lib/onboarding-client';
+import { createKeyAction, listKeyActions } from '@/lib/onboarding-client';
 import { useWizardState } from '@/lib/use-wizard-state';
 
 const ACTIVE_PROJECT_KEY = 'arm.activeProjectId';
@@ -10,6 +10,8 @@ const ACTIVE_PROJECT_KEY = 'arm.activeProjectId';
 const EVENT_NAME_REGEX = /^[a-z][a-z0-9_]{1,79}$/;
 
 interface KeyActionDraft {
+  /** Set when the row was loaded from the API (already saved). Undefined for new rows. */
+  id?: string;
   eventName: string;
   weight: number;
   description: string;
@@ -23,8 +25,34 @@ export function Step4KeyActions() {
   const { setStep } = useWizardState(projectId);
 
   const [rows, setRows] = useState<KeyActionDraft[]>([{ ...EMPTY_DRAFT }]);
+  const [loaded, setLoaded] = useState(false);
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState<string | null>(null);
+
+  // On mount, fetch existing key actions so the form is pre-populated when the
+  // founder navigates back through onboarding. Each row carries its DB `id` so
+  // the submit handler knows to skip POSTing it again.
+  useEffect(() => {
+    void listKeyActions(projectId)
+      .then((existing) => {
+        if (existing.length > 0) {
+          setRows(
+            existing.map((ka) => ({
+              id: ka.id,
+              eventName: ka.eventNames[0] ?? '',
+              weight: ka.weight,
+              description: '', // descriptions are not yet persisted server-side
+            })),
+          );
+        }
+      })
+      .catch(() => {
+        // Don't surface a fetch error — fall back to a single empty row so the form still works.
+      })
+      .finally(() => {
+        setLoaded(true);
+      });
+  }, [projectId]);
 
   function handleRowChange(index: number, key: keyof KeyActionDraft, value: string | number) {
     setRows((prev) => prev.map((row, i) => (i === index ? { ...row, [key]: value } : row)));
@@ -40,14 +68,14 @@ export function Step4KeyActions() {
 
   async function handleSubmit(e: React.FormEvent) {
     e.preventDefault();
-    const valid = rows.filter((r) => r.eventName.trim());
-    if (valid.length === 0) {
+    const filled = rows.filter((r) => r.eventName.trim());
+    if (filled.length === 0) {
       setError('Add at least one key action.');
       return;
     }
 
     // Mirror of backend DTO regex; surface a clean inline message before round-tripping a 400.
-    const invalid = valid.find((r) => !EVENT_NAME_REGEX.test(r.eventName.trim()));
+    const invalid = filled.find((r) => !EVENT_NAME_REGEX.test(r.eventName.trim()));
     if (invalid) {
       setError(
         `"${invalid.eventName.trim()}" is not a valid event name. Use lowercase snake_case (2-80 chars), start with a letter — e.g. "first_booking_made".`,
@@ -59,14 +87,14 @@ export function Step4KeyActions() {
     setSubmitting(true);
 
     try {
-      for (const row of valid) {
+      // Only POST rows that are NEW (no `id` from the initial load). Rows that already
+      // exist in the DB are passed through untouched — the founder can manage them via
+      // the post-onboarding Settings page once that ships.
+      const newRows = filled.filter((r) => !r.id);
+      for (const row of newRows) {
         const eventName = row.eventName.trim();
         await createKeyAction(projectId, {
-          // Display name = technical event name. The DTO has no `description` column yet; the
-          // Description field below is captured but not persisted server-side (planned for a
-          // follow-up release that also surfaces it in the AI engine prompt).
           name: eventName,
-          // The DTO supports multiple synonymous event names; in this MVP UI we attach one.
           eventNames: [eventName],
           weight: Number(row.weight),
         });
@@ -80,6 +108,8 @@ export function Step4KeyActions() {
     }
   }
 
+  const savedCount = rows.filter((r) => r.id).length;
+
   return (
     <div className="space-y-6">
       <div>
@@ -90,6 +120,16 @@ export function Step4KeyActions() {
         </p>
       </div>
 
+      {loaded && savedCount > 0 && (
+        <div
+          className="rounded-md border border-blue-100 bg-blue-50 px-3 py-2 text-xs text-blue-800"
+          role="status"
+        >
+          {savedCount} key action{savedCount === 1 ? '' : 's'} already saved. Add more below or
+          continue.
+        </div>
+      )}
+
       <form
         onSubmit={(e) => {
           void handleSubmit(e);
@@ -99,7 +139,7 @@ export function Step4KeyActions() {
       >
         <div className="bg-white rounded-lg border border-gray-200 divide-y divide-gray-100">
           {rows.map((row, index) => (
-            <div key={index} className="p-4 space-y-3">
+            <div key={row.id ?? `new-${index}`} className="p-4 space-y-3">
               <div className="flex items-center gap-2">
                 <span className="text-xs font-medium text-gray-400 w-6">#{index + 1}</span>
                 <div className="flex-1 grid grid-cols-1 sm:grid-cols-3 gap-3">
@@ -109,6 +149,11 @@ export function Step4KeyActions() {
                       className="block text-xs font-medium text-gray-600 mb-1"
                     >
                       Event name
+                      {row.id && (
+                        <span className="ml-2 inline-flex items-center rounded-full bg-green-100 px-2 py-0.5 text-[10px] font-medium text-green-700">
+                          ✓ saved
+                        </span>
+                      )}
                     </label>
                     <input
                       id={`event-name-${index}`}
@@ -116,7 +161,13 @@ export function Step4KeyActions() {
                       value={row.eventName}
                       onChange={(e) => handleRowChange(index, 'eventName', e.target.value)}
                       placeholder="e.g. signed_up"
-                      className="block w-full rounded-md border border-gray-300 px-3 py-1.5 text-sm focus:border-blue-500 focus:outline-none focus:ring-1 focus:ring-blue-500"
+                      readOnly={!!row.id}
+                      className={[
+                        'block w-full rounded-md border px-3 py-1.5 text-sm focus:outline-none focus:ring-1',
+                        row.id
+                          ? 'border-gray-200 bg-gray-50 text-gray-600 cursor-not-allowed'
+                          : 'border-gray-300 focus:border-blue-500 focus:ring-blue-500',
+                      ].join(' ')}
                       aria-label={`Event name for action ${index + 1}`}
                     />
                   </div>
@@ -134,7 +185,13 @@ export function Step4KeyActions() {
                       max={10}
                       value={row.weight}
                       onChange={(e) => handleRowChange(index, 'weight', Number(e.target.value))}
-                      className="block w-full rounded-md border border-gray-300 px-3 py-1.5 text-sm focus:border-blue-500 focus:outline-none focus:ring-1 focus:ring-blue-500"
+                      readOnly={!!row.id}
+                      className={[
+                        'block w-full rounded-md border px-3 py-1.5 text-sm focus:outline-none focus:ring-1',
+                        row.id
+                          ? 'border-gray-200 bg-gray-50 text-gray-600 cursor-not-allowed'
+                          : 'border-gray-300 focus:border-blue-500 focus:ring-blue-500',
+                      ].join(' ')}
                       aria-label={`Weight for action ${index + 1}`}
                     />
                   </div>
@@ -156,7 +213,7 @@ export function Step4KeyActions() {
                     />
                   </div>
                 </div>
-                {rows.length > 1 && (
+                {rows.length > 1 && !row.id && (
                   <button
                     type="button"
                     onClick={() => removeRow(index)}
