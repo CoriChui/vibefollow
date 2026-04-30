@@ -39,7 +39,7 @@ export function Step5Frequency() {
     try {
       await updateSettings(projectId, { frequencyPreset: preset });
       setStep(5);
-      await navigate('/onboarding/email-smtp');
+      await navigate('/onboarding/email-domain');
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Failed to save frequency');
     } finally {

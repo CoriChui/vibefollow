@@ -32,7 +32,7 @@ function resumeStepPath(projectId: string): string {
       2: '/onboarding/kb',
       3: '/onboarding/key-actions',
       4: '/onboarding/frequency',
-      5: '/onboarding/email-smtp',
+      5: '/onboarding/email-domain',
       6: '/onboarding/api-key',
       7: '/onboarding/test-email',
       8: '/onboarding/test-email',

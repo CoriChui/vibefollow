@@ -25,8 +25,10 @@ export function Step7ApiKey() {
     setIssuing(true);
     createApiKey(projectId, 'Default')
       .then((key) => {
-        if (key.token) {
-          patchScratch({ apiKeyToken: key.token });
+        // The api returns the full key as `plaintext` on creation (shown once); the
+        // type marks it optional because subsequent reads only return the prefix/last4.
+        if (key.plaintext) {
+          patchScratch({ apiKeyToken: key.plaintext });
         }
       })
       .catch((err) => {
@@ -72,7 +74,7 @@ export function Step7ApiKey() {
         <p className="text-sm text-red-600" role="alert">
           {error}
         </p>
-        <Link to="/onboarding/email-smtp" className="text-sm text-gray-400 hover:text-gray-600">
+        <Link to="/onboarding/email-domain" className="text-sm text-gray-400 hover:text-gray-600">
           ← Back
         </Link>
       </div>
@@ -146,7 +148,7 @@ export function Step7ApiKey() {
       </div>
 
       <div className="text-right">
-        <Link to="/onboarding/email-smtp" className="text-sm text-gray-400 hover:text-gray-600">
+        <Link to="/onboarding/email-domain" className="text-sm text-gray-400 hover:text-gray-600">
           ← Back
         </Link>
       </div>
