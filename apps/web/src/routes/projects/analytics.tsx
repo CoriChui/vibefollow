@@ -14,14 +14,18 @@ interface CounterCardProps {
 }
 
 function CounterCard({ title, value }: CounterCardProps) {
+  // Defensive: backend may legitimately return null/undefined for a counter on
+  // edge-case responses (e.g. a synthetic zero rollup mid-rollout). Render 0
+  // rather than crashing with `Cannot read properties of undefined`.
+  const safeValue = typeof value === 'number' && Number.isFinite(value) ? value : 0;
   return (
     <Card>
       <CardHeader className="pb-2">
         <CardTitle className="text-sm font-medium text-gray-500">{title}</CardTitle>
       </CardHeader>
       <CardContent className="pt-0">
-        <p className="text-3xl font-bold text-gray-900" aria-label={`${title}: ${value}`}>
-          {value.toLocaleString()}
+        <p className="text-3xl font-bold text-gray-900" aria-label={`${title}: ${safeValue}`}>
+          {safeValue.toLocaleString()}
         </p>
       </CardContent>
     </Card>
@@ -81,9 +85,9 @@ export function Analytics() {
         {usage && (
           <>
             <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
-              <CounterCard title="Tracked users (MTD)" value={usage.trackedUsersMtd} />
-              <CounterCard title="Emails sent (MTD)" value={usage.emailsSentMtd} />
-              <CounterCard title="Drafts generated (MTD)" value={usage.draftsGeneratedMtd} />
+              <CounterCard title="Emails sent (MTD)" value={usage.emailsSent} />
+              <CounterCard title="Drafts queued (MTD)" value={usage.draftsQueued} />
+              <CounterCard title="Replies received (MTD)" value={usage.repliesReceived} />
             </div>
 
             {usage.recomputedAt && (

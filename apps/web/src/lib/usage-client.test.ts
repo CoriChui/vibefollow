@@ -30,10 +30,12 @@ const _API = 'http://localhost:4730/api';
 
 function makeUsage(overrides: Record<string, unknown> = {}): Record<string, unknown> {
   return {
+    id: 'usage-1',
+    projectId: 'proj-1',
     yearMonth: '2025-06',
-    trackedUsersMtd: 42,
-    emailsSentMtd: 120,
-    draftsGeneratedMtd: 150,
+    emailsSent: 120,
+    draftsQueued: 150,
+    repliesReceived: 42,
     recomputedAt: '2025-06-15T10:00:00Z',
     ...overrides,
   };
@@ -98,9 +100,9 @@ describe('usage-client', () => {
       expect(url).toContain('/projects/proj-1/usage');
       expect(init.method).toBe('GET');
       expect(result.yearMonth).toBe('2025-06');
-      expect(result.trackedUsersMtd).toBe(42);
-      expect(result.emailsSentMtd).toBe(120);
-      expect(result.draftsGeneratedMtd).toBe(150);
+      expect(result.repliesReceived).toBe(42);
+      expect(result.emailsSent).toBe(120);
+      expect(result.draftsQueued).toBe(150);
     });
 
     it('appends yearMonth query param when provided', async () => {

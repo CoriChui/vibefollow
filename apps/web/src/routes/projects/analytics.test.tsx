@@ -46,10 +46,12 @@ const { Analytics } = await import('./analytics');
 
 function makeUsage(overrides: Partial<MonthlyUsage> = {}): MonthlyUsage {
   return {
+    id: 'usage-1',
+    projectId: 'proj-1',
     yearMonth: '2025-06',
-    trackedUsersMtd: 42,
-    emailsSentMtd: 120,
-    draftsGeneratedMtd: 150,
+    emailsSent: 120,
+    draftsQueued: 150,
+    repliesReceived: 42,
     recomputedAt: '2025-06-15T10:00:00Z',
     ...overrides,
   };
@@ -78,8 +80,8 @@ describe('Analytics route', () => {
       );
 
       await waitFor(() => {
-        expect(screen.getByText('Tracked users (MTD)')).toBeInTheDocument();
-        expect(screen.getByLabelText('Tracked users (MTD): 42')).toBeInTheDocument();
+        expect(screen.getByText('Replies received (MTD)')).toBeInTheDocument();
+        expect(screen.getByLabelText('Replies received (MTD): 42')).toBeInTheDocument();
       });
     });
 
@@ -108,8 +110,8 @@ describe('Analytics route', () => {
       );
 
       await waitFor(() => {
-        expect(screen.getByText('Drafts generated (MTD)')).toBeInTheDocument();
-        expect(screen.getByLabelText('Drafts generated (MTD): 150')).toBeInTheDocument();
+        expect(screen.getByText('Drafts queued (MTD)')).toBeInTheDocument();
+        expect(screen.getByLabelText('Drafts queued (MTD): 150')).toBeInTheDocument();
       });
     });
   });

@@ -12,12 +12,16 @@ function getApiUrl(): string {
 const API_URL = getApiUrl();
 const TOKEN_KEY = 'arm.token';
 
-/** Monthly usage rollup returned by GET /api/projects/:id/usage */
+/** Monthly usage rollup returned by GET /api/projects/:id/usage.
+ *  Field names match the backend's `MonthlyUsageRollup` shape and the
+ *  Prisma `monthly_usages` table columns one-to-one. */
 export interface MonthlyUsage {
+  id: string | null;
+  projectId: string;
   yearMonth: string;
-  trackedUsersMtd: number;
-  emailsSentMtd: number;
-  draftsGeneratedMtd: number;
+  emailsSent: number;
+  draftsQueued: number;
+  repliesReceived: number;
   recomputedAt: string | null;
 }
 
