@@ -3,10 +3,10 @@ name: email-provider-strategy
 title: "Single-provider Postmark email setup with domain authentication wizard"
 release: "2026-04-29-email-and-deliverability"
 created_at: 2026-04-29T17:45:01Z
-updated_at: 2026-04-29T19:00:00Z
-status: in_progress
+updated_at: 2026-04-29T19:18:00Z
+status: completed
 started_at: 2026-04-29T17:53:30Z
-completed_at: null
+completed_at: 2026-04-29T19:18:00Z
 bypass_reason: null
 bypass_from_status: null
 run_failure_count: 0
@@ -15,6 +15,7 @@ verify_retry_count: 0
 hook_gate_bypass_count: 0
 research_skipped: false
 branch_point: "5d10213ce492418cbc201713680b514b28a97b2f"
+previous_failure: null
 previous_failure: null
 lint_commands:
   - "pnpm lint"
@@ -30,7 +31,7 @@ tasks:
     - "email-domains-module-and-sender-swap@c56584bd9b9c1ef5197ca33c655d763df817923c"
     - "autopilot-gate-and-settings-cleanup@27ac70f584d78e3acaee87baa84698bddbee9a2f"
     - "onboarding-step-6-domain-wizard@1fad808f8b07767f346c81b6ddb87f73a1d77d9c"
-    - "e2e-and-docs-cleanup@c8d75780612d2ac4351c07562e5c665577047fd9"
+    - "e2e-and-docs-cleanup@2e559d3"  # amended for hook gate (was c8d7578 before --amend)
   current: null
 goal: |
   Replace the BYO-SMTP onboarding step (which ~95% of founders cannot fill in correctly)

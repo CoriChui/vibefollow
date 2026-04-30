@@ -1,7 +1,7 @@
-updated_at: 2026-04-29T19:00:00Z
+updated_at: 2026-04-29T19:18:00Z
 focus:
   release: '2026-04-29-email-and-deliverability'
-  feature: '01'
+  feature: null
 releases:
   - id: '2026-04-24-foundations'
     slug: 'foundations'
@@ -21,10 +21,10 @@ releases:
       locked: false
     progress:
       features_total: 1
-      features_completed: 0
-      percentage: 0.0
+      features_completed: 1
+      percentage: 100.0
 session:
   run_active: false
   run_started_at: null
-  last_action: 'Phase 3 complete: all 5 tasks committed in feature/01 (e7546f7, c56584b, 27ac70f, 1fad808, c8d7578). Entering Phase 4 (hook gate).'
-  resume: 'Phase 4 (hook gate) in flight. If interrupted, re-run /yolo:feature start 01 to resume.'
+  last_action: 'Feature 01-email-provider-strategy COMPLETED. Merge commit 0fd8da2. Release 2026-04-29-email-and-deliverability now 1/1 features done (100%). Release still active (deliverability features REQ-065 and REQ-066 not yet added).'
+  resume: 'Release is at 100% on its current feature scope. Add more features with /yolo:feature add (bounce-complaint webhooks, open-click tracking, deliverability dashboard) or close the release with /yolo:release end.'
