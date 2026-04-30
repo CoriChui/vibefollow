@@ -5,6 +5,10 @@ import { useWizardState } from '@/lib/use-wizard-state';
 
 const ACTIVE_PROJECT_KEY = 'arm.activeProjectId';
 
+// Mirror of EVENT_NAME_REGEX in services/api/src/modules/key-actions/dto/create-key-action.dto.ts
+// Keep in sync: lowercase snake_case, 2-80 chars, must start with a letter.
+const EVENT_NAME_REGEX = /^[a-z][a-z0-9_]{1,79}$/;
+
 interface KeyActionDraft {
   eventName: string;
   weight: number;
@@ -42,15 +46,29 @@ export function Step4KeyActions() {
       return;
     }
 
+    // Mirror of backend DTO regex; surface a clean inline message before round-tripping a 400.
+    const invalid = valid.find((r) => !EVENT_NAME_REGEX.test(r.eventName.trim()));
+    if (invalid) {
+      setError(
+        `"${invalid.eventName.trim()}" is not a valid event name. Use lowercase snake_case (2-80 chars), start with a letter — e.g. "first_booking_made".`,
+      );
+      return;
+    }
+
     setError(null);
     setSubmitting(true);
 
     try {
       for (const row of valid) {
+        const eventName = row.eventName.trim();
         await createKeyAction(projectId, {
-          eventName: row.eventName.trim(),
+          // Display name = technical event name. The DTO has no `description` column yet; the
+          // Description field below is captured but not persisted server-side (planned for a
+          // follow-up release that also surfaces it in the AI engine prompt).
+          name: eventName,
+          // The DTO supports multiple synonymous event names; in this MVP UI we attach one.
+          eventNames: [eventName],
           weight: Number(row.weight),
-          description: row.description.trim() || undefined,
         });
       }
       setStep(4);

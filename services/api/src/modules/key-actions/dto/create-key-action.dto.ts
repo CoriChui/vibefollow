@@ -4,11 +4,19 @@ import {
   IsInt,
   IsOptional,
   IsString,
+  Matches,
   MaxLength,
   Min,
   MinLength,
   ArrayMinSize,
 } from 'class-validator';
+
+// snake_case canon, matching Mixpanel/Segment/Amplitude event-name conventions:
+//   - 2-80 chars
+//   - first char must be lowercase a-z
+//   - subsequent chars: lowercase a-z, digits 0-9, underscore
+// Rejects whitespace, special chars, Unicode look-alikes, mixed case, leading digits.
+export const EVENT_NAME_REGEX = /^[a-z][a-z0-9_]{1,79}$/;
 
 export class CreateKeyActionDto {
   @IsString()
@@ -19,8 +27,11 @@ export class CreateKeyActionDto {
   @IsArray()
   @ArrayMinSize(1)
   @IsString({ each: true })
-  @MinLength(1, { each: true })
-  @MaxLength(100, { each: true })
+  @Matches(EVENT_NAME_REGEX, {
+    each: true,
+    message:
+      'eventNames must be lowercase snake_case, 2-80 chars, start with a letter (e.g. "first_booking_made")',
+  })
   eventNames!: string[];
 
   @IsInt()
