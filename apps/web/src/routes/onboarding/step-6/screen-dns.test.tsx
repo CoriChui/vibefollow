@@ -80,7 +80,8 @@ describe('ScreenDns', () => {
     vi.clearAllMocks();
   });
 
-  it('renders all three DNS record sections', () => {
+  it('renders DKIM and Return-Path records by default; DMARC behind disclosure', async () => {
+    const user = userEvent.setup();
     const onVerified = vi.fn();
     const onLater = vi.fn();
 
@@ -93,26 +94,13 @@ describe('ScreenDns', () => {
       />,
     );
 
-    expect(screen.getByText('DKIM TXT record')).toBeInTheDocument();
-    expect(screen.getByText('Return-Path CNAME record')).toBeInTheDocument();
-    expect(screen.getByText('DMARC TXT record')).toBeInTheDocument();
-  });
+    expect(screen.getByText('DKIM (TXT)')).toBeInTheDocument();
+    expect(screen.getByText('Return-Path (CNAME)')).toBeInTheDocument();
+    // DMARC is collapsed initially
+    expect(screen.queryByText('DMARC (TXT)')).not.toBeInTheDocument();
 
-  it('shows "Recommended, not required" section for DMARC', () => {
-    const onVerified = vi.fn();
-    const onLater = vi.fn();
-
-    render(
-      <ScreenDns
-        projectId="proj-1"
-        domain={BASE_DOMAIN}
-        onVerified={onVerified}
-        onLater={onLater}
-      />,
-    );
-
-    const headings = screen.getAllByText(/Recommended, not required/i);
-    expect(headings.length).toBeGreaterThanOrEqual(1);
+    await user.click(screen.getByLabelText('Show optional DMARC record'));
+    expect(screen.getByText('DMARC (TXT)')).toBeInTheDocument();
   });
 
   it('shows "Waiting for DNS to propagate" when not yet verified', () => {
@@ -227,7 +215,7 @@ describe('ScreenDns', () => {
     expect(clipboardWriteText).toHaveBeenCalled();
   });
 
-  it('shows trial test-send UI when not verified AND transient_send_active', () => {
+  it('shows trial test-send button when not verified AND transient_send_active', () => {
     const onVerified = vi.fn();
     const onLater = vi.fn();
 
@@ -241,7 +229,7 @@ describe('ScreenDns', () => {
     );
 
     expect(screen.getByLabelText('Send a trial test email')).toBeInTheDocument();
-    expect(screen.getByText(/Want to see it work while you wait/)).toBeInTheDocument();
+    expect(screen.getByText(/See it work before touching DNS/)).toBeInTheDocument();
   });
 
   it('hides trial test-send UI when transient_send_active is false', () => {
@@ -285,7 +273,8 @@ describe('ScreenDns', () => {
     await user.click(screen.getByLabelText('Send a trial test email'));
 
     expect(settingsClientMock.sendTestEmail).toHaveBeenCalledWith('proj-1');
-    expect(screen.getByText(/Test email sent/)).toBeInTheDocument();
+    // Button label flips to "Sent — check your inbox" on success
+    expect(screen.getByText(/Sent — check your inbox/)).toBeInTheDocument();
   });
 
   it('shows verification_failed amber banner when status is verification_failed', () => {

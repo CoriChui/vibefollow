@@ -4,6 +4,9 @@ import type { EmailDomain } from '@/lib/email-domain-client';
 import { sendTestEmail } from '@/lib/settings-client';
 
 const POLL_INTERVAL_MS = 30_000;
+// Maximum chars of the DKIM value rendered before truncation. The full string is
+// always copied to clipboard via the Copy button regardless of display state.
+const DKIM_VALUE_PREVIEW_CHARS = 28;
 
 interface CopyButtonProps {
   value: string;
@@ -45,30 +48,48 @@ function CopyButton({ value, ariaLabel }: CopyButtonProps) {
   );
 }
 
-interface DnsRecordRowProps {
-  label: string;
+interface DnsRowProps {
+  label: string; // for aria
+  hostLabel: string;
   host: string;
   valueLabel: string;
   value: string;
+  // When true, value is truncated visually with a "show full" toggle; clipboard always carries full.
+  truncatable?: boolean;
 }
 
-function DnsRecordRow({ label, host, valueLabel, value }: DnsRecordRowProps) {
+function DnsRow({ label, hostLabel, host, valueLabel, value, truncatable }: DnsRowProps) {
+  const [showFull, setShowFull] = useState(false);
+  const truncated = truncatable && value.length > DKIM_VALUE_PREVIEW_CHARS;
+  const renderedValue =
+    truncated && !showFull ? `${value.slice(0, DKIM_VALUE_PREVIEW_CHARS)}…` : value;
+
   return (
-    <div className="space-y-1">
+    <div className="space-y-1.5">
       <div className="flex items-start gap-2">
-        <span className="w-24 shrink-0 text-xs font-medium text-gray-500 pt-0.5">Host</span>
+        <span className="w-20 shrink-0 text-xs font-medium text-gray-500 pt-0.5">{hostLabel}</span>
         <div className="flex flex-1 items-center min-w-0">
           <span className="break-all font-mono text-xs text-gray-900">{host}</span>
           <CopyButton value={host} ariaLabel={`Copy ${label} host`} />
         </div>
       </div>
       <div className="flex items-start gap-2">
-        <span className="w-24 shrink-0 text-xs font-medium text-gray-500 pt-0.5">{valueLabel}</span>
+        <span className="w-20 shrink-0 text-xs font-medium text-gray-500 pt-0.5">{valueLabel}</span>
         <div className="flex flex-1 items-center min-w-0">
-          <span className="break-all font-mono text-xs text-gray-900">{value}</span>
+          <span className="break-all font-mono text-xs text-gray-900">{renderedValue}</span>
           <CopyButton value={value} ariaLabel={`Copy ${label} value`} />
         </div>
       </div>
+      {truncated && (
+        <button
+          type="button"
+          onClick={() => setShowFull((s) => !s)}
+          className="ml-22 text-xs text-gray-500 hover:text-gray-700 underline"
+          aria-label={showFull ? `Hide full ${label} value` : `Show full ${label} value`}
+        >
+          {showFull ? 'Hide' : 'Show full'}
+        </button>
+      )}
     </div>
   );
 }
@@ -78,11 +99,10 @@ interface StatusBannerProps {
 }
 
 function StatusBanner({ status }: StatusBannerProps) {
-  // 4-state banner: waiting / verified / failed (pending_dns and trial_active both render as "waiting")
   if (status === 'verified') {
     return (
       <div
-        className="flex items-center gap-2 rounded-lg border border-green-200 bg-green-50 px-4 py-3 text-sm font-medium text-green-800"
+        className="flex items-center gap-2 rounded-lg border border-green-200 bg-green-50 px-4 py-2.5 text-sm font-medium text-green-800"
         role="status"
         aria-live="polite"
       >
@@ -94,21 +114,18 @@ function StatusBanner({ status }: StatusBannerProps) {
   if (status === 'verification_failed') {
     return (
       <div
-        className="flex items-start gap-2 rounded-lg border border-amber-200 bg-amber-50 px-4 py-3 text-sm font-medium text-amber-900"
+        className="flex items-start gap-2 rounded-lg border border-amber-200 bg-amber-50 px-4 py-2.5 text-sm text-amber-900"
         role="status"
         aria-live="polite"
       >
         <span aria-hidden="true">⚠</span>
-        <span>
-          Verification taking longer than expected — double-check the DNS records below match what
-          your DNS provider has, then come back. We&apos;ll keep checking automatically.
-        </span>
+        <span>Verification taking longer than expected — re-check the records below.</span>
       </div>
     );
   }
   return (
     <div
-      className="flex items-center gap-2 rounded-lg border border-blue-100 bg-blue-50 px-4 py-3 text-sm font-medium text-blue-800"
+      className="flex items-center gap-2 rounded-lg border border-blue-100 bg-blue-50 px-4 py-2.5 text-sm text-blue-800"
       role="status"
       aria-live="polite"
     >
@@ -117,20 +134,14 @@ function StatusBanner({ status }: StatusBannerProps) {
   );
 }
 
-interface TrialTestSendProps {
+interface TestSendButtonProps {
   projectId: string;
-  domainName: string;
 }
 
-function TrialTestSend({ projectId, domainName }: TrialTestSendProps) {
-  // Inline trial test-send — visible while DNS propagates so the founder gets the
-  // "let me see this work end-to-end before I do DNS surgery" wow moment per the
-  // strategy doc. Routes through <slug>.send.aifollowups.kaonstudio.uk until the
-  // founder's own domain DKIM-verifies; trial subdomain auto-revokes on verify.
+function TestSendButton({ projectId }: TestSendButtonProps) {
   const [sending, setSending] = useState(false);
   const [sent, setSent] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const slug = domainName.split('.')[0];
 
   async function handleTestSend() {
     setError(null);
@@ -147,41 +158,26 @@ function TrialTestSend({ projectId, domainName }: TrialTestSendProps) {
   }
 
   return (
-    <div className="rounded-lg border border-indigo-200 bg-indigo-50 p-4 space-y-3">
-      <div>
-        <span className="text-sm font-semibold text-indigo-900">
-          Want to see it work while you wait?
-        </span>
-        <p className="mt-1 text-xs text-indigo-700">
-          We can route a test send through{' '}
-          <span className="font-mono font-medium">{slug}.send.aifollowups.kaonstudio.uk</span> right
-          now — so you can see a real email land in your inbox before your DNS verifies. The trial
-          subdomain auto-retires when your domain goes live.
-        </p>
-      </div>
-
-      {sent && (
-        <p className="text-sm font-medium text-green-700" role="status">
-          Test email sent — check your inbox.
-        </p>
-      )}
-      {error && (
-        <p className="text-sm text-red-700" role="alert">
-          {error}
-        </p>
-      )}
-
+    <div className="flex flex-col items-end gap-1">
       <button
         type="button"
         onClick={() => {
           void handleTestSend();
         }}
         disabled={sending}
-        className="rounded-md border border-indigo-300 bg-white px-3 py-1.5 text-sm font-medium text-indigo-700 hover:bg-indigo-50 focus:outline-none focus:ring-2 focus:ring-indigo-500 focus:ring-offset-2 disabled:opacity-50"
+        className="inline-flex items-center gap-1.5 rounded-md border border-gray-300 bg-white px-3 py-1.5 text-sm font-medium text-gray-700 hover:bg-gray-50 focus:outline-none focus:ring-2 focus:ring-blue-500 focus:ring-offset-2 disabled:opacity-50"
         aria-label="Send a trial test email"
       >
-        {sending ? 'Sending…' : 'Send a test email'}
+        <span aria-hidden="true">✉</span>
+        {sending ? 'Sending…' : sent ? 'Sent — check your inbox' : 'Send a test email'}
       </button>
+      {error ? (
+        <span className="text-xs text-red-600" role="alert">
+          {error}
+        </span>
+      ) : !sent ? (
+        <span className="text-xs text-gray-400">See it work before touching DNS</span>
+      ) : null}
     </div>
   );
 }
@@ -195,9 +191,9 @@ interface Props {
 
 export function ScreenDns({ projectId, domain: initialDomain, onVerified, onLater }: Props) {
   const [domain, setDomain] = useState<EmailDomain>(initialDomain);
+  const [showDmarc, setShowDmarc] = useState(false);
   const intervalRef = useRef<ReturnType<typeof setInterval> | null>(null);
 
-  // Start polling every 30s; on dkimVerified, fire onVerified
   useEffect(() => {
     if (domain.dkimVerified) {
       onVerified();
@@ -221,54 +217,42 @@ export function ScreenDns({ projectId, domain: initialDomain, onVerified, onLate
     };
   }, [projectId]);
 
-  // Trial mode is available while we're waiting AND while the transient subdomain
-  // is still active server-side. Once verified, the subdomain is retired and the
-  // celebration screen takes over (parent component routes to ScreenTrial).
-  const showTrialTestSend = !domain.dkimVerified && domain.transientSendActive;
+  const showTestSend = !domain.dkimVerified && domain.transientSendActive;
 
   return (
-    <div className="space-y-6">
-      <div>
-        <h1 className="text-2xl font-semibold text-gray-900">Add DNS records</h1>
-        <p className="mt-1 text-sm text-gray-500">
-          Add these records to your DNS provider for{' '}
-          <span className="font-mono font-medium">{domain.name}</span>. DNS changes can take up to
-          48 hours to propagate — we&apos;ll check automatically every 30 seconds.
-        </p>
+    <div className="space-y-5">
+      {/* Title row with primary action top-right */}
+      <div className="flex items-start justify-between gap-4">
+        <div className="flex-1">
+          <h1 className="text-2xl font-semibold text-gray-900">Add 2 DNS records</h1>
+          <p className="mt-1 text-sm text-gray-500">
+            For <span className="font-mono font-medium">{domain.name}</span>. We&apos;ll check
+            automatically every 30 seconds.
+          </p>
+        </div>
+        {showTestSend && <TestSendButton projectId={projectId} />}
       </div>
 
       <StatusBanner status={domain.status} />
 
-      {showTrialTestSend && <TrialTestSend projectId={projectId} domainName={domain.name} />}
-
-      {/* Required records */}
-      <div className="space-y-4">
-        <h2 className="text-sm font-semibold text-gray-700 uppercase tracking-wide">
-          Required for sending
-        </h2>
-
-        {/* DKIM TXT */}
-        <div className="rounded-lg border border-gray-200 bg-white p-4 space-y-3">
-          <div className="flex items-center justify-between">
-            <span className="text-sm font-semibold text-gray-900">DKIM TXT record</span>
-            <span className="text-xs text-gray-500">Type: TXT</span>
-          </div>
-          <DnsRecordRow
+      {/* Two compact records — no section header, no Type labels */}
+      <div className="rounded-lg border border-gray-200 bg-white divide-y divide-gray-100">
+        <div className="p-4 space-y-2">
+          <div className="text-sm font-semibold text-gray-900">DKIM (TXT)</div>
+          <DnsRow
             label="DKIM"
+            hostLabel="Host"
             host={domain.dkimHost}
             valueLabel="Value"
             value={domain.dkimTextValue}
+            truncatable
           />
         </div>
-
-        {/* Return-Path CNAME */}
-        <div className="rounded-lg border border-gray-200 bg-white p-4 space-y-3">
-          <div className="flex items-center justify-between">
-            <span className="text-sm font-semibold text-gray-900">Return-Path CNAME record</span>
-            <span className="text-xs text-gray-500">Type: CNAME</span>
-          </div>
-          <DnsRecordRow
+        <div className="p-4 space-y-2">
+          <div className="text-sm font-semibold text-gray-900">Return-Path (CNAME)</div>
+          <DnsRow
             label="Return-Path"
+            hostLabel="Host"
             host={domain.returnPathHost}
             valueLabel="Target"
             value={domain.returnPathCNAMEValue}
@@ -276,29 +260,32 @@ export function ScreenDns({ projectId, domain: initialDomain, onVerified, onLate
         </div>
       </div>
 
-      {/* Recommended DMARC */}
-      <div className="space-y-2">
-        <h2 className="text-sm font-semibold text-gray-700 uppercase tracking-wide">
-          Recommended, not required
-        </h2>
-        <div className="rounded-lg border border-dashed border-gray-200 bg-gray-50 p-4 space-y-3">
-          <div className="flex items-center justify-between">
-            <span className="text-sm font-semibold text-gray-700">DMARC TXT record</span>
-            <span className="text-xs text-gray-500">Type: TXT</span>
+      {/* Optional DMARC behind disclosure — most founders never need to expand */}
+      <div>
+        <button
+          type="button"
+          onClick={() => setShowDmarc((s) => !s)}
+          className="text-sm text-gray-500 hover:text-gray-700"
+          aria-label={showDmarc ? 'Hide optional DMARC record' : 'Show optional DMARC record'}
+          aria-expanded={showDmarc}
+        >
+          {showDmarc ? '▾' : '▸'} Optional: DMARC record (improves deliverability)
+        </button>
+        {showDmarc && (
+          <div className="mt-2 rounded-lg border border-gray-200 bg-white p-4 space-y-2">
+            <div className="text-sm font-semibold text-gray-900">DMARC (TXT)</div>
+            <DnsRow
+              label="DMARC"
+              hostLabel="Host"
+              host="_dmarc"
+              valueLabel="Value"
+              value={domain.recommendedDmarcTxt}
+            />
           </div>
-          <p className="text-xs text-gray-500">
-            Improves deliverability and prevents spoofing. Add it if your DNS provider supports it.
-          </p>
-          <DnsRecordRow
-            label="DMARC"
-            host="_dmarc"
-            valueLabel="Value"
-            value={domain.recommendedDmarcTxt}
-          />
-        </div>
+        )}
       </div>
 
-      <div className="flex flex-col items-end gap-1 pt-2">
+      <div className="flex flex-col items-end gap-1 pt-1">
         <button
           type="button"
           onClick={onLater}
@@ -307,9 +294,7 @@ export function ScreenDns({ projectId, domain: initialDomain, onVerified, onLate
         >
           Finish DNS setup later
         </button>
-        <span className="text-xs text-gray-400">
-          Email won&apos;t auto-send until your domain DKIM-verifies.
-        </span>
+        <span className="text-xs text-gray-400">Email won&apos;t auto-send until verified.</span>
       </div>
     </div>
   );

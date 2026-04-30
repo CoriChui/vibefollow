@@ -105,7 +105,7 @@ describe('Step6EmailDomain', () => {
     );
 
     expect(screen.getByLabelText('Sending domain')).toBeInTheDocument();
-    expect(screen.queryByText('Add DNS records')).not.toBeInTheDocument();
+    expect(screen.queryByText('Add 2 DNS records')).not.toBeInTheDocument();
   });
 
   it('advances to DNS screen after successful domain registration', async () => {
@@ -124,7 +124,7 @@ describe('Step6EmailDomain', () => {
     await user.click(screen.getByLabelText('Register domain and continue'));
 
     await waitFor(() => {
-      expect(screen.getByText('Add DNS records')).toBeInTheDocument();
+      expect(screen.getByText('Add 2 DNS records')).toBeInTheDocument();
     });
   });
 
@@ -177,7 +177,7 @@ describe('Step6EmailDomain', () => {
       for (let i = 0; i < 20; i++) await Promise.resolve();
     });
 
-    expect(screen.getByText('Add DNS records')).toBeInTheDocument();
+    expect(screen.getByText('Add 2 DNS records')).toBeInTheDocument();
 
     // Trigger the 30s poll tick + drain microtasks for get() to resolve
     await act(async () => {
@@ -208,7 +208,7 @@ describe('Step6EmailDomain', () => {
 
     await waitFor(() => {
       expect(emailDomainClientMock.get).toHaveBeenCalledWith('proj-1');
-      expect(screen.getByText('Add DNS records')).toBeInTheDocument();
+      expect(screen.getByText('Add 2 DNS records')).toBeInTheDocument();
     });
   });
 });
