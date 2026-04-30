@@ -24,7 +24,11 @@ import { PostmarkDomainsClient } from './clients/postmark-domains.client.js';
 import { PostmarkSignaturesClient } from './clients/postmark-signatures.client.js';
 import { DKIM_POLL_QUEUE_NAME, DKIM_POLL_JOB_NAME } from './dkim-poll.constants.js';
 
-export const RECOMMENDED_DMARC_TXT = 'v=DMARC1; p=quarantine; rua=mailto:dmarc@aifollowups.com';
+// rua mailbox should be a domain the operator actually controls.
+// `aifollowups.kaonstudio.uk` is the dev tunnel parent; production should override
+// via a future DMARC_RUA_EMAIL env var (not yet wired — tracked as a follow-up).
+export const RECOMMENDED_DMARC_TXT =
+  'v=DMARC1; p=quarantine; rua=mailto:dmarc@aifollowups.kaonstudio.uk';
 
 export interface DnsRecords {
   dkimHost: string;
@@ -222,9 +226,38 @@ export class EmailDomainService implements OnModuleInit {
 
   /**
    * Retrieve the Domain for a project (by projectId).
+   *
+   * Self-heal: if the row was persisted with empty DKIM host/value strings (an
+   * earlier client-mapping bug — see postmark-domains.client.ts pre-fix), re-fetch
+   * from Postmark and backfill once. New rows persist correct values directly.
    */
   async getDomainForProject(projectId: string): Promise<Domain | null> {
-    return this.prisma.domain.findUnique({ where: { projectId } });
+    const domain = await this.prisma.domain.findUnique({ where: { projectId } });
+    if (!domain) return null;
+
+    // One-shot reconcile for legacy rows missing DKIM host/value.
+    if (!domain.dkimHost || !domain.dkimTextValue) {
+      try {
+        const fresh = await this.postmarkDomains.getDomain(Number(domain.postmarkDomainId));
+        if (fresh.dkimHost && fresh.dkimTextValue) {
+          return this.prisma.domain.update({
+            where: { id: domain.id },
+            data: {
+              dkimHost: fresh.dkimHost,
+              dkimTextValue: fresh.dkimTextValue,
+              returnPathCnameValue: fresh.returnPathCNAMEValue,
+            },
+          });
+        }
+      } catch (err) {
+        this.logger.warn(
+          { domainId: domain.id, err: err instanceof Error ? err.message : String(err) },
+          'DKIM backfill failed — returning row as-is',
+        );
+      }
+    }
+
+    return domain;
   }
 
   /**

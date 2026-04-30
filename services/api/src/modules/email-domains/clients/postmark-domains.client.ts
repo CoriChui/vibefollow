@@ -67,8 +67,11 @@ export class PostmarkDomainsClient {
       this.logger.log({ domainId: res.ID, name: params.name }, 'Postmark domain created');
       return {
         id: res.ID,
-        dkimHost: res.DKIMHost,
-        dkimTextValue: res.DKIMTextValue,
+        // Postmark returns DKIMHost/DKIMTextValue empty until the domain DKIM-verifies;
+        // before then, the founder-facing values live in DKIMPendingHost/DKIMPendingTextValue.
+        // Fall back so the wizard's DNS screen always has the right values to show.
+        dkimHost: res.DKIMHost || res.DKIMPendingHost,
+        dkimTextValue: res.DKIMTextValue || res.DKIMPendingTextValue,
         returnPathCNAMEValue: res.ReturnPathDomainCNAMEValue,
         dkimVerified: res.DKIMVerified,
       };
@@ -83,8 +86,11 @@ export class PostmarkDomainsClient {
       const res = await this.client!.getDomain(id);
       return {
         id: res.ID,
-        dkimHost: res.DKIMHost,
-        dkimTextValue: res.DKIMTextValue,
+        // Postmark returns DKIMHost/DKIMTextValue empty until the domain DKIM-verifies;
+        // before then, the founder-facing values live in DKIMPendingHost/DKIMPendingTextValue.
+        // Fall back so the wizard's DNS screen always has the right values to show.
+        dkimHost: res.DKIMHost || res.DKIMPendingHost,
+        dkimTextValue: res.DKIMTextValue || res.DKIMPendingTextValue,
         returnPathCNAMEValue: res.ReturnPathDomainCNAMEValue,
         dkimVerified: res.DKIMVerified,
       };
