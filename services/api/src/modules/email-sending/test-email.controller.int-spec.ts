@@ -7,10 +7,11 @@
  *
  * Tests:
  *  1. No JWT → 401
- *  2. Owner founder + project with SMTP creds → 200 + messageId
- *  3. Foreign founder → 404 (does not reveal project existence)
- *  4. Project has no smtpCredentialsEncrypted → 400
- *  5. Corrupt/invalid creds (decrypt fails) → 400 ok=false, NO EmailSendLog row created
+ *  2. Trial path (transientSendActive=true) → 200 + messageId, From uses <slug>.<parent>
+ *  3. Verified path (dkimVerified=true) → 200 + messageId, From uses founder domain
+ *  4. No Domain row → 400 domain_not_registered
+ *  5. dkimVerified=false AND transientSendActive=false → 400 domain_not_active
+ *  6. Foreign founder → 404
  */
 
 // Set env vars BEFORE NestJS module imports so ConfigModule validation passes.
@@ -29,6 +30,7 @@ process.env['POSTMARK_WEBHOOK_PASS'] = 'postmark-pass-secret';
 process.env['UNSUBSCRIBE_HMAC_SECRET'] = 'test-hmac-secret-for-integration-tests-min32';
 process.env['UNSUBSCRIBE_PUBLIC_URL_BASE'] = 'http://localhost:4730';
 process.env['EMAIL_FROM_FALLBACK'] = 'fallback@example.com';
+process.env['POSTMARK_TRIAL_PARENT_DOMAIN'] = 'send.aifollowups.com';
 
 import { Injectable, RequestMethod, ValidationPipe } from '@nestjs/common';
 import { PassportStrategy } from '@nestjs/passport';
@@ -47,8 +49,8 @@ import { EnvelopeInterceptor } from '../../common/envelope.interceptor.js';
 import { HttpErrorFilter } from '../../common/http-error.filter.js';
 import { REDIS_CLIENT } from '../../common/redis/redis.tokens.js';
 import { QueueName } from '../../queues/queue-names.js';
-import { SmtpTransportBuilder } from './smtp-transport-builder.js';
 import { EMAIL_SENDER } from './email-sender.port.js';
+import { DKIM_POLL_QUEUE_NAME } from '../email-domains/dkim-poll.constants.js';
 
 // ── ID helpers ─────────────────────────────────────────────────────────────
 
@@ -63,9 +65,7 @@ function nextId() {
 const OWNER_FOUNDER_ID = '11111111-1111-4111-8111-111111111111';
 const FOREIGN_FOUNDER_ID = '22222222-2222-4222-8222-222222222222';
 const PROJECT_ID = '33333333-3333-4333-8333-333333333333';
-
-// Fake AES-256-GCM encrypted bytes (valid shape but wrong key → decrypt fails).
-const CORRUPT_CREDS = Buffer.alloc(29, 0xff); // 12 (IV) + 16 (authTag) + 1 (ciphertext) = valid length but tampered
+const DOMAIN_ID = '44444444-4444-4444-8444-444444444444';
 
 // ── In-memory stores ───────────────────────────────────────────────────────
 
@@ -92,31 +92,34 @@ interface ProjectRow {
   updatedAt: Date;
 }
 
-interface SettingRow {
+interface DomainRow {
   id: string;
   projectId: string;
-  frequencyPreset: string;
-  deadlineHours: number;
-  quietHoursStart: number;
-  quietHoursEnd: number;
-  autoSendEnabled: boolean;
-  fromAddress: string | null;
-  replyTo: string | null;
-  smtpCredentialsEncrypted: Buffer | null;
+  name: string;
+  postmarkDomainId: string | null;
+  dkimHost: string | null;
+  dkimTextValue: string | null;
+  returnPathCnameValue: string | null;
+  dkimVerified: boolean;
+  dkimVerifiedAt: Date | null;
+  transientSendActive: boolean;
+  postmarkSignatureId: string | null;
+  signaturePendingDelete: boolean;
+  status: string;
   createdAt: Date;
   updatedAt: Date;
 }
 
 let founderStore: Map<string, FounderRow>;
 let projectStore: Map<string, ProjectRow>;
-let settingStore: Map<string, SettingRow>; // keyed by projectId
-let emailSendLogStore: Map<string, unknown>;
+let domainStore: Map<string, DomainRow>; // keyed by projectId
+let senderCalls: Array<{ from: string; to: string }>;
 
 function resetStores() {
   founderStore = new Map();
   projectStore = new Map();
-  settingStore = new Map();
-  emailSendLogStore = new Map();
+  domainStore = new Map();
+  senderCalls = [];
   idCounter = 0;
 }
 
@@ -126,9 +129,7 @@ function makeMockPrisma() {
   return {
     founder: {
       findUnique: jest.fn(({ where }: { where: { id?: string; email?: string } }) => {
-        if (where.id) {
-          return Promise.resolve(founderStore.get(where.id) ?? null);
-        }
+        if (where.id) return Promise.resolve(founderStore.get(where.id) ?? null);
         if (where.email) {
           const found = Array.from(founderStore.values()).find((f) => f.email === where.email);
           return Promise.resolve(found ?? null);
@@ -139,34 +140,38 @@ function makeMockPrisma() {
     project: {
       findFirst: jest.fn(({ where }: { where: { id: string; founderId: string } }) => {
         const proj = projectStore.get(where.id);
-        if (!proj || proj.founderId !== where.founderId) {
-          return Promise.resolve(null);
-        }
-        const setting = settingStore.get(proj.id) ?? null;
-        return Promise.resolve({ ...proj, setting });
+        if (!proj || proj.founderId !== where.founderId) return Promise.resolve(null);
+        return Promise.resolve({ ...proj });
+      }),
+      findUnique: jest.fn(({ where }: { where: { id?: string } }) => {
+        if (where.id) return Promise.resolve(projectStore.get(where.id) ?? null);
+        return Promise.resolve(null);
+      }),
+      findUniqueOrThrow: jest.fn(({ where }: { where: { id?: string } }) => {
+        const proj = where.id ? projectStore.get(where.id) : undefined;
+        if (!proj) throw new Error('Project not found');
+        return Promise.resolve(proj);
       }),
       findMany: jest.fn().mockResolvedValue([]),
     },
-    setting: {
-      findUnique: jest.fn(({ where }: { where: { projectId: string } }) => {
-        return Promise.resolve(settingStore.get(where.projectId) ?? null);
+    domain: {
+      findUnique: jest.fn(({ where }: { where: { projectId?: string; id?: string } }) => {
+        if (where.projectId) return Promise.resolve(domainStore.get(where.projectId) ?? null);
+        if (where.id) {
+          const found = Array.from(domainStore.values()).find((d) => d.id === where.id);
+          return Promise.resolve(found ?? null);
+        }
+        return Promise.resolve(null);
       }),
     },
-    apiKey: {
-      findUnique: jest.fn().mockResolvedValue(null),
-    },
+    apiKey: { findUnique: jest.fn().mockResolvedValue(null) },
     suppression: {
       findUnique: jest.fn().mockResolvedValue(null),
       create: jest.fn().mockResolvedValue({}),
     },
     emailSendLog: {
       findUnique: jest.fn().mockResolvedValue(null),
-      create: jest.fn(({ data }: { data: Record<string, unknown> }) => {
-        const id = nextId();
-        const row = { id, ...data };
-        emailSendLogStore.set(id, row);
-        return Promise.resolve(row);
-      }),
+      create: jest.fn().mockResolvedValue({ id: nextId() }),
       delete: jest.fn().mockResolvedValue(null),
     },
     draft: {
@@ -181,9 +186,7 @@ function makeMockPrisma() {
     $transaction: jest
       .fn()
       .mockImplementation((cb: (tx: ReturnType<typeof makeMockPrisma>) => Promise<unknown>) => {
-        if (typeof cb === 'function') {
-          return Promise.resolve(cb(makeMockPrisma()));
-        }
+        if (typeof cb === 'function') return Promise.resolve(cb(makeMockPrisma()));
         return Promise.resolve(cb);
       }),
   };
@@ -218,9 +221,7 @@ class MockGoogleStrategy extends PassportStrategy(Strategy, 'google') {
 // ── JWT helper ─────────────────────────────────────────────────────────────
 
 function makeJwt(founderId: string): string {
-  const jwt = new JwtService({
-    secret: process.env['JWT_SECRET'],
-  });
+  const jwt = new JwtService({ secret: process.env['JWT_SECRET'] });
   return jwt.sign({ sub: founderId });
 }
 
@@ -230,16 +231,18 @@ describe('TestEmailController (int)', () => {
   let app: NestExpressApplication;
   let mockPrisma: ReturnType<typeof makeMockPrisma>;
   let redisClient: Redis;
-  let smtpBuilderMock: { build: jest.Mock };
   let senderMock: { send: jest.Mock };
 
   beforeAll(async () => {
     resetStores();
     mockPrisma = makeMockPrisma();
     redisClient = new IORedisMock();
-    smtpBuilderMock = { build: jest.fn() };
-    senderMock = { send: jest.fn().mockResolvedValue({ messageId: 'test-msg-id-001' }) };
-    smtpBuilderMock.build.mockReturnValue(senderMock);
+    senderMock = {
+      send: jest.fn().mockImplementation((msg: { from: string; to: string }) => {
+        senderCalls.push({ from: msg.from, to: msg.to });
+        return Promise.resolve({ messageId: 'test-msg-id-001' });
+      }),
+    };
 
     // Seed founders
     founderStore.set(OWNER_FOUNDER_ID, {
@@ -289,8 +292,8 @@ describe('TestEmailController (int)', () => {
       .useValue(redisClient)
       .overrideProvider(getQueueToken(QueueName.Ingest))
       .useValue({ add: jest.fn().mockResolvedValue(undefined) })
-      .overrideProvider(SmtpTransportBuilder)
-      .useValue(smtpBuilderMock)
+      .overrideProvider(getQueueToken(DKIM_POLL_QUEUE_NAME))
+      .useValue({ add: jest.fn().mockResolvedValue(undefined) })
       .overrideProvider(EMAIL_SENDER)
       .useValue(senderMock)
       .compile();
@@ -316,11 +319,56 @@ describe('TestEmailController (int)', () => {
 
   beforeEach(() => {
     jest.clearAllMocks();
-    emailSendLogStore.clear();
+    senderCalls.length = 0;
 
-    // Re-seed the smtp builder mock after clearAllMocks.
-    smtpBuilderMock.build.mockReturnValue(senderMock);
-    senderMock.send.mockResolvedValue({ messageId: 'test-msg-id-001' });
+    // Re-wire the sender mock after clearAllMocks.
+    senderMock.send.mockImplementation((msg: { from: string; to: string }) => {
+      senderCalls.push({ from: msg.from, to: msg.to });
+      return Promise.resolve({ messageId: 'test-msg-id-001' });
+    });
+
+    // Restore prisma mock impls (clearAllMocks wipes them).
+    mockPrisma.founder.findUnique.mockImplementation(
+      ({ where }: { where: { id?: string; email?: string } }) => {
+        if (where.id) return Promise.resolve(founderStore.get(where.id) ?? null);
+        if (where.email) {
+          const found = Array.from(founderStore.values()).find((f) => f.email === where.email);
+          return Promise.resolve(found ?? null);
+        }
+        return Promise.resolve(null);
+      },
+    );
+    mockPrisma.project.findFirst.mockImplementation(
+      ({ where }: { where: { id: string; founderId: string } }) => {
+        const proj = projectStore.get(where.id);
+        if (!proj || proj.founderId !== where.founderId) return Promise.resolve(null);
+        return Promise.resolve({ ...proj });
+      },
+    );
+    mockPrisma.project.findUnique.mockImplementation(({ where }: { where: { id?: string } }) => {
+      if (where.id) return Promise.resolve(projectStore.get(where.id) ?? null);
+      return Promise.resolve(null);
+    });
+    mockPrisma.project.findUniqueOrThrow.mockImplementation(
+      ({ where }: { where: { id?: string } }) => {
+        const proj = where.id ? projectStore.get(where.id) : undefined;
+        if (!proj) throw new Error('Project not found');
+        return Promise.resolve(proj);
+      },
+    );
+    mockPrisma.domain.findUnique.mockImplementation(
+      ({ where }: { where: { projectId?: string; id?: string } }) => {
+        if (where.projectId) return Promise.resolve(domainStore.get(where.projectId) ?? null);
+        if (where.id) {
+          const found = Array.from(domainStore.values()).find((d) => d.id === where.id);
+          return Promise.resolve(found ?? null);
+        }
+        return Promise.resolve(null);
+      },
+    );
+    mockPrisma.suppression.findUnique.mockResolvedValue(null);
+    mockPrisma.emailSendLog.findUnique.mockResolvedValue(null);
+    mockPrisma.apiKey.findUnique.mockResolvedValue(null);
   });
 
   // ── 1. No JWT → 401 ──────────────────────────────────────────────────────
@@ -331,22 +379,23 @@ describe('TestEmailController (int)', () => {
       .expect(401);
   });
 
-  // ── 2. Owner + SMTP creds → 200 + messageId ──────────────────────────────
+  // ── 2. Trial path (transientSendActive=true) → 200, From = <slug>.<parent> ─
 
-  it('returns 200 + messageId when called by the project owner with SMTP creds configured', async () => {
-    const validSmtpCreds = Buffer.alloc(100, 0x01); // placeholder encrypted bytes
-
-    settingStore.set(PROJECT_ID, {
-      id: nextId(),
+  it('returns 200 + messageId on trial path; From uses <slug>.<parent>', async () => {
+    domainStore.set(PROJECT_ID, {
+      id: DOMAIN_ID,
       projectId: PROJECT_ID,
-      frequencyPreset: 'balanced',
-      deadlineHours: 3,
-      quietHoursStart: 22,
-      quietHoursEnd: 8,
-      autoSendEnabled: true,
-      fromAddress: 'from@myapp.com',
-      replyTo: null,
-      smtpCredentialsEncrypted: validSmtpCreds,
+      name: 'acme.io',
+      postmarkDomainId: '123',
+      dkimHost: 'pm._domainkey.acme.io',
+      dkimTextValue: 'v=DKIM1;...',
+      returnPathCnameValue: 'pm-bounces.acme.io',
+      dkimVerified: false,
+      dkimVerifiedAt: null,
+      transientSendActive: true,
+      postmarkSignatureId: '456',
+      signaturePendingDelete: false,
+      status: 'pending_dns',
       createdAt: new Date(),
       updatedAt: new Date(),
     });
@@ -362,35 +411,81 @@ describe('TestEmailController (int)', () => {
     expect(body.ok).toBe(true);
     expect(body.messageId).toBeDefined();
 
-    // This is the test path — NEVER creates EmailSendLog rows.
-    expect(emailSendLogStore.size).toBe(0);
+    // From address must use the trial subdomain.
+    expect(senderCalls.length).toBe(1);
+    expect(senderCalls[0].from).toMatch(/^hello@test-project\.send\.aifollowups\.com$/);
   });
 
-  // ── 3. Foreign founder → 404 ──────────────────────────────────────────────
+  // ── 3. Verified path (dkimVerified=true) → 200, From = hello@<domain.name> ─
 
-  it('returns 404 when called by a founder who does not own the project', async () => {
-    const token = makeJwt(FOREIGN_FOUNDER_ID);
+  it('returns 200 + messageId on verified path; From uses founder domain', async () => {
+    domainStore.set(PROJECT_ID, {
+      id: DOMAIN_ID,
+      projectId: PROJECT_ID,
+      name: 'acme.io',
+      postmarkDomainId: '123',
+      dkimHost: 'pm._domainkey.acme.io',
+      dkimTextValue: 'v=DKIM1;...',
+      returnPathCnameValue: 'pm-bounces.acme.io',
+      dkimVerified: true,
+      dkimVerifiedAt: new Date(),
+      transientSendActive: false,
+      postmarkSignatureId: null,
+      signaturePendingDelete: false,
+      status: 'verified',
+      createdAt: new Date(),
+      updatedAt: new Date(),
+    });
 
-    await request(app.getHttpServer())
+    const token = makeJwt(OWNER_FOUNDER_ID);
+
+    const res = await request(app.getHttpServer())
       .post(`/api/projects/${PROJECT_ID}/settings/test-email`)
       .set('Authorization', `Bearer ${token}`)
-      .expect(404);
+      .expect(200);
+
+    const body = res.body as { ok: boolean; messageId?: string };
+    expect(body.ok).toBe(true);
+    expect(body.messageId).toBeDefined();
+
+    // From address must use the founder's own domain.
+    expect(senderCalls.length).toBe(1);
+    expect(senderCalls[0].from).toBe('hello@acme.io');
   });
 
-  // ── 4. No SMTP creds → 400 ───────────────────────────────────────────────
+  // ── 4. No Domain row → 400 domain_not_registered ─────────────────────────
 
-  it('returns 400 when the project has no SMTP credentials configured', async () => {
-    settingStore.set(PROJECT_ID, {
-      id: nextId(),
+  it('returns 400 domain_not_registered when no Domain row exists', async () => {
+    domainStore.clear();
+
+    const token = makeJwt(OWNER_FOUNDER_ID);
+
+    const res = await request(app.getHttpServer())
+      .post(`/api/projects/${PROJECT_ID}/settings/test-email`)
+      .set('Authorization', `Bearer ${token}`)
+      .expect(400);
+
+    const body = res.body as { errors: Array<{ code: string }> };
+    expect(body.errors[0].code).toBe('domain_not_registered');
+  });
+
+  // ── 5. dkimVerified=false AND transientSendActive=false → 400 domain_not_active ─
+
+  it('returns 400 domain_not_active when dkimVerified=false and transientSendActive=false', async () => {
+    domainStore.set(PROJECT_ID, {
+      id: DOMAIN_ID,
       projectId: PROJECT_ID,
-      frequencyPreset: 'balanced',
-      deadlineHours: 3,
-      quietHoursStart: 22,
-      quietHoursEnd: 8,
-      autoSendEnabled: true,
-      fromAddress: null,
-      replyTo: null,
-      smtpCredentialsEncrypted: null, // No SMTP creds
+      name: 'acme.io',
+      postmarkDomainId: '123',
+      dkimHost: null,
+      dkimTextValue: null,
+      returnPathCnameValue: null,
+      dkimVerified: false,
+      dkimVerifiedAt: null,
+      transientSendActive: false,
+      postmarkSignatureId: null,
+      signaturePendingDelete: false,
+      status: 'verification_failed',
       createdAt: new Date(),
       updatedAt: new Date(),
     });
@@ -403,44 +498,17 @@ describe('TestEmailController (int)', () => {
       .expect(400);
 
     const body = res.body as { errors: Array<{ code: string }> };
-    expect(body.errors[0].code).toBe('smtp_not_configured');
+    expect(body.errors[0].code).toBe('domain_not_active');
   });
 
-  // ── 5. Corrupt creds → ok=false, no EmailSendLog ──────────────────────────
+  // ── 6. Foreign founder → 404 ─────────────────────────────────────────────
 
-  it('returns 200 ok=false and creates NO EmailSendLog when credentials fail to decrypt', async () => {
-    settingStore.set(PROJECT_ID, {
-      id: nextId(),
-      projectId: PROJECT_ID,
-      frequencyPreset: 'balanced',
-      deadlineHours: 3,
-      quietHoursStart: 22,
-      quietHoursEnd: 8,
-      autoSendEnabled: true,
-      fromAddress: null,
-      replyTo: null,
-      smtpCredentialsEncrypted: CORRUPT_CREDS,
-      createdAt: new Date(),
-      updatedAt: new Date(),
-    });
+  it('returns 404 when called by a founder who does not own the project', async () => {
+    const token = makeJwt(FOREIGN_FOUNDER_ID);
 
-    // SmtpTransportBuilder.build() will throw on bad creds.
-    smtpBuilderMock.build.mockImplementation(() => {
-      throw new Error('Authentication tag verification failed — ciphertext tampered');
-    });
-
-    const token = makeJwt(OWNER_FOUNDER_ID);
-
-    const res = await request(app.getHttpServer())
+    await request(app.getHttpServer())
       .post(`/api/projects/${PROJECT_ID}/settings/test-email`)
       .set('Authorization', `Bearer ${token}`)
-      .expect(200);
-
-    const body = res.body as { ok: boolean; error?: string };
-    expect(body.ok).toBe(false);
-    expect(body.error).toBeDefined();
-
-    // CRITICAL: no EmailSendLog row must have been created in this path.
-    expect(emailSendLogStore.size).toBe(0);
+      .expect(404);
   });
 });

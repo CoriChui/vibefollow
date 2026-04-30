@@ -15,7 +15,8 @@ import { SuppressionService } from './suppression/suppression.service.js';
 import { EmailRendererService, EmailRendererError } from './email-renderer.service.js';
 import { EMAIL_SENDER } from './email-sender.port.js';
 import { EmailSendLogRepository } from './hallucination-log/email-send-log.repository.js';
-import { SmtpTransportBuilder } from './smtp-transport-builder.js';
+import { EmailDomainService } from '../email-domains/email-domain.service.js';
+import { ConfigService } from '@nestjs/config';
 
 // ---------------------------------------------------------------------------
 // Helpers
@@ -70,7 +71,7 @@ function makeRenderedMessage() {
   return {
     message: {
       to: 'user@example.com',
-      from: 'noreply@example.com',
+      from: 'hello@acme.io',
       subject: 'Hello',
       html: '<p>Hi</p><p>Unsubscribe</p>',
       text: 'Hi\n\n--\nUnsubscribe: http://example.com/unsub\n',
@@ -107,6 +108,26 @@ function makeLogRow(draftId = 'draft-uuid-1') {
   };
 }
 
+function makeVerifiedDomain() {
+  return {
+    id: 'domain-uuid-1',
+    projectId: 'project-uuid-1',
+    name: 'acme.io',
+    postmarkDomainId: '123',
+    dkimHost: 'pm._domainkey.acme.io',
+    dkimTextValue: 'v=DKIM1;...',
+    returnPathCnameValue: 'pm-bounces.acme.io',
+    dkimVerified: true,
+    dkimVerifiedAt: new Date(),
+    transientSendActive: false,
+    postmarkSignatureId: null,
+    signaturePendingDelete: false,
+    status: 'verified',
+    createdAt: new Date(),
+    updatedAt: new Date(),
+  };
+}
+
 // ---------------------------------------------------------------------------
 // Mock factories
 // ---------------------------------------------------------------------------
@@ -130,6 +151,9 @@ function makePrismaMock() {
       findUnique: jest.fn(),
       update: jest.fn().mockResolvedValue({}),
     },
+    project: {
+      findUniqueOrThrow: jest.fn().mockResolvedValue({ name: 'Test Project' }),
+    },
     emailSendLog: {
       findUnique: jest.fn(),
       delete: jest.fn().mockResolvedValue({}),
@@ -140,15 +164,11 @@ function makePrismaMock() {
 }
 
 function makeSuppressionMock() {
-  return {
-    isSuppressed: jest.fn().mockResolvedValue(false),
-  };
+  return { isSuppressed: jest.fn().mockResolvedValue(false) };
 }
 
 function makeRendererMock() {
-  return {
-    render: jest.fn().mockReturnValue(makeRenderedMessage()),
-  };
+  return { render: jest.fn().mockReturnValue(makeRenderedMessage()) };
 }
 
 function makeLogRepoMock() {
@@ -161,8 +181,18 @@ function makeLogRepoMock() {
 }
 
 function makeSenderMock() {
+  return { send: jest.fn().mockResolvedValue({ messageId: 'msg-id-from-provider' }) };
+}
+
+function makeEmailDomainServiceMock() {
   return {
-    send: jest.fn().mockResolvedValue({ messageId: 'msg-id-from-provider' }),
+    getDomainForProject: jest.fn().mockResolvedValue(makeVerifiedDomain()),
+  };
+}
+
+function makeConfigServiceMock() {
+  return {
+    get: jest.fn().mockReturnValue('send.aifollowups.com'),
   };
 }
 
@@ -177,7 +207,8 @@ describe('SendOrchestrator', () => {
   let renderer: ReturnType<typeof makeRendererMock>;
   let logRepo: ReturnType<typeof makeLogRepoMock>;
   let sender: ReturnType<typeof makeSenderMock>;
-  let smtpBuilder: { build: jest.Mock };
+  let emailDomainService: ReturnType<typeof makeEmailDomainServiceMock>;
+  let configService: ReturnType<typeof makeConfigServiceMock>;
 
   beforeEach(async () => {
     prisma = makePrismaMock();
@@ -185,7 +216,8 @@ describe('SendOrchestrator', () => {
     renderer = makeRendererMock();
     logRepo = makeLogRepoMock();
     sender = makeSenderMock();
-    smtpBuilder = { build: jest.fn() };
+    emailDomainService = makeEmailDomainServiceMock();
+    configService = makeConfigServiceMock();
 
     const module: TestingModule = await Test.createTestingModule({
       providers: [
@@ -193,8 +225,9 @@ describe('SendOrchestrator', () => {
         { provide: PrismaService, useValue: prisma },
         { provide: SuppressionService, useValue: suppression },
         { provide: EmailRendererService, useValue: renderer },
-        { provide: SmtpTransportBuilder, useValue: smtpBuilder },
         { provide: EmailSendLogRepository, useValue: logRepo },
+        { provide: EmailDomainService, useValue: emailDomainService },
+        { provide: ConfigService, useValue: configService },
         { provide: EMAIL_SENDER, useValue: sender },
       ],
     }).compile();
@@ -207,9 +240,7 @@ describe('SendOrchestrator', () => {
   describe('suppressed recipient', () => {
     it('skips the draft and never calls EmailSender or EmailSendLogRepository', async () => {
       const draft = makeDraft();
-      // logRepo.findByDraftId uses prisma.emailSendLog.findUnique (not draft.findUnique)
       logRepo.findByDraftId.mockResolvedValueOnce(null);
-      // Main draft load (prisma.draft.findUnique with include)
       prisma.draft.findUnique.mockResolvedValueOnce(draft);
       suppression.isSuppressed.mockResolvedValue(true);
 
@@ -226,8 +257,8 @@ describe('SendOrchestrator', () => {
   describe('happy path', () => {
     it('opens tx, creates EmailSendLog, updates draft, then calls EmailSender', async () => {
       const draft = makeDraft();
-      logRepo.findByDraftId.mockResolvedValueOnce(null); // idempotency: no existing log
-      prisma.draft.findUnique.mockResolvedValueOnce(draft); // main load with relations
+      logRepo.findByDraftId.mockResolvedValueOnce(null);
+      prisma.draft.findUnique.mockResolvedValueOnce(draft);
 
       const callOrder: string[] = [];
       logRepo.createWithinTransaction.mockImplementation(() => {
@@ -259,8 +290,8 @@ describe('SendOrchestrator', () => {
   describe('sender failure', () => {
     it('runs compensation tx (delete log + revert draft status) and rethrows', async () => {
       const draft = makeDraft();
-      logRepo.findByDraftId.mockResolvedValueOnce(null); // idempotency: no existing log
-      prisma.draft.findUnique.mockResolvedValueOnce(draft); // main load with relations
+      logRepo.findByDraftId.mockResolvedValueOnce(null);
+      prisma.draft.findUnique.mockResolvedValueOnce(draft);
       logRepo.createWithinTransaction.mockResolvedValue(makeLogRow());
       sender.send.mockRejectedValue(new Error('SMTP connection refused'));
 
@@ -270,8 +301,6 @@ describe('SendOrchestrator', () => {
 
       // Compensation: $transaction called twice (once for commit, once for rollback).
       expect(prisma.$transaction).toHaveBeenCalledTimes(2);
-
-      // Second call is the compensation tx — it should exist.
       expect(prisma.$transaction.mock.calls.length).toBe(2);
     });
   });
@@ -281,8 +310,8 @@ describe('SendOrchestrator', () => {
   describe('renderer failure', () => {
     it('throws before opening any tx; no EmailSendLogRepository calls', async () => {
       const draft = makeDraft();
-      logRepo.findByDraftId.mockResolvedValueOnce(null); // idempotency: no existing log
-      prisma.draft.findUnique.mockResolvedValueOnce(draft); // main load with relations
+      logRepo.findByDraftId.mockResolvedValueOnce(null);
+      prisma.draft.findUnique.mockResolvedValueOnce(draft);
       renderer.render.mockImplementation(() => {
         throw new EmailRendererError('buildUnsubscribeUrl returned empty URL');
       });
@@ -309,6 +338,42 @@ describe('SendOrchestrator', () => {
       expect(result).toEqual({ skipped: true, reason: 'already_sent' });
       expect(sender.send).not.toHaveBeenCalled();
       expect(logRepo.createWithinTransaction).not.toHaveBeenCalled();
+    });
+  });
+
+  // ── Case 6: From address — verified domain ────────────────────────────────
+
+  describe('from address resolution', () => {
+    it('passes fromAddress=hello@<domain.name> to renderer when dkimVerified=true', async () => {
+      const draft = makeDraft();
+      logRepo.findByDraftId.mockResolvedValueOnce(null);
+      prisma.draft.findUnique.mockResolvedValueOnce(draft);
+      emailDomainService.getDomainForProject.mockResolvedValueOnce(makeVerifiedDomain());
+
+      await orchestrator.sendDraft('draft-uuid-1');
+
+      expect(renderer.render).toHaveBeenCalledWith(
+        expect.objectContaining({ fromAddress: 'hello@acme.io' }),
+      );
+    });
+
+    it('passes fromAddress=hello@<slug>.<parent> when transientSendActive=true', async () => {
+      const draft = makeDraft();
+      logRepo.findByDraftId.mockResolvedValueOnce(null);
+      prisma.draft.findUnique.mockResolvedValueOnce(draft);
+      emailDomainService.getDomainForProject.mockResolvedValueOnce({
+        ...makeVerifiedDomain(),
+        dkimVerified: false,
+        transientSendActive: true,
+        status: 'pending_dns',
+      });
+      configService.get.mockReturnValue('send.aifollowups.com');
+
+      await orchestrator.sendDraft('draft-uuid-1');
+
+      expect(renderer.render).toHaveBeenCalledWith(
+        expect.objectContaining({ fromAddress: 'hello@test-project.send.aifollowups.com' }),
+      );
     });
   });
 });

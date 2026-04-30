@@ -10,6 +10,7 @@ import { PrismaService } from '../../database/prisma.service.js';
 import { ClockService } from '../../common/clock/clock.service.js';
 import { DRAFTS_DEADLINE_JOB_NAME } from './drafts-deadline.constants.js';
 import { SendOrchestrator } from '../email-sending/send-orchestrator.service.js';
+import { EmailDomainService } from '../email-domains/email-domain.service.js';
 
 // Fixed test clock.
 const FIXED_NOW = new Date('2024-06-15T14:00:00.000Z');
@@ -30,8 +31,19 @@ function makePrismaMock() {
       updateMany: jest.fn(),
       count: jest.fn(),
       update: jest.fn(),
+      findMany: jest.fn(),
     },
     $queryRaw: jest.fn(),
+  };
+}
+
+// Default: domain is DKIM-verified. All existing tests assume dkimVerified=true.
+function makeEmailDomainServiceMock(dkimVerified: boolean = true) {
+  const domainRow = dkimVerified
+    ? { id: 'domain-1', dkimVerified: true }
+    : { id: 'domain-1', dkimVerified: false };
+  return {
+    getDomainForProject: jest.fn().mockResolvedValue(domainRow),
   };
 }
 
@@ -63,6 +75,7 @@ describe('DraftsDeadlineProcessor', () => {
   let processor: DraftsDeadlineProcessor;
   let prisma: ReturnType<typeof makePrismaMock>;
   let sendOrchestrator: ReturnType<typeof makeSendOrchestratorMock>;
+  let emailDomainService: ReturnType<typeof makeEmailDomainServiceMock>;
 
   let clock: ClockService;
 
@@ -73,6 +86,8 @@ describe('DraftsDeadlineProcessor', () => {
 
     prisma = makePrismaMock();
     sendOrchestrator = makeSendOrchestratorMock();
+    // Default: domain is DKIM-verified so existing tests pass unmodified.
+    emailDomainService = makeEmailDomainServiceMock(true);
 
     const module: TestingModule = await Test.createTestingModule({
       providers: [
@@ -80,6 +95,7 @@ describe('DraftsDeadlineProcessor', () => {
         ClockService,
         { provide: PrismaService, useValue: prisma },
         { provide: SendOrchestrator, useValue: sendOrchestrator },
+        { provide: EmailDomainService, useValue: emailDomainService },
       ],
     }).compile();
 
@@ -287,6 +303,103 @@ describe('DraftsDeadlineProcessor', () => {
 
       // prisma.draft.update should NOT have been called for the auto_sent flip.
       expect(prisma.draft.update).not.toHaveBeenCalled();
+    });
+  });
+
+  // ──────────────────────────────────────────────────────────────────────────────
+  // (f) DKIM gate: drafts deferred when domain is not DKIM-verified.
+  // ──────────────────────────────────────────────────────────────────────────────
+  describe('(f) DKIM gate — defers_drafts_when_domain_unverified', () => {
+    it('skips send and bumps deadline_at when domain.dkimVerified=false', async () => {
+      // Override the domain service mock to return an unverified domain.
+      emailDomainService.getDomainForProject.mockResolvedValue({
+        id: 'domain-unverified',
+        dkimVerified: false,
+      });
+
+      prisma.project.findMany.mockResolvedValue([{ id: 'proj-1', timezone: 'UTC' }]);
+      prisma.setting.findUnique.mockResolvedValue(makeSettingOn());
+
+      // Two drafts past deadline.
+      const pastDeadline = new Date('2024-06-15T13:00:00Z');
+      prisma.draft.findMany.mockResolvedValue([
+        { id: 'draft-a', deadlineAt: pastDeadline },
+        { id: 'draft-b', deadlineAt: pastDeadline },
+      ]);
+      prisma.draft.update.mockResolvedValue({});
+
+      const result = await processor.process(makeJob());
+
+      // No email should have been sent.
+      expect(sendOrchestrator.sendDraft).not.toHaveBeenCalled();
+      // $queryRaw should NOT be called (we returned early at the DKIM gate).
+      expect(prisma.$queryRaw).not.toHaveBeenCalled();
+
+      // Both drafts should have had deadline_at bumped.
+      expect(prisma.draft.update).toHaveBeenCalledTimes(2);
+
+      // Verify the new deadline is >= now + 1h (2024-06-15T15:00:00Z).
+      const expectedMin = new Date(FIXED_NOW.getTime() + 60 * 60 * 1000);
+      const updateCalls = prisma.draft.update.mock.calls as Array<
+        [{ where: { id: string }; data: { deadlineAt: Date } }]
+      >;
+      for (const [args] of updateCalls) {
+        expect(args.data.deadlineAt.getTime()).toBeGreaterThanOrEqual(expectedMin.getTime());
+        // Status should NOT be changed.
+        expect(args.data).not.toHaveProperty('status');
+      }
+
+      // result should not count anything as sent.
+      expect(result.totalSent).toBe(0);
+      expect(result.totalExpired).toBe(0);
+    });
+
+    it('skips send and returns early when domain is null (no domain registered)', async () => {
+      emailDomainService.getDomainForProject.mockResolvedValue(null);
+
+      prisma.project.findMany.mockResolvedValue([{ id: 'proj-no-domain', timezone: 'UTC' }]);
+      prisma.setting.findUnique.mockResolvedValue(makeSettingOn());
+
+      // No stale drafts to bump.
+      prisma.draft.findMany.mockResolvedValue([]);
+      prisma.draft.update.mockResolvedValue({});
+
+      const result = await processor.process(makeJob());
+
+      expect(sendOrchestrator.sendDraft).not.toHaveBeenCalled();
+      expect(prisma.$queryRaw).not.toHaveBeenCalled();
+      expect(result.totalSent).toBe(0);
+    });
+  });
+
+  // ──────────────────────────────────────────────────────────────────────────────
+  // (g) DKIM gate pass: sends normally when domain is verified.
+  // ──────────────────────────────────────────────────────────────────────────────
+  describe('(g) DKIM gate — sends_when_domain_verified', () => {
+    it('proceeds through normal send path when domain.dkimVerified=true', async () => {
+      // emailDomainService already defaults to dkimVerified=true in beforeEach.
+      prisma.project.findMany.mockResolvedValue([{ id: 'proj-1', timezone: 'UTC' }]);
+      prisma.setting.findUnique.mockResolvedValue(makeSettingOn());
+      prisma.draft.count.mockResolvedValue(0);
+
+      const dueDraft = {
+        id: 'draft-verified-1',
+        deadline_at: new Date('2024-06-15T13:00:00Z'),
+        tracked_user_id: 'user-1',
+        user_timezone: null,
+      };
+      prisma.$queryRaw.mockResolvedValue([dueDraft]);
+
+      const result = await processor.process(makeJob());
+
+      // Domain was checked.
+      expect(emailDomainService.getDomainForProject).toHaveBeenCalledWith('proj-1');
+      // Normal send path proceeded.
+      expect(sendOrchestrator.sendDraft).toHaveBeenCalledTimes(1);
+      expect(sendOrchestrator.sendDraft).toHaveBeenCalledWith('draft-verified-1', {
+        targetStatus: 'auto_sent',
+      });
+      expect(result.totalSent).toBe(1);
     });
   });
 

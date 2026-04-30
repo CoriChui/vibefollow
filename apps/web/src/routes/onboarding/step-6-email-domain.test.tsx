@@ -1,0 +1,214 @@
+import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
+import { render, screen, waitFor, act, cleanup } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
+import { MemoryRouter } from 'react-router';
+import type { EmailDomain } from '@/lib/email-domain-client';
+
+// ── localStorage shim ─────────────────────────────────────────────────────────
+const _store: Record<string, string> = {};
+const _localStorageMock = {
+  getItem: (key: string): string | null => _store[key] ?? null,
+  setItem: (key: string, value: string): void => {
+    _store[key] = value;
+  },
+  removeItem: (key: string): void => {
+    delete _store[key];
+  },
+  clear: (): void => {
+    for (const k of Object.keys(_store)) {
+      delete _store[k];
+    }
+  },
+};
+Object.defineProperty(globalThis, 'localStorage', {
+  value: _localStorageMock,
+  writable: true,
+  configurable: true,
+});
+// ─────────────────────────────────────────────────────────────────────────────
+
+vi.mock('@/lib/email-domain-client', () => ({
+  register: vi.fn(),
+  get: vi.fn(),
+}));
+
+vi.mock('@/lib/use-wizard-state', () => ({
+  useWizardState: vi.fn(),
+}));
+
+vi.mock('@/lib/settings-client', () => ({
+  sendTestEmail: vi.fn(),
+}));
+
+vi.mock('@/lib/env', () => ({
+  parseWebEnv: () => ({ VITE_API_URL: 'http://localhost:4730/api' }),
+}));
+
+// Mock clipboard
+Object.defineProperty(globalThis, 'navigator', {
+  value: { clipboard: { writeText: vi.fn().mockResolvedValue(undefined) } },
+  writable: true,
+  configurable: true,
+});
+
+const emailDomainClientMock = await import('@/lib/email-domain-client');
+const useWizardStateMock = await import('@/lib/use-wizard-state');
+const { Step6EmailDomain } = await import('./step-6-email-domain');
+
+const REGISTERED_DOMAIN: EmailDomain = {
+  id: 'domain-1',
+  name: 'acme.io',
+  dkimHost: 'pm._domainkey.acme.io',
+  dkimTextValue: 'k=rsa; p=AAAA...',
+  returnPathHost: 'pm-bounces.acme.io',
+  returnPathCNAMEValue: 'pm.mtasv.net',
+  dkimVerified: false,
+  transientSendActive: true,
+  status: 'pending_dns',
+  recommendedDmarcTxt: 'v=DMARC1; p=quarantine; rua=mailto:dmarc@aifollowups.com',
+};
+
+function makeWizardHook() {
+  const setStep = vi.fn();
+  vi.mocked(useWizardStateMock.useWizardState).mockReturnValue({
+    state: { highestStep: 5, scratch: {} },
+    setStep,
+    patchScratch: vi.fn(),
+    reset: vi.fn(),
+  });
+  return { setStep };
+}
+
+describe('Step6EmailDomain', () => {
+  beforeEach(() => {
+    vi.clearAllMocks();
+    _localStorageMock.clear();
+    _localStorageMock.setItem('arm.activeProjectId', 'proj-1');
+    // Default: poll returns no change (keep on DNS screen without advancing)
+    vi.mocked(emailDomainClientMock.get).mockResolvedValue(REGISTERED_DOMAIN);
+  });
+
+  afterEach(() => {
+    cleanup();
+    vi.useRealTimers();
+    vi.clearAllMocks();
+    _localStorageMock.clear();
+  });
+
+  it('starts on the domain screen', () => {
+    makeWizardHook();
+
+    render(
+      <MemoryRouter>
+        <Step6EmailDomain />
+      </MemoryRouter>,
+    );
+
+    expect(screen.getByLabelText('Sending domain')).toBeInTheDocument();
+    expect(screen.queryByText('Add DNS records')).not.toBeInTheDocument();
+  });
+
+  it('advances to DNS screen after successful domain registration', async () => {
+    const user = userEvent.setup();
+    makeWizardHook();
+
+    vi.mocked(emailDomainClientMock.register).mockResolvedValue(REGISTERED_DOMAIN);
+
+    render(
+      <MemoryRouter>
+        <Step6EmailDomain />
+      </MemoryRouter>,
+    );
+
+    await user.type(screen.getByLabelText('Sending domain'), 'acme.io');
+    await user.click(screen.getByLabelText('Register domain and continue'));
+
+    await waitFor(() => {
+      expect(screen.getByText('Add DNS records')).toBeInTheDocument();
+    });
+  });
+
+  it('shows inline validation error for invalid domain', async () => {
+    const user = userEvent.setup();
+    makeWizardHook();
+
+    render(
+      <MemoryRouter>
+        <Step6EmailDomain />
+      </MemoryRouter>,
+    );
+
+    await user.type(screen.getByLabelText('Sending domain'), 'not-a-domain');
+    await user.click(screen.getByLabelText('Register domain and continue'));
+
+    expect(screen.getByRole('alert')).toBeInTheDocument();
+    expect(emailDomainClientMock.register).not.toHaveBeenCalled();
+  });
+
+  it('advances to trial screen when DNS poll returns verified', async () => {
+    // Use fake timers for this polling test — waitFor uses real timers so we avoid it
+    vi.useFakeTimers();
+
+    makeWizardHook();
+
+    vi.mocked(emailDomainClientMock.register).mockResolvedValue(REGISTERED_DOMAIN);
+    vi.mocked(emailDomainClientMock.get).mockResolvedValue({
+      ...REGISTERED_DOMAIN,
+      dkimVerified: true,
+      status: 'verified',
+    });
+
+    const { fireEvent } = await import('@testing-library/react');
+
+    render(
+      <MemoryRouter>
+        <Step6EmailDomain />
+      </MemoryRouter>,
+    );
+
+    // Submit via fireEvent (avoids pointer-delay issues with fake timers)
+    const domainInput = screen.getByLabelText('Sending domain');
+    const submitButton = screen.getByLabelText('Register domain and continue');
+    fireEvent.change(domainInput, { target: { value: 'acme.io' } });
+    fireEvent.click(submitButton);
+
+    // Drain microtasks for register() to resolve + React to re-render to 'dns'
+    await act(async () => {
+      for (let i = 0; i < 20; i++) await Promise.resolve();
+    });
+
+    expect(screen.getByText('Add DNS records')).toBeInTheDocument();
+
+    // Trigger the 30s poll tick + drain microtasks for get() to resolve
+    await act(async () => {
+      vi.advanceTimersByTime(30_000);
+      for (let i = 0; i < 20; i++) await Promise.resolve();
+    });
+
+    expect(screen.getByText('Verify it works while DNS propagates')).toBeInTheDocument();
+  });
+
+  it('fetches domain via GET when already registered and advances to dns', async () => {
+    const user = userEvent.setup();
+    makeWizardHook();
+
+    vi.mocked(emailDomainClientMock.register).mockRejectedValue(
+      new Error('A domain is already registered for this project.'),
+    );
+    vi.mocked(emailDomainClientMock.get).mockResolvedValue(REGISTERED_DOMAIN);
+
+    render(
+      <MemoryRouter>
+        <Step6EmailDomain />
+      </MemoryRouter>,
+    );
+
+    await user.type(screen.getByLabelText('Sending domain'), 'acme.io');
+    await user.click(screen.getByLabelText('Register domain and continue'));
+
+    await waitFor(() => {
+      expect(emailDomainClientMock.get).toHaveBeenCalledWith('proj-1');
+      expect(screen.getByText('Add DNS records')).toBeInTheDocument();
+    });
+  });
+});

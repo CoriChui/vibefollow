@@ -1,0 +1,220 @@
+import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
+import { render, screen, act, cleanup } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
+import type { EmailDomain } from '@/lib/email-domain-client';
+
+// ── localStorage shim ─────────────────────────────────────────────────────────
+const _store: Record<string, string> = {};
+const _localStorageMock = {
+  getItem: (key: string): string | null => _store[key] ?? null,
+  setItem: (key: string, value: string): void => {
+    _store[key] = value;
+  },
+  removeItem: (key: string): void => {
+    delete _store[key];
+  },
+  clear: (): void => {
+    for (const k of Object.keys(_store)) {
+      delete _store[k];
+    }
+  },
+};
+Object.defineProperty(globalThis, 'localStorage', {
+  value: _localStorageMock,
+  writable: true,
+  configurable: true,
+});
+// ─────────────────────────────────────────────────────────────────────────────
+
+vi.mock('@/lib/email-domain-client', () => ({
+  get: vi.fn(),
+}));
+
+// Clipboard mock — defined once, re-applied in beforeEach
+const clipboardWriteText = vi.fn();
+
+const emailDomainClientMock = await import('@/lib/email-domain-client');
+const { ScreenDns } = await import('./screen-dns');
+
+const BASE_DOMAIN: EmailDomain = {
+  id: 'domain-1',
+  name: 'acme.io',
+  dkimHost: 'pm._domainkey.acme.io',
+  dkimTextValue: 'k=rsa; p=AAAA...',
+  returnPathHost: 'pm-bounces.acme.io',
+  returnPathCNAMEValue: 'pm.mtasv.net',
+  dkimVerified: false,
+  transientSendActive: true,
+  status: 'pending_dns',
+  recommendedDmarcTxt: 'v=DMARC1; p=quarantine; rua=mailto:dmarc@aifollowups.com',
+};
+
+describe('ScreenDns', () => {
+  beforeEach(() => {
+    vi.clearAllMocks();
+    _localStorageMock.clear();
+    _localStorageMock.setItem('arm.activeProjectId', 'proj-1');
+    clipboardWriteText.mockResolvedValue(undefined);
+    // Re-apply clipboard mock before each test — it may be reset between files
+    Object.defineProperty(globalThis.navigator, 'clipboard', {
+      value: { writeText: clipboardWriteText },
+      configurable: true,
+      writable: true,
+    });
+    // Default: poll returns no change (pending_dns)
+    vi.mocked(emailDomainClientMock.get).mockResolvedValue(BASE_DOMAIN);
+  });
+
+  afterEach(() => {
+    cleanup();
+    vi.useRealTimers();
+    vi.clearAllMocks();
+  });
+
+  it('renders all three DNS record sections', () => {
+    const onVerified = vi.fn();
+    const onLater = vi.fn();
+
+    render(
+      <ScreenDns
+        projectId="proj-1"
+        domain={BASE_DOMAIN}
+        onVerified={onVerified}
+        onLater={onLater}
+      />,
+    );
+
+    expect(screen.getByText('DKIM TXT record')).toBeInTheDocument();
+    expect(screen.getByText('Return-Path CNAME record')).toBeInTheDocument();
+    expect(screen.getByText('DMARC TXT record')).toBeInTheDocument();
+  });
+
+  it('shows "Recommended, not required" section for DMARC', () => {
+    const onVerified = vi.fn();
+    const onLater = vi.fn();
+
+    render(
+      <ScreenDns
+        projectId="proj-1"
+        domain={BASE_DOMAIN}
+        onVerified={onVerified}
+        onLater={onLater}
+      />,
+    );
+
+    const headings = screen.getAllByText(/Recommended, not required/i);
+    expect(headings.length).toBeGreaterThanOrEqual(1);
+  });
+
+  it('shows "Waiting for DNS to propagate" when not yet verified', () => {
+    const onVerified = vi.fn();
+    const onLater = vi.fn();
+
+    render(
+      <ScreenDns
+        projectId="proj-1"
+        domain={BASE_DOMAIN}
+        onVerified={onVerified}
+        onLater={onLater}
+      />,
+    );
+
+    const statusEls = screen.getAllByRole('status');
+    const waitingEl = statusEls.find((el) => el.textContent?.includes('Waiting for DNS'));
+    expect(waitingEl).toBeTruthy();
+  });
+
+  it('calls onVerified immediately when domain is already verified on mount', () => {
+    const onVerified = vi.fn();
+    const onLater = vi.fn();
+
+    const verifiedDomain: EmailDomain = { ...BASE_DOMAIN, dkimVerified: true, status: 'verified' };
+
+    render(
+      <ScreenDns
+        projectId="proj-1"
+        domain={verifiedDomain}
+        onVerified={onVerified}
+        onLater={onLater}
+      />,
+    );
+
+    expect(onVerified).toHaveBeenCalledOnce();
+  });
+
+  it('polls every 30s and calls onVerified when verified', async () => {
+    // Fake timers only for this polling test
+    vi.useFakeTimers();
+
+    const onVerified = vi.fn();
+    const onLater = vi.fn();
+
+    vi.mocked(emailDomainClientMock.get).mockResolvedValue({
+      ...BASE_DOMAIN,
+      dkimVerified: true,
+      status: 'verified',
+    });
+
+    render(
+      <ScreenDns
+        projectId="proj-1"
+        domain={BASE_DOMAIN}
+        onVerified={onVerified}
+        onLater={onLater}
+      />,
+    );
+
+    // Advance by 30 seconds to trigger first poll
+    await act(async () => {
+      vi.advanceTimersByTime(30_000);
+      // Drain microtasks so the resolved promise updates state
+      for (let i = 0; i < 10; i++) await Promise.resolve();
+    });
+
+    expect(emailDomainClientMock.get).toHaveBeenCalledWith('proj-1');
+    expect(onVerified).toHaveBeenCalled();
+  });
+
+  it('calls onLater when "I\'ll do this later" is clicked', async () => {
+    const user = userEvent.setup();
+    const onVerified = vi.fn();
+    const onLater = vi.fn();
+
+    render(
+      <ScreenDns
+        projectId="proj-1"
+        domain={BASE_DOMAIN}
+        onVerified={onVerified}
+        onLater={onLater}
+      />,
+    );
+
+    await user.click(screen.getByLabelText('Skip DNS setup and go to dashboard'));
+    expect(onLater).toHaveBeenCalled();
+  });
+
+  it('copy button writes to clipboard when clicked', async () => {
+    const onVerified = vi.fn();
+    const onLater = vi.fn();
+    const { fireEvent } = await import('@testing-library/react');
+
+    render(
+      <ScreenDns
+        projectId="proj-1"
+        domain={BASE_DOMAIN}
+        onVerified={onVerified}
+        onLater={onLater}
+      />,
+    );
+
+    const copyButtons = screen.getAllByLabelText(/Copy DKIM/i);
+    fireEvent.click(copyButtons[0]);
+
+    // Clipboard writeText returns a promise; wait for the click handler to invoke it
+    await act(async () => {
+      await Promise.resolve();
+    });
+
+    expect(clipboardWriteText).toHaveBeenCalled();
+  });
+});

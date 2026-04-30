@@ -25,6 +25,15 @@ enum ProjectStatus {
   @@map("project_status")
 }
 
+enum DomainStatus {
+  pending_dns
+  trial_active
+  verified
+  verification_failed
+
+  @@map("domain_status")
+}
+
 enum ApiKeyStatus {
   active
   revoked
@@ -81,6 +90,7 @@ model Project {
   knowledgeChunks  KnowledgeChunk[]
   productFacts     ProductFacts?
   setting          Setting?
+  domain           Domain?
   drafts           Draft[]
   triggerRuleRuns  TriggerRuleRun[]
   emailSendLogs    EmailSendLog[]
@@ -307,22 +317,45 @@ enum TriggerRuleRunStatus {
 
 /// Project-level AI engine settings (one row per project).
 model Setting {
-  id                         String          @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
-  projectId                  String          @unique @map("project_id") @db.Uuid
-  frequencyPreset            FrequencyPreset @default(balanced) @map("frequency_preset")
-  deadlineHours              Int             @default(3) @map("deadline_hours")
-  quietHoursStart            Int             @default(22) @map("quiet_hours_start")
-  quietHoursEnd              Int             @default(8) @map("quiet_hours_end")
-  autoSendEnabled            Boolean         @default(true) @map("auto_send_enabled")
-  fromAddress                String?         @map("from_address")
-  replyTo                    String?         @map("reply_to")
-  smtpCredentialsEncrypted   Bytes?          @map("smtp_credentials_encrypted")
-  createdAt                  DateTime        @default(now()) @map("created_at") @db.Timestamptz
-  updatedAt                  DateTime        @updatedAt @map("updated_at") @db.Timestamptz
+  id              String          @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  projectId       String          @unique @map("project_id") @db.Uuid
+  frequencyPreset FrequencyPreset @default(balanced) @map("frequency_preset")
+  deadlineHours   Int             @default(3) @map("deadline_hours")
+  quietHoursStart Int             @default(22) @map("quiet_hours_start")
+  quietHoursEnd   Int             @default(8) @map("quiet_hours_end")
+  autoSendEnabled Boolean         @default(true) @map("auto_send_enabled")
+  replyTo         String?         @map("reply_to")
+  createdAt       DateTime        @default(now()) @map("created_at") @db.Timestamptz
+  updatedAt       DateTime        @updatedAt @map("updated_at") @db.Timestamptz
 
   project Project @relation(fields: [projectId], references: [id], onDelete: Cascade)
 
   @@map("settings")
+}
+
+/// Email-sending domain for a project — created when founder enters their domain in onboarding.
+/// 1:1 with Project. Status lifecycle: pending_dns → trial_active → verified.
+model Domain {
+  id                     String       @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  projectId              String       @map("project_id") @db.Uuid
+  postmarkDomainId       String?      @map("postmark_domain_id")
+  name                   String
+  dkimHost               String?      @map("dkim_host")
+  dkimTextValue          String?      @map("dkim_text_value")
+  returnPathCnameValue   String?      @map("return_path_cname_value")
+  dkimVerified           Boolean      @default(false) @map("dkim_verified")
+  dkimVerifiedAt         DateTime?    @map("dkim_verified_at") @db.Timestamptz
+  transientSendActive    Boolean      @default(true) @map("transient_send_active")
+  postmarkSignatureId    String?      @map("postmark_signature_id")
+  signaturePendingDelete Boolean      @default(false) @map("signature_pending_delete")
+  status                 DomainStatus @default(pending_dns)
+  createdAt              DateTime     @default(now()) @map("created_at") @db.Timestamptz
+  updatedAt              DateTime     @updatedAt @map("updated_at") @db.Timestamptz
+
+  project Project @relation(fields: [projectId], references: [id], onDelete: Cascade)
+
+  @@unique([projectId])
+  @@map("domains")
 }
 
 /// AI-generated email draft awaiting founder approval or auto-send.

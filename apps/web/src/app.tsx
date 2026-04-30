@@ -19,7 +19,7 @@ import { Step2SiteRead } from './routes/onboarding/step-2-site-read';
 import { Step3Kb } from './routes/onboarding/step-3-kb';
 import { Step4KeyActions } from './routes/onboarding/step-4-key-actions';
 import { Step5Frequency } from './routes/onboarding/step-5-frequency';
-import { Step6EmailSmtp } from './routes/onboarding/step-6-email-smtp';
+import { Step6EmailDomain } from './routes/onboarding/step-6-email-domain';
 import { Step7ApiKey } from './routes/onboarding/step-7-api-key';
 import { Step8TestEmail } from './routes/onboarding/step-8-test-email';
 
@@ -83,7 +83,7 @@ const router = createBrowserRouter([
           { path: 'kb', element: <Step3Kb /> },
           { path: 'key-actions', element: <Step4KeyActions /> },
           { path: 'frequency', element: <Step5Frequency /> },
-          { path: 'email-smtp', element: <Step6EmailSmtp /> },
+          { path: 'email-domain', element: <Step6EmailDomain /> },
           { path: 'api-key', element: <Step7ApiKey /> },
           { path: 'test-email', element: <Step8TestEmail /> },
         ],

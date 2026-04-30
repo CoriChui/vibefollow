@@ -24,6 +24,7 @@ import { DraftsModule } from './modules/drafts/drafts.module.js';
 import { RedisModule } from './common/redis/redis.module.js';
 import { RateLimitModule } from './common/rate-limit/rate-limit.module.js';
 import { IdempotencyModule } from './common/idempotency/idempotency.module.js';
+import { EmailDomainsModule } from './modules/email-domains/email-domains.module.js';
 import { EmailSendingModule } from './modules/email-sending/email-sending.module.js';
 import { ReplyHandlingModule } from './modules/reply-handling/reply-handling.module.js';
 import { MeteringModule } from './modules/metering/metering.module.js';
@@ -53,6 +54,7 @@ import { SettingsModule } from './modules/settings/settings.module.js';
     OnboardingImportModule,
     ProjectsModule,
     TrackedUsersModule,
+    EmailDomainsModule,
     EmailSendingModule,
     ReplyHandlingModule,
     MeteringModule,

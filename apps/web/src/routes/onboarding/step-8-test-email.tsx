@@ -1,6 +1,8 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { Link, useNavigate } from 'react-router';
 import { sendTestEmail } from '@/lib/settings-client';
+import { get } from '@/lib/email-domain-client';
+import type { EmailDomain } from '@/lib/email-domain-client';
 import { useWizardState } from '@/lib/use-wizard-state';
 
 const ACTIVE_PROJECT_KEY = 'arm.activeProjectId';
@@ -11,18 +13,34 @@ export function Step8TestEmail() {
   const { setStep } = useWizardState(projectId);
 
   const [sending, setSending] = useState(false);
+  const [sent, setSent] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [domain, setDomain] = useState<EmailDomain | null>(null);
+
+  useEffect(() => {
+    if (!projectId) return;
+    void get(projectId).then((d) => {
+      setDomain(d);
+    });
+  }, [projectId]);
+
+  function buildSuccessMessage(): string {
+    if (!domain) return 'Test email sent successfully.';
+    if (domain.dkimVerified) {
+      return `Your domain is live — emails are now sending from hello@${domain.name}.`;
+    }
+    if (domain.transientSendActive) {
+      return 'Test sent via the trial subdomain. Once your DNS verifies, real sends will use your domain.';
+    }
+    return 'Test email sent successfully.';
+  }
 
   async function handleSend() {
     setError(null);
     setSending(true);
     try {
       await sendTestEmail(projectId);
-      // Mark wizard as complete (step 8)
-      setStep(8);
-      // Set the active project so the dashboard knows which one to load
-      localStorage.setItem(ACTIVE_PROJECT_KEY, projectId);
-      await navigate('/projects/queue');
+      setSent(true);
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Failed to send test email');
     } finally {
@@ -30,17 +48,29 @@ export function Step8TestEmail() {
     }
   }
 
+  function handleComplete() {
+    setStep(8);
+    localStorage.setItem(ACTIVE_PROJECT_KEY, projectId);
+    void navigate('/projects/queue');
+  }
+
   return (
     <div className="space-y-6">
       <div>
         <h1 className="text-2xl font-semibold text-gray-900">Send a test email</h1>
         <p className="mt-1 text-sm text-gray-500">
-          Verify your SMTP configuration by sending a test email to your account address. Once
+          Verify your email domain is working by sending a test email to your account address. Once
           successful, you&apos;ll be taken to your queue.
         </p>
       </div>
 
       <div className="bg-white rounded-lg border border-gray-200 p-6 space-y-4">
+        {sent && (
+          <p className="text-sm text-green-700 font-medium" role="status">
+            {buildSuccessMessage()}
+          </p>
+        )}
+
         {error && (
           <p className="text-sm text-red-600" role="alert">
             {error}
@@ -70,11 +100,7 @@ export function Step8TestEmail() {
         </Link>
         <button
           type="button"
-          onClick={() => {
-            setStep(8);
-            localStorage.setItem(ACTIVE_PROJECT_KEY, projectId);
-            void navigate('/projects/queue');
-          }}
+          onClick={handleComplete}
           className="text-sm text-gray-500 hover:text-gray-700 underline"
           aria-label="Skip test email and go to dashboard"
         >

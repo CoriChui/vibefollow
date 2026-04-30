@@ -406,9 +406,8 @@ describeOrSkip('SC1 — Setting defaults', () => {
     expect(setting.quietHoursStart).toBe(22);
     expect(setting.quietHoursEnd).toBe(8);
     expect(setting.frequencyPreset).toBe('balanced');
-    expect(setting.fromAddress).toBeNull();
+    // fromAddress and smtpCredentialsEncrypted removed in migration 0013
     expect(setting.replyTo).toBeNull();
-    expect(setting.smtpCredentialsEncrypted).toBeNull();
   });
 });
 

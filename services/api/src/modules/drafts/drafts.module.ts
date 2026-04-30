@@ -28,6 +28,7 @@ import { DraftsDeadlineProcessor } from './drafts-deadline.processor.js';
 import { DraftActionsService } from './drafts.service.js';
 import { DraftsController, DraftsListController } from './drafts.controller.js';
 import { EmailSendingModule } from '../email-sending/email-sending.module.js';
+import { EmailDomainsModule } from '../email-domains/email-domains.module.js';
 
 @Module({
   imports: [
@@ -36,6 +37,9 @@ import { EmailSendingModule } from '../email-sending/email-sending.module.js';
     // EmailSendingModule exports SendOrchestrator — injected into DraftsDeadlineProcessor.
     // EmailSendingModule does NOT reverse-import DraftsModule (no circular dep).
     EmailSendingModule,
+    // EmailDomainsModule exports EmailDomainService — used by DraftsDeadlineProcessor
+    // for the DKIM gate: autopilot drafts only fire on DKIM-verified domains.
+    EmailDomainsModule,
   ],
   providers: [ClockService, DraftsDeadlineScheduler, DraftsDeadlineProcessor, DraftActionsService],
   controllers: [DraftsListController, DraftsController],

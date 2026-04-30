@@ -89,26 +89,20 @@ describeOrSkip('Setting defaults integration (requires local DATABASE_URL)', () 
     // frequencyPreset default
     expect(setting.frequencyPreset).toBe('balanced');
 
-    // New nullable envelope columns — must default to null
-    expect(setting.fromAddress).toBeNull();
+    // replyTo defaults to null (fromAddress and smtpCredentialsEncrypted removed in migration 0013)
     expect(setting.replyTo).toBeNull();
-    expect(setting.smtpCredentialsEncrypted).toBeNull();
   });
 
-  it('stores explicit values for new columns', async () => {
+  it('stores explicit values for remaining columns', async () => {
     const setting = await prisma.setting.create({
       data: {
         projectId,
         autoSendEnabled: false,
-        fromAddress: 'noreply@acme.com',
         replyTo: 'support@acme.com',
-        smtpCredentialsEncrypted: Buffer.from('ciphertext'),
       },
     });
 
     expect(setting.autoSendEnabled).toBe(false);
-    expect(setting.fromAddress).toBe('noreply@acme.com');
     expect(setting.replyTo).toBe('support@acme.com');
-    expect(setting.smtpCredentialsEncrypted).toEqual(Buffer.from('ciphertext'));
   });
 });

@@ -1,10 +1,8 @@
 /**
  * EmailSender port — provider-agnostic interface for sending transactional emails.
  *
- * All concrete adapters (PostmarkEmailSender, per-project Nodemailer transports)
- * implement this interface. The symbol EMAIL_SENDER is the DI token for the
- * global fallback sender (Postmark); per-project SMTP transports are produced
- * by SmtpTransportBuilder and are NOT registered as a single provider.
+ * The concrete adapter is PostmarkEmailSender (Postmark HTTP API).
+ * The symbol EMAIL_SENDER is the DI token for the global sender.
  */
 
 export interface EmailMessage {
@@ -28,5 +26,5 @@ export interface EmailSender {
   send(msg: EmailMessage): Promise<SendResult>;
 }
 
-/** DI token for the global fallback email sender (Postmark SMTP relay). */
+/** DI token for the global email sender (PostmarkEmailSender). */
 export const EMAIL_SENDER = Symbol('EMAIL_SENDER');

@@ -83,9 +83,8 @@ function makeSetting(): Setting {
     quietHoursStart: 22,
     quietHoursEnd: 8,
     autoSendEnabled: true,
-    fromAddress: 'noreply@myapp.com',
+    // fromAddress and smtpCredentialsEncrypted removed in migration 0013
     replyTo: null,
-    smtpCredentialsEncrypted: null,
     createdAt: new Date(),
     updatedAt: new Date(),
   };
@@ -103,6 +102,7 @@ function makeInput(): RenderInput {
       llmReasoning: '',
       confidenceScore: 0.9,
     },
+    fromAddress: 'hello@acme.io',
   };
 }
 
@@ -174,6 +174,15 @@ describe('EmailRendererService', () => {
       });
 
       expect(() => renderer.render(makeInput())).toThrow(EmailRendererError);
+    });
+  });
+
+  // ── Case 4: Empty fromAddress → EmailRendererError ────────────────────────
+
+  describe('FAIL-CLOSED: empty fromAddress', () => {
+    it('throws EmailRendererError when fromAddress is empty', () => {
+      const input = { ...makeInput(), fromAddress: '' };
+      expect(() => renderer.render(input)).toThrow(EmailRendererError);
     });
   });
 });
