@@ -143,6 +143,12 @@ function StatusBadge({ status }: { status: EmailDomain['status'] }) {
   );
 }
 
+// Re-fetches the email domain every 30s while status is non-terminal so the
+// founder watching Settings sees the badge auto-flip when DKIM finally verifies
+// in the background. Stops polling once the row reaches `verified` or
+// `verification_failed` — no point hammering the API after a terminal state.
+const SETTINGS_DOMAIN_POLL_MS = 30_000;
+
 function SendingDomainSection({ projectId }: { projectId: string }) {
   const [domain, setDomain] = useState<EmailDomain | null>(null);
   const [loading, setLoading] = useState(true);
@@ -150,10 +156,44 @@ function SendingDomainSection({ projectId }: { projectId: string }) {
   const [showDmarc, setShowDmarc] = useState(false);
 
   useEffect(() => {
-    void getEmailDomain(projectId)
-      .then((d) => setDomain(d))
-      .catch((err) => setError(err instanceof Error ? err.message : 'Failed to load domain'))
-      .finally(() => setLoading(false));
+    let cancelled = false;
+    let intervalId: ReturnType<typeof setInterval> | null = null;
+
+    function isTerminal(d: EmailDomain | null): boolean {
+      return !!d && (d.status === 'verified' || d.status === 'verification_failed');
+    }
+
+    function fetchAndMaybeStop() {
+      return getEmailDomain(projectId)
+        .then((d) => {
+          if (cancelled) return;
+          setDomain(d);
+          if (isTerminal(d) && intervalId) {
+            clearInterval(intervalId);
+            intervalId = null;
+          }
+        })
+        .catch((err) => {
+          if (cancelled) return;
+          setError(err instanceof Error ? err.message : 'Failed to load domain');
+        });
+    }
+
+    // Initial fetch
+    void fetchAndMaybeStop().finally(() => {
+      if (!cancelled) setLoading(false);
+    });
+
+    // Poll while in non-terminal state. The first fetchAndMaybeStop() above will
+    // also clear this interval if the initial response is already terminal.
+    intervalId = setInterval(() => {
+      void fetchAndMaybeStop();
+    }, SETTINGS_DOMAIN_POLL_MS);
+
+    return () => {
+      cancelled = true;
+      if (intervalId) clearInterval(intervalId);
+    };
   }, [projectId]);
 
   if (loading) {
