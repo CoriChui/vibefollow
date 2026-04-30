@@ -4,7 +4,7 @@ const hexKey64 = /^[a-f0-9]{64}$/i;
 
 const baseSchema = z.object({
   NODE_ENV: z.enum(['development', 'test', 'production']).default('development'),
-  PORT: z.coerce.number().int().default(4730),
+  PORT: z.coerce.number().int().default(54676),
 
   // Database
   DATABASE_URL: z.string().url(),
@@ -14,7 +14,7 @@ const baseSchema = z.object({
   JWT_EXPIRY: z.string().default('7d'),
   GOOGLE_CLIENT_ID: z.string().optional(),
   GOOGLE_CLIENT_SECRET: z.string().optional(),
-  GOOGLE_CALLBACK_URL: z.string().url().default('http://localhost:4730/api/auth/google/callback'),
+  GOOGLE_CALLBACK_URL: z.string().url().default('http://localhost:54676/api/auth/google/callback'),
 
   // Stripe
   STRIPE_SECRET_KEY: z.string().optional(),
@@ -57,15 +57,15 @@ const baseSchema = z.object({
   UNSUBSCRIBE_PUBLIC_URL_BASE: z.string().url().optional(),
 
   // Server
-  FRONTEND_URL: z.string().url().default('http://localhost:4731'),
+  FRONTEND_URL: z.string().url().default('http://localhost:50220'),
   LOG_LEVEL: z.string().default('log'),
 
   // Frontend
-  VITE_API_URL: z.string().url().default('http://localhost:4730/api'),
+  VITE_API_URL: z.string().url().default('http://localhost:54676/api'),
   VITE_GOOGLE_CLIENT_ID: z.string().optional(),
 
   // Redis
-  REDIS_URL: z.string().url().default('redis://localhost:55379'),
+  REDIS_URL: z.string().url().default('redis://localhost:51663'),
 
   // Docker Compose postgres password (optional at runtime)
   POSTGRES_PASSWORD: z.string().optional(),
@@ -74,7 +74,7 @@ const baseSchema = z.object({
   LIFECYCLE_ACTIVATION_THRESHOLD: z.coerce.number().int().min(1).default(1),
 
   // Markitdown extraction sidecar
-  MARKITDOWN_URL: z.string().url().default('http://localhost:8080'),
+  MARKITDOWN_URL: z.string().url().default('http://localhost:51080'),
   MARKITDOWN_TIMEOUT_MS: z.coerce.number().int().min(1).default(30000),
 
   // Knowledge base — embedding & chunking
