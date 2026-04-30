@@ -132,4 +132,17 @@ export async function sendTestEmail(projectId: string): Promise<void> {
     }
     throw new Error(`HTTP ${res.status}`);
   }
+  // The test-email controller returns 200 with { data: { ok: false, error } } when
+  // Postmark rejects the send (e.g. pending-approval guard, suppressed recipient).
+  // Surface the error to the UI rather than silently rendering "Sent — check your inbox."
+  let body: unknown;
+  try {
+    body = await res.json();
+  } catch {
+    return; // tolerate empty body
+  }
+  const okBody = body as { data?: { ok?: boolean; error?: string } };
+  if (okBody?.data && okBody.data.ok === false) {
+    throw new Error(okBody.data.error ?? 'Test email send failed');
+  }
 }
