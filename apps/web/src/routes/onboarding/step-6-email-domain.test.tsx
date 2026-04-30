@@ -185,7 +185,7 @@ describe('Step6EmailDomain', () => {
       for (let i = 0; i < 20; i++) await Promise.resolve();
     });
 
-    expect(screen.getByText('Verify it works while DNS propagates')).toBeInTheDocument();
+    expect(screen.getByText('Your domain is verified')).toBeInTheDocument();
   });
 
   it('fetches domain via GET when already registered and advances to dns', async () => {

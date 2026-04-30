@@ -1,6 +1,4 @@
-import { useState } from 'react';
 import { useNavigate } from 'react-router';
-import { sendTestEmail } from '@/lib/settings-client';
 import { useWizardState } from '@/lib/use-wizard-state';
 
 interface Props {
@@ -9,26 +7,18 @@ interface Props {
   onComplete: () => void;
 }
 
+/**
+ * Post-verify celebration screen. Reached after DNS DKIM verifies (cron flips
+ * `dkimVerified: true`, which triggers the parent's screen advance). The trial
+ * subdomain has been retired by this point — sending now goes from the founder's
+ * authenticated domain. Trial test-send UI lives on the DNS screen, not here.
+ *
+ * Filename is `screen-trial.tsx` for git-history continuity with feature 01;
+ * conceptually this is the "verified" screen.
+ */
 export function ScreenTrial({ projectId, domainName, onComplete }: Props) {
   const navigate = useNavigate();
   const { setStep } = useWizardState(projectId);
-
-  const [sending, setSending] = useState(false);
-  const [sent, setSent] = useState(false);
-  const [error, setError] = useState<string | null>(null);
-
-  async function handleTestSend() {
-    setError(null);
-    setSending(true);
-    try {
-      await sendTestEmail(projectId);
-      setSent(true);
-    } catch (err) {
-      setError(err instanceof Error ? err.message : 'Failed to send test email');
-    } finally {
-      setSending(false);
-    }
-  }
 
   function handleContinue() {
     setStep(6);
@@ -40,51 +30,25 @@ export function ScreenTrial({ projectId, domainName, onComplete }: Props) {
   return (
     <div className="space-y-6">
       <div>
-        <h1 className="text-2xl font-semibold text-gray-900">
-          Verify it works while DNS propagates
-        </h1>
+        <h1 className="text-2xl font-semibold text-gray-900">Your domain is verified</h1>
         <p className="mt-1 text-sm text-gray-500">
-          Your DNS records are being verified. In the meantime, we can route test sends through our
-          trial subdomain — so you can confirm delivery before your domain goes live.
+          DNS records propagated and Postmark confirmed DKIM. Emails now send from{' '}
+          <span className="font-mono font-medium">hello@{domainName}</span>.
         </p>
       </div>
 
-      <div className="bg-blue-50 border border-blue-100 rounded-lg px-4 py-3 text-sm text-blue-800">
-        Test emails will route via{' '}
-        <span className="font-mono font-medium">
-          {domainName.split('.')[0]}.send.aifollowups.com
-        </span>{' '}
-        until your domain verifies. Once verified, this trial mode automatically turns off.
-      </div>
-
-      <div className="bg-white rounded-lg border border-gray-200 p-6 space-y-4">
-        {sent && (
-          <p className="text-sm text-green-700 font-medium" role="status">
-            Test email sent — check your inbox.
-          </p>
-        )}
-
-        {error && (
-          <p className="text-sm text-red-600" role="alert">
-            {error}
-          </p>
-        )}
-
-        <button
-          type="button"
-          onClick={() => {
-            void handleTestSend();
-          }}
-          disabled={sending}
-          className="rounded-md bg-white border border-gray-300 px-4 py-2 text-sm font-medium text-gray-700 hover:bg-gray-50 focus:outline-none focus:ring-2 focus:ring-blue-500 focus:ring-offset-2 disabled:opacity-50"
-          aria-label="Send test email"
-        >
-          {sending ? 'Sending…' : 'Send test email'}
-        </button>
-
-        <p className="text-xs text-gray-400">
-          The test email will be sent to your founder email address on file.
-        </p>
+      <div className="rounded-lg border border-green-200 bg-green-50 px-4 py-4 space-y-2">
+        <div className="flex items-center gap-2">
+          <span aria-hidden="true" className="text-lg">
+            ✓
+          </span>
+          <span className="text-sm font-semibold text-green-900">DNS verified</span>
+        </div>
+        <ul className="ml-6 space-y-1 text-sm text-green-800">
+          <li>DKIM signature active on outbound mail</li>
+          <li>Return-Path bounces routed back to Postmark for tracking</li>
+          <li>Trial subdomain retired — your domain is the only sender now</li>
+        </ul>
       </div>
 
       <div className="flex justify-end">

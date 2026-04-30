@@ -30,10 +30,19 @@ vi.mock('@/lib/email-domain-client', () => ({
   get: vi.fn(),
 }));
 
+vi.mock('@/lib/settings-client', () => ({
+  sendTestEmail: vi.fn(),
+}));
+
+vi.mock('@/lib/env', () => ({
+  parseWebEnv: () => ({ VITE_API_URL: 'http://localhost:54676/api' }),
+}));
+
 // Clipboard mock — defined once, re-applied in beforeEach
 const clipboardWriteText = vi.fn();
 
 const emailDomainClientMock = await import('@/lib/email-domain-client');
+const settingsClientMock = await import('@/lib/settings-client');
 const { ScreenDns } = await import('./screen-dns');
 
 const BASE_DOMAIN: EmailDomain = {
@@ -216,5 +225,83 @@ describe('ScreenDns', () => {
     });
 
     expect(clipboardWriteText).toHaveBeenCalled();
+  });
+
+  it('shows trial test-send UI when not verified AND transient_send_active', () => {
+    const onVerified = vi.fn();
+    const onLater = vi.fn();
+
+    render(
+      <ScreenDns
+        projectId="proj-1"
+        domain={BASE_DOMAIN}
+        onVerified={onVerified}
+        onLater={onLater}
+      />,
+    );
+
+    expect(screen.getByLabelText('Send a trial test email')).toBeInTheDocument();
+    expect(screen.getByText(/Want to see it work while you wait/)).toBeInTheDocument();
+  });
+
+  it('hides trial test-send UI when transient_send_active is false', () => {
+    const onVerified = vi.fn();
+    const onLater = vi.fn();
+
+    const verifiedDomain: EmailDomain = {
+      ...BASE_DOMAIN,
+      dkimVerified: true,
+      transientSendActive: false,
+      status: 'verified',
+    };
+
+    render(
+      <ScreenDns
+        projectId="proj-1"
+        domain={verifiedDomain}
+        onVerified={onVerified}
+        onLater={onLater}
+      />,
+    );
+
+    expect(screen.queryByLabelText('Send a trial test email')).not.toBeInTheDocument();
+  });
+
+  it('clicking trial test-send calls sendTestEmail and shows success', async () => {
+    vi.mocked(settingsClientMock.sendTestEmail).mockResolvedValue(undefined);
+    const user = userEvent.setup();
+    const onVerified = vi.fn();
+    const onLater = vi.fn();
+
+    render(
+      <ScreenDns
+        projectId="proj-1"
+        domain={BASE_DOMAIN}
+        onVerified={onVerified}
+        onLater={onLater}
+      />,
+    );
+
+    await user.click(screen.getByLabelText('Send a trial test email'));
+
+    expect(settingsClientMock.sendTestEmail).toHaveBeenCalledWith('proj-1');
+    expect(screen.getByText(/Test email sent/)).toBeInTheDocument();
+  });
+
+  it('shows verification_failed amber banner when status is verification_failed', () => {
+    const onVerified = vi.fn();
+    const onLater = vi.fn();
+    const failedDomain: EmailDomain = { ...BASE_DOMAIN, status: 'verification_failed' };
+
+    render(
+      <ScreenDns
+        projectId="proj-1"
+        domain={failedDomain}
+        onVerified={onVerified}
+        onLater={onLater}
+      />,
+    );
+
+    expect(screen.getByText(/Verification taking longer than expected/)).toBeInTheDocument();
   });
 });
