@@ -1,9 +1,12 @@
 import { useEffect, useState } from 'react';
-import { Link, useNavigate } from 'react-router';
+import { useNavigate } from 'react-router';
 import { sendTestEmail } from '@/lib/settings-client';
 import { get } from '@/lib/email-domain-client';
 import type { EmailDomain } from '@/lib/email-domain-client';
 import { useWizardState } from '@/lib/use-wizard-state';
+import { Eyebrow } from '@/components/ui/eyebrow';
+import { Button } from '@/components/ui/button';
+import { StepDots } from './_wizard-shell';
 
 const ACTIVE_PROJECT_KEY = 'arm.activeProjectId';
 
@@ -55,58 +58,69 @@ export function Step8TestEmail() {
   }
 
   return (
-    <div className="space-y-6">
-      <div>
-        <h1 className="text-2xl font-semibold text-gray-900">Send a test email</h1>
-        <p className="mt-1 text-sm text-gray-500">
-          Verify your email domain is working by sending a test email to your account address. Once
-          successful, you&apos;ll be taken to your queue.
-        </p>
-      </div>
+    <div>
+      <Eyebrow tone="rust" prefix="arrow" className="mb-3">
+        Step 08 / 08 — Send a test
+      </Eyebrow>
+      <h2 className="font-serif font-black text-[42px] leading-none tracking-tight mt-3 mb-3 font-fraunces-display">
+        Send one to <em className="font-fraunces-display-soft italic text-orange">yourself</em>.
+      </h2>
+      <p className="text-charcoal-soft text-base mb-12 max-w-[540px]">
+        We&apos;ll fire a real draft against this address so you can see what your customers will
+        receive.
+      </p>
 
-      <div className="bg-white rounded-lg border border-gray-200 p-6 space-y-4">
+      <div className="space-y-4">
         {sent && (
-          <p className="text-sm text-green-700 font-medium" role="status">
+          <p className="text-sm text-teal-deep font-medium" role="status">
             {buildSuccessMessage()}
           </p>
         )}
 
         {error && (
-          <p className="text-sm text-red-600" role="alert">
+          <p className="text-sm text-rust" role="alert">
             {error}
           </p>
         )}
 
-        <button
+        <Button
           type="button"
+          variant="default"
           onClick={() => {
             void handleSend();
           }}
           disabled={sending}
-          className="rounded-md bg-blue-600 px-4 py-2 text-sm font-medium text-white hover:bg-blue-700 focus:outline-none focus:ring-2 focus:ring-blue-500 focus:ring-offset-2 disabled:opacity-50"
           aria-label="Send test email"
         >
           {sending ? 'Sending…' : 'Send test email'}
-        </button>
+        </Button>
 
-        <p className="text-xs text-gray-400">
+        <p className="text-xs text-charcoal-soft">
           The test email will be sent to the founder email address on file.
         </p>
       </div>
 
-      <div className="flex items-center justify-between">
-        <Link to="/onboarding/api-key" className="text-sm text-gray-400 hover:text-gray-600">
-          ← Back
-        </Link>
-        <button
-          type="button"
-          onClick={handleComplete}
-          className="text-sm text-gray-500 hover:text-gray-700 underline"
-          aria-label="Skip test email and go to dashboard"
-        >
-          Skip &amp; go to dashboard
-        </button>
-      </div>
+      <footer className="flex justify-between items-center pt-6 mt-8 border-t-[1.5px] border-line">
+        <StepDots current={8} total={8} />
+        <div className="flex gap-3 items-center">
+          <button
+            type="button"
+            onClick={handleComplete}
+            className="text-sm text-charcoal-soft hover:text-charcoal underline"
+            aria-label="Skip test email and go to dashboard"
+          >
+            Skip &amp; go to dashboard
+          </button>
+          <Button
+            type="button"
+            variant="orange"
+            onClick={handleComplete}
+            aria-label="Go to dashboard"
+          >
+            Go to dashboard →
+          </Button>
+        </div>
+      </footer>
     </div>
   );
 }

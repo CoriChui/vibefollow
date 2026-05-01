@@ -1,17 +1,70 @@
 import { useState } from 'react';
-import { Link, useNavigate } from 'react-router';
+import { useNavigate } from 'react-router';
 import { saveProductFacts, addKbSource } from '@/lib/onboarding-client';
 import type { ProductFacts } from '@/lib/onboarding-client';
 import { useWizardState } from '@/lib/use-wizard-state';
+import { Eyebrow } from '@/components/ui/eyebrow';
+import { Button } from '@/components/ui/button';
+import { StepDots } from './_wizard-shell';
 
 const ACTIVE_PROJECT_KEY = 'arm.activeProjectId';
 
 const EMPTY_FACTS: ProductFacts = {
   product_name: '',
   value_prop: '',
-  tariffs: '',
-  features: '',
+  tariffs: [],
+  features: [],
 };
+
+/**
+ * Serialise ProductFacts arrays to a human-editable multi-line string and back.
+ * tariffs: each entry is "name: price — summary" (price optional).
+ * features: each entry is "name — summary".
+ */
+function tariffsToText(tariffs: ProductFacts['tariffs']): string {
+  return tariffs
+    .map((t) => (t.price ? `${t.name}: ${t.price} — ${t.summary}` : `${t.name} — ${t.summary}`))
+    .join('\n');
+}
+
+function featuresToText(features: ProductFacts['features']): string {
+  return features.map((f) => `${f.name} — ${f.summary}`).join('\n');
+}
+
+function textToTariffs(text: string): ProductFacts['tariffs'] {
+  return text
+    .split('\n')
+    .map((line) => line.trim())
+    .filter(Boolean)
+    .map((line) => {
+      const dashIdx = line.indexOf(' — ');
+      if (dashIdx === -1) return { name: line, summary: '' };
+      const left = line.slice(0, dashIdx).trim();
+      const summary = line.slice(dashIdx + 3).trim();
+      // Check for "name: price" format
+      const colonIdx = left.indexOf(':');
+      if (colonIdx !== -1) {
+        return {
+          name: left.slice(0, colonIdx).trim(),
+          price: left.slice(colonIdx + 1).trim(),
+          summary,
+        };
+      }
+      return { name: left, summary };
+    });
+}
+
+function textToFeatures(text: string): ProductFacts['features'] {
+  return text
+    .split('\n')
+    .map((line) => line.trim())
+    .filter(Boolean)
+    .map((line) => {
+      const dashIdx = line.indexOf(' — ');
+      if (dashIdx === -1) return { name: line, summary: '' };
+      return { name: line.slice(0, dashIdx).trim(), summary: line.slice(dashIdx + 3).trim() };
+    });
+}
 
 export function Step3Kb() {
   const navigate = useNavigate();
@@ -19,6 +72,10 @@ export function Step3Kb() {
   const { state, patchScratch, setStep } = useWizardState(projectId);
 
   const [facts, setFacts] = useState<ProductFacts>(state.scratch.productFacts ?? EMPTY_FACTS);
+  // Text-area buffers for the structured array fields
+  const [tariffsText, setTariffsText] = useState(() => tariffsToText(facts.tariffs));
+  const [featuresText, setFeaturesText] = useState(() => featuresToText(facts.features));
+
   const [kbUrl, setKbUrl] = useState('');
   const [addingSource, setAddingSource] = useState(false);
   const [sourceError, setSourceError] = useState<string | null>(null);
@@ -26,7 +83,7 @@ export function Step3Kb() {
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
-  function handleFactChange(key: keyof ProductFacts, value: string) {
+  function handleFactChange(key: 'product_name' | 'value_prop', value: string) {
     setFacts((prev) => ({ ...prev, [key]: value }));
   }
 
@@ -50,8 +107,13 @@ export function Step3Kb() {
     setError(null);
     setSubmitting(true);
     try {
-      await saveProductFacts(projectId, facts);
-      patchScratch({ productFacts: facts });
+      const merged: ProductFacts = {
+        ...facts,
+        tariffs: textToTariffs(tariffsText),
+        features: textToFeatures(featuresText),
+      };
+      await saveProductFacts(projectId, merged);
+      patchScratch({ productFacts: merged });
       setStep(3);
       await navigate('/onboarding/key-actions');
     } catch (err) {
@@ -62,13 +124,17 @@ export function Step3Kb() {
   }
 
   return (
-    <div className="space-y-6">
-      <div>
-        <h1 className="text-2xl font-semibold text-gray-900">Product knowledge base</h1>
-        <p className="mt-1 text-sm text-gray-500">
-          Review and edit your product facts. These ground every generated email.
-        </p>
-      </div>
+    <div>
+      <Eyebrow tone="rust" prefix="arrow" className="mb-3">
+        Step 03 / 08 — Knowledge base
+      </Eyebrow>
+      <h2 className="font-serif font-black text-[42px] leading-none tracking-tight mt-3 mb-3 font-fraunces-display">
+        Feed it your <em className="font-fraunces-display-soft italic text-orange">house style</em>.
+      </h2>
+      <p className="text-charcoal-soft text-base mb-12 max-w-[540px]">
+        Drop in PDFs, URLs, or pasted notes. The AI cites these when it writes — never invents what
+        isn&apos;t here.
+      </p>
 
       <form
         onSubmit={(e) => {
@@ -77,11 +143,9 @@ export function Step3Kb() {
         className="space-y-6"
         aria-label="Product facts form"
       >
-        <div className="bg-white rounded-lg border border-gray-200 p-6 space-y-4">
-          <h2 className="text-base font-semibold text-gray-900">Product facts</h2>
-
+        <div className="space-y-4">
           <div>
-            <label htmlFor="product-name" className="block text-sm font-medium text-gray-700">
+            <label htmlFor="product-name" className="block text-sm font-medium text-charcoal mb-1">
               Product name
             </label>
             <input
@@ -89,13 +153,13 @@ export function Step3Kb() {
               type="text"
               value={facts.product_name}
               onChange={(e) => handleFactChange('product_name', e.target.value)}
-              className="mt-1 block w-full rounded-md border border-gray-300 px-3 py-2 text-sm focus:border-blue-500 focus:outline-none focus:ring-1 focus:ring-blue-500"
+              className="block w-full rounded-card border border-charcoal px-3 py-2 text-sm bg-paper focus:outline-none focus:ring-1 focus:ring-orange"
               aria-label="Product name"
             />
           </div>
 
           <div>
-            <label htmlFor="value-prop" className="block text-sm font-medium text-gray-700">
+            <label htmlFor="value-prop" className="block text-sm font-medium text-charcoal mb-1">
               Value proposition
             </label>
             <textarea
@@ -103,44 +167,52 @@ export function Step3Kb() {
               rows={3}
               value={facts.value_prop}
               onChange={(e) => handleFactChange('value_prop', e.target.value)}
-              className="mt-1 block w-full rounded-md border border-gray-300 px-3 py-2 text-sm focus:border-blue-500 focus:outline-none focus:ring-1 focus:ring-blue-500"
+              className="block w-full rounded-card border border-charcoal px-3 py-2 text-sm bg-paper focus:outline-none focus:ring-1 focus:ring-orange"
               aria-label="Value proposition"
             />
           </div>
 
           <div>
-            <label htmlFor="tariffs" className="block text-sm font-medium text-gray-700">
-              Pricing / plans
+            <label htmlFor="tariffs" className="block text-sm font-medium text-charcoal mb-1">
+              Pricing / plans{' '}
+              <span className="font-normal text-charcoal-soft">
+                (one per line: Name: Price — Summary)
+              </span>
             </label>
             <textarea
               id="tariffs"
               rows={3}
-              value={facts.tariffs}
-              onChange={(e) => handleFactChange('tariffs', e.target.value)}
-              className="mt-1 block w-full rounded-md border border-gray-300 px-3 py-2 text-sm focus:border-blue-500 focus:outline-none focus:ring-1 focus:ring-blue-500"
+              value={tariffsText}
+              onChange={(e) => setTariffsText(e.target.value)}
+              className="block w-full rounded-card border border-charcoal px-3 py-2 text-sm bg-paper focus:outline-none focus:ring-1 focus:ring-orange"
               aria-label="Pricing / plans"
+              placeholder={'Starter: $9/mo — Core features&#10;Pro: $29/mo — Unlimited usage'}
             />
           </div>
 
           <div>
-            <label htmlFor="features" className="block text-sm font-medium text-gray-700">
-              Key features
+            <label htmlFor="features" className="block text-sm font-medium text-charcoal mb-1">
+              Key features{' '}
+              <span className="font-normal text-charcoal-soft">(one per line: Name — Summary)</span>
             </label>
             <textarea
               id="features"
               rows={3}
-              value={facts.features}
-              onChange={(e) => handleFactChange('features', e.target.value)}
-              className="mt-1 block w-full rounded-md border border-gray-300 px-3 py-2 text-sm focus:border-blue-500 focus:outline-none focus:ring-1 focus:ring-blue-500"
+              value={featuresText}
+              onChange={(e) => setFeaturesText(e.target.value)}
+              className="block w-full rounded-card border border-charcoal px-3 py-2 text-sm bg-paper focus:outline-none focus:ring-1 focus:ring-orange"
               aria-label="Key features"
+              placeholder={
+                'AI emails — Personalized lifecycle emails&#10;Analytics — Engagement dashboard'
+              }
             />
           </div>
         </div>
 
         {/* Optional additional KB source */}
-        <div className="bg-white rounded-lg border border-gray-200 p-6 space-y-4">
-          <h2 className="text-base font-semibold text-gray-900">Additional sources (optional)</h2>
-          <p className="text-sm text-gray-500">
+        <div className="space-y-4">
+          <p className="text-sm font-medium text-charcoal">Additional sources (optional)</p>
+          <p className="text-sm text-charcoal-soft">
             Add documentation pages or blog posts for richer context.
           </p>
           <div className="flex gap-2">
@@ -150,52 +222,50 @@ export function Step3Kb() {
               value={kbUrl}
               onChange={(e) => setKbUrl(e.target.value)}
               placeholder="https://docs.yourproduct.com/guide"
-              className="flex-1 rounded-md border border-gray-300 px-3 py-2 text-sm focus:border-blue-500 focus:outline-none focus:ring-1 focus:ring-blue-500"
+              className="flex-1 rounded-card border border-charcoal px-3 py-2 text-sm bg-paper focus:outline-none focus:ring-1 focus:ring-orange"
               aria-label="Knowledge base source URL"
             />
-            <button
+            <Button
               type="button"
+              variant="default"
               onClick={() => {
                 void handleAddSource();
               }}
               disabled={addingSource || !kbUrl.trim()}
-              className="rounded-md border border-gray-300 px-3 py-2 text-sm font-medium text-gray-700 hover:bg-gray-50 focus:outline-none focus:ring-2 focus:ring-blue-500 disabled:opacity-50"
               aria-label="Add knowledge base source"
             >
               {addingSource ? 'Adding…' : 'Add'}
-            </button>
+            </Button>
           </div>
           {sourceError && (
-            <p className="text-sm text-red-600" role="alert">
+            <p className="text-sm text-rust" role="alert">
               {sourceError}
             </p>
           )}
           {sourceAdded && (
-            <p className="text-sm text-green-600" role="status">
+            <p className="text-sm text-teal" role="status">
               Source added.
             </p>
           )}
         </div>
 
         {error && (
-          <p className="text-sm text-red-600" role="alert">
+          <p className="text-sm text-rust" role="alert">
             {error}
           </p>
         )}
 
-        <div className="flex items-center justify-between">
-          <Link to="/onboarding/site-read" className="text-sm text-gray-400 hover:text-gray-600">
-            ← Back
-          </Link>
-          <button
+        <footer className="flex justify-between items-center pt-6 mt-8 border-t-[1.5px] border-line">
+          <StepDots current={3} total={8} />
+          <Button
+            variant="orange"
             type="submit"
             disabled={submitting}
-            className="rounded-md bg-blue-600 px-4 py-2 text-sm font-medium text-white hover:bg-blue-700 focus:outline-none focus:ring-2 focus:ring-blue-500 focus:ring-offset-2 disabled:opacity-50"
             aria-label="Save knowledge base and continue"
           >
-            {submitting ? 'Saving…' : 'Save & continue'}
-          </button>
-        </div>
+            {submitting ? 'Saving…' : 'Save & continue →'}
+          </Button>
+        </footer>
       </form>
     </div>
   );

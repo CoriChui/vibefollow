@@ -1,6 +1,9 @@
 import { useState } from 'react';
 import { register } from '@/lib/email-domain-client';
 import type { EmailDomain } from '@/lib/email-domain-client';
+import { Eyebrow } from '@/components/ui/eyebrow';
+import { Button } from '@/components/ui/button';
+import { StepDots } from '../_wizard-shell';
 
 const FQDN_REGEX = /^([a-z0-9]([a-z0-9-]*[a-z0-9])?\.)+[a-z]{2,}$/i;
 
@@ -41,8 +44,6 @@ export function ScreenDomain({ projectId, onSuccess, onAlreadyRegistered }: Prop
       onSuccess(result);
     } catch (err) {
       const message = err instanceof Error ? err.message : 'Failed to register domain';
-      // 409 is modelled as the "already registered" code from the backend. However, the
-      // backend currently returns 400 with code=domain_already_registered. Handle both.
       if (
         message.includes('already registered') ||
         (err instanceof Error && err.message.toLowerCase().includes('already'))
@@ -57,14 +58,18 @@ export function ScreenDomain({ projectId, onSuccess, onAlreadyRegistered }: Prop
   }
 
   return (
-    <div className="space-y-6">
-      <div>
-        <h1 className="text-2xl font-semibold text-gray-900">Email domain</h1>
-        <p className="mt-1 text-sm text-gray-500">
-          Enter the domain you&apos;ll send emails from. We&apos;ll generate the DNS records you
-          need to add.
-        </p>
-      </div>
+    <div>
+      <Eyebrow tone="rust" prefix="arrow" className="mb-3">
+        Step 06 / 08 — Sending domain
+      </Eyebrow>
+      <h2 className="font-serif font-black text-[42px] leading-none tracking-tight mt-3 mb-3 font-fraunces-display">
+        Mail from <em className="font-fraunces-display-soft italic text-orange">your</em> own
+        letterhead.
+      </h2>
+      <p className="text-charcoal-soft text-base mb-12 max-w-[540px]">
+        Enter the domain you&apos;ll send emails from. We&apos;ll generate the DNS records you need
+        to add.
+      </p>
 
       <form
         onSubmit={(e) => {
@@ -73,55 +78,54 @@ export function ScreenDomain({ projectId, onSuccess, onAlreadyRegistered }: Prop
         className="space-y-4"
         aria-label="Domain registration form"
       >
-        <div className="bg-white rounded-lg border border-gray-200 p-6 space-y-4">
-          <div>
-            <label htmlFor="sending-domain" className="block text-sm font-medium text-gray-700">
-              Sending domain
-            </label>
-            <input
-              id="sending-domain"
-              type="text"
-              value={domain}
-              onChange={(e) => {
-                setDomain(e.target.value);
-                if (validationError) validate(e.target.value);
-              }}
-              placeholder="acme.io"
-              className="mt-1 block w-full rounded-md border border-gray-300 px-3 py-2 text-sm focus:border-blue-500 focus:outline-none focus:ring-1 focus:ring-blue-500"
-              aria-label="Sending domain"
-              aria-describedby={validationError ? 'domain-error' : undefined}
-              autoComplete="off"
-              spellCheck={false}
-            />
-            {validationError && (
-              <p id="domain-error" className="mt-1 text-xs text-red-600" role="alert">
-                {validationError}
-              </p>
-            )}
-          </div>
-
-          <p className="text-xs text-gray-400">
-            Use your company domain (e.g. <span className="font-mono">acme.io</span>). Emails will
-            be sent from <span className="font-mono">hello@&lt;domain&gt;</span>.
-          </p>
+        <div>
+          <label htmlFor="sending-domain" className="block text-sm font-medium text-charcoal mb-1">
+            Sending domain
+          </label>
+          <input
+            id="sending-domain"
+            type="text"
+            value={domain}
+            onChange={(e) => {
+              setDomain(e.target.value);
+              if (validationError) validate(e.target.value);
+            }}
+            placeholder="acme.io"
+            className="block w-full rounded-card border border-charcoal px-3 py-2 text-sm bg-paper focus:outline-none focus:ring-1 focus:ring-orange"
+            aria-label="Sending domain"
+            aria-describedby={validationError ? 'domain-error' : undefined}
+            autoComplete="off"
+            spellCheck={false}
+          />
+          {validationError && (
+            <p id="domain-error" className="mt-1 text-xs text-rust" role="alert">
+              {validationError}
+            </p>
+          )}
         </div>
 
+        <p className="text-xs text-charcoal-soft">
+          Use your company domain (e.g. <span className="font-mono">acme.io</span>). Emails will be
+          sent from <span className="font-mono">hello@&lt;domain&gt;</span>.
+        </p>
+
         {apiError && (
-          <p className="text-sm text-red-600" role="alert">
+          <p className="text-sm text-rust" role="alert">
             {apiError}
           </p>
         )}
 
-        <div className="flex justify-end">
-          <button
+        <footer className="flex justify-between items-center pt-6 mt-8 border-t-[1.5px] border-line">
+          <StepDots current={6} total={8} />
+          <Button
+            variant="orange"
             type="submit"
             disabled={submitting}
-            className="rounded-md bg-blue-600 px-4 py-2 text-sm font-medium text-white hover:bg-blue-700 focus:outline-none focus:ring-2 focus:ring-blue-500 focus:ring-offset-2 disabled:opacity-50"
             aria-label="Register domain and continue"
           >
-            {submitting ? 'Registering…' : 'Continue'}
-          </button>
-        </div>
+            {submitting ? 'Registering…' : 'Save & continue →'}
+          </Button>
+        </footer>
       </form>
     </div>
   );

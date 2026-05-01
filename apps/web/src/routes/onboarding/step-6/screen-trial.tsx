@@ -1,5 +1,9 @@
 import { useNavigate } from 'react-router';
 import { useWizardState } from '@/lib/use-wizard-state';
+import { Eyebrow } from '@/components/ui/eyebrow';
+import { Card } from '@/components/ui/card';
+import { Button } from '@/components/ui/button';
+import { StepDots } from '../_wizard-shell';
 
 interface Props {
   projectId: string;
@@ -11,7 +15,7 @@ interface Props {
  * Post-verify celebration screen. Reached after DNS DKIM verifies (cron flips
  * `dkimVerified: true`, which triggers the parent's screen advance). The trial
  * subdomain has been retired by this point — sending now goes from the founder's
- * authenticated domain. Trial test-send UI lives on the DNS screen, not here.
+ * authenticated domain.
  *
  * Filename is `screen-trial.tsx` for git-history continuity with feature 01;
  * conceptually this is the "verified" screen.
@@ -28,39 +32,47 @@ export function ScreenTrial({ projectId, domainName, onComplete }: Props) {
   }
 
   return (
-    <div className="space-y-6">
-      <div>
-        <h1 className="text-2xl font-semibold text-gray-900">Your domain is verified</h1>
-        <p className="mt-1 text-sm text-gray-500">
-          DNS records propagated and Postmark confirmed DKIM. Emails now send from{' '}
-          <span className="font-mono font-medium">hello@{domainName}</span>.
-        </p>
-      </div>
+    <div>
+      <Eyebrow tone="rust" prefix="arrow" className="mb-3">
+        Step 06 / 08 — Sending domain
+      </Eyebrow>
+      <h2 className="font-serif font-black text-[42px] leading-none tracking-tight mt-3 mb-3 font-fraunces-display">
+        Mail from <em className="font-fraunces-display-soft italic text-orange">your</em> own
+        letterhead.
+      </h2>
+      <p className="text-charcoal-soft text-base mb-8 max-w-[540px]">
+        DNS records propagated and Postmark confirmed DKIM. Emails now send from{' '}
+        <span className="font-mono font-medium">hello@{domainName}</span>.
+      </p>
 
-      <div className="rounded-lg border border-green-200 bg-green-50 px-4 py-4 space-y-2">
-        <div className="flex items-center gap-2">
-          <span aria-hidden="true" className="text-lg">
+      <Card variant="warm" className="px-5 py-5 space-y-2 mb-8">
+        <Eyebrow tone="teal" prefix="none">
+          Test sends only
+        </Eyebrow>
+        <div className="flex items-center gap-2 mt-2">
+          <span aria-hidden="true" className="text-teal-deep text-lg">
             ✓
           </span>
-          <span className="text-sm font-semibold text-green-900">DNS verified</span>
+          <span className="text-sm font-semibold text-charcoal">DNS verified</span>
         </div>
-        <ul className="ml-6 space-y-1 text-sm text-green-800">
+        <ul className="ml-6 space-y-1 text-sm text-charcoal-soft">
           <li>DKIM signature active on outbound mail</li>
           <li>Return-Path bounces routed back to Postmark for tracking</li>
           <li>Trial subdomain retired — your domain is the only sender now</li>
         </ul>
-      </div>
+      </Card>
 
-      <div className="flex justify-end">
-        <button
+      <footer className="flex justify-between items-center pt-6 mt-4 border-t-[1.5px] border-line">
+        <StepDots current={6} total={8} />
+        <Button
           type="button"
+          variant="orange"
           onClick={handleContinue}
-          className="rounded-md bg-blue-600 px-4 py-2 text-sm font-medium text-white hover:bg-blue-700 focus:outline-none focus:ring-2 focus:ring-blue-500 focus:ring-offset-2"
           aria-label="Continue to next step"
         >
-          Continue to next step
-        </button>
-      </div>
+          Save & continue →
+        </Button>
+      </footer>
     </div>
   );
 }

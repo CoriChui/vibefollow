@@ -80,7 +80,7 @@ describe('ScreenDns', () => {
     vi.clearAllMocks();
   });
 
-  it('renders DKIM and Return-Path records by default; DMARC behind disclosure', async () => {
+  it('renders DNS records with DKIM host and Return-Path host values', async () => {
     const user = userEvent.setup();
     const onVerified = vi.fn();
     const onLater = vi.fn();
@@ -94,13 +94,20 @@ describe('ScreenDns', () => {
       />,
     );
 
-    expect(screen.getByText('DKIM (TXT)')).toBeInTheDocument();
-    expect(screen.getByText('Return-Path (CNAME)')).toBeInTheDocument();
-    // DMARC is collapsed initially
-    expect(screen.queryByText('DMARC (TXT)')).not.toBeInTheDocument();
+    // The DnsRow components render the host/value values in the DOM
+    expect(screen.getByText('pm._domainkey.acme.io')).toBeInTheDocument();
+    expect(screen.getByText('pm-bounces.acme.io')).toBeInTheDocument();
 
+    // DMARC is collapsed initially — its record should not be visible
+    expect(
+      screen.queryByText('v=DMARC1; p=quarantine; rua=mailto:dmarc@aifollowups.com'),
+    ).not.toBeInTheDocument();
+
+    // Reveal DMARC via disclosure button
     await user.click(screen.getByLabelText('Show optional DMARC record'));
-    expect(screen.getByText('DMARC (TXT)')).toBeInTheDocument();
+    expect(
+      screen.getByText('v=DMARC1; p=quarantine; rua=mailto:dmarc@aifollowups.com'),
+    ).toBeInTheDocument();
   });
 
   it('shows "Waiting for DNS to propagate" when not yet verified', () => {
@@ -204,7 +211,8 @@ describe('ScreenDns', () => {
       />,
     );
 
-    const copyButtons = screen.getAllByLabelText(/Copy DKIM/i);
+    // DnsRow renders copy buttons; click the first one
+    const copyButtons = screen.getAllByRole('button', { name: /⧉ Copy/i });
     fireEvent.click(copyButtons[0]);
 
     // Clipboard writeText returns a promise; wait for the click handler to invoke it

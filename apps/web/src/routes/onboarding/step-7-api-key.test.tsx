@@ -82,7 +82,9 @@ describe('Step7ApiKey', () => {
       projectId: 'proj-1',
       name: 'Default',
       prefix: 'arm_',
-      token: 'arm_supersecrettoken',
+      plaintext: 'arm_supersecrettoken',
+      last4: 'oken',
+      status: 'active',
       createdAt: '2026-01-01T00:00:00Z',
     });
 
@@ -104,7 +106,9 @@ describe('Step7ApiKey', () => {
       projectId: 'proj-1',
       name: 'D',
       prefix: 'arm_',
-      token: 'arm_plaintext_token',
+      plaintext: 'arm_plaintext_token',
+      last4: 'oken',
+      status: 'active',
       createdAt: '2026-01-01T00:00:00Z',
     });
 
