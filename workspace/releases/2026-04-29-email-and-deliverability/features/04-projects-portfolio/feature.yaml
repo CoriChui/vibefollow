@@ -1,0 +1,117 @@
+id: '04'
+name: projects-portfolio
+title: 'Projects portfolio page — card grid with operational health stats'
+release: '2026-04-29-email-and-deliverability'
+goal: |
+  Redesign /projects (the route the sidebar's project switcher links to)
+  from a hero-and-table layout to a portfolio overview: compact page
+  header, grid of project cards each surfacing four operational health
+  stats, and a final dashed "+ New project" CTA card slotted at the end
+  of the grid. Drop the residual "Your autonomous revenue manager." hero
+  + atomic illustration — they were appropriate when /projects was the
+  app's landing page; with the sidebar shipped in feature 03, this page
+  is now a pure switch / create / manage destination, not a welcome.
+
+  Per-card stats (in this exact order): pending drafts (red dot if >0),
+  replies waiting (red dot if >0), emails sent this month, reply rate %.
+  These are the operational-health signals — what needs the founder's
+  attention now plus a baseline of trend. Reply rate may need an
+  open-rate fallback if the data isn't readily derivable from
+  monthly_usage; if so, render "—" rather than fabricate.
+
+  Ordering: by urgency descending — sort projects by (pending drafts +
+  replies waiting), tiebreaker by most-recent activity. Projects that
+  need attention bubble to the top.
+
+  Active-project indicator: the project currently selected in the
+  sidebar (matches localStorage `arm.activeProjectId`) renders with a
+  1.5px orange ring on the card border so the founder can see at a
+  glance which one they're "in".
+
+  + New CTA: a final card slot in the grid, dashed `border-line-strong`,
+  mustard "+" icon, "Create project" label — same dimensions as a
+  project card so the grid stays balanced. Clicking opens the existing
+  inline create-project form (or routes to it). The empty-state version
+  (zero projects) becomes a single oversized variant of this card; the
+  current behavior of redirecting to /onboarding remains for the
+  first-login flow but the picker page itself shows the oversized CTA.
+
+  API approach (this feature): no backend change. The frontend fetches
+  the project list as today, then fires N parallel calls per project
+  for stats (drafts ?status=pending, replies, monthly-usage). For 1–5
+  projects this is ~15 requests in parallel, ~150ms total. A future
+  feature can add a `GET /projects?include=stats` aggregation endpoint
+  if portfolio sizes grow.
+
+  Out of scope: services/api changes, packages/shared changes, any
+  modification to onboarding, queue, replies, reply-detail, users,
+  analytics, settings, or auth pages. Only /projects/index.tsx +
+  supporting frontend components.
+
+success_criteria:
+  - 'apps/web/src/routes/projects/index.tsx no longer renders the HeroSection / HeroArt — those are removed or unused. The page opens with a compact header (eyebrow + h1 "Your projects" + sub) followed by the project card grid.'
+  - 'Each project card surfaces 4 stats: pending drafts (with rust dot if >0), replies waiting (with rust dot if >0), sent this month, reply rate %. Cards consume the mid-century palette (paper bg, charcoal 1.5px border, rounded-card) and use Fraunces for the project name + DM Mono for stat numbers.'
+  - 'Projects are ordered by (pending + replies-waiting) descending, tiebreaker by most-recent activity timestamp. The currently-active project (matching localStorage `arm.activeProjectId`) has a 1.5px orange ring on its card border.'
+  - 'Stats fetch uses N parallel client-side calls (Promise.all over project list, with each project firing pending-drafts count + replies-waiting count + monthly-usage in parallel). On stat fetch failure for a single project, that card renders "—" for the failing stats and stays interactive — does not block the others.'
+  - 'A final dashed-border CTA card "+ Create project" sits at the end of the grid; clicking opens the existing inline create-project form (preserve current form mutation contract). Empty state (0 projects) renders an oversized variant of this CTA card.'
+  - 'Clicking any project card sets `arm.activeProjectId` in localStorage and navigates to `/projects/queue` — same behavior as the current row click. Existing test for that behavior still passes.'
+  - 'pnpm --filter @ai-revenue-manager/web lint, check-types, and test all exit 0; projects.test.tsx is updated to assert the new structure (cards instead of table rows). No services/api or packages/shared changes.'
+
+scope:
+  directories:
+    - apps/web/src/routes/projects/
+    - apps/web/src/components/
+    - apps/web/src/lib/
+  patterns: []
+
+depends_on:
+  - '03-sidebar-navigation'
+
+services_touched:
+  - apps/web
+
+domain_entities: []
+business_rules: []
+integration_map: []
+
+research_skipped: true
+branch_point: null
+previous_failure: null
+status: pending
+created_at: '2026-05-01T12:57:51Z'
+started_at: null
+completed_at: null
+updated_at: '2026-05-01T12:57:51Z'
+
+bypass_reason: null
+bypass_from_status: null
+run_failure_count: 0
+research_retry_count: 0
+verify_retry_count: 0
+hook_gate_bypass_count: 0
+
+lint_commands:
+  - 'pnpm --filter @ai-revenue-manager/web lint'
+  - 'pnpm --filter @ai-revenue-manager/web check-types'
+test_commands:
+  - 'pnpm --filter @ai-revenue-manager/web test'
+
+tasks:
+  total: 0
+  completed: 0
+  completed_ids: []
+  current: null
+
+intent_qa:
+  - question: 'How do you want to start direction A?'
+    answer: 'Skip mockup, scope feature 04 now'
+    asked_at: '2026-05-01T12:57:51Z'
+  - question: 'Which 4 stats should each project card surface?'
+    answer: 'Operational health (Recommended) — pending drafts, replies waiting, sent this month, reply rate'
+    asked_at: '2026-05-01T12:57:51Z'
+  - question: 'How should projects be ordered by default?'
+    answer: 'By urgency: needs-attention first (Recommended) — (pending + replies-waiting) desc, tiebreak by recent activity'
+    asked_at: '2026-05-01T12:57:51Z'
+  - question: 'What should the +New project CTA look like?'
+    answer: 'Final card slot in the grid (Recommended) — dashed charcoal border, mustard plus, same dimensions as project cards'
+    asked_at: '2026-05-01T12:57:51Z'

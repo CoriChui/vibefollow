@@ -1,7 +1,7 @@
-updated_at: 2026-05-01T17:50:00Z
+updated_at: 2026-05-01T12:57:51Z
 focus:
   release: '2026-04-29-email-and-deliverability'
-  feature: null
+  feature: '04-projects-portfolio'
 releases:
   - id: '2026-04-24-foundations'
     slug: 'foundations'
@@ -20,11 +20,11 @@ releases:
       current: 'email-and-deliverability-v1'
       locked: false
     progress:
-      features_total: 3
+      features_total: 4
       features_completed: 3
-      percentage: 100.0
+      percentage: 75.0
 session:
   run_active: false
   run_started_at: null
-  last_action: 'Feature 03-sidebar-navigation COMPLETED. Single-agent inline feature. Release 2026-04-29-email-and-deliverability now 3/3 done.'
-  resume: 'Release at 100%. /yolo:release end to close, or add more features.'
+  last_action: 'Added feature 04-projects-portfolio. Direction A from /projects redesign brainstorm: card grid with operational health stats.'
+  resume: 'Phase 3 — dispatch single agent to redesign /projects/index.tsx with card grid + N parallel client-side stat calls.'
