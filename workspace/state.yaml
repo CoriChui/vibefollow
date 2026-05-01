@@ -1,7 +1,7 @@
-updated_at: 2026-05-01T19:31:07Z
+updated_at: 2026-05-02T00:15:00Z
 focus:
   release: '2026-04-29-email-and-deliverability'
-  feature: '05-knowledge-base-documents'
+  feature: null
 releases:
   - id: '2026-04-24-foundations'
     slug: 'foundations'
@@ -21,10 +21,10 @@ releases:
       locked: false
     progress:
       features_total: 5
-      features_completed: 4
-      percentage: 80.0
+      features_completed: 5
+      percentage: 100.0
 session:
   run_active: false
   run_started_at: null
-  last_action: 'Added feature 05-knowledge-base-documents. KB ingestion extends URL-only → PDF/DOCX/TXT/MD via existing services/markitdown sidecar; review-before-save tickbox UX; provenance tags on every chunk. Surfaces in onboarding step-3 + projects/settings.'
-  resume: 'Phase 3 — this is a backend + frontend feature, larger than 03/04. Recommend dispatching 2-3 sequential agents (api endpoints + Prisma migration → web upload component + review UX → wire into step-3 + settings) instead of one inline pass.'
+  last_action: 'Feature 05-knowledge-base-documents COMPLETED. Merge commit 5c15eeb. Release 2026-04-29-email-and-deliverability now 5/5 features done (100%). 21 files, 272 web tests + 560 api tests pass. TXT/MD bypass added — markitdown sidecar contract was PDF/DOCX/HTML only.'
+  resume: 'Release at 100%. /yolo:release end to close, or add more features (file-sourced KB list + delete UI in settings, original-file persistence, etc.). A pre-merge stash named "pre-feature-05-merge" is on the stack — pop and reconcile (no overlap with feature 05 files).'
