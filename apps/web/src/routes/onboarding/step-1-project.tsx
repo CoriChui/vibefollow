@@ -92,6 +92,9 @@ export function Step1Project() {
 
   return (
     <div>
+      <div className="mb-8">
+        <WizardBackLink to="/projects" label="Projects" />
+      </div>
       <Eyebrow tone="rust" prefix="arrow" className="mb-3">
         Step 01 / 08 — Project
       </Eyebrow>
@@ -173,8 +176,7 @@ export function Step1Project() {
 
         <footer className="flex items-center pt-6 mt-8 border-t-[1.5px] border-line">
           <StepDots current={1} total={8} />
-          <div className="ml-auto flex gap-3 items-center">
-            <WizardBackLink to="/projects" label="Projects" />
+          <div className="ml-auto">
             <Button
               variant="orange"
               type="submit"

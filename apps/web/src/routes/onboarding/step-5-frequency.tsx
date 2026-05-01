@@ -68,6 +68,9 @@ export function Step5Frequency() {
 
   return (
     <div>
+      <div className="mb-8">
+        <WizardBackLink to="/onboarding/key-actions" label="Key actions" />
+      </div>
       <Eyebrow tone="rust" prefix="arrow" className="mb-3">
         Step 05 / 08 — Sending cadence
       </Eyebrow>
@@ -110,7 +113,6 @@ export function Step5Frequency() {
         <footer className="flex items-center pt-6 mt-8 border-t-[1.5px] border-line">
           <StepDots current={5} total={8} />
           <div className="ml-auto flex gap-3 items-center">
-            <WizardBackLink to="/onboarding/key-actions" label="Key actions" />
             <Button
               variant="orange"
               type="submit"

@@ -82,6 +82,9 @@ export function Step2SiteRead() {
 
   return (
     <div>
+      <div className="mb-8">
+        <WizardBackLink to="/onboarding/project" label="Project" />
+      </div>
       <Eyebrow tone="rust" prefix="arrow" className="mb-3">
         Step 02 / 08 — Site read
       </Eyebrow>
@@ -113,7 +116,6 @@ export function Step2SiteRead() {
           <footer className="flex items-center w-full pt-8 mt-10 border-t-[1.5px] border-line">
             <StepDots current={2} total={8} />
             <div className="ml-auto flex gap-3 items-center">
-              <WizardBackLink to="/onboarding/project" label="Project" />
               <button
                 type="button"
                 onClick={handleSkip}
@@ -161,7 +163,6 @@ export function Step2SiteRead() {
           <footer className="flex items-center pt-6 mt-8 border-t-[1.5px] border-line">
             <StepDots current={2} total={8} />
             <div className="ml-auto flex gap-3 items-center">
-              <WizardBackLink to="/onboarding/project" label="Project" />
               <button
                 type="button"
                 onClick={handleSkip}

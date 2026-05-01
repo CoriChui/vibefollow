@@ -109,6 +109,9 @@ export function Step4KeyActions() {
 
   return (
     <div>
+      <div className="mb-8">
+        <WizardBackLink to="/onboarding/kb" label="Knowledge base" />
+      </div>
       <Eyebrow tone="rust" prefix="arrow" className="mb-3">
         Step 04 / 08 — Key actions
       </Eyebrow>
@@ -245,7 +248,6 @@ export function Step4KeyActions() {
         <footer className="flex items-center pt-6 mt-8 border-t-[1.5px] border-line">
           <StepDots current={4} total={8} />
           <div className="ml-auto flex gap-3 items-center">
-            <WizardBackLink to="/onboarding/kb" label="Knowledge base" />
             <Button
               variant="orange"
               type="submit"

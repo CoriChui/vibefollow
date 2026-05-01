@@ -127,6 +127,9 @@ export function Step3Kb() {
 
   return (
     <div>
+      <div className="mb-8">
+        <WizardBackLink to="/onboarding/site-read" label="Site read" />
+      </div>
       <Eyebrow tone="rust" prefix="arrow" className="mb-3">
         Step 03 / 08 — Knowledge base
       </Eyebrow>
@@ -256,7 +259,6 @@ export function Step3Kb() {
         <footer className="flex items-center pt-6 mt-8 border-t-[1.5px] border-line">
           <StepDots current={3} total={8} />
           <div className="ml-auto flex gap-3 items-center">
-            <WizardBackLink to="/onboarding/site-read" label="Site read" />
             <Button
               variant="orange"
               type="submit"

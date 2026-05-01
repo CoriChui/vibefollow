@@ -59,6 +59,9 @@ export function Step8TestEmail() {
 
   return (
     <div>
+      <div className="mb-8">
+        <WizardBackLink to="/onboarding/api-key" label="API key" />
+      </div>
       <Eyebrow tone="rust" prefix="arrow" className="mb-3">
         Step 08 / 08 — Send a test
       </Eyebrow>
@@ -103,7 +106,6 @@ export function Step8TestEmail() {
       <footer className="flex items-center pt-6 mt-8 border-t-[1.5px] border-line">
         <StepDots current={8} total={8} />
         <div className="ml-auto flex gap-3 items-center">
-          <WizardBackLink to="/onboarding/api-key" label="API key" />
           <button
             type="button"
             onClick={handleComplete}

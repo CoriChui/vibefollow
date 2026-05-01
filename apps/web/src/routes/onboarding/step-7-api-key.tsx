@@ -112,6 +112,9 @@ export function Step7ApiKey() {
 
   return (
     <div>
+      <div className="mb-8">
+        <WizardBackLink to="/onboarding/email-domain" label="Email domain" />
+      </div>
       <Eyebrow tone="rust" prefix="arrow" className="mb-3">
         Step 07 / 08 — API key
       </Eyebrow>
@@ -162,7 +165,6 @@ export function Step7ApiKey() {
       <footer className="flex items-center pt-6 mt-8 border-t-[1.5px] border-line">
         <StepDots current={7} total={8} />
         <div className="ml-auto flex gap-3 items-center">
-          <WizardBackLink to="/onboarding/email-domain" label="Email domain" />
           <Button
             type="button"
             variant="orange"

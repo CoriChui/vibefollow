@@ -60,6 +60,9 @@ export function ScreenDomain({ projectId, onSuccess, onAlreadyRegistered }: Prop
 
   return (
     <div>
+      <div className="mb-8">
+        <WizardBackLink to="/onboarding/frequency" label="Frequency" />
+      </div>
       <Eyebrow tone="rust" prefix="arrow" className="mb-3">
         Step 06 / 08 — Sending domain
       </Eyebrow>
@@ -118,7 +121,6 @@ export function ScreenDomain({ projectId, onSuccess, onAlreadyRegistered }: Prop
         <footer className="flex items-center pt-6 mt-8 border-t-[1.5px] border-line">
           <StepDots current={6} total={8} />
           <div className="ml-auto flex gap-3 items-center">
-            <WizardBackLink to="/onboarding/frequency" label="Frequency" />
             <Button
               variant="orange"
               type="submit"

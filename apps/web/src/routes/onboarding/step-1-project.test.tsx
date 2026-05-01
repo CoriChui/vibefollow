@@ -28,6 +28,7 @@ Object.defineProperty(globalThis, 'localStorage', {
 
 vi.mock('@/lib/auth-client', () => ({
   createProject: vi.fn(),
+  getProjects: vi.fn().mockResolvedValue([]),
 }));
 
 vi.mock('@/lib/use-wizard-state', () => ({
