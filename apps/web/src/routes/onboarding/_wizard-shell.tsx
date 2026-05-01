@@ -1,4 +1,4 @@
-import { Outlet, useLocation, useParams } from 'react-router';
+import { Link, Outlet, useLocation, useParams } from 'react-router';
 import { useWizardState } from '@/lib/use-wizard-state';
 import { Card } from '@/components/ui/card';
 import { BgOrnament } from '@/components/icons/bg-ornament';
@@ -30,6 +30,18 @@ function pathnameToStep(pathname: string): number {
  *  identity (avatar, illustrations). Three-state signal hierarchy:
  *  cream-deep → orange → charcoal.
  */
+export function WizardBackLink({ to, label = 'Back' }: { to: string; label?: string }) {
+  return (
+    <Link
+      to={to}
+      className="inline-flex items-center gap-1 text-sm text-charcoal-soft hover:text-charcoal underline-offset-4 hover:underline transition-colors"
+      aria-label={`Back to ${label}`}
+    >
+      ← {label}
+    </Link>
+  );
+}
+
 export function StepDots({ current, total }: { current: number; total: number }) {
   return (
     <div className="flex items-center gap-[6px]">

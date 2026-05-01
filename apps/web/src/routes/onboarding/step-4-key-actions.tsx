@@ -5,7 +5,7 @@ import { useWizardState } from '@/lib/use-wizard-state';
 import { Eyebrow } from '@/components/ui/eyebrow';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
-import { StepDots } from './_wizard-shell';
+import { StepDots, WizardBackLink } from './_wizard-shell';
 
 const ACTIVE_PROJECT_KEY = 'arm.activeProjectId';
 
@@ -242,16 +242,19 @@ export function Step4KeyActions() {
           </p>
         )}
 
-        <footer className="flex justify-between items-center pt-6 mt-8 border-t-[1.5px] border-line">
+        <footer className="flex items-center pt-6 mt-8 border-t-[1.5px] border-line">
           <StepDots current={4} total={8} />
-          <Button
-            variant="orange"
-            type="submit"
-            disabled={submitting}
-            aria-label="Save key actions and continue"
-          >
-            {submitting ? 'Saving…' : 'Save & continue →'}
-          </Button>
+          <div className="ml-auto flex gap-3 items-center">
+            <WizardBackLink to="/onboarding/kb" label="Knowledge base" />
+            <Button
+              variant="orange"
+              type="submit"
+              disabled={submitting}
+              aria-label="Save key actions and continue"
+            >
+              {submitting ? 'Saving…' : 'Save & continue →'}
+            </Button>
+          </div>
         </footer>
       </form>
     </div>

@@ -6,7 +6,7 @@ import type { EmailDomain } from '@/lib/email-domain-client';
 import { useWizardState } from '@/lib/use-wizard-state';
 import { Eyebrow } from '@/components/ui/eyebrow';
 import { Button } from '@/components/ui/button';
-import { StepDots } from './_wizard-shell';
+import { StepDots, WizardBackLink } from './_wizard-shell';
 
 const ACTIVE_PROJECT_KEY = 'arm.activeProjectId';
 
@@ -100,9 +100,10 @@ export function Step8TestEmail() {
         </p>
       </div>
 
-      <footer className="flex justify-between items-center pt-6 mt-8 border-t-[1.5px] border-line">
+      <footer className="flex items-center pt-6 mt-8 border-t-[1.5px] border-line">
         <StepDots current={8} total={8} />
-        <div className="flex gap-3 items-center">
+        <div className="ml-auto flex gap-3 items-center">
+          <WizardBackLink to="/onboarding/api-key" label="API key" />
           <button
             type="button"
             onClick={handleComplete}

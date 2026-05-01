@@ -4,7 +4,7 @@ import { createApiKey } from '@/lib/onboarding-client';
 import { useWizardState } from '@/lib/use-wizard-state';
 import { Eyebrow } from '@/components/ui/eyebrow';
 import { Button } from '@/components/ui/button';
-import { StepDots } from './_wizard-shell';
+import { StepDots, WizardBackLink } from './_wizard-shell';
 
 const ACTIVE_PROJECT_KEY = 'arm.activeProjectId';
 
@@ -159,17 +159,20 @@ export function Step7ApiKey() {
         )}
       </div>
 
-      <footer className="flex justify-between items-center pt-6 mt-8 border-t-[1.5px] border-line">
+      <footer className="flex items-center pt-6 mt-8 border-t-[1.5px] border-line">
         <StepDots current={7} total={8} />
-        <Button
-          type="button"
-          variant="orange"
-          onClick={handleConfirm}
-          disabled={!copied}
-          aria-label="Confirm API key copied"
-        >
-          I&apos;ve copied it — continue →
-        </Button>
+        <div className="ml-auto flex gap-3 items-center">
+          <WizardBackLink to="/onboarding/email-domain" label="Email domain" />
+          <Button
+            type="button"
+            variant="orange"
+            onClick={handleConfirm}
+            disabled={!copied}
+            aria-label="Confirm API key copied"
+          >
+            I&apos;ve copied it — continue →
+          </Button>
+        </div>
       </footer>
     </div>
   );

@@ -5,7 +5,7 @@ import { useWizardState } from '@/lib/use-wizard-state';
 import { Eyebrow } from '@/components/ui/eyebrow';
 import { Button } from '@/components/ui/button';
 import { FreqCard } from '@/components/ui/freq-card';
-import { StepDots } from './_wizard-shell';
+import { StepDots, WizardBackLink } from './_wizard-shell';
 
 const ACTIVE_PROJECT_KEY = 'arm.activeProjectId';
 
@@ -107,16 +107,19 @@ export function Step5Frequency() {
           </p>
         )}
 
-        <footer className="flex justify-between items-center pt-6 mt-8 border-t-[1.5px] border-line">
+        <footer className="flex items-center pt-6 mt-8 border-t-[1.5px] border-line">
           <StepDots current={5} total={8} />
-          <Button
-            variant="orange"
-            type="submit"
-            disabled={submitting}
-            aria-label="Save frequency and continue"
-          >
-            {submitting ? 'Saving…' : 'Save & continue →'}
-          </Button>
+          <div className="ml-auto flex gap-3 items-center">
+            <WizardBackLink to="/onboarding/key-actions" label="Key actions" />
+            <Button
+              variant="orange"
+              type="submit"
+              disabled={submitting}
+              aria-label="Save frequency and continue"
+            >
+              {submitting ? 'Saving…' : 'Save & continue →'}
+            </Button>
+          </div>
         </footer>
       </form>
     </div>

@@ -6,7 +6,7 @@ import { Eyebrow } from '@/components/ui/eyebrow';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { AtomMark } from '@/components/icons/atom-mark';
-import { StepDots } from './_wizard-shell';
+import { StepDots, WizardBackLink } from './_wizard-shell';
 
 const IMPORT_CAPTIONS = [
   'Reading your homepage…',
@@ -110,16 +110,19 @@ export function Step2SiteRead() {
             Reading {normalizeUrl(url).replace(/^https?:\/\//, '')}
           </p>
 
-          <footer className="flex justify-between items-center w-full pt-8 mt-10 border-t-[1.5px] border-line">
+          <footer className="flex items-center w-full pt-8 mt-10 border-t-[1.5px] border-line">
             <StepDots current={2} total={8} />
-            <button
-              type="button"
-              onClick={handleSkip}
-              className="text-sm text-charcoal-soft hover:text-charcoal underline"
-              aria-label="Skip auto-import"
-            >
-              Skip auto-import →
-            </button>
+            <div className="ml-auto flex gap-3 items-center">
+              <WizardBackLink to="/onboarding/project" label="Project" />
+              <button
+                type="button"
+                onClick={handleSkip}
+                className="text-sm text-charcoal-soft hover:text-charcoal underline"
+                aria-label="Skip auto-import"
+              >
+                Skip auto-import →
+              </button>
+            </div>
           </footer>
         </div>
       ) : (
@@ -155,9 +158,10 @@ export function Step2SiteRead() {
             </p>
           )}
 
-          <footer className="flex justify-between items-center pt-6 mt-8 border-t-[1.5px] border-line">
+          <footer className="flex items-center pt-6 mt-8 border-t-[1.5px] border-line">
             <StepDots current={2} total={8} />
-            <div className="flex gap-3 items-center">
+            <div className="ml-auto flex gap-3 items-center">
+              <WizardBackLink to="/onboarding/project" label="Project" />
               <button
                 type="button"
                 onClick={handleSkip}
