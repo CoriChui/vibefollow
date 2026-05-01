@@ -1,0 +1,96 @@
+id: '03'
+name: sidebar-navigation
+title: 'Left sidebar navigation — 3-zone layout (context / operational / admin)'
+release: '2026-04-29-email-and-deliverability'
+goal: |
+  Replace the top-bar navigation shipped in feature 02 with a left
+  sidebar (240px wide, 1.5px charcoal right border, paper-grain
+  background) split into three semantic zones:
+
+    Top zone — workspace context:
+      AtomMark logo + "AI Revenue Manager" wordmark; a project switcher
+      pill underneath (existing component, restyled to fit a vertical
+      stack instead of a horizontal pill row).
+
+    Middle zone — operational nav:
+      Queue / Replies / Users / Analytics, vertical stack of pill-style
+      links with hover lift; active state = bg-charcoal text-cream
+      with a small left rule. Each link supports an optional count
+      badge on the right (e.g. "Queue · 12") rendered in DM Mono.
+
+    Bottom zone — admin + account:
+      Settings link (separated from the operational group by a 1.5px
+      line + label "Account"); user avatar with a popup menu containing
+      Logout. The avatar matches the existing teal 36×36 circle.
+
+  Every founder-facing route consumes the new dashboard-layout. Page
+  content shifts right by 240px, max-widths adjust accordingly. The
+  hero on /projects (which renders a 1.1fr/1fr grid) loses about 240px
+  of width — content reflows naturally without IA changes.
+
+  Out of scope: route URL changes, data flow changes, mobile sidebar
+  collapse (deferred to feature 04 or later), services/api or
+  packages/shared changes.
+
+success_criteria:
+  - 'apps/web/src/components/dashboard-layout.tsx renders a 240px-wide left sidebar with a 1.5px charcoal right border and paper-grain background; main content sits in a flex container to the right and consumes the remaining width.'
+  - 'Sidebar has three semantic zones (top: logo + project switcher; middle: 4 operational nav links Queue/Replies/Users/Analytics; bottom: Settings + user avatar with logout dropdown). The bottom zone is separated from the middle by a 1.5px line and a "Account" eyebrow label.'
+  - 'NavLink active state uses bg-charcoal + text-cream + a small left rule; hover state uses bg-cream-warm. NavLinks accept an optional count badge rendered in DM Mono on the right.'
+  - 'User avatar (36×36 teal circle) opens a popup/dropdown menu with at minimum a Logout action; menu uses the existing DropdownMenu primitive from apps/web/src/components/ui/dropdown-menu.tsx.'
+  - 'All existing pages (auth, all 8 onboarding steps, projects/index, queue, replies, reply-detail, users, analytics, settings, unsubscribe) render correctly with the new sidebar layout. Hero grid on projects/index reflows to fit the narrower content area.'
+  - 'pnpm --filter @ai-revenue-manager/web lint, check-types, and test all exit 0; dashboard-layout.test.tsx is updated to assert the new structure (sidebar, three zones, dropdown).'
+  - 'No file changes outside apps/web/ — services/api, packages/shared, and database schema are untouched.'
+
+scope:
+  directories:
+    - apps/web/src/components/
+    - apps/web/src/components/ui/
+    - apps/web/src/routes/
+    - apps/web/src/routes/projects/
+  patterns: []
+
+depends_on:
+  - '02-mid-century-redesign'
+
+services_touched:
+  - apps/web
+
+domain_entities: []
+business_rules: []
+integration_map: []
+
+research_skipped: true
+branch_point: null
+previous_failure: null
+status: pending
+created_at: '2026-05-01T12:42:42Z'
+started_at: null
+completed_at: null
+updated_at: '2026-05-01T12:42:42Z'
+
+bypass_reason: null
+bypass_from_status: null
+run_failure_count: 0
+research_retry_count: 0
+verify_retry_count: 0
+hook_gate_bypass_count: 0
+
+lint_commands:
+  - 'pnpm --filter @ai-revenue-manager/web lint'
+  - 'pnpm --filter @ai-revenue-manager/web check-types'
+test_commands:
+  - 'pnpm --filter @ai-revenue-manager/web test'
+
+tasks:
+  total: 0
+  completed: 0
+  completed_ids: []
+  current: null
+
+intent_qa:
+  - question: 'How should I reorganize the navbar?'
+    answer: "What's your honest recommendation for this kind of platform. Should the tabs be in the navbar, sidebar, dropdown?"
+    asked_at: '2026-05-01T12:42:42Z'
+  - question: 'Given that, which path do you want?'
+    answer: 'Sidebar refactor now — as a follow-up feature (Recommended)'
+    asked_at: '2026-05-01T12:42:42Z'
