@@ -99,11 +99,11 @@ integration_map: []
 research_skipped: true
 branch_point: 'b308aa701d69d7193aa9b4556535d0b8fe809985'
 previous_failure: null
-status: in_progress
+status: verifying
 created_at: '2026-05-01T19:31:07Z'
 started_at: '2026-05-01T19:35:00Z'
 completed_at: null
-updated_at: '2026-05-01T19:35:00Z'
+updated_at: '2026-05-01T20:05:00Z'
 
 bypass_reason: null
 bypass_from_status: null
@@ -123,8 +123,11 @@ test_commands:
 
 tasks:
   total: 3
-  completed: 0
-  completed_ids: []
+  completed: 3
+  completed_ids:
+    - 'api-extract-and-commit-endpoints@78d5698'
+    - 'web-document-upload-component-and-review-ui@1959c20'
+    - 'web-wire-into-onboarding-and-settings@10cebc0'
   current: null
 
 intent_qa:
