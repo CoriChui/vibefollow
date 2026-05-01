@@ -9,18 +9,19 @@ export interface AtomMarkProps extends React.SVGAttributes<SVGSVGElement> {
 /**
  * Atomic-age mark — three orbits + nucleus.
  *
- * Animation strategy (SMIL `<animateTransform>`):
- * - Each orbit is a `<g>` containing the ring (ellipse) AND the dot at
- *   its right edge. The whole group rotates as a unit — so ring + dot
- *   stay welded together visually.
- * - All three orbits share the SAME 3s period and SAME direction. Lock-
- *   step rotation keeps the rings from ever crossing into a flat-looking
- *   alignment (the "distortion at the end" the asynchronous-period
- *   version showed).
- * - Static SVG `transform="rotate(N 20 20)"` on the inner content sets
- *   each orbit's angular offset (0° / 60° / 120°). Since the group's
- *   `<animateTransform>` adds an EXTRA rotation on top, the static
- *   offset stays constant — orbit 2 is always 60° behind orbit 1 etc.
+ * Animation strategy:
+ * - Rings are STATIC at 0° / 60° / 120°. Rotating an asymmetric ellipse
+ *   visibly stretches and squashes (an ellipse looks different at every
+ *   angle), which made the previous rotating-ring versions read as
+ *   "pulsating" rather than orbiting. Static rings are the textbook
+ *   atom-diagram pattern and what modern loading spinners use.
+ * - Three DOTS orbit the nucleus on circular paths. Different periods
+ *   (4 / 3 / 5 seconds) and one reversed direction keep the dots from
+ *   syncing into a static-looking arrangement.
+ *
+ * Each dot's path is a true circle of radius 18 around the nucleus —
+ * slightly off the corresponding ellipse perimeter at non-cardinal
+ * points, but the eye reads it as a particle orbiting the atom.
  */
 const AtomMark = React.forwardRef<SVGSVGElement, AtomMarkProps>(
   ({ size = 36, animated = false, className, ...props }, ref) => {
@@ -35,29 +36,29 @@ const AtomMark = React.forwardRef<SVGSVGElement, AtomMarkProps>(
         className={cn(className)}
         {...props}
       >
-        {/* Orbit 1 — horizontal, charcoal */}
-        <g>
-          <ellipse cx="20" cy="20" rx="18" ry="6" stroke="#1F1A14" strokeWidth="1.5" />
-          <circle cx="38" cy="20" r="1.6" fill="#1F1A14" />
-          {animated && (
-            <animateTransform
-              attributeName="transform"
-              attributeType="XML"
-              type="rotate"
-              from="0 20 20"
-              to="360 20 20"
-              dur="3s"
-              repeatCount="indefinite"
-            />
-          )}
-        </g>
+        {/* Static rings */}
+        <ellipse cx="20" cy="20" rx="18" ry="6" stroke="#1F1A14" strokeWidth="1.5" />
+        <ellipse
+          cx="20"
+          cy="20"
+          rx="18"
+          ry="6"
+          stroke="#4A7C7E"
+          strokeWidth="1.5"
+          transform="rotate(60 20 20)"
+        />
+        <ellipse
+          cx="20"
+          cy="20"
+          rx="18"
+          ry="6"
+          stroke="#E8743C"
+          strokeWidth="1.5"
+          transform="rotate(120 20 20)"
+        />
 
-        {/* Orbit 2 — 60° offset, teal */}
-        <g>
-          <g transform="rotate(60 20 20)">
-            <ellipse cx="20" cy="20" rx="18" ry="6" stroke="#4A7C7E" strokeWidth="1.5" />
-            <circle cx="38" cy="20" r="1.4" fill="#4A7C7E" />
-          </g>
+        {/* Orbit-1 dot — charcoal, 4s clockwise */}
+        <circle cx="38" cy="20" r="1.8" fill="#1F1A14">
           {animated && (
             <animateTransform
               attributeName="transform"
@@ -65,30 +66,41 @@ const AtomMark = React.forwardRef<SVGSVGElement, AtomMarkProps>(
               type="rotate"
               from="0 20 20"
               to="360 20 20"
-              dur="3s"
+              dur="4s"
               repeatCount="indefinite"
             />
           )}
-        </g>
+        </circle>
 
-        {/* Orbit 3 — 120° offset, orange */}
-        <g>
-          <g transform="rotate(120 20 20)">
-            <ellipse cx="20" cy="20" rx="18" ry="6" stroke="#E8743C" strokeWidth="1.5" />
-            <circle cx="38" cy="20" r="1.4" fill="#E8743C" />
-          </g>
+        {/* Orbit-2 dot — teal, 3s counter-clockwise (start at 60°) */}
+        <circle cx="38" cy="20" r="1.6" fill="#4A7C7E" transform="rotate(60 20 20)">
           {animated && (
             <animateTransform
               attributeName="transform"
               attributeType="XML"
               type="rotate"
-              from="0 20 20"
-              to="360 20 20"
+              from="60 20 20"
+              to="-300 20 20"
               dur="3s"
               repeatCount="indefinite"
             />
           )}
-        </g>
+        </circle>
+
+        {/* Orbit-3 dot — orange, 5s clockwise (start at 120°) */}
+        <circle cx="38" cy="20" r="1.6" fill="#E8743C" transform="rotate(120 20 20)">
+          {animated && (
+            <animateTransform
+              attributeName="transform"
+              attributeType="XML"
+              type="rotate"
+              from="120 20 20"
+              to="480 20 20"
+              dur="5s"
+              repeatCount="indefinite"
+            />
+          )}
+        </circle>
 
         {/* Nucleus — static, the still center */}
         <circle cx="20" cy="20" r="4" fill="#E8743C" />
