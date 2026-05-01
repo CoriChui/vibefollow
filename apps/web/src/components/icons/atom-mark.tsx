@@ -59,12 +59,12 @@ const AtomMark = React.forwardRef<SVGSVGElement, AtomMarkProps>(
           </circle>
         </g>
 
-        {/* Orbit 2 — 60° offset, teal */}
+        {/* Orbit 2 — 60° offset, teal; phase-offset 1/3 ahead */}
         <g transform="rotate(60 20 20)">
           <path id={o2} d={ellipsePath} stroke="#4A7C7E" strokeWidth="1.5" fill="none" />
           <circle r="2.4" fill="#4A7C7E">
             {animated && (
-              <animateMotion dur="4s" repeatCount="indefinite">
+              <animateMotion dur="4s" begin="-1.333s" repeatCount="indefinite">
                 <mpath href={`#${o2}`} />
               </animateMotion>
             )}
@@ -73,12 +73,12 @@ const AtomMark = React.forwardRef<SVGSVGElement, AtomMarkProps>(
           </circle>
         </g>
 
-        {/* Orbit 3 — 120° offset, orange */}
+        {/* Orbit 3 — 120° offset, orange; phase-offset 2/3 ahead */}
         <g transform="rotate(120 20 20)">
           <path id={o3} d={ellipsePath} stroke="#E8743C" strokeWidth="1.5" fill="none" />
           <circle r="2.4" fill="#E8743C">
             {animated && (
-              <animateMotion dur="4s" repeatCount="indefinite">
+              <animateMotion dur="4s" begin="-2.666s" repeatCount="indefinite">
                 <mpath href={`#${o3}`} />
               </animateMotion>
             )}
