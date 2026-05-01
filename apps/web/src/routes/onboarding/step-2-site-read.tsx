@@ -5,7 +5,7 @@ import { useWizardState } from '@/lib/use-wizard-state';
 import { Eyebrow } from '@/components/ui/eyebrow';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
-import { AtomMark } from '@/components/icons/atom-mark';
+import { DotsLoader } from '@/components/icons/dots-loader';
 import { StepDots, WizardBackLink } from './_wizard-shell';
 
 const IMPORT_CAPTIONS = [
@@ -102,7 +102,7 @@ export function Step2SiteRead() {
           role="status"
           aria-live="polite"
         >
-          <AtomMark size={88} animated className="mb-8" />
+          <DotsLoader size={14} className="mb-8" aria-label="Reading homepage" />
           <p
             key={captionIndex}
             className="font-serif text-[22px] text-charcoal [font-variation-settings:'opsz'_22,'SOFT'_30] motion-safe:animate-in motion-safe:fade-in motion-safe:duration-500"

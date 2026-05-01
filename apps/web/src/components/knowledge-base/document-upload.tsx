@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
-import { AtomMark } from '@/components/icons/atom-mark';
+import { DotsLoader } from '@/components/icons/dots-loader';
 import { cn } from '@/lib/utils';
 import { uploadAndExtract, type ExtractionResult } from '@/lib/kb-upload-client';
 
@@ -136,7 +136,7 @@ export function DocumentUpload({ projectId, onExtracted, disabled = false }: Doc
             role="status"
             aria-live="polite"
           >
-            <AtomMark size={64} animated className="mb-6" />
+            <DotsLoader size={12} className="mb-6" aria-label="Reading document" />
             <p
               key={captionIndex}
               className="font-serif text-[22px] text-charcoal [font-variation-settings:'opsz'_22,'SOFT'_30] motion-safe:animate-in motion-safe:fade-in motion-safe:duration-500"

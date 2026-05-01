@@ -74,6 +74,14 @@ const config: Config = {
           '0%, 100%': { transform: 'translateY(0)' },
           '50%': { transform: 'translateY(-8px)' },
         },
+        'starburst-pulse': {
+          '0%, 100%': { transform: 'scale(0.85) rotate(0deg)', opacity: '0.5' },
+          '50%': { transform: 'scale(1.1) rotate(45deg)', opacity: '1' },
+        },
+        'dot-fade': {
+          '0%, 80%, 100%': { opacity: '0.25', transform: 'scale(0.85)' },
+          '40%': { opacity: '1', transform: 'scale(1)' },
+        },
       },
       animation: {
         orbit: 'orbit 4s linear infinite',
@@ -81,6 +89,8 @@ const config: Config = {
         'orbit-slow': 'orbit 5s linear infinite',
         pulse: 'pulse 4s ease-in-out infinite',
         drift: 'drift 6s ease-in-out infinite',
+        'starburst-pulse': 'starburst-pulse 1.6s ease-in-out infinite',
+        'dot-fade': 'dot-fade 1.4s ease-in-out infinite',
       },
     },
   },
