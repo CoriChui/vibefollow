@@ -1,9 +1,11 @@
-// Users route — table of TrackedUser rows with lifecycle stage filter.
+// Users route — mid-century redesign. Data hooks, filters, and columns unchanged.
 import { useEffect, useState } from 'react';
 import { listTrackedUsers, type TrackedUser } from '@/lib/users-client';
 import type { LifecycleStage } from '@ai-revenue-manager/shared';
-import { Badge } from '@/components/ui/badge';
+import { Pill } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
+import { SectionHead } from '@/components/ui/section-head';
+import { EmptyCard } from '@/components/ui/empty-card';
 
 const ACTIVE_PROJECT_KEY = 'arm.activeProjectId';
 const PAGE_SIZE = 20;
@@ -18,23 +20,24 @@ const ALL_STAGES: LifecycleStage[] = [
   'unsubscribed',
 ];
 
-function stageBadgeClass(stage: LifecycleStage): string {
+function stagePillVariant(stage: LifecycleStage): 'pending' | 'approved' | 'sent' | 'skipped' {
   switch (stage) {
     case 'signed_up':
-      return 'bg-blue-100 text-blue-800 border-blue-200';
     case 'onboarding':
-      return 'bg-indigo-100 text-indigo-800 border-indigo-200';
+      return 'pending';
     case 'activated':
-      return 'bg-green-100 text-green-800 border-green-200';
     case 'converted':
-      return 'bg-emerald-100 text-emerald-800 border-emerald-200';
+      return 'approved';
     case 'at_risk':
-      return 'bg-orange-100 text-orange-800 border-orange-200';
     case 'churned':
-      return 'bg-red-100 text-red-800 border-red-200';
+      return 'sent';
     case 'unsubscribed':
-      return 'bg-gray-100 text-gray-600 border-gray-200';
+      return 'skipped';
   }
+}
+
+function stageLabel(stage: LifecycleStage): string {
+  return stage.replace(/_/g, ' ');
 }
 
 export function Users() {
@@ -71,7 +74,7 @@ export function Users() {
       return;
     }
     void fetchUsers(projectId, stageFilter, offset);
-  }, [projectId, stageFilter, offset]); // fetchUsers is stable (inline fn recreated per render)
+  }, [projectId, stageFilter, offset]);
 
   function handleStageToggle(stage: LifecycleStage) {
     setOffset(0);
@@ -85,134 +88,134 @@ export function Users() {
   const hasMore = offset + users.length < total;
 
   return (
-    <div className="min-h-screen bg-gray-50 py-8 px-6">
-      <div className="max-w-5xl mx-auto space-y-6">
-        <div>
-          <h1 className="text-2xl font-semibold text-gray-900">Tracked Users</h1>
-          <p className="mt-1 text-sm text-gray-500">
-            All users tracked in this project, filterable by lifecycle stage.
-          </p>
-        </div>
-
-        {/* Stage filter chips */}
-        <div className="flex flex-wrap gap-2" aria-label="Lifecycle stage filter">
-          {ALL_STAGES.map((stage) => (
-            <button
-              key={stage}
-              type="button"
-              onClick={() => handleStageToggle(stage)}
-              aria-pressed={stageFilter === stage}
-              className={`rounded-full px-3 py-1 text-xs font-medium border transition-colors focus:outline-none focus:ring-2 focus:ring-blue-500 ${
-                stageFilter === stage
-                  ? stageBadgeClass(stage)
-                  : 'bg-white text-gray-600 border-gray-300 hover:border-gray-400'
-              }`}
-            >
-              {stage.replace('_', ' ')}
-            </button>
-          ))}
-          {stageFilter !== undefined && (
-            <button
-              type="button"
-              onClick={() => {
-                setStageFilter(undefined);
-                setOffset(0);
-              }}
-              className="rounded-full px-3 py-1 text-xs font-medium border border-gray-300 text-gray-500 bg-white hover:border-gray-400 focus:outline-none focus:ring-2 focus:ring-blue-500"
-              aria-label="Clear stage filter"
-            >
-              Clear filter
-            </button>
-          )}
-        </div>
-
-        {error && (
-          <p className="text-sm text-red-600" role="alert">
-            {error}
-          </p>
-        )}
-
-        {loading && <p className="text-sm text-gray-500">Loading users…</p>}
-
-        {!loading && !error && users.length === 0 && (
-          <div className="rounded-lg border border-dashed border-gray-300 p-8 text-center">
-            <p className="text-gray-500">No users found.</p>
-            {stageFilter !== undefined && (
-              <p className="mt-1 text-sm text-gray-400">
-                Try clearing the filter to see all users.
-              </p>
+    <div className="py-12 px-8 lg:px-12 space-y-8">
+      <SectionHead
+        eyebrow="§ 03 — Tracked Users"
+        heading={
+          <>
+            {total > 0 ? (
+              <>
+                {total.toLocaleString()} users in the <em>pipeline</em>.
+              </>
+            ) : (
+              <>
+                No users <em>yet</em>.
+              </>
             )}
-          </div>
-        )}
+          </>
+        }
+        sub="All users tracked in this project, filterable by lifecycle stage."
+      />
 
-        {users.length > 0 && (
-          <div className="overflow-x-auto rounded-lg border border-gray-200 bg-white">
-            <table className="min-w-full divide-y divide-gray-200">
-              <thead className="bg-gray-50">
-                <tr>
-                  <th
-                    scope="col"
-                    className="px-4 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider"
-                  >
-                    Email / ID
-                  </th>
-                  <th
-                    scope="col"
-                    className="px-4 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider"
-                  >
-                    Name
-                  </th>
-                  <th
-                    scope="col"
-                    className="px-4 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider"
-                  >
-                    Stage
-                  </th>
-                  <th
-                    scope="col"
-                    className="px-4 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider"
-                  >
-                    Created
-                  </th>
-                </tr>
-              </thead>
-              <tbody className="divide-y divide-gray-100">
-                {users.map((user) => (
-                  <tr key={user.id} className="hover:bg-gray-50 transition-colors">
-                    <td className="px-4 py-3 text-sm text-gray-900">
-                      <p className="font-medium">{user.email ?? '—'}</p>
-                      <p className="text-xs text-gray-400 font-mono">{user.externalId}</p>
-                    </td>
-                    <td className="px-4 py-3 text-sm text-gray-600">{user.name ?? '—'}</td>
-                    <td className="px-4 py-3">
-                      <Badge className={stageBadgeClass(user.lifecycleStage)}>
-                        {user.lifecycleStage.replace('_', ' ')}
-                      </Badge>
-                    </td>
-                    <td className="px-4 py-3 text-sm text-gray-400">
-                      {user.createdAt.slice(0, 10)}
-                    </td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
-        )}
-
-        {hasMore && !loading && (
-          <div className="text-center">
-            <Button variant="outline" onClick={handleLoadMore}>
-              Load more
-            </Button>
-          </div>
-        )}
-
-        {!loading && total > 0 && (
-          <p className="text-xs text-gray-400 text-center">
-            Showing {Math.min(offset + users.length, total)} of {total} users
-          </p>
+      {/* Stage filter chips */}
+      <div className="flex flex-wrap gap-2" aria-label="Lifecycle stage filter">
+        {ALL_STAGES.map((stage) => (
+          <button
+            key={stage}
+            type="button"
+            onClick={() => handleStageToggle(stage)}
+            aria-pressed={stageFilter === stage}
+            className={[
+              'inline-flex items-center px-3 py-1.5 rounded-pill border-[1.5px] text-[11px] font-medium uppercase tracking-[0.08em] transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-orange',
+              stageFilter === stage
+                ? 'bg-charcoal text-cream border-charcoal'
+                : 'bg-cream text-charcoal-soft border-charcoal/40 hover:border-charcoal hover:text-charcoal',
+            ].join(' ')}
+          >
+            {stageLabel(stage)}
+          </button>
+        ))}
+        {stageFilter !== undefined && (
+          <button
+            type="button"
+            onClick={() => {
+              setStageFilter(undefined);
+              setOffset(0);
+            }}
+            className="inline-flex items-center px-3 py-1.5 rounded-pill border-[1.5px] border-line-strong text-[11px] font-medium uppercase tracking-[0.08em] text-charcoal-soft bg-cream hover:border-charcoal transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-orange"
+            aria-label="Clear stage filter"
+          >
+            Clear
+          </button>
         )}
       </div>
+
+      {error && (
+        <p className="text-sm text-rust" role="alert">
+          {error}
+        </p>
+      )}
+
+      {loading && <p className="text-sm text-charcoal-soft font-mono">Loading users…</p>}
+
+      {!loading && !error && users.length === 0 && (
+        <EmptyCard
+          heading={<>No users found.</>}
+          description={
+            stageFilter !== undefined
+              ? 'Try clearing the filter to see all users.'
+              : 'Users appear here once your backend starts sending events via the API.'
+          }
+        />
+      )}
+
+      {users.length > 0 && (
+        <div className="border-[1.5px] border-charcoal rounded-card overflow-hidden">
+          {/* Header row */}
+          <div
+            className="grid px-5 py-2.5 bg-cream-warm border-b-[1.5px] border-charcoal text-[10px] font-mono uppercase tracking-[0.14em] text-charcoal-soft"
+            style={{ gridTemplateColumns: '1fr 140px 130px 100px' }}
+          >
+            <span>Email / ID</span>
+            <span>Name</span>
+            <span>Stage</span>
+            <span>Created</span>
+          </div>
+
+          {users.map((user, i) => (
+            <div
+              key={user.id}
+              className={[
+                'grid px-5 py-3.5 items-center hover:bg-cream transition-colors',
+                i < users.length - 1 ? 'border-b-[1.5px] border-line' : '',
+              ].join(' ')}
+              style={{ gridTemplateColumns: '1fr 140px 130px 100px' }}
+            >
+              <div className="min-w-0">
+                <p className="font-medium text-[14px] text-charcoal truncate">
+                  {user.email ?? '—'}
+                </p>
+                <p className="font-mono text-[11px] text-charcoal-soft mt-0.5 truncate">
+                  {user.externalId}
+                </p>
+              </div>
+              <div className="text-sm text-charcoal-soft truncate">{user.name ?? '—'}</div>
+              <div>
+                <Pill variant={stagePillVariant(user.lifecycleStage)}>
+                  {stageLabel(user.lifecycleStage)}
+                </Pill>
+              </div>
+              <div className="font-mono text-[12px] text-charcoal-soft">
+                {user.createdAt.slice(0, 10)}
+              </div>
+            </div>
+          ))}
+        </div>
+      )}
+
+      {hasMore && !loading && (
+        <div className="text-center">
+          <Button variant="outline" onClick={handleLoadMore}>
+            Load more
+          </Button>
+        </div>
+      )}
+
+      {!loading && total > 0 && (
+        <p className="text-xs text-charcoal-soft text-center font-mono">
+          Showing {Math.min(offset + users.length, total)} of {total} users
+        </p>
+      )}
     </div>
   );
 }
