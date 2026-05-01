@@ -78,7 +78,7 @@ export function Analytics() {
         eyebrow="§ 04 — Analytics"
         heading={
           <>
-            Month-to-date <em>performance</em>.
+            Month-to-date <em>performance.</em>
           </>
         }
         sub={usage ? `Reporting period: ${usage.yearMonth}.` : undefined}

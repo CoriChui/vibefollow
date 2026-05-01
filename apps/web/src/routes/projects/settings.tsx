@@ -702,7 +702,7 @@ export function Settings() {
         eyebrow="§ 05 — Settings"
         heading={
           <>
-            Configure your <em>project</em>.
+            Configure your <em>project.</em>
           </>
         }
         sub="Email sending, frequency, quiet hours, and domain verification."

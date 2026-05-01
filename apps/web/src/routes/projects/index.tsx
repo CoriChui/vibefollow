@@ -218,7 +218,7 @@ export function ProjectsPicker() {
           eyebrow="§ — Workspaces"
           heading={
             <>
-              Your <em>projects</em>.
+              Your <em>projects.</em>
             </>
           }
           sub="Pick a workspace to dive into, or spin up a new one. Cards re-rank by what needs your attention right now."

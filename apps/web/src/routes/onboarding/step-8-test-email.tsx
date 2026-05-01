@@ -63,7 +63,7 @@ export function Step8TestEmail() {
         Step 08 / 08 — Send a test
       </Eyebrow>
       <h2 className="font-serif font-black text-[42px] leading-none tracking-tight mt-3 mb-3 font-fraunces-display">
-        Send one to <em className="font-fraunces-display-soft italic text-orange">yourself</em>.
+        Send one to <em className="font-fraunces-display-soft italic text-orange">yourself.</em>
       </h2>
       <p className="text-charcoal-soft text-base mb-12 max-w-[540px]">
         We&apos;ll fire a real draft against this address so you can see what your customers will

@@ -131,7 +131,7 @@ export function Step3Kb() {
         Step 03 / 08 — Knowledge base
       </Eyebrow>
       <h2 className="font-serif font-black text-[42px] leading-none tracking-tight mt-3 mb-3 font-fraunces-display">
-        Feed it your <em className="font-fraunces-display-soft italic text-orange">house style</em>.
+        Feed it your <em className="font-fraunces-display-soft italic text-orange">house style.</em>
       </h2>
       <p className="text-charcoal-soft text-base mb-12 max-w-[540px]">
         Drop in PDFs, URLs, or pasted notes. The AI cites these when it writes — never invents what

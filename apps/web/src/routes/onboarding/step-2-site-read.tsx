@@ -86,7 +86,7 @@ export function Step2SiteRead() {
         Step 02 / 08 — Site read
       </Eyebrow>
       <h2 className="font-serif font-black text-[42px] leading-none tracking-tight mt-3 mb-3 font-fraunces-display">
-        Tell us where to <em className="font-fraunces-display-soft italic text-orange">look</em>.
+        Tell us where to <em className="font-fraunces-display-soft italic text-orange">look.</em>
       </h2>
       <p className="text-charcoal-soft text-base mb-12 max-w-[540px]">
         We&apos;ll skim your homepage and pricing to ground the AI in your real positioning. You can

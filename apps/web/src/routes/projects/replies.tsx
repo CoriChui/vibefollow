@@ -147,11 +147,11 @@ export function Replies() {
           <>
             {total > 0 ? (
               <>
-                {total} {total === 1 ? 'reply' : 'replies'} in the <em>thread</em>.
+                {total} {total === 1 ? 'reply' : 'replies'} in the <em>thread.</em>
               </>
             ) : (
               <>
-                Inbox is <em>quiet</em>.
+                Inbox is <em>quiet.</em>
               </>
             )}
           </>

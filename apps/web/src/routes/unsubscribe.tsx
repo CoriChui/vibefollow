@@ -57,7 +57,7 @@ export function Unsubscribe() {
         {state.status === 'submitting' && (
           <>
             <h1 className="font-serif font-black text-[44px] leading-none tracking-tight mt-3 mb-3 font-fraunces-display">
-              One <em className="font-fraunces-display-soft italic text-orange">moment</em>.
+              One <em className="font-fraunces-display-soft italic text-orange">moment.</em>
             </h1>
             <p className="text-charcoal-soft text-base" role="status">
               Processing your unsubscribe…
@@ -69,7 +69,7 @@ export function Unsubscribe() {
           <>
             <h1 className="font-serif font-black text-[44px] leading-none tracking-tight mt-3 mb-3 font-fraunces-display">
               You&apos;re{' '}
-              <em className="font-fraunces-display-soft italic text-orange">off the list</em>.
+              <em className="font-fraunces-display-soft italic text-orange">off the list.</em>
             </h1>
             <p className="text-charcoal-soft text-base">
               <span className="font-medium text-charcoal">{state.email}</span> will no longer
@@ -82,7 +82,7 @@ export function Unsubscribe() {
           <>
             <h1 className="font-serif font-black text-[44px] leading-none tracking-tight mt-3 mb-3 font-fraunces-display">
               Something went{' '}
-              <em className="font-fraunces-display-soft italic text-orange">wrong</em>.
+              <em className="font-fraunces-display-soft italic text-orange">wrong.</em>
             </h1>
             <p className="text-rust text-base mb-6" role="alert">
               {state.message}

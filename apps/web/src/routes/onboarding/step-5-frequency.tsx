@@ -72,7 +72,7 @@ export function Step5Frequency() {
         Step 05 / 08 — Sending cadence
       </Eyebrow>
       <h2 className="font-serif font-black text-[42px] leading-none tracking-tight mt-3 mb-3 font-fraunces-display">
-        Pick your <em className="font-fraunces-display-soft italic text-orange">tempo</em>.
+        Pick your <em className="font-fraunces-display-soft italic text-orange">tempo.</em>
       </h2>
       <p className="text-charcoal-soft text-base mb-12 max-w-[540px]">
         How chatty should your AI Revenue Manager be? You can change this any time. We respect quiet

@@ -52,7 +52,7 @@ export function Register() {
         </Eyebrow>
 
         <h1 className="font-serif font-black text-[44px] leading-none tracking-tight mt-3 mb-3 font-fraunces-display">
-          Make a new <em className="font-fraunces-display-soft italic text-orange">workspace</em>.
+          Make a new <em className="font-fraunces-display-soft italic text-orange">workspace.</em>
         </h1>
 
         <p className="text-charcoal-soft text-base mb-8">

@@ -96,7 +96,7 @@ export function Step1Project() {
         Step 01 / 08 — Project
       </Eyebrow>
       <h2 className="font-serif font-black text-[42px] leading-none tracking-tight mt-3 mb-3 font-fraunces-display">
-        What are we sending <em className="font-fraunces-display-soft italic text-orange">for</em>?
+        What are we sending <em className="font-fraunces-display-soft italic text-orange">for?</em>
       </h2>
       <p className="text-charcoal-soft text-base mb-12 max-w-[540px]">
         We&apos;ll personalize every email with this — make it the name your customers already know.

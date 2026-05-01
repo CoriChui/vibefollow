@@ -477,11 +477,11 @@ export function Queue() {
           <>
             {pendingCount > 0 ? (
               <>
-                {pendingCount} draft{pendingCount !== 1 ? 's' : ''} waiting on <em>your nod</em>.
+                {pendingCount} draft{pendingCount !== 1 ? 's' : ''} waiting on <em>your nod.</em>
               </>
             ) : (
               <>
-                Queue is <em>clear</em>.
+                Queue is <em>clear.</em>
               </>
             )}
           </>

@@ -69,7 +69,7 @@ export function Step7ApiKey() {
         </Eyebrow>
         <h2 className="font-serif font-black text-[42px] leading-none tracking-tight mt-3 mb-3 font-fraunces-display">
           Wire it into your{' '}
-          <em className="font-fraunces-display-soft italic text-orange">backend</em>.
+          <em className="font-fraunces-display-soft italic text-orange">backend.</em>
         </h2>
         <p className="text-charcoal-soft text-base">Issuing your API key…</p>
       </div>
@@ -84,7 +84,7 @@ export function Step7ApiKey() {
         </Eyebrow>
         <h2 className="font-serif font-black text-[42px] leading-none tracking-tight mt-3 mb-3 font-fraunces-display">
           Wire it into your{' '}
-          <em className="font-fraunces-display-soft italic text-orange">backend</em>.
+          <em className="font-fraunces-display-soft italic text-orange">backend.</em>
         </h2>
         <p className="text-sm text-rust" role="alert">
           {error}
@@ -101,7 +101,7 @@ export function Step7ApiKey() {
         </Eyebrow>
         <h2 className="font-serif font-black text-[42px] leading-none tracking-tight mt-3 mb-3 font-fraunces-display">
           Wire it into your{' '}
-          <em className="font-fraunces-display-soft italic text-orange">backend</em>.
+          <em className="font-fraunces-display-soft italic text-orange">backend.</em>
         </h2>
         <p className="text-charcoal-soft text-base">
           Your API key was issued. Proceeding to the final step…

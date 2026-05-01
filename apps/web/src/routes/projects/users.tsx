@@ -95,11 +95,11 @@ export function Users() {
           <>
             {total > 0 ? (
               <>
-                {total.toLocaleString()} users in the <em>pipeline</em>.
+                {total.toLocaleString()} users in the <em>pipeline.</em>
               </>
             ) : (
               <>
-                No users <em>yet</em>.
+                No users <em>yet.</em>
               </>
             )}
           </>

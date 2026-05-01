@@ -55,7 +55,7 @@ function toneHeadline(tone: Reply['tone']): React.ReactNode {
     );
   return (
     <>
-      Neutral <em>response</em>.
+      Neutral <em>response.</em>
     </>
   );
 }

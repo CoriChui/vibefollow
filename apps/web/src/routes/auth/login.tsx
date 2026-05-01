@@ -56,7 +56,7 @@ export function Login() {
         </Eyebrow>
 
         <h1 className="font-serif font-black text-[44px] leading-none tracking-tight mt-3 mb-3 font-fraunces-display">
-          Welcome <em className="font-fraunces-display-soft italic text-orange">back</em>.
+          Welcome <em className="font-fraunces-display-soft italic text-orange">back.</em>
         </h1>
 
         <p className="text-charcoal-soft text-base mb-8">Pick up where you left off.</p>

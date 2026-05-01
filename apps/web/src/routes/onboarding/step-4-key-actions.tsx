@@ -113,7 +113,7 @@ export function Step4KeyActions() {
         Step 04 / 08 — Key actions
       </Eyebrow>
       <h2 className="font-serif font-black text-[42px] leading-none tracking-tight mt-3 mb-3 font-fraunces-display">
-        Which moves <em className="font-fraunces-display-soft italic text-orange">matter</em>?
+        Which moves <em className="font-fraunces-display-soft italic text-orange">matter?</em>
       </h2>
       <p className="text-charcoal-soft text-base mb-12 max-w-[540px]">
         Pick the 3–5 actions that signal a user is converting. We&apos;ll build the lifecycle around
