@@ -4,6 +4,7 @@ import { createKeyAction, listKeyActions } from '@/lib/onboarding-client';
 import { useWizardState } from '@/lib/use-wizard-state';
 import { Eyebrow } from '@/components/ui/eyebrow';
 import { Button } from '@/components/ui/button';
+import { Input } from '@/components/ui/input';
 import { StepDots } from './_wizard-shell';
 
 const ACTIVE_PROJECT_KEY = 'arm.activeProjectId';
@@ -201,13 +202,12 @@ export function Step4KeyActions() {
                     >
                       Description (optional)
                     </label>
-                    <input
+                    <Input
                       id={`description-${index}`}
                       type="text"
                       value={row.description}
                       onChange={(e) => handleRowChange(index, 'description', e.target.value)}
                       placeholder="What does this event mean?"
-                      className="block w-full rounded-card border border-charcoal px-3 py-1.5 text-sm bg-paper focus:outline-none focus:ring-1 focus:ring-orange"
                       aria-label={`Description for action ${index + 1}`}
                     />
                   </div>

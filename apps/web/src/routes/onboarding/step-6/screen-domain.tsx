@@ -3,6 +3,7 @@ import { register } from '@/lib/email-domain-client';
 import type { EmailDomain } from '@/lib/email-domain-client';
 import { Eyebrow } from '@/components/ui/eyebrow';
 import { Button } from '@/components/ui/button';
+import { Input } from '@/components/ui/input';
 import { StepDots } from '../_wizard-shell';
 
 const FQDN_REGEX = /^([a-z0-9]([a-z0-9-]*[a-z0-9])?\.)+[a-z]{2,}$/i;
@@ -82,7 +83,7 @@ export function ScreenDomain({ projectId, onSuccess, onAlreadyRegistered }: Prop
           <label htmlFor="sending-domain" className="block text-sm font-medium text-charcoal mb-1">
             Sending domain
           </label>
-          <input
+          <Input
             id="sending-domain"
             type="text"
             value={domain}
@@ -91,7 +92,6 @@ export function ScreenDomain({ projectId, onSuccess, onAlreadyRegistered }: Prop
               if (validationError) validate(e.target.value);
             }}
             placeholder="acme.io"
-            className="block w-full rounded-card border border-charcoal px-3 py-2 text-sm bg-paper focus:outline-none focus:ring-1 focus:ring-orange"
             aria-label="Sending domain"
             aria-describedby={validationError ? 'domain-error' : undefined}
             autoComplete="off"

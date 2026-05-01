@@ -26,6 +26,7 @@ import {
 } from '@/components/ui/dropdown-menu';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
+import { Select } from '@/components/ui/select';
 import { Textarea } from '@/components/ui/textarea';
 import { SectionHead } from '@/components/ui/section-head';
 import { EmptyCard } from '@/components/ui/empty-card';
@@ -285,11 +286,10 @@ function DraftActions({ draft, onUpdate }: { draft: Draft; onUpdate: (updated: D
           </DialogHeader>
           <div className="py-2 space-y-2">
             <Label htmlFor={`postpone-hours-${draft.id}`}>Delay by</Label>
-            <select
+            <Select
               id={`postpone-hours-${draft.id}`}
               value={postponeHours}
               onChange={(e) => setPostponeHours(Number(e.target.value) as 1 | 2 | 3 | 4 | 8 | 24)}
-              className="flex h-9 w-full rounded-card border-[1.5px] border-charcoal bg-cream px-3 py-1 text-sm focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-orange"
               aria-label="Hours to postpone"
             >
               {([1, 2, 3, 4, 8, 24] as const).map((h) => (
@@ -297,7 +297,7 @@ function DraftActions({ draft, onUpdate }: { draft: Draft; onUpdate: (updated: D
                   {h} hour{h !== 1 ? 's' : ''}
                 </option>
               ))}
-            </select>
+            </Select>
           </div>
           <DialogFooter>
             <Button variant="outline" onClick={() => setPostponeOpen(false)} disabled={loading}>

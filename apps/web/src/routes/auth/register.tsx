@@ -3,6 +3,7 @@ import { Link, useNavigate } from 'react-router';
 import { useAuth } from '../../lib/auth-context';
 import { Card } from '../../components/ui/card';
 import { Button } from '../../components/ui/button';
+import { Input } from '../../components/ui/input';
 import { Eyebrow } from '../../components/ui/eyebrow';
 import { AtomMark } from '../../components/icons/atom-mark';
 import { Starburst } from '../../components/icons/starburst';
@@ -68,13 +69,12 @@ export function Register() {
             <label htmlFor="name" className="block text-sm font-medium text-charcoal mb-1.5">
               Name <span className="text-charcoal-soft">(optional)</span>
             </label>
-            <input
+            <Input
               id="name"
               type="text"
               autoComplete="name"
               value={name}
               onChange={(e) => setName(e.target.value)}
-              className="block w-full rounded-card border-[1.5px] border-charcoal bg-paper px-3 py-2 text-sm focus:border-orange focus:outline-none focus:ring-1 focus:ring-orange"
             />
           </div>
 
@@ -82,14 +82,13 @@ export function Register() {
             <label htmlFor="email" className="block text-sm font-medium text-charcoal mb-1.5">
               Email
             </label>
-            <input
+            <Input
               id="email"
               type="email"
               autoComplete="email"
               required
               value={email}
               onChange={(e) => setEmail(e.target.value)}
-              className="block w-full rounded-card border-[1.5px] border-charcoal bg-paper px-3 py-2 text-sm focus:border-orange focus:outline-none focus:ring-1 focus:ring-orange"
             />
           </div>
 
@@ -97,14 +96,13 @@ export function Register() {
             <label htmlFor="password" className="block text-sm font-medium text-charcoal mb-1.5">
               Password
             </label>
-            <input
+            <Input
               id="password"
               type="password"
               autoComplete="new-password"
               required
               value={password}
               onChange={(e) => setPassword(e.target.value)}
-              className="block w-full rounded-card border-[1.5px] border-charcoal bg-paper px-3 py-2 text-sm focus:border-orange focus:outline-none focus:ring-1 focus:ring-orange"
             />
           </div>
 

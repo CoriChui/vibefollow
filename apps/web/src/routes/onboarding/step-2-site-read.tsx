@@ -4,6 +4,7 @@ import { autoImportProductFacts } from '@/lib/onboarding-client';
 import { useWizardState } from '@/lib/use-wizard-state';
 import { Eyebrow } from '@/components/ui/eyebrow';
 import { Button } from '@/components/ui/button';
+import { Input } from '@/components/ui/input';
 import { StepDots } from './_wizard-shell';
 
 const ACTIVE_PROJECT_KEY = 'arm.activeProjectId';
@@ -67,14 +68,13 @@ export function Step2SiteRead() {
           <label htmlFor="homepage-url" className="block text-sm font-medium text-charcoal mb-1">
             Homepage URL
           </label>
-          <input
+          <Input
             id="homepage-url"
             type="url"
             required
             value={url}
             onChange={(e) => setUrl(e.target.value)}
             placeholder="https://yourproduct.com"
-            className="block w-full rounded-card border border-charcoal px-3 py-2 text-sm bg-paper focus:outline-none focus:ring-1 focus:ring-orange"
             aria-label="Homepage URL"
           />
         </div>

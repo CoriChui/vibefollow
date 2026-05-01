@@ -5,6 +5,8 @@ import type { ProductFacts } from '@/lib/onboarding-client';
 import { useWizardState } from '@/lib/use-wizard-state';
 import { Eyebrow } from '@/components/ui/eyebrow';
 import { Button } from '@/components/ui/button';
+import { Input } from '@/components/ui/input';
+import { Textarea } from '@/components/ui/textarea';
 import { StepDots } from './_wizard-shell';
 
 const ACTIVE_PROJECT_KEY = 'arm.activeProjectId';
@@ -148,12 +150,11 @@ export function Step3Kb() {
             <label htmlFor="product-name" className="block text-sm font-medium text-charcoal mb-1">
               Product name
             </label>
-            <input
+            <Input
               id="product-name"
               type="text"
               value={facts.product_name}
               onChange={(e) => handleFactChange('product_name', e.target.value)}
-              className="block w-full rounded-card border border-charcoal px-3 py-2 text-sm bg-paper focus:outline-none focus:ring-1 focus:ring-orange"
               aria-label="Product name"
             />
           </div>
@@ -162,12 +163,11 @@ export function Step3Kb() {
             <label htmlFor="value-prop" className="block text-sm font-medium text-charcoal mb-1">
               Value proposition
             </label>
-            <textarea
+            <Textarea
               id="value-prop"
               rows={3}
               value={facts.value_prop}
               onChange={(e) => handleFactChange('value_prop', e.target.value)}
-              className="block w-full rounded-card border border-charcoal px-3 py-2 text-sm bg-paper focus:outline-none focus:ring-1 focus:ring-orange"
               aria-label="Value proposition"
             />
           </div>
@@ -179,12 +179,11 @@ export function Step3Kb() {
                 (one per line: Name: Price — Summary)
               </span>
             </label>
-            <textarea
+            <Textarea
               id="tariffs"
               rows={3}
               value={tariffsText}
               onChange={(e) => setTariffsText(e.target.value)}
-              className="block w-full rounded-card border border-charcoal px-3 py-2 text-sm bg-paper focus:outline-none focus:ring-1 focus:ring-orange"
               aria-label="Pricing / plans"
               placeholder={'Starter: $9/mo — Core features&#10;Pro: $29/mo — Unlimited usage'}
             />
@@ -195,12 +194,11 @@ export function Step3Kb() {
               Key features{' '}
               <span className="font-normal text-charcoal-soft">(one per line: Name — Summary)</span>
             </label>
-            <textarea
+            <Textarea
               id="features"
               rows={3}
               value={featuresText}
               onChange={(e) => setFeaturesText(e.target.value)}
-              className="block w-full rounded-card border border-charcoal px-3 py-2 text-sm bg-paper focus:outline-none focus:ring-1 focus:ring-orange"
               aria-label="Key features"
               placeholder={
                 'AI emails — Personalized lifecycle emails&#10;Analytics — Engagement dashboard'
@@ -216,13 +214,13 @@ export function Step3Kb() {
             Add documentation pages or blog posts for richer context.
           </p>
           <div className="flex gap-2">
-            <input
+            <Input
               id="kb-url"
               type="url"
               value={kbUrl}
               onChange={(e) => setKbUrl(e.target.value)}
               placeholder="https://docs.yourproduct.com/guide"
-              className="flex-1 rounded-card border border-charcoal px-3 py-2 text-sm bg-paper focus:outline-none focus:ring-1 focus:ring-orange"
+              className="flex-1"
               aria-label="Knowledge base source URL"
             />
             <Button

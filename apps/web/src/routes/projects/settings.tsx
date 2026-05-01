@@ -723,143 +723,143 @@ export function Settings() {
           className="space-y-8"
           aria-label="Settings form"
         >
-        {/* Auto-send toggle */}
-        <SettingsSection eyebrow="Sending" title="Auto-send">
-          <div className="flex items-center gap-3">
-            <input
-              id="auto-send"
-              type="checkbox"
-              checked={form.autoSendEnabled}
-              onChange={(e) => handleChange('autoSendEnabled', e.target.checked)}
-              className="h-4 w-4 rounded border-charcoal accent-orange focus:ring-orange"
-              aria-label="Auto-send enabled"
-            />
-            <Label htmlFor="auto-send" className="text-sm font-medium text-charcoal">
-              Enable auto-send
-            </Label>
-          </div>
-          <p className="text-[13px] text-charcoal-soft">
-            When enabled, approved drafts are sent automatically before the deadline.
-          </p>
-        </SettingsSection>
-
-        {/* Frequency preset */}
-        <SettingsSection eyebrow="Frequency" title="Email frequency">
-          <div className="space-y-3">
-            {FREQUENCY_PRESETS.map((preset) => (
-              <label
-                key={preset.value}
-                className="flex items-start gap-3 cursor-pointer"
-                aria-label={`Frequency preset: ${preset.label}`}
-              >
-                <input
-                  type="radio"
-                  name="frequencyPreset"
-                  value={preset.value}
-                  checked={form.frequencyPreset === preset.value}
-                  onChange={() => handleChange('frequencyPreset', preset.value)}
-                  className="mt-0.5 h-4 w-4 accent-orange border-charcoal focus:ring-orange"
-                />
-                <div>
-                  <p className="text-sm font-medium text-charcoal">{preset.label}</p>
-                  <p className="text-[13px] text-charcoal-soft">{preset.description}</p>
-                </div>
-              </label>
-            ))}
-          </div>
-        </SettingsSection>
-
-        {/* Deadline and quiet hours */}
-        <SettingsSection eyebrow="Timing" title="Timing">
-          <div>
-            <Label
-              htmlFor="deadline-hours"
-              className="text-[11px] font-mono uppercase tracking-[0.1em] text-charcoal-soft"
-            >
-              Deadline (hours)
-            </Label>
-            <Input
-              id="deadline-hours"
-              type="number"
-              min={1}
-              max={72}
-              value={form.deadlineHours}
-              onChange={(e) => handleChange('deadlineHours', Number(e.target.value))}
-              className="mt-1.5 w-32 font-mono"
-              aria-label="Deadline hours"
-            />
-            <p className="mt-1 text-[11px] font-mono text-charcoal-soft">
-              Hours before a pending draft expires (1–72).
+          {/* Auto-send toggle */}
+          <SettingsSection eyebrow="Sending" title="Auto-send">
+            <div className="flex items-center gap-3">
+              <input
+                id="auto-send"
+                type="checkbox"
+                checked={form.autoSendEnabled}
+                onChange={(e) => handleChange('autoSendEnabled', e.target.checked)}
+                className="h-4 w-4 rounded border-charcoal accent-orange focus:ring-orange"
+                aria-label="Auto-send enabled"
+              />
+              <Label htmlFor="auto-send" className="text-sm font-medium text-charcoal">
+                Enable auto-send
+              </Label>
+            </div>
+            <p className="text-[13px] text-charcoal-soft">
+              When enabled, approved drafts are sent automatically before the deadline.
             </p>
-          </div>
+          </SettingsSection>
 
-          <div className="flex gap-4">
+          {/* Frequency preset */}
+          <SettingsSection eyebrow="Frequency" title="Email frequency">
+            <div className="space-y-3">
+              {FREQUENCY_PRESETS.map((preset) => (
+                <label
+                  key={preset.value}
+                  className="flex items-start gap-3 cursor-pointer"
+                  aria-label={`Frequency preset: ${preset.label}`}
+                >
+                  <input
+                    type="radio"
+                    name="frequencyPreset"
+                    value={preset.value}
+                    checked={form.frequencyPreset === preset.value}
+                    onChange={() => handleChange('frequencyPreset', preset.value)}
+                    className="mt-0.5 h-4 w-4 accent-orange border-charcoal focus:ring-orange"
+                  />
+                  <div>
+                    <p className="text-sm font-medium text-charcoal">{preset.label}</p>
+                    <p className="text-[13px] text-charcoal-soft">{preset.description}</p>
+                  </div>
+                </label>
+              ))}
+            </div>
+          </SettingsSection>
+
+          {/* Deadline and quiet hours */}
+          <SettingsSection eyebrow="Timing" title="Timing">
             <div>
               <Label
-                htmlFor="quiet-start"
+                htmlFor="deadline-hours"
                 className="text-[11px] font-mono uppercase tracking-[0.1em] text-charcoal-soft"
               >
-                Quiet hours start
+                Deadline (hours)
               </Label>
               <Input
-                id="quiet-start"
+                id="deadline-hours"
                 type="number"
-                min={0}
-                max={23}
-                value={form.quietHoursStart}
-                onChange={(e) => handleChange('quietHoursStart', Number(e.target.value))}
-                className="mt-1.5 w-24 font-mono"
-                aria-label="Quiet hours start"
+                min={1}
+                max={72}
+                value={form.deadlineHours}
+                onChange={(e) => handleChange('deadlineHours', Number(e.target.value))}
+                className="mt-1.5 w-32 font-mono"
+                aria-label="Deadline hours"
               />
+              <p className="mt-1 text-[11px] font-mono text-charcoal-soft">
+                Hours before a pending draft expires (1–72).
+              </p>
             </div>
+
+            <div className="flex gap-4">
+              <div>
+                <Label
+                  htmlFor="quiet-start"
+                  className="text-[11px] font-mono uppercase tracking-[0.1em] text-charcoal-soft"
+                >
+                  Quiet hours start
+                </Label>
+                <Input
+                  id="quiet-start"
+                  type="number"
+                  min={0}
+                  max={23}
+                  value={form.quietHoursStart}
+                  onChange={(e) => handleChange('quietHoursStart', Number(e.target.value))}
+                  className="mt-1.5 w-24 font-mono"
+                  aria-label="Quiet hours start"
+                />
+              </div>
+              <div>
+                <Label
+                  htmlFor="quiet-end"
+                  className="text-[11px] font-mono uppercase tracking-[0.1em] text-charcoal-soft"
+                >
+                  Quiet hours end
+                </Label>
+                <Input
+                  id="quiet-end"
+                  type="number"
+                  min={0}
+                  max={23}
+                  value={form.quietHoursEnd}
+                  onChange={(e) => handleChange('quietHoursEnd', Number(e.target.value))}
+                  className="mt-1.5 w-24 font-mono"
+                  aria-label="Quiet hours end"
+                />
+              </div>
+            </div>
+            <p className="text-[11px] font-mono text-charcoal-soft">
+              Emails will not be sent during this window (in the project timezone).
+            </p>
+          </SettingsSection>
+
+          {/* Reply-to */}
+          <SettingsSection
+            eyebrow="Reply-to"
+            title="Reply-to address"
+            description="Where replies should land. Leave blank to use your sending domain."
+          >
             <div>
               <Label
-                htmlFor="quiet-end"
+                htmlFor="reply-to"
                 className="text-[11px] font-mono uppercase tracking-[0.1em] text-charcoal-soft"
               >
-                Quiet hours end
+                Reply-to
               </Label>
               <Input
-                id="quiet-end"
-                type="number"
-                min={0}
-                max={23}
-                value={form.quietHoursEnd}
-                onChange={(e) => handleChange('quietHoursEnd', Number(e.target.value))}
-                className="mt-1.5 w-24 font-mono"
-                aria-label="Quiet hours end"
+                id="reply-to"
+                type="email"
+                value={form.replyTo}
+                onChange={(e) => handleChange('replyTo', e.target.value)}
+                placeholder="support@yourdomain.com"
+                className="mt-1.5"
+                aria-label="Reply-to address"
               />
             </div>
-          </div>
-          <p className="text-[11px] font-mono text-charcoal-soft">
-            Emails will not be sent during this window (in the project timezone).
-          </p>
-        </SettingsSection>
-
-        {/* Reply-to */}
-        <SettingsSection
-          eyebrow="Reply-to"
-          title="Reply-to address"
-          description="Where replies should land. Leave blank to use your sending domain."
-        >
-          <div>
-            <Label
-              htmlFor="reply-to"
-              className="text-[11px] font-mono uppercase tracking-[0.1em] text-charcoal-soft"
-            >
-              Reply-to
-            </Label>
-            <Input
-              id="reply-to"
-              type="email"
-              value={form.replyTo}
-              onChange={(e) => handleChange('replyTo', e.target.value)}
-              placeholder="support@yourdomain.com"
-              className="mt-1.5"
-              aria-label="Reply-to address"
-            />
-          </div>
-        </SettingsSection>
+          </SettingsSection>
 
           {/* Submit */}
           <div className="flex items-center gap-4 pt-2">
