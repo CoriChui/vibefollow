@@ -52,11 +52,11 @@ integration_map: []
 research_skipped: true
 branch_point: '627752b08a420233120b01f126568ba90c57dd93'
 previous_failure: null
-status: in_progress
+status: verifying
 created_at: '2026-05-01T11:29:01Z'
 started_at: '2026-05-01T11:32:00Z'
 completed_at: null
-updated_at: '2026-05-01T11:35:00Z'
+updated_at: '2026-05-01T12:18:00Z'
 bypass_reason: null
 bypass_from_status: null
 run_failure_count: 0
@@ -70,8 +70,13 @@ test_commands:
   - 'pnpm --filter @ai-revenue-manager/web test'
 tasks:
   total: 5
-  completed: 0
-  completed_ids: []
+  completed: 5
+  completed_ids:
+    - 'tokens-and-fonts@d0a1084'
+    - 'ui-primitives-and-shell@2ea551e'
+    - 'onboarding-flow@60803ae'
+    - 'projects-pages@7438610'
+    - 'auth-misc-and-tests@80f55c2'
   current: null
 intent_qa:
   - question: 'How wide should this redesign reach across the app?'
