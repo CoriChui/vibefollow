@@ -1,25 +1,44 @@
 import { useState } from 'react';
-import { Link, useNavigate } from 'react-router';
+import { useNavigate } from 'react-router';
 import { updateSettings, type FrequencyPreset } from '@/lib/settings-client';
 import { useWizardState } from '@/lib/use-wizard-state';
+import { Eyebrow } from '@/components/ui/eyebrow';
+import { Button } from '@/components/ui/button';
+import { FreqCard } from '@/components/ui/freq-card';
+import { StepDots } from './_wizard-shell';
 
 const ACTIVE_PROJECT_KEY = 'arm.activeProjectId';
 
-const FREQUENCY_PRESETS: Array<{ value: FrequencyPreset; label: string; description: string }> = [
+const FREQUENCY_PRESETS: Array<{
+  value: FrequencyPreset;
+  name: string;
+  frequency: string;
+  meta: string;
+  description: string;
+}> = [
   {
     value: 'conservative',
-    label: 'Conservative',
-    description: 'Fewer emails, lower risk of unsubscribes.',
+    name: 'Conservative',
+    frequency: '≤ 1 email / week',
+    meta: 'per user · 3-day min gap',
+    description:
+      'Best for low-volume, high-touch B2B. Only the highest-confidence drafts ship; the rest queue for your approval.',
   },
   {
     value: 'balanced',
-    label: 'Balanced',
-    description: 'Default cadence for most SaaS products.',
+    name: 'Balanced',
+    frequency: '≤ 2 emails / week',
+    meta: 'per user · 36-hour min gap',
+    description:
+      'Recommended starting point. Confidence threshold 0.70. Throttles to 20 sends/hour project-wide, prioritized by engagement.',
   },
   {
     value: 'aggressive',
-    label: 'Aggressive',
-    description: 'More frequent follow-ups, higher engagement.',
+    name: 'Aggressive',
+    frequency: '≤ 4 emails / week',
+    meta: 'per user · 12-hour min gap',
+    description:
+      'For PLG products where speed of nurture matters more than perfect tone. Confidence threshold drops to 0.55.',
   },
 ];
 
@@ -48,60 +67,57 @@ export function Step5Frequency() {
   }
 
   return (
-    <div className="space-y-6">
-      <div>
-        <h1 className="text-2xl font-semibold text-gray-900">Email frequency</h1>
-        <p className="mt-1 text-sm text-gray-500">
-          Choose how often the AI Revenue Manager will send lifecycle emails.
-        </p>
-      </div>
+    <div>
+      <Eyebrow tone="rust" prefix="arrow" className="mb-3">
+        Step 05 / 08 — Sending cadence
+      </Eyebrow>
+      <h2 className="font-serif font-black text-[42px] leading-none tracking-tight mt-3 mb-3 font-fraunces-display">
+        Pick your <em className="font-fraunces-display-soft italic text-orange">tempo</em>.
+      </h2>
+      <p className="text-charcoal-soft text-base mb-12 max-w-[540px]">
+        How chatty should your AI Revenue Manager be? You can change this any time. We respect quiet
+        hours and per-user fatigue limits regardless.
+      </p>
 
       <form
         onSubmit={(e) => {
           void handleSubmit(e);
         }}
-        className="space-y-4"
         aria-label="Frequency form"
       >
-        <div className="bg-white rounded-lg border border-gray-200 p-6 space-y-3">
+        {/* 3-column grid, collapses to stacked on mobile */}
+        <div className="grid grid-cols-1 sm:grid-cols-3 gap-4 mb-6">
           {FREQUENCY_PRESETS.map((p) => (
-            <label key={p.value} className="flex items-start gap-3 cursor-pointer">
-              <input
-                type="radio"
-                name="frequencyPreset"
-                value={p.value}
-                checked={preset === p.value}
-                onChange={() => setPreset(p.value)}
-                className="mt-0.5 h-4 w-4 text-blue-600 border-gray-300 focus:ring-blue-500"
-                aria-label={`Frequency preset: ${p.label}`}
-              />
-              <div>
-                <p className="text-sm font-medium text-gray-900">{p.label}</p>
-                <p className="text-sm text-gray-500">{p.description}</p>
-              </div>
-            </label>
+            <FreqCard
+              key={p.value}
+              name={p.name}
+              frequency={p.frequency}
+              meta={p.meta}
+              description={p.description}
+              selected={preset === p.value}
+              onClick={() => setPreset(p.value)}
+              aria-label={`Frequency preset: ${p.name}`}
+            />
           ))}
         </div>
 
         {error && (
-          <p className="text-sm text-red-600" role="alert">
+          <p className="text-sm text-rust" role="alert">
             {error}
           </p>
         )}
 
-        <div className="flex items-center justify-between">
-          <Link to="/onboarding/key-actions" className="text-sm text-gray-400 hover:text-gray-600">
-            ← Back
-          </Link>
-          <button
+        <footer className="flex justify-between items-center pt-6 mt-8 border-t-[1.5px] border-line">
+          <StepDots current={5} total={8} />
+          <Button
+            variant="orange"
             type="submit"
             disabled={submitting}
-            className="rounded-md bg-blue-600 px-4 py-2 text-sm font-medium text-white hover:bg-blue-700 focus:outline-none focus:ring-2 focus:ring-blue-500 focus:ring-offset-2 disabled:opacity-50"
             aria-label="Save frequency and continue"
           >
-            {submitting ? 'Saving…' : 'Save & continue'}
-          </button>
-        </div>
+            {submitting ? 'Saving…' : 'Save & continue →'}
+          </Button>
+        </footer>
       </form>
     </div>
   );

@@ -2,6 +2,9 @@ import { useState } from 'react';
 import { useNavigate } from 'react-router';
 import { createProject } from '@/lib/auth-client';
 import { useWizardState } from '@/lib/use-wizard-state';
+import { Eyebrow } from '@/components/ui/eyebrow';
+import { Button } from '@/components/ui/button';
+import { StepDots } from './_wizard-shell';
 
 const ACTIVE_PROJECT_KEY = 'arm.activeProjectId';
 
@@ -16,9 +19,6 @@ const TIMEZONES: string[] = (() => {
 export function Step1Project() {
   const navigate = useNavigate();
 
-  // If the founder already created a project earlier in this onboarding pass and is
-  // navigating back, ACTIVE_PROJECT_KEY is set. We use that project's scratch to
-  // pre-populate the form. Otherwise we use the temp scratch under '__new__'.
   const TEMP_PROJECT_ID = '__new__';
   const existingProjectId = localStorage.getItem(ACTIVE_PROJECT_KEY) ?? '';
   const scratchKey = existingProjectId || TEMP_PROJECT_ID;
@@ -36,8 +36,6 @@ export function Step1Project() {
     setSubmitting(true);
 
     try {
-      // If a project already exists for this onboarding pass, skip the create — just
-      // navigate forward. Editing the project name post-creation belongs in Settings.
       if (existingProjectId) {
         setStep(1);
         await navigate('/onboarding/site-read');
@@ -46,10 +44,8 @@ export function Step1Project() {
 
       const project = await createProject({ name: name.trim(), timezone });
 
-      // Store the new project as active
       localStorage.setItem(ACTIVE_PROJECT_KEY, project.id);
 
-      // Persist scratch state under the real project ID
       const rawKey = `arm.onboarding.${project.id}`;
       const initial = {
         highestStep: 1,
@@ -57,7 +53,6 @@ export function Step1Project() {
       };
       localStorage.setItem(rawKey, JSON.stringify(initial));
 
-      // Also patch the temp scratch for any consumers that read it
       patchScratch({ projectName: project.name, projectTimezone: project.timezone });
       setStep(1);
 
@@ -70,23 +65,26 @@ export function Step1Project() {
   }
 
   return (
-    <div className="space-y-6">
-      <div>
-        <h1 className="text-2xl font-semibold text-gray-900">Create your project</h1>
-        <p className="mt-1 text-sm text-gray-500">
-          Give your project a name and set the timezone for email scheduling.
-        </p>
-      </div>
+    <div>
+      <Eyebrow tone="rust" prefix="arrow" className="mb-3">
+        Step 01 / 08 — Project
+      </Eyebrow>
+      <h2 className="font-serif font-black text-[42px] leading-none tracking-tight mt-3 mb-3 font-fraunces-display">
+        What are we sending <em className="font-fraunces-display-soft italic text-orange">for</em>?
+      </h2>
+      <p className="text-charcoal-soft text-base mb-12 max-w-[540px]">
+        We&apos;ll personalize every email with this — make it the name your customers already know.
+      </p>
 
       <form
         onSubmit={(e) => {
           void handleSubmit(e);
         }}
-        className="bg-white rounded-lg border border-gray-200 p-6 space-y-4"
+        className="space-y-4"
         aria-label="Create project form"
       >
         <div>
-          <label htmlFor="project-name" className="block text-sm font-medium text-gray-700">
+          <label htmlFor="project-name" className="block text-sm font-medium text-charcoal mb-1">
             Project name
           </label>
           <input
@@ -98,17 +96,20 @@ export function Step1Project() {
             placeholder="My SaaS"
             readOnly={!!existingProjectId}
             className={[
-              'mt-1 block w-full rounded-md border px-3 py-2 text-sm focus:outline-none focus:ring-1',
+              'block w-full rounded-card border px-3 py-2 text-sm bg-paper focus:outline-none focus:ring-1 focus:ring-orange',
               existingProjectId
-                ? 'border-gray-200 bg-gray-50 text-gray-600 cursor-not-allowed'
-                : 'border-gray-300 focus:border-blue-500 focus:ring-blue-500',
+                ? 'border-line text-charcoal-soft cursor-not-allowed'
+                : 'border-charcoal',
             ].join(' ')}
             aria-label="Project name"
           />
         </div>
 
         <div>
-          <label htmlFor="project-timezone" className="block text-sm font-medium text-gray-700">
+          <label
+            htmlFor="project-timezone"
+            className="block text-sm font-medium text-charcoal mb-1"
+          >
             Timezone
           </label>
           <select
@@ -117,10 +118,10 @@ export function Step1Project() {
             onChange={(e) => setTimezone(e.target.value)}
             disabled={!!existingProjectId}
             className={[
-              'mt-1 block w-full rounded-md border px-3 py-2 text-sm focus:outline-none focus:ring-1',
+              'block w-full rounded-card border px-3 py-2 text-sm bg-paper focus:outline-none focus:ring-1 focus:ring-orange',
               existingProjectId
-                ? 'border-gray-200 bg-gray-50 text-gray-600 cursor-not-allowed'
-                : 'border-gray-300 focus:border-blue-500 focus:ring-blue-500',
+                ? 'border-line text-charcoal-soft cursor-not-allowed'
+                : 'border-charcoal',
             ].join(' ')}
             aria-label="Project timezone"
           >
@@ -133,25 +134,32 @@ export function Step1Project() {
         </div>
 
         {error && (
-          <p className="text-sm text-red-600" role="alert">
+          <p className="text-sm text-rust" role="alert">
             {error}
           </p>
         )}
 
         {existingProjectId && (
-          <p className="text-xs text-gray-500">
+          <p className="text-xs text-charcoal-soft">
             ✓ Project already created. Edit the name later in Settings.
           </p>
         )}
 
-        <button
-          type="submit"
-          disabled={submitting}
-          className="rounded-md bg-blue-600 px-4 py-2 text-sm font-medium text-white hover:bg-blue-700 focus:outline-none focus:ring-2 focus:ring-blue-500 focus:ring-offset-2 disabled:opacity-50"
-          aria-label="Create project and continue"
-        >
-          {submitting ? 'Creating…' : existingProjectId ? 'Continue' : 'Create project & continue'}
-        </button>
+        <footer className="flex justify-between items-center pt-6 mt-8 border-t-[1.5px] border-line">
+          <StepDots current={1} total={8} />
+          <Button
+            variant="orange"
+            type="submit"
+            disabled={submitting}
+            aria-label="Create project and continue"
+          >
+            {submitting
+              ? 'Creating…'
+              : existingProjectId
+                ? 'Save & continue →'
+                : 'Save & continue →'}
+          </Button>
+        </footer>
       </form>
     </div>
   );

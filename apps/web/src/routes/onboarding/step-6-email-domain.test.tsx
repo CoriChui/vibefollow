@@ -105,7 +105,8 @@ describe('Step6EmailDomain', () => {
     );
 
     expect(screen.getByLabelText('Sending domain')).toBeInTheDocument();
-    expect(screen.queryByText('Add 2 DNS records')).not.toBeInTheDocument();
+    // DNS records are not yet shown on the domain entry screen
+    expect(screen.queryByText('pm._domainkey.acme.io')).not.toBeInTheDocument();
   });
 
   it('advances to DNS screen after successful domain registration', async () => {
@@ -124,7 +125,8 @@ describe('Step6EmailDomain', () => {
     await user.click(screen.getByLabelText('Register domain and continue'));
 
     await waitFor(() => {
-      expect(screen.getByText('Add 2 DNS records')).toBeInTheDocument();
+      // On the DNS screen, the DKIM host record is visible
+      expect(screen.getByText('pm._domainkey.acme.io')).toBeInTheDocument();
     });
   });
 
@@ -177,7 +179,8 @@ describe('Step6EmailDomain', () => {
       for (let i = 0; i < 20; i++) await Promise.resolve();
     });
 
-    expect(screen.getByText('Add 2 DNS records')).toBeInTheDocument();
+    // On the DNS screen, the DKIM host record is visible
+    expect(screen.getByText('pm._domainkey.acme.io')).toBeInTheDocument();
 
     // Trigger the 30s poll tick + drain microtasks for get() to resolve
     await act(async () => {
@@ -185,7 +188,8 @@ describe('Step6EmailDomain', () => {
       for (let i = 0; i < 20; i++) await Promise.resolve();
     });
 
-    expect(screen.getByText('Your domain is verified')).toBeInTheDocument();
+    // The trial/verified screen shows "DNS verified" in the card
+    expect(screen.getByText('DNS verified')).toBeInTheDocument();
   });
 
   it('fetches domain via GET when already registered and advances to dns', async () => {
@@ -208,7 +212,8 @@ describe('Step6EmailDomain', () => {
 
     await waitFor(() => {
       expect(emailDomainClientMock.get).toHaveBeenCalledWith('proj-1');
-      expect(screen.getByText('Add 2 DNS records')).toBeInTheDocument();
+      // After "already registered" path, we land on the DNS screen showing domain records
+      expect(screen.getByText('pm._domainkey.acme.io')).toBeInTheDocument();
     });
   });
 });

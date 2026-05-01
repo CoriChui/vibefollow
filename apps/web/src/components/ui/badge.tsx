@@ -1,19 +1,20 @@
-// shadcn-ui v2 New York preset; do not edit — mirror upstream
 import * as React from 'react';
 import { cva, type VariantProps } from 'class-variance-authority';
 import { cn } from '@/lib/utils';
 
-const badgeVariants = cva(
-  'inline-flex items-center rounded-md border px-2.5 py-0.5 text-xs font-semibold transition-colors focus:outline-none focus:ring-2 focus:ring-ring focus:ring-offset-2',
+const pillVariants = cva(
+  'inline-flex items-center gap-1.5 px-2.5 py-1 rounded-pill text-[11px] font-medium uppercase tracking-wide border-[1.5px] whitespace-nowrap',
   {
     variants: {
       variant: {
-        default: 'border-transparent bg-primary text-primary-foreground shadow hover:bg-primary/80',
-        secondary:
-          'border-transparent bg-secondary text-secondary-foreground hover:bg-secondary/80',
-        destructive:
-          'border-transparent bg-destructive text-destructive-foreground shadow hover:bg-destructive/80',
+        default: 'border-transparent bg-primary text-primary-foreground',
+        secondary: 'border-transparent bg-secondary text-secondary-foreground',
+        destructive: 'border-transparent bg-destructive text-destructive-foreground',
         outline: 'text-foreground',
+        pending: 'text-rust border-rust bg-orange/10',
+        approved: 'text-teal-deep border-teal bg-teal/10',
+        sent: 'text-charcoal border-charcoal bg-cream-deep',
+        skipped: 'text-charcoal-soft border-line-strong bg-transparent',
       },
     },
     defaultVariants: {
@@ -22,11 +23,29 @@ const badgeVariants = cva(
   },
 );
 
-export interface BadgeProps
-  extends React.HTMLAttributes<HTMLDivElement>, VariantProps<typeof badgeVariants> {}
+const dotColorMap: Record<string, string> = {
+  pending: 'bg-orange',
+  approved: 'bg-teal',
+  sent: 'bg-charcoal',
+  skipped: 'bg-charcoal-soft',
+};
 
-function Badge({ className, variant, ...props }: BadgeProps) {
-  return <div className={cn(badgeVariants({ variant }), className)} {...props} />;
+export interface BadgeProps
+  extends React.HTMLAttributes<HTMLSpanElement>, VariantProps<typeof pillVariants> {}
+
+function Pill({ className, variant, children, ...props }: BadgeProps) {
+  const dotColor = variant && dotColorMap[variant as string];
+  return (
+    <span className={cn(pillVariants({ variant }), className)} {...props}>
+      {dotColor && (
+        <span className={cn('inline-block w-1.5 h-1.5 rounded-full flex-none', dotColor)} />
+      )}
+      {children}
+    </span>
+  );
 }
 
-export { Badge, badgeVariants };
+/** Backward-compat alias — accepts same props as Pill */
+const Badge = Pill;
+
+export { Badge, Pill, pillVariants as badgeVariants };

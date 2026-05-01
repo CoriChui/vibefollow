@@ -2,6 +2,8 @@ import { useEffect, useState } from 'react';
 import { Link, NavLink, Outlet, useNavigate } from 'react-router';
 import { useAuth } from '../lib/auth-context';
 import { getProjects } from '../lib/auth-client';
+import { AtomMark } from './icons/atom-mark';
+import { cn } from '../lib/utils';
 
 const ACTIVE_PROJECT_KEY = 'arm.activeProjectId';
 
@@ -12,8 +14,8 @@ interface NavItem {
 
 const NAV_ITEMS: NavItem[] = [
   { to: 'queue', label: 'Queue' },
-  { to: 'users', label: 'Users' },
   { to: 'replies', label: 'Replies' },
+  { to: 'users', label: 'Users' },
   { to: 'analytics', label: 'Analytics' },
   { to: 'settings', label: 'Settings' },
 ];
@@ -22,6 +24,7 @@ export function DashboardLayout() {
   const { logout } = useAuth();
   const navigate = useNavigate();
   const [projectName, setProjectName] = useState<string | null>(null);
+  const [projectInitial, setProjectInitial] = useState<string>('?');
 
   useEffect(() => {
     const projectId = localStorage.getItem(ACTIVE_PROJECT_KEY);
@@ -30,19 +33,18 @@ export function DashboardLayout() {
       return;
     }
 
-    // Resolve the project name by fetching the project list
     getProjects()
       .then((projects) => {
         const active = projects.find((p) => p.id === projectId);
         if (active) {
           setProjectName(active.name);
+          setProjectInitial(active.name.charAt(0).toUpperCase());
         } else {
-          // Project not found — redirect to picker
           void navigate('/projects', { replace: true });
         }
       })
       .catch(() => {
-        // Silently swallow — auth errors will be handled by Protected
+        // Silently swallow — auth errors handled by Protected
       });
   }, [navigate]);
 
@@ -52,64 +54,87 @@ export function DashboardLayout() {
   }
 
   return (
-    <div className="flex min-h-screen bg-gray-50">
-      {/* Sidebar */}
-      <aside className="w-56 flex-shrink-0 border-r border-gray-200 bg-white flex flex-col">
-        {/* Project name + switcher */}
-        <div className="px-4 py-4 border-b border-gray-100">
-          <p className="text-xs font-medium text-gray-400 uppercase tracking-wider mb-1">Project</p>
-          <p
-            className="text-sm font-semibold text-gray-900 truncate"
-            aria-label="Active project name"
-          >
-            {projectName ?? '…'}
-          </p>
-          <Link
-            to="/projects"
-            aria-label="Switch project"
-            className="mt-1 inline-block text-xs text-blue-600 hover:underline"
-          >
-            Switch project
-          </Link>
-        </div>
-
-        {/* Navigation */}
-        <nav className="flex-1 px-2 py-4 space-y-0.5" aria-label="Dashboard navigation">
-          {NAV_ITEMS.map((item) => (
-            <NavLink
-              key={item.to}
-              to={`/projects/${item.to}`}
-              aria-label={item.label}
-              className={({ isActive }) =>
-                `flex items-center px-3 py-2 rounded-md text-sm font-medium transition-colors ${
-                  isActive
-                    ? 'bg-blue-50 text-blue-700'
-                    : 'text-gray-700 hover:bg-gray-100 hover:text-gray-900'
-                }`
-              }
+    <div className="min-h-screen bg-cream">
+      {/* Top nav */}
+      <nav
+        className="border-b-[1.5px] border-charcoal bg-cream relative z-10"
+        aria-label="Main navigation"
+      >
+        <div className="mx-auto max-w-[1280px] px-8">
+          <div className="flex items-center gap-12 py-4">
+            {/* Logo */}
+            <Link
+              to="/"
+              className="flex items-center gap-3 text-charcoal no-underline"
+              aria-label="AI Revenue Manager home"
             >
-              {item.label}
-            </NavLink>
-          ))}
-        </nav>
+              <AtomMark size={36} animated={false} />
+              <div className="font-serif font-black text-xl leading-none">
+                AI Revenue Manager
+                <small className="block font-sans font-medium text-[10px] uppercase tracking-[0.18em] text-teal-deep mt-[3px]">
+                  {projectName ?? '…'}
+                </small>
+              </div>
+            </Link>
 
-        {/* Logout */}
-        <div className="px-4 py-4 border-t border-gray-100">
-          <button
-            type="button"
-            onClick={() => {
-              void handleLogout();
-            }}
-            className="w-full text-left text-sm text-gray-500 hover:text-gray-900 transition-colors"
-            aria-label="Logout"
-          >
-            Logout
-          </button>
+            {/* Workspace / project switcher pill */}
+            <Link
+              to="/projects"
+              aria-label="Switch project"
+              className="flex items-center gap-2 py-1.5 pl-1.5 pr-3 border-[1.5px] border-charcoal bg-cream-warm rounded-pill font-medium cursor-pointer no-underline text-charcoal hover:bg-cream-deep transition-colors"
+            >
+              <span
+                className="w-[26px] h-[26px] rounded-full bg-orange text-cream grid place-items-center font-serif font-bold text-[13px] flex-none"
+                aria-hidden="true"
+              >
+                {projectInitial}
+              </span>
+              <span className="text-[13px]" aria-label="Active project name">
+                {projectName ?? '…'}
+              </span>
+              <span className="text-[10px] opacity-60" aria-hidden="true">
+                ▾
+              </span>
+            </Link>
+
+            {/* Nav links — push to the right */}
+            <nav className="flex gap-2 ml-auto" aria-label="Dashboard navigation">
+              {NAV_ITEMS.map((item) => (
+                <NavLink
+                  key={item.to}
+                  to={`/projects/${item.to}`}
+                  className={({ isActive }: { isActive: boolean }) =>
+                    cn(
+                      'border-[1.5px] rounded-pill px-4 py-2 text-sm font-medium no-underline transition-colors',
+                      isActive
+                        ? 'bg-charcoal text-cream border-charcoal'
+                        : 'border-transparent text-charcoal-soft hover:bg-cream-warm',
+                    )
+                  }
+                >
+                  {item.label}
+                </NavLink>
+              ))}
+            </nav>
+
+            {/* User avatar + logout */}
+            <button
+              type="button"
+              onClick={() => {
+                void handleLogout();
+              }}
+              aria-label="Logout"
+              className="w-9 h-9 rounded-full border-[1.5px] border-charcoal bg-teal grid place-items-center font-serif text-cream font-bold text-sm cursor-pointer hover:bg-teal-deep transition-colors"
+              title="Logout"
+            >
+              SC
+            </button>
+          </div>
         </div>
-      </aside>
+      </nav>
 
       {/* Main content */}
-      <main className="flex-1 overflow-auto">
+      <main className="flex-1">
         <Outlet />
       </main>
     </div>

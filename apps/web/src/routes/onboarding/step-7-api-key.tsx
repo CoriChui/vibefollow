@@ -1,7 +1,10 @@
 import { useEffect, useState } from 'react';
-import { Link, useNavigate } from 'react-router';
+import { useNavigate } from 'react-router';
 import { createApiKey } from '@/lib/onboarding-client';
 import { useWizardState } from '@/lib/use-wizard-state';
+import { Eyebrow } from '@/components/ui/eyebrow';
+import { Button } from '@/components/ui/button';
+import { StepDots } from './_wizard-shell';
 
 const ACTIVE_PROJECT_KEY = 'arm.activeProjectId';
 
@@ -60,32 +63,47 @@ export function Step7ApiKey() {
 
   if (issuing) {
     return (
-      <div className="space-y-6">
-        <h1 className="text-2xl font-semibold text-gray-900">Issuing API key…</h1>
-        <p className="text-sm text-gray-500">Please wait.</p>
+      <div>
+        <Eyebrow tone="rust" prefix="arrow" className="mb-3">
+          Step 07 / 08 — API key
+        </Eyebrow>
+        <h2 className="font-serif font-black text-[42px] leading-none tracking-tight mt-3 mb-3 font-fraunces-display">
+          Wire it into your{' '}
+          <em className="font-fraunces-display-soft italic text-orange">backend</em>.
+        </h2>
+        <p className="text-charcoal-soft text-base">Issuing your API key…</p>
       </div>
     );
   }
 
   if (error) {
     return (
-      <div className="space-y-6">
-        <h1 className="text-2xl font-semibold text-gray-900">API key</h1>
-        <p className="text-sm text-red-600" role="alert">
+      <div>
+        <Eyebrow tone="rust" prefix="arrow" className="mb-3">
+          Step 07 / 08 — API key
+        </Eyebrow>
+        <h2 className="font-serif font-black text-[42px] leading-none tracking-tight mt-3 mb-3 font-fraunces-display">
+          Wire it into your{' '}
+          <em className="font-fraunces-display-soft italic text-orange">backend</em>.
+        </h2>
+        <p className="text-sm text-rust" role="alert">
           {error}
         </p>
-        <Link to="/onboarding/email-domain" className="text-sm text-gray-400 hover:text-gray-600">
-          ← Back
-        </Link>
       </div>
     );
   }
 
   if (confirmed || !token) {
     return (
-      <div className="space-y-6">
-        <h1 className="text-2xl font-semibold text-gray-900">API key</h1>
-        <p className="text-sm text-gray-500">
+      <div>
+        <Eyebrow tone="rust" prefix="arrow" className="mb-3">
+          Step 07 / 08 — API key
+        </Eyebrow>
+        <h2 className="font-serif font-black text-[42px] leading-none tracking-tight mt-3 mb-3 font-fraunces-display">
+          Wire it into your{' '}
+          <em className="font-fraunces-display-soft italic text-orange">backend</em>.
+        </h2>
+        <p className="text-charcoal-soft text-base">
           Your API key was issued. Proceeding to the final step…
         </p>
       </div>
@@ -93,18 +111,21 @@ export function Step7ApiKey() {
   }
 
   return (
-    <div className="space-y-6">
-      <div>
-        <h1 className="text-2xl font-semibold text-gray-900">Your API key</h1>
-        <p className="mt-1 text-sm text-gray-500">
-          This key is shown <strong>exactly once</strong>. Copy it now — you cannot retrieve it
-          after dismissing this screen.
-        </p>
-      </div>
+    <div>
+      <Eyebrow tone="rust" prefix="arrow" className="mb-3">
+        Step 07 / 08 — API key
+      </Eyebrow>
+      <h2 className="font-serif font-black text-[42px] leading-none tracking-tight mt-3 mb-3 font-fraunces-display">
+        Wire it into your <em className="font-fraunces-display-soft italic text-orange">backend</em>
+        .
+      </h2>
+      <p className="text-charcoal-soft text-base mb-12 max-w-[540px]">
+        Two endpoints, one secret. This key is shown <strong>exactly once</strong> — copy it now.
+      </p>
 
-      <div className="bg-white rounded-lg border border-gray-200 p-6 space-y-4">
+      <div className="space-y-4">
         <div>
-          <label htmlFor="api-key-token" className="block text-sm font-medium text-gray-700 mb-2">
+          <label htmlFor="api-key-token" className="block text-sm font-medium text-charcoal mb-2">
             API key
           </label>
           <div className="flex gap-2">
@@ -113,45 +134,43 @@ export function Step7ApiKey() {
               type="text"
               readOnly
               value={token}
-              className="flex-1 rounded-md border border-gray-300 bg-gray-50 px-3 py-2 text-sm font-mono focus:outline-none"
+              className="flex-1 rounded-card border border-charcoal bg-paper px-3 py-2 text-sm font-mono focus:outline-none"
               aria-label="API key token"
             />
-            <button
+            <Button
               type="button"
+              variant="default"
               onClick={() => {
                 void handleCopy();
               }}
-              className="rounded-md border border-gray-300 bg-white px-3 py-2 text-sm font-medium text-gray-700 hover:bg-gray-50 focus:outline-none focus:ring-2 focus:ring-blue-500"
               aria-label="Copy API key"
             >
               {copied ? 'Copied!' : 'Copy'}
-            </button>
+            </Button>
           </div>
         </div>
 
-        <p className="text-xs text-amber-600 bg-amber-50 border border-amber-200 rounded p-3">
+        <p className="text-xs text-mustard bg-mustard/10 border border-mustard/30 rounded-card p-3">
           Store this key securely. It grants full access to the ingest API.
         </p>
 
-        <button
-          type="button"
-          onClick={handleConfirm}
-          disabled={!copied}
-          className="rounded-md bg-blue-600 px-4 py-2 text-sm font-medium text-white hover:bg-blue-700 focus:outline-none focus:ring-2 focus:ring-blue-500 focus:ring-offset-2 disabled:opacity-50"
-          aria-label="Confirm API key copied"
-        >
-          I&apos;ve copied it — continue
-        </button>
         {!copied && (
-          <p className="text-xs text-gray-400">Copy the key first to enable this button.</p>
+          <p className="text-xs text-charcoal-soft">Copy the key first to enable this button.</p>
         )}
       </div>
 
-      <div className="text-right">
-        <Link to="/onboarding/email-domain" className="text-sm text-gray-400 hover:text-gray-600">
-          ← Back
-        </Link>
-      </div>
+      <footer className="flex justify-between items-center pt-6 mt-8 border-t-[1.5px] border-line">
+        <StepDots current={7} total={8} />
+        <Button
+          type="button"
+          variant="orange"
+          onClick={handleConfirm}
+          disabled={!copied}
+          aria-label="Confirm API key copied"
+        >
+          I&apos;ve copied it — continue →
+        </Button>
+      </footer>
     </div>
   );
 }

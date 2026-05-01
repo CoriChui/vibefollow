@@ -1,7 +1,10 @@
 import { useEffect, useState } from 'react';
-import { Link, useNavigate } from 'react-router';
+import { useNavigate } from 'react-router';
 import { createKeyAction, listKeyActions } from '@/lib/onboarding-client';
 import { useWizardState } from '@/lib/use-wizard-state';
+import { Eyebrow } from '@/components/ui/eyebrow';
+import { Button } from '@/components/ui/button';
+import { StepDots } from './_wizard-shell';
 
 const ACTIVE_PROJECT_KEY = 'arm.activeProjectId';
 
@@ -29,9 +32,6 @@ export function Step4KeyActions() {
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
-  // On mount, fetch existing key actions so the form is pre-populated when the
-  // founder navigates back through onboarding. Each row carries its DB `id` so
-  // the submit handler knows to skip POSTing it again.
   useEffect(() => {
     void listKeyActions(projectId)
       .then((existing) => {
@@ -41,7 +41,7 @@ export function Step4KeyActions() {
               id: ka.id,
               eventName: ka.eventNames[0] ?? '',
               weight: ka.weight,
-              description: '', // descriptions are not yet persisted server-side
+              description: '',
             })),
           );
         }
@@ -74,7 +74,6 @@ export function Step4KeyActions() {
       return;
     }
 
-    // Mirror of backend DTO regex; surface a clean inline message before round-tripping a 400.
     const invalid = filled.find((r) => !EVENT_NAME_REGEX.test(r.eventName.trim()));
     if (invalid) {
       setError(
@@ -87,9 +86,6 @@ export function Step4KeyActions() {
     setSubmitting(true);
 
     try {
-      // Only POST rows that are NEW (no `id` from the initial load). Rows that already
-      // exist in the DB are passed through untouched — the founder can manage them via
-      // the post-onboarding Settings page once that ships.
       const newRows = filled.filter((r) => !r.id);
       for (const row of newRows) {
         const eventName = row.eventName.trim();
@@ -111,18 +107,21 @@ export function Step4KeyActions() {
   const savedCount = rows.filter((r) => r.id).length;
 
   return (
-    <div className="space-y-6">
-      <div>
-        <h1 className="text-2xl font-semibold text-gray-900">Key actions</h1>
-        <p className="mt-1 text-sm text-gray-500">
-          Define the events that indicate user progress (e.g. &ldquo;signed_up&rdquo;,
-          &ldquo;upgraded&rdquo;). Higher weight = more important.
-        </p>
-      </div>
+    <div>
+      <Eyebrow tone="rust" prefix="arrow" className="mb-3">
+        Step 04 / 08 — Key actions
+      </Eyebrow>
+      <h2 className="font-serif font-black text-[42px] leading-none tracking-tight mt-3 mb-3 font-fraunces-display">
+        Which moves <em className="font-fraunces-display-soft italic text-orange">matter</em>?
+      </h2>
+      <p className="text-charcoal-soft text-base mb-12 max-w-[540px]">
+        Pick the 3–5 actions that signal a user is converting. We&apos;ll build the lifecycle around
+        them.
+      </p>
 
       {loaded && savedCount > 0 && (
         <div
-          className="rounded-md border border-blue-100 bg-blue-50 px-3 py-2 text-xs text-blue-800"
+          className="rounded-card border border-teal/30 bg-teal/10 px-3 py-2 text-xs text-teal-deep mb-6"
           role="status"
         >
           {savedCount} key action{savedCount === 1 ? '' : 's'} already saved. Add more below or
@@ -137,20 +136,20 @@ export function Step4KeyActions() {
         className="space-y-4"
         aria-label="Key actions form"
       >
-        <div className="bg-white rounded-lg border border-gray-200 divide-y divide-gray-100">
+        <div className="rounded-card border-[1.5px] border-charcoal divide-y divide-line">
           {rows.map((row, index) => (
             <div key={row.id ?? `new-${index}`} className="p-4 space-y-3">
               <div className="flex items-center gap-2">
-                <span className="text-xs font-medium text-gray-400 w-6">#{index + 1}</span>
+                <span className="text-xs font-mono text-charcoal-soft w-6">#{index + 1}</span>
                 <div className="flex-1 grid grid-cols-1 sm:grid-cols-3 gap-3">
                   <div className="sm:col-span-2">
                     <label
                       htmlFor={`event-name-${index}`}
-                      className="block text-xs font-medium text-gray-600 mb-1"
+                      className="block text-xs font-medium text-charcoal mb-1"
                     >
                       Event name
                       {row.id && (
-                        <span className="ml-2 inline-flex items-center rounded-full bg-green-100 px-2 py-0.5 text-[10px] font-medium text-green-700">
+                        <span className="ml-2 inline-flex items-center rounded-pill bg-teal/10 px-2 py-0.5 text-[10px] font-medium text-teal-deep">
                           ✓ saved
                         </span>
                       )}
@@ -163,10 +162,10 @@ export function Step4KeyActions() {
                       placeholder="e.g. signed_up"
                       readOnly={!!row.id}
                       className={[
-                        'block w-full rounded-md border px-3 py-1.5 text-sm focus:outline-none focus:ring-1',
+                        'block w-full rounded-card border px-3 py-1.5 text-sm bg-paper focus:outline-none focus:ring-1 focus:ring-orange',
                         row.id
-                          ? 'border-gray-200 bg-gray-50 text-gray-600 cursor-not-allowed'
-                          : 'border-gray-300 focus:border-blue-500 focus:ring-blue-500',
+                          ? 'border-line text-charcoal-soft cursor-not-allowed'
+                          : 'border-charcoal',
                       ].join(' ')}
                       aria-label={`Event name for action ${index + 1}`}
                     />
@@ -174,7 +173,7 @@ export function Step4KeyActions() {
                   <div>
                     <label
                       htmlFor={`weight-${index}`}
-                      className="block text-xs font-medium text-gray-600 mb-1"
+                      className="block text-xs font-medium text-charcoal mb-1"
                     >
                       Weight
                     </label>
@@ -187,10 +186,10 @@ export function Step4KeyActions() {
                       onChange={(e) => handleRowChange(index, 'weight', Number(e.target.value))}
                       readOnly={!!row.id}
                       className={[
-                        'block w-full rounded-md border px-3 py-1.5 text-sm focus:outline-none focus:ring-1',
+                        'block w-full rounded-card border px-3 py-1.5 text-sm bg-paper focus:outline-none focus:ring-1 focus:ring-orange',
                         row.id
-                          ? 'border-gray-200 bg-gray-50 text-gray-600 cursor-not-allowed'
-                          : 'border-gray-300 focus:border-blue-500 focus:ring-blue-500',
+                          ? 'border-line text-charcoal-soft cursor-not-allowed'
+                          : 'border-charcoal',
                       ].join(' ')}
                       aria-label={`Weight for action ${index + 1}`}
                     />
@@ -198,7 +197,7 @@ export function Step4KeyActions() {
                   <div className="sm:col-span-3">
                     <label
                       htmlFor={`description-${index}`}
-                      className="block text-xs font-medium text-gray-600 mb-1"
+                      className="block text-xs font-medium text-charcoal mb-1"
                     >
                       Description (optional)
                     </label>
@@ -208,7 +207,7 @@ export function Step4KeyActions() {
                       value={row.description}
                       onChange={(e) => handleRowChange(index, 'description', e.target.value)}
                       placeholder="What does this event mean?"
-                      className="block w-full rounded-md border border-gray-300 px-3 py-1.5 text-sm focus:border-blue-500 focus:outline-none focus:ring-1 focus:ring-blue-500"
+                      className="block w-full rounded-card border border-charcoal px-3 py-1.5 text-sm bg-paper focus:outline-none focus:ring-1 focus:ring-orange"
                       aria-label={`Description for action ${index + 1}`}
                     />
                   </div>
@@ -217,7 +216,7 @@ export function Step4KeyActions() {
                   <button
                     type="button"
                     onClick={() => removeRow(index)}
-                    className="self-start mt-6 text-xs text-red-500 hover:text-red-700"
+                    className="self-start mt-6 text-xs text-rust hover:text-rust/70"
                     aria-label={`Remove action ${index + 1}`}
                   >
                     Remove
@@ -231,31 +230,29 @@ export function Step4KeyActions() {
         <button
           type="button"
           onClick={addRow}
-          className="text-sm text-blue-600 hover:text-blue-800 font-medium"
+          className="text-sm text-teal-deep hover:text-teal font-medium"
           aria-label="Add key action"
         >
           + Add another action
         </button>
 
         {error && (
-          <p className="text-sm text-red-600" role="alert">
+          <p className="text-sm text-rust" role="alert">
             {error}
           </p>
         )}
 
-        <div className="flex items-center justify-between pt-2">
-          <Link to="/onboarding/kb" className="text-sm text-gray-400 hover:text-gray-600">
-            ← Back
-          </Link>
-          <button
+        <footer className="flex justify-between items-center pt-6 mt-8 border-t-[1.5px] border-line">
+          <StepDots current={4} total={8} />
+          <Button
+            variant="orange"
             type="submit"
             disabled={submitting}
-            className="rounded-md bg-blue-600 px-4 py-2 text-sm font-medium text-white hover:bg-blue-700 focus:outline-none focus:ring-2 focus:ring-blue-500 focus:ring-offset-2 disabled:opacity-50"
             aria-label="Save key actions and continue"
           >
-            {submitting ? 'Saving…' : 'Save & continue'}
-          </button>
-        </div>
+            {submitting ? 'Saving…' : 'Save & continue →'}
+          </Button>
+        </footer>
       </form>
     </div>
   );

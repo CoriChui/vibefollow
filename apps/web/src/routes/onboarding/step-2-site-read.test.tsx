@@ -83,7 +83,12 @@ describe('Step2SiteRead', () => {
   it('calls autoImportProductFacts on submit and persists facts to scratch', async () => {
     const user = userEvent.setup();
     const { patchScratch, setStep } = makeWizardHook();
-    const facts = { product_name: 'MyApp', value_prop: 'v', tariffs: 't', features: 'f' };
+    const facts = {
+      product_name: 'MyApp',
+      value_prop: 'v',
+      tariffs: [{ name: 'Starter', summary: 't' }],
+      features: [{ name: 'Feat', summary: 'f' }],
+    };
 
     vi.mocked(onboardingClientMock.autoImportProductFacts).mockResolvedValue(facts);
 

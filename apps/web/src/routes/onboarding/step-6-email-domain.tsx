@@ -33,7 +33,6 @@ export function Step6EmailDomain() {
         setEmailDomain(domain);
         setScreen('dns');
       }
-      // If still null for some reason, stay on domain screen — error handled upstream
     });
   }
 

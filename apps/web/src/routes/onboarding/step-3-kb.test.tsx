@@ -46,8 +46,11 @@ const { Step3Kb } = await import('./step-3-kb');
 const preloadedFacts = {
   product_name: 'MyApp',
   value_prop: 'Great value',
-  tariffs: '$9/mo',
-  features: 'Feature A, Feature B',
+  tariffs: [{ name: 'Starter', price: '$9/mo', summary: 'Core features' }],
+  features: [
+    { name: 'Feature A', summary: 'Does A' },
+    { name: 'Feature B', summary: 'Does B' },
+  ],
 };
 
 function makeWizardHook(productFacts = preloadedFacts) {
@@ -93,7 +96,7 @@ describe('Step3Kb', () => {
     const user = userEvent.setup();
     const { patchScratch, setStep } = makeWizardHook();
 
-    vi.mocked(onboardingClientMock.saveProductFacts).mockResolvedValue(preloadedFacts);
+    vi.mocked(onboardingClientMock.saveProductFacts).mockResolvedValue({ ...preloadedFacts });
 
     render(
       <MemoryRouter>
@@ -144,6 +147,7 @@ describe('Step3Kb', () => {
       id: 'src-1',
       projectId: 'proj-1',
       url: 'https://docs.myapp.com',
+      status: 'pending',
       createdAt: '2026-01-01T00:00:00Z',
     });
 

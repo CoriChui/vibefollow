@@ -65,7 +65,7 @@ describe('Step5Frequency', () => {
     _localStorageMock.clear();
   });
 
-  it('renders all three frequency preset radios', () => {
+  it('renders all three frequency preset cards', () => {
     makeWizardHook();
 
     render(
@@ -74,12 +74,16 @@ describe('Step5Frequency', () => {
       </MemoryRouter>,
     );
 
-    expect(screen.getByLabelText('Frequency preset: Conservative')).toBeInTheDocument();
-    expect(screen.getByLabelText('Frequency preset: Balanced')).toBeInTheDocument();
-    expect(screen.getByLabelText('Frequency preset: Aggressive')).toBeInTheDocument();
+    expect(
+      screen.getByRole('button', { name: /Frequency preset: Conservative/i }),
+    ).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: /Frequency preset: Balanced/i })).toBeInTheDocument();
+    expect(
+      screen.getByRole('button', { name: /Frequency preset: Aggressive/i }),
+    ).toBeInTheDocument();
   });
 
-  it('defaults to "balanced" preset', () => {
+  it('defaults to "balanced" preset (balanced card is aria-pressed=true)', () => {
     makeWizardHook();
 
     render(
@@ -88,8 +92,13 @@ describe('Step5Frequency', () => {
       </MemoryRouter>,
     );
 
-    const balancedRadio = screen.getByLabelText('Frequency preset: Balanced') as HTMLInputElement;
-    expect(balancedRadio.checked).toBe(true);
+    const balancedCard = screen.getByRole('button', { name: /Frequency preset: Balanced/i });
+    expect(balancedCard).toHaveAttribute('aria-pressed', 'true');
+
+    const conservativeCard = screen.getByRole('button', {
+      name: /Frequency preset: Conservative/i,
+    });
+    expect(conservativeCard).toHaveAttribute('aria-pressed', 'false');
   });
 
   it('calls updateSettings with selected frequency preset', async () => {
@@ -111,8 +120,8 @@ describe('Step5Frequency', () => {
       </MemoryRouter>,
     );
 
-    await user.click(screen.getByLabelText('Frequency preset: Conservative'));
-    await user.click(screen.getByLabelText('Save frequency and continue'));
+    await user.click(screen.getByRole('button', { name: /Frequency preset: Conservative/i }));
+    await user.click(screen.getByRole('button', { name: /Save frequency and continue/i }));
 
     await waitFor(() => {
       expect(settingsClientMock.updateSettings).toHaveBeenCalledWith('proj-1', {
@@ -134,7 +143,7 @@ describe('Step5Frequency', () => {
       </MemoryRouter>,
     );
 
-    await user.click(screen.getByLabelText('Save frequency and continue'));
+    await user.click(screen.getByRole('button', { name: /Save frequency and continue/i }));
 
     await waitFor(() => {
       expect(screen.getByRole('alert')).toHaveTextContent('Not found');

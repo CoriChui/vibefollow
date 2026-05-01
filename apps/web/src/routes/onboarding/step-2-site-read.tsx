@@ -1,7 +1,10 @@
 import { useState } from 'react';
-import { Link, useNavigate } from 'react-router';
+import { useNavigate } from 'react-router';
 import { autoImportProductFacts } from '@/lib/onboarding-client';
 import { useWizardState } from '@/lib/use-wizard-state';
+import { Eyebrow } from '@/components/ui/eyebrow';
+import { Button } from '@/components/ui/button';
+import { StepDots } from './_wizard-shell';
 
 const ACTIVE_PROJECT_KEY = 'arm.activeProjectId';
 
@@ -10,8 +13,6 @@ export function Step2SiteRead() {
   const projectId = localStorage.getItem(ACTIVE_PROJECT_KEY) ?? '';
   const { state, patchScratch, setStep } = useWizardState(projectId);
 
-  // Pre-populate from previously-entered URL in wizard scratch so navigating back
-  // through onboarding doesn't drop the founder's input.
   const [url, setUrl] = useState(state.scratch.homepageUrl ?? '');
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -43,23 +44,27 @@ export function Step2SiteRead() {
   }
 
   return (
-    <div className="space-y-6">
-      <div>
-        <h1 className="text-2xl font-semibold text-gray-900">Import from your website</h1>
-        <p className="mt-1 text-sm text-gray-500">
-          Enter your homepage URL and we&apos;ll extract your product information automatically.
-        </p>
-      </div>
+    <div>
+      <Eyebrow tone="rust" prefix="arrow" className="mb-3">
+        Step 02 / 08 — Site read
+      </Eyebrow>
+      <h2 className="font-serif font-black text-[42px] leading-none tracking-tight mt-3 mb-3 font-fraunces-display">
+        Tell us where to <em className="font-fraunces-display-soft italic text-orange">look</em>.
+      </h2>
+      <p className="text-charcoal-soft text-base mb-12 max-w-[540px]">
+        We&apos;ll skim your homepage and pricing to ground the AI in your real positioning. You can
+        edit anything we get wrong.
+      </p>
 
       <form
         onSubmit={(e) => {
           void handleSubmit(e);
         }}
-        className="bg-white rounded-lg border border-gray-200 p-6 space-y-4"
+        className="space-y-4"
         aria-label="Site import form"
       >
         <div>
-          <label htmlFor="homepage-url" className="block text-sm font-medium text-gray-700">
+          <label htmlFor="homepage-url" className="block text-sm font-medium text-charcoal mb-1">
             Homepage URL
           </label>
           <input
@@ -69,43 +74,39 @@ export function Step2SiteRead() {
             value={url}
             onChange={(e) => setUrl(e.target.value)}
             placeholder="https://yourproduct.com"
-            className="mt-1 block w-full rounded-md border border-gray-300 px-3 py-2 text-sm focus:border-blue-500 focus:outline-none focus:ring-1 focus:ring-blue-500"
+            className="block w-full rounded-card border border-charcoal px-3 py-2 text-sm bg-paper focus:outline-none focus:ring-1 focus:ring-orange"
             aria-label="Homepage URL"
           />
         </div>
 
         {error && (
-          <p className="text-sm text-red-600" role="alert">
+          <p className="text-sm text-rust" role="alert">
             {error}
           </p>
         )}
 
-        <div className="flex items-center gap-4">
-          <button
-            type="submit"
-            disabled={submitting}
-            className="rounded-md bg-blue-600 px-4 py-2 text-sm font-medium text-white hover:bg-blue-700 focus:outline-none focus:ring-2 focus:ring-blue-500 focus:ring-offset-2 disabled:opacity-50"
-            aria-label="Import from website"
-          >
-            {submitting ? 'Importing…' : 'Import from website'}
-          </button>
-
-          <button
-            type="button"
-            onClick={handleSkip}
-            className="text-sm text-gray-500 hover:text-gray-700 underline"
-            aria-label="Skip auto-import"
-          >
-            Skip auto-import
-          </button>
-        </div>
+        <footer className="flex justify-between items-center pt-6 mt-8 border-t-[1.5px] border-line">
+          <StepDots current={2} total={8} />
+          <div className="flex gap-3 items-center">
+            <button
+              type="button"
+              onClick={handleSkip}
+              className="text-sm text-charcoal-soft hover:text-charcoal underline"
+              aria-label="Skip auto-import"
+            >
+              Skip auto-import
+            </button>
+            <Button
+              variant="orange"
+              type="submit"
+              disabled={submitting}
+              aria-label="Import from website"
+            >
+              {submitting ? 'Importing…' : 'Save & continue →'}
+            </Button>
+          </div>
+        </footer>
       </form>
-
-      <div className="text-right">
-        <Link to="/onboarding/project" className="text-sm text-gray-400 hover:text-gray-600">
-          ← Back
-        </Link>
-      </div>
     </div>
   );
 }

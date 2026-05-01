@@ -1,6 +1,5 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
-import { render, screen } from '@testing-library/react';
-import userEvent from '@testing-library/user-event';
+import { render } from '@testing-library/react';
 import { MemoryRouter } from 'react-router';
 
 // ── localStorage shim ─────────────────────────────────────────────────────────
@@ -26,13 +25,12 @@ Object.defineProperty(globalThis, 'localStorage', {
 });
 // ─────────────────────────────────────────────────────────────────────────────
 
-// Mock useWizardState to control highestStep easily
 vi.mock('@/lib/use-wizard-state', () => ({
   useWizardState: vi.fn(),
 }));
 
 const useWizardStateMock = await import('@/lib/use-wizard-state');
-const { WizardShell } = await import('./_wizard-shell');
+const { WizardShell, StepDots } = await import('./_wizard-shell');
 
 function makeWizardState(highestStep: number) {
   return {
@@ -55,7 +53,7 @@ describe('WizardShell', () => {
     _localStorageMock.clear();
   });
 
-  it('renders the step indicator with all 8 steps', () => {
+  it('renders the cream card wrapper', () => {
     vi.mocked(useWizardStateMock.useWizardState).mockReturnValue(makeWizardState(0));
 
     render(
@@ -64,86 +62,54 @@ describe('WizardShell', () => {
       </MemoryRouter>,
     );
 
-    // All 8 step numbers should be visible
-    for (let i = 1; i <= 8; i++) {
-      expect(screen.getByText(String(i))).toBeInTheDocument();
-    }
+    // The shell renders a centered full-screen layout wrapping a card
+    const main = document.querySelector('main');
+    expect(main).toBeInTheDocument();
+    expect(main).toHaveClass('min-h-screen');
   });
 
-  it('renders "Email domain" as step 6 label', () => {
+  it('renders the background ornament SVG', () => {
     vi.mocked(useWizardStateMock.useWizardState).mockReturnValue(makeWizardState(0));
 
-    render(
+    const { container } = render(
       <MemoryRouter initialEntries={['/onboarding/project']}>
         <WizardShell />
       </MemoryRouter>,
     );
 
-    // Step 6 should be labelled "Email domain" (not "Email & SMTP")
-    expect(screen.getByLabelText('Step 6: Email domain')).toBeInTheDocument();
-    expect(screen.queryByLabelText('Step 6: Email & SMTP')).not.toBeInTheDocument();
+    const svg = container.querySelector('svg[aria-hidden="true"]');
+    expect(svg).toBeInTheDocument();
+  });
+});
+
+describe('StepDots', () => {
+  it('renders 8 dots total', () => {
+    const { container } = render(<StepDots current={3} total={8} />);
+    const dots = container.querySelectorAll('span[aria-hidden="true"]');
+    expect(dots).toHaveLength(8);
   });
 
-  it('highlights the current step with blue styling', () => {
-    vi.mocked(useWizardStateMock.useWizardState).mockReturnValue(makeWizardState(1));
+  it('marks done steps, current step, and future steps distinctly', () => {
+    const { container } = render(<StepDots current={3} total={8} />);
+    const dots = Array.from(container.querySelectorAll('span[aria-hidden="true"]'));
 
-    render(
-      <MemoryRouter initialEntries={['/onboarding/project']}>
-        <WizardShell />
-      </MemoryRouter>,
-    );
+    // Steps 1 and 2 are done (teal)
+    expect(dots[0]).toHaveClass('bg-teal');
+    expect(dots[1]).toHaveClass('bg-teal');
 
-    // The outer container span for step 1 has aria-current="step"
-    const allStep1 = screen.getAllByLabelText('Step 1: Project');
-    const currentStep = allStep1.find((el) => el.getAttribute('aria-current') === 'step');
-    expect(currentStep).toBeTruthy();
+    // Step 3 is current (orange pill, 22px wide)
+    expect(dots[2]).toHaveClass('bg-orange');
+    expect(dots[2]).toHaveClass('w-[22px]');
+
+    // Steps 4–8 are future (cream-deep)
+    expect(dots[3]).toHaveClass('bg-cream-deep');
   });
 
-  it('renders completed steps as clickable links', () => {
-    // Highest step = 3 means steps 1-3 are reachable
-    vi.mocked(useWizardStateMock.useWizardState).mockReturnValue(makeWizardState(3));
+  it('renders step 1 as current when current=1 (no done dots)', () => {
+    const { container } = render(<StepDots current={1} total={8} />);
+    const dots = Array.from(container.querySelectorAll('span[aria-hidden="true"]'));
 
-    render(
-      <MemoryRouter initialEntries={['/onboarding/kb']}>
-        <WizardShell />
-      </MemoryRouter>,
-    );
-
-    // Step 1 and 2 are completed and reachable — should be links
-    expect(screen.getByRole('link', { name: /Go to step 1/i })).toBeInTheDocument();
-    expect(screen.getByRole('link', { name: /Go to step 2/i })).toBeInTheDocument();
-  });
-
-  it('does not render future steps as links (cannot jump forward)', () => {
-    vi.mocked(useWizardStateMock.useWizardState).mockReturnValue(makeWizardState(2));
-
-    render(
-      <MemoryRouter initialEntries={['/onboarding/kb']}>
-        <WizardShell />
-      </MemoryRouter>,
-    );
-
-    // Steps 4-8 have not been reached — should NOT be links
-    expect(screen.queryByRole('link', { name: /Go to step 4/i })).not.toBeInTheDocument();
-    expect(screen.queryByRole('link', { name: /Go to step 8/i })).not.toBeInTheDocument();
-  });
-
-  it('navigates to a completed step when its indicator is clicked', async () => {
-    const user = userEvent.setup();
-    vi.mocked(useWizardStateMock.useWizardState).mockReturnValue(makeWizardState(4));
-
-    render(
-      <MemoryRouter initialEntries={['/onboarding/frequency']}>
-        <WizardShell />
-      </MemoryRouter>,
-    );
-
-    // Step 1 should be a link (completed, not current)
-    const step1Link = screen.getByRole('link', { name: /Go to step 1/i });
-    expect(step1Link).toBeInTheDocument();
-
-    // Click navigates away — link goes away (now current), no error thrown
-    await user.click(step1Link);
-    // Navigation succeeded if no error is thrown during click
+    expect(dots[0]).toHaveClass('bg-orange');
+    expect(dots[1]).toHaveClass('bg-cream-deep');
   });
 });

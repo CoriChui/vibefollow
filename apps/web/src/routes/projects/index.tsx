@@ -1,9 +1,18 @@
-// Stub — full dashboard ships in feature 10.
+// Projects index — mid-century hero landing.
+// Onboarding redirect + project picker logic preserved verbatim.
 import { useEffect, useState } from 'react';
 import { Link, Navigate } from 'react-router';
 import { DateTime } from 'luxon';
 import { getProjects, createProject } from '../../lib/auth-client';
 import type { Project } from '../../lib/auth-client';
+import { getMonthlyUsage, type MonthlyUsage } from '@/lib/usage-client';
+import { listDrafts } from '@/lib/drafts-client';
+import { listReplies } from '@/lib/replies-client';
+import { Eyebrow } from '@/components/ui/eyebrow';
+import { StatBlock } from '@/components/ui/stat-block';
+import { Button } from '@/components/ui/button';
+import { HeroArt } from '@/components/marketing/hero-art';
+import { formatDateLong } from '@/lib/date-utils';
 
 const ACTIVE_PROJECT_KEY = 'arm.activeProjectId';
 const ONBOARDING_KEY_PREFIX = 'arm.onboarding.';
@@ -52,8 +61,104 @@ const TIMEZONES: string[] = (() => {
 })();
 
 function formatProjectDate(isoString: string): string {
-  // Use Luxon — never new Date(string)
   return DateTime.fromISO(isoString, { zone: 'UTC' }).toFormat('dd MMM yyyy');
+}
+
+interface HeroStats {
+  draftsQueued: number | null;
+  repliesWaiting: number | null;
+  emailsSent30d: number | null;
+}
+
+// Hero section — two-column mid-century layout
+function HeroSection({ projectId }: { projectId: string | null }) {
+  const today = formatDateLong();
+  const [stats, setStats] = useState<HeroStats>({
+    draftsQueued: null,
+    repliesWaiting: null,
+    emailsSent30d: null,
+  });
+  const [usage, setUsage] = useState<MonthlyUsage | null>(null);
+
+  useEffect(() => {
+    if (!projectId) return;
+
+    // Fetch pending drafts count
+    void listDrafts(projectId, { status: 'pending', limit: 1 })
+      .then((res) => {
+        setStats((prev) => ({ ...prev, draftsQueued: res.meta.pagination.total }));
+      })
+      .catch(() => {
+        /* silently leave as null */
+      });
+
+    // Fetch replies count
+    void listReplies(projectId, { limit: 1 })
+      .then((res) => {
+        setStats((prev) => ({ ...prev, repliesWaiting: res.meta.pagination.total }));
+      })
+      .catch(() => {
+        /* silently leave as null */
+      });
+
+    // Fetch monthly usage for 30-day sent count
+    void getMonthlyUsage(projectId)
+      .then((data) => {
+        setUsage(data);
+        setStats((prev) => ({ ...prev, emailsSent30d: data.emailsSent }));
+      })
+      .catch(() => {
+        /* silently leave as null */
+      });
+  }, [projectId]);
+
+  const fmt = (n: number | null) => (n === null ? '—' : String(n));
+
+  const heroSub = projectId
+    ? `${fmt(stats.draftsQueued)} drafts queued for review. ${fmt(stats.repliesWaiting)} replies waiting on your tone.`
+    : 'Select a project below to get started.';
+
+  return (
+    <section className="pt-12 pb-16 px-8 lg:px-12">
+      <div
+        className="grid gap-12 items-center"
+        style={{ gridTemplateColumns: 'minmax(0, 1.1fr) minmax(0, 1fr)' }}
+      >
+        {/* Left: text */}
+        <div className="space-y-6 max-w-[520px]">
+          <Eyebrow tone="rust" prefix="rule">
+            {today}
+          </Eyebrow>
+
+          <h1
+            className="font-serif font-bold leading-none tracking-[-0.02em] font-fraunces-display-soft"
+            style={{ fontSize: '78px' }}
+          >
+            Your{' '}
+            <em className="italic text-orange font-fraunces-display-soft not-italic">autonomous</em>
+            <br />
+            revenue
+            <br />
+            manager.
+          </h1>
+
+          <p className="text-[18px] text-charcoal-soft leading-[1.55] max-w-[420px]">{heroSub}</p>
+
+          {/* Stat blocks — 30-day sent, reply rate (—), pipeline influenced (—) */}
+          <div className="flex gap-8 pt-4">
+            <StatBlock value={fmt(stats.emailsSent30d)} label="Sent · 30 days" />
+            <StatBlock value={usage ? `${usage.repliesReceived}` : '—'} label="Replies · MTD" />
+            <StatBlock value="—" label="Pipeline influenced" />
+          </div>
+        </div>
+
+        {/* Right: atomic art */}
+        <div className="hidden lg:flex items-center justify-center" style={{ minHeight: '360px' }}>
+          <HeroArt />
+        </div>
+      </div>
+    </section>
+  );
 }
 
 export function ProjectsPicker() {
@@ -77,7 +182,6 @@ export function ProjectsPicker() {
     try {
       const data = await getProjects();
       setProjects(data);
-      // Redirect to onboarding if no projects exist
       if (data.length === 0) {
         setRedirectToOnboarding(true);
       }
@@ -113,96 +217,98 @@ export function ProjectsPicker() {
     }
   }
 
-  // Redirect to onboarding when there are no projects
   if (!loading && redirectToOnboarding) {
     return <Navigate to="/onboarding/project" replace />;
   }
 
-  // Check if active project has an incomplete wizard
   const incompleteProjectId = activeId && isWizardIncomplete(activeId) ? activeId : null;
 
   return (
-    <div className="min-h-screen bg-gray-50 py-12 px-4">
-      <div className="max-w-2xl mx-auto space-y-8">
-        <div>
-          <h1 className="text-2xl font-semibold text-gray-900">Your Projects</h1>
-          <p className="mt-1 text-sm text-gray-500">Select a project to continue.</p>
-        </div>
+    <div className="min-h-screen">
+      {/* Hero */}
+      <HeroSection projectId={activeId} />
 
-        {/* Resume onboarding banner — only shown when active project has incomplete wizard */}
+      <div className="px-8 lg:px-12 pb-16 space-y-8 max-w-4xl">
+        {/* Resume onboarding banner */}
         {incompleteProjectId && (
           <div
-            className="rounded-lg border border-amber-200 bg-amber-50 p-4 flex items-center justify-between"
+            className="border-[1.5px] border-orange bg-orange/10 rounded-card px-5 py-4 flex items-center justify-between"
             role="status"
             aria-label="Resume onboarding banner"
           >
             <div>
-              <p className="text-sm font-medium text-amber-800">Onboarding incomplete</p>
-              <p className="text-sm text-amber-700 mt-0.5">
+              <p className="font-medium text-charcoal">Onboarding incomplete</p>
+              <p className="text-sm text-charcoal-soft mt-0.5">
                 You have an unfinished setup for the active project.
               </p>
             </div>
             <Link
               to={resumeStepPath(incompleteProjectId)}
               onClick={() => localStorage.setItem(ACTIVE_PROJECT_KEY, incompleteProjectId)}
-              className="ml-4 flex-shrink-0 rounded-md bg-amber-600 px-3 py-1.5 text-xs font-medium text-white hover:bg-amber-700 focus:outline-none focus:ring-2 focus:ring-amber-500"
+              className="ml-4 shrink-0"
               aria-label="Resume onboarding"
             >
-              Resume onboarding
+              <Button variant="orange" size="sm">
+                Resume onboarding
+              </Button>
             </Link>
           </div>
         )}
 
-        {loading && <p className="text-sm text-gray-500">Loading projects…</p>}
+        {loading && <p className="text-sm text-charcoal-soft font-mono">Loading projects…</p>}
         {error && (
-          <p className="text-sm text-red-600" role="alert">
+          <p className="text-sm text-rust" role="alert">
             {error}
           </p>
         )}
 
-        {!loading && projects.length === 0 && (
-          <div className="rounded-lg border border-dashed border-gray-300 p-8 text-center">
-            <p className="text-gray-500">No projects yet.</p>
-            <p className="mt-1 text-sm text-gray-400">Create your first project below.</p>
+        {/* Project list */}
+        {projects.length > 0 && (
+          <div className="border-[1.5px] border-charcoal rounded-card overflow-hidden">
+            {/* Header row */}
+            <div
+              className="grid px-5 py-3 bg-cream-warm border-b-[1.5px] border-charcoal text-[11px] font-mono uppercase tracking-[0.12em] text-charcoal-soft"
+              style={{ gridTemplateColumns: '1fr 80px 120px 120px' }}
+            >
+              <span>Project</span>
+              <span>Status</span>
+              <span>Timezone</span>
+              <span>Created</span>
+            </div>
+
+            {projects.map((project, i) => (
+              <button
+                key={project.id}
+                type="button"
+                onClick={() => selectProject(project.id)}
+                className={[
+                  'w-full text-left grid px-5 py-4 items-center transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-orange',
+                  i < projects.length - 1 ? 'border-b-[1.5px] border-line' : '',
+                  activeId === project.id ? 'bg-cream-warm' : 'hover:bg-cream',
+                ].join(' ')}
+                style={{ gridTemplateColumns: '1fr 80px 120px 120px' }}
+              >
+                <span className="flex items-center gap-3">
+                  {activeId === project.id && (
+                    <span className="w-1.5 h-1.5 rounded-full bg-orange flex-none" />
+                  )}
+                  <span className="font-medium text-charcoal">{project.name}</span>
+                </span>
+                <span className="font-mono text-[11px] text-charcoal-soft">{project.status}</span>
+                <span className="font-mono text-[12px] text-charcoal-soft">{project.timezone}</span>
+                <span className="font-mono text-[12px] text-charcoal-soft">
+                  {formatProjectDate(project.createdAt)}
+                </span>
+              </button>
+            ))}
           </div>
         )}
 
-        {projects.length > 0 && (
-          <ul className="space-y-3">
-            {projects.map((project) => (
-              <li key={project.id}>
-                <button
-                  type="button"
-                  onClick={() => selectProject(project.id)}
-                  className={`w-full text-left rounded-lg border p-4 transition-colors focus:outline-none focus:ring-2 focus:ring-blue-500 ${
-                    activeId === project.id
-                      ? 'border-blue-500 bg-blue-50'
-                      : 'border-gray-200 bg-white hover:border-gray-300'
-                  }`}
-                >
-                  <div className="flex items-center justify-between">
-                    <span className="font-medium text-gray-900">{project.name}</span>
-                    <span
-                      className={`text-xs font-medium px-2 py-0.5 rounded-full ${
-                        project.status === 'active'
-                          ? 'bg-green-100 text-green-700'
-                          : 'bg-gray-100 text-gray-500'
-                      }`}
-                    >
-                      {project.status}
-                    </span>
-                  </div>
-                  <p className="mt-1 text-sm text-gray-500">
-                    {project.timezone} · Created {formatProjectDate(project.createdAt)}
-                  </p>
-                </button>
-              </li>
-            ))}
-          </ul>
-        )}
-
-        <div className="rounded-lg border border-gray-200 bg-white p-6">
-          <h2 className="text-base font-semibold text-gray-900 mb-4">Create project</h2>
+        {/* Create project */}
+        <div className="border-[1.5px] border-charcoal rounded-card p-6 space-y-5">
+          <p className="font-serif font-bold text-[20px] [font-variation-settings:'opsz'_20,'SOFT'_50]">
+            Create project
+          </p>
           <form
             onSubmit={(e) => {
               void handleCreate(e);
@@ -210,7 +316,10 @@ export function ProjectsPicker() {
             className="space-y-4"
           >
             <div>
-              <label htmlFor="project-name" className="block text-sm font-medium text-gray-700">
+              <label
+                htmlFor="project-name"
+                className="block text-[11px] font-mono uppercase tracking-[0.12em] text-charcoal-soft mb-1.5"
+              >
                 Name
               </label>
               <input
@@ -219,19 +328,22 @@ export function ProjectsPicker() {
                 required
                 value={newName}
                 onChange={(e) => setNewName(e.target.value)}
-                className="mt-1 block w-full rounded-md border border-gray-300 px-3 py-2 text-sm focus:border-blue-500 focus:outline-none focus:ring-1 focus:ring-blue-500"
+                className="block w-full border-[1.5px] border-charcoal rounded-card bg-cream px-3 py-2 text-sm font-sans focus:outline-none focus:ring-2 focus:ring-orange"
               />
             </div>
 
             <div>
-              <label htmlFor="project-timezone" className="block text-sm font-medium text-gray-700">
+              <label
+                htmlFor="project-timezone"
+                className="block text-[11px] font-mono uppercase tracking-[0.12em] text-charcoal-soft mb-1.5"
+              >
                 Timezone
               </label>
               <select
                 id="project-timezone"
                 value={newTimezone}
                 onChange={(e) => setNewTimezone(e.target.value)}
-                className="mt-1 block w-full rounded-md border border-gray-300 px-3 py-2 text-sm focus:border-blue-500 focus:outline-none focus:ring-1 focus:ring-blue-500"
+                className="block w-full border-[1.5px] border-charcoal rounded-card bg-cream px-3 py-2 text-sm font-sans focus:outline-none focus:ring-2 focus:ring-orange"
               >
                 {TIMEZONES.map((tz) => (
                   <option key={tz} value={tz}>
@@ -242,18 +354,14 @@ export function ProjectsPicker() {
             </div>
 
             {createError && (
-              <p className="text-sm text-red-600" role="alert">
+              <p className="text-sm text-rust" role="alert">
                 {createError}
               </p>
             )}
 
-            <button
-              type="submit"
-              disabled={creating}
-              className="rounded-md bg-blue-600 px-4 py-2 text-sm font-medium text-white hover:bg-blue-700 focus:outline-none focus:ring-2 focus:ring-blue-500 focus:ring-offset-2 disabled:opacity-50"
-            >
+            <Button type="submit" variant="primary" disabled={creating} aria-label="Create project">
               {creating ? 'Creating…' : 'Create project'}
-            </button>
+            </Button>
           </form>
         </div>
       </div>

@@ -2,97 +2,12 @@ import { useEffect, useRef, useState } from 'react';
 import { get } from '@/lib/email-domain-client';
 import type { EmailDomain } from '@/lib/email-domain-client';
 import { sendTestEmail } from '@/lib/settings-client';
+import { Eyebrow } from '@/components/ui/eyebrow';
+import { Button } from '@/components/ui/button';
+import { DnsRow } from '@/components/ui/dns-row';
+import { StepDots } from '../_wizard-shell';
 
 const POLL_INTERVAL_MS = 30_000;
-// Maximum chars of the DKIM value rendered before truncation. The full string is
-// always copied to clipboard via the Copy button regardless of display state.
-const DKIM_VALUE_PREVIEW_CHARS = 28;
-
-interface CopyButtonProps {
-  value: string;
-  ariaLabel: string;
-}
-
-function CopyButton({ value, ariaLabel }: CopyButtonProps) {
-  const [copied, setCopied] = useState(false);
-  const timerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
-
-  function handleCopy() {
-    void navigator.clipboard.writeText(value).then(() => {
-      setCopied(true);
-      if (timerRef.current) clearTimeout(timerRef.current);
-      timerRef.current = setTimeout(() => {
-        setCopied(false);
-      }, 2000);
-    });
-  }
-
-  useEffect(() => {
-    return () => {
-      if (timerRef.current) clearTimeout(timerRef.current);
-    };
-  }, []);
-
-  return (
-    <button
-      type="button"
-      onClick={handleCopy}
-      aria-label={ariaLabel}
-      className={[
-        'ml-2 shrink-0 rounded px-2 py-0.5 text-xs font-medium transition-colors',
-        copied ? 'bg-green-100 text-green-700' : 'bg-gray-100 text-gray-600 hover:bg-gray-200',
-      ].join(' ')}
-    >
-      {copied ? 'Copied' : 'Copy'}
-    </button>
-  );
-}
-
-interface DnsRowProps {
-  label: string; // for aria
-  hostLabel: string;
-  host: string;
-  valueLabel: string;
-  value: string;
-  // When true, value is truncated visually with a "show full" toggle; clipboard always carries full.
-  truncatable?: boolean;
-}
-
-function DnsRow({ label, hostLabel, host, valueLabel, value, truncatable }: DnsRowProps) {
-  const [showFull, setShowFull] = useState(false);
-  const truncated = truncatable && value.length > DKIM_VALUE_PREVIEW_CHARS;
-  const renderedValue =
-    truncated && !showFull ? `${value.slice(0, DKIM_VALUE_PREVIEW_CHARS)}…` : value;
-
-  return (
-    <div className="space-y-1.5">
-      <div className="flex items-start gap-2">
-        <span className="w-20 shrink-0 text-xs font-medium text-gray-500 pt-0.5">{hostLabel}</span>
-        <div className="flex flex-1 items-center min-w-0">
-          <span className="break-all font-mono text-xs text-gray-900">{host}</span>
-          <CopyButton value={host} ariaLabel={`Copy ${label} host`} />
-        </div>
-      </div>
-      <div className="flex items-start gap-2">
-        <span className="w-20 shrink-0 text-xs font-medium text-gray-500 pt-0.5">{valueLabel}</span>
-        <div className="flex flex-1 items-center min-w-0">
-          <span className="break-all font-mono text-xs text-gray-900">{renderedValue}</span>
-          <CopyButton value={value} ariaLabel={`Copy ${label} value`} />
-        </div>
-      </div>
-      {truncated && (
-        <button
-          type="button"
-          onClick={() => setShowFull((s) => !s)}
-          className="ml-22 text-xs text-gray-500 hover:text-gray-700 underline"
-          aria-label={showFull ? `Hide full ${label} value` : `Show full ${label} value`}
-        >
-          {showFull ? 'Hide' : 'Show full'}
-        </button>
-      )}
-    </div>
-  );
-}
 
 interface StatusBannerProps {
   status: EmailDomain['status'];
@@ -102,7 +17,7 @@ function StatusBanner({ status }: StatusBannerProps) {
   if (status === 'verified') {
     return (
       <div
-        className="flex items-center gap-2 rounded-lg border border-green-200 bg-green-50 px-4 py-2.5 text-sm font-medium text-green-800"
+        className="flex items-center gap-2 rounded-card border border-teal/40 bg-teal/10 px-4 py-2.5 text-sm font-medium text-teal-deep"
         role="status"
         aria-live="polite"
       >
@@ -114,7 +29,7 @@ function StatusBanner({ status }: StatusBannerProps) {
   if (status === 'verification_failed') {
     return (
       <div
-        className="flex items-start gap-2 rounded-lg border border-amber-200 bg-amber-50 px-4 py-2.5 text-sm text-amber-900"
+        className="flex items-start gap-2 rounded-card border border-mustard/40 bg-mustard/10 px-4 py-2.5 text-sm text-charcoal"
         role="status"
         aria-live="polite"
       >
@@ -125,7 +40,7 @@ function StatusBanner({ status }: StatusBannerProps) {
   }
   return (
     <div
-      className="flex items-center gap-2 rounded-lg border border-blue-100 bg-blue-50 px-4 py-2.5 text-sm text-blue-800"
+      className="flex items-center gap-2 rounded-card border border-line bg-paper px-4 py-2.5 text-sm text-charcoal-soft"
       role="status"
       aria-live="polite"
     >
@@ -159,24 +74,23 @@ function TestSendButton({ projectId }: TestSendButtonProps) {
 
   return (
     <div className="flex flex-col items-end gap-1">
-      <button
+      <Button
         type="button"
+        variant="default"
         onClick={() => {
           void handleTestSend();
         }}
         disabled={sending}
-        className="inline-flex items-center gap-1.5 rounded-md border border-gray-300 bg-white px-3 py-1.5 text-sm font-medium text-gray-700 hover:bg-gray-50 focus:outline-none focus:ring-2 focus:ring-blue-500 focus:ring-offset-2 disabled:opacity-50"
         aria-label="Send a trial test email"
       >
-        <span aria-hidden="true">✉</span>
         {sending ? 'Sending…' : sent ? 'Sent — check your inbox' : 'Send a test email'}
-      </button>
+      </Button>
       {error ? (
-        <span className="text-xs text-red-600" role="alert">
+        <span className="text-xs text-rust" role="alert">
           {error}
         </span>
       ) : !sent ? (
-        <span className="text-xs text-gray-400">See it work before touching DNS</span>
+        <span className="text-xs text-charcoal-soft">See it work before touching DNS</span>
       ) : null}
     </div>
   );
@@ -215,17 +129,22 @@ export function ScreenDns({ projectId, domain: initialDomain, onVerified, onLate
     return () => {
       if (intervalRef.current) clearInterval(intervalRef.current);
     };
-  }, [projectId]);
+  }, [projectId]); // intentional: onVerified is a stable callback prop
 
   const showTestSend = !domain.dkimVerified && domain.transientSendActive;
 
   return (
     <div className="space-y-5">
-      {/* Title row with primary action top-right */}
+      <Eyebrow tone="rust" prefix="arrow" className="mb-3">
+        Step 06 / 08 — Sending domain
+      </Eyebrow>
       <div className="flex items-start justify-between gap-4">
         <div className="flex-1">
-          <h1 className="text-2xl font-semibold text-gray-900">Add 2 DNS records</h1>
-          <p className="mt-1 text-sm text-gray-500">
+          <h2 className="font-serif font-black text-[42px] leading-none tracking-tight mt-3 mb-3 font-fraunces-display">
+            Mail from <em className="font-fraunces-display-soft italic text-orange">your</em> own
+            letterhead.
+          </h2>
+          <p className="text-charcoal-soft text-base mb-6 max-w-[540px]">
             For <span className="font-mono font-medium">{domain.name}</span>. We&apos;ll check
             automatically every 30 seconds.
           </p>
@@ -235,67 +154,56 @@ export function ScreenDns({ projectId, domain: initialDomain, onVerified, onLate
 
       <StatusBanner status={domain.status} />
 
-      {/* Two compact records — no section header, no Type labels */}
-      <div className="rounded-lg border border-gray-200 bg-white divide-y divide-gray-100">
-        <div className="p-4 space-y-2">
-          <div className="text-sm font-semibold text-gray-900">DKIM (TXT)</div>
-          <DnsRow
-            label="DKIM"
-            hostLabel="Host"
-            host={domain.dkimHost}
-            valueLabel="Value"
-            value={domain.dkimTextValue}
-            truncatable
-          />
-        </div>
-        <div className="p-4 space-y-2">
-          <div className="text-sm font-semibold text-gray-900">Return-Path (CNAME)</div>
-          <DnsRow
-            label="Return-Path"
-            hostLabel="Host"
-            host={domain.returnPathHost}
-            valueLabel="Target"
-            value={domain.returnPathCNAMEValue}
-          />
-        </div>
+      {/* DNS records using the new DnsRow component */}
+      <div className="rounded-card border-[1.5px] border-charcoal overflow-hidden">
+        <DnsRow
+          type="TXT"
+          name={domain.dkimHost}
+          value={domain.dkimTextValue}
+          status={domain.dkimVerified ? 'verified' : 'pending'}
+        />
+        <DnsRow
+          type="CNAME"
+          name={domain.returnPathHost}
+          value={domain.returnPathCNAMEValue}
+          status={domain.dkimVerified ? 'verified' : 'pending'}
+        />
       </div>
 
-      {/* Optional DMARC behind disclosure — most founders never need to expand */}
+      {/* Optional DMARC */}
       <div>
         <button
           type="button"
           onClick={() => setShowDmarc((s) => !s)}
-          className="text-sm text-gray-500 hover:text-gray-700"
+          className="text-sm text-charcoal-soft hover:text-charcoal"
           aria-label={showDmarc ? 'Hide optional DMARC record' : 'Show optional DMARC record'}
           aria-expanded={showDmarc}
         >
           {showDmarc ? '▾' : '▸'} Optional: DMARC record (improves deliverability)
         </button>
         {showDmarc && (
-          <div className="mt-2 rounded-lg border border-gray-200 bg-white p-4 space-y-2">
-            <div className="text-sm font-semibold text-gray-900">DMARC (TXT)</div>
-            <DnsRow
-              label="DMARC"
-              hostLabel="Host"
-              host="_dmarc"
-              valueLabel="Value"
-              value={domain.recommendedDmarcTxt}
-            />
+          <div className="mt-2 rounded-card border-[1.5px] border-charcoal overflow-hidden">
+            <DnsRow type="TXT" name="_dmarc" value={domain.recommendedDmarcTxt} status="pending" />
           </div>
         )}
       </div>
 
-      <div className="flex flex-col items-end gap-1 pt-1">
-        <button
-          type="button"
-          onClick={onLater}
-          className="text-sm text-gray-500 hover:text-gray-700 underline"
-          aria-label="Skip DNS setup and go to dashboard"
-        >
-          Finish DNS setup later
-        </button>
-        <span className="text-xs text-gray-400">Email won&apos;t auto-send until verified.</span>
-      </div>
+      <footer className="flex justify-between items-center pt-6 mt-4 border-t-[1.5px] border-line">
+        <StepDots current={6} total={8} />
+        <div className="flex flex-col items-end gap-1">
+          <button
+            type="button"
+            onClick={onLater}
+            className="text-sm text-charcoal-soft hover:text-charcoal underline"
+            aria-label="Skip DNS setup and go to dashboard"
+          >
+            Finish DNS setup later
+          </button>
+          <span className="text-xs text-charcoal-soft">
+            Email won&apos;t auto-send until verified.
+          </span>
+        </div>
+      </footer>
     </div>
   );
 }
