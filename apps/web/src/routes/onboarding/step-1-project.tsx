@@ -1,6 +1,6 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { useNavigate } from 'react-router';
-import { createProject } from '@/lib/auth-client';
+import { createProject, getProjects } from '@/lib/auth-client';
 import { useWizardState } from '@/lib/use-wizard-state';
 import { Eyebrow } from '@/components/ui/eyebrow';
 import { Button } from '@/components/ui/button';
@@ -28,6 +28,32 @@ export function Step1Project() {
   const [timezone, setTimezone] = useState(state.scratch.projectTimezone ?? 'UTC');
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState<string | null>(null);
+
+  // Fallback: if we have an existing project but no scratch yet (e.g. project
+  // was created in an older session that didn't seed wizard state), fetch the
+  // project from the server and populate the form so the founder doesn't see
+  // an empty input next to a "Project already created" hint.
+  useEffect(() => {
+    if (!existingProjectId) return;
+    if (state.scratch.projectName) return;
+    let cancelled = false;
+    getProjects()
+      .then((projects) => {
+        if (cancelled) return;
+        const found = projects.find((p) => p.id === existingProjectId);
+        if (!found) return;
+        setName(found.name);
+        setTimezone(found.timezone);
+        patchScratch({ projectName: found.name, projectTimezone: found.timezone });
+      })
+      .catch(() => {
+        // Silent — the form remains editable; submitting will still advance
+        // the founder past this step without re-creating the project.
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [existingProjectId, state.scratch.projectName, patchScratch]);
 
   async function handleSubmit(e: React.FormEvent) {
     e.preventDefault();

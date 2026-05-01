@@ -18,15 +18,28 @@ export function Step2SiteRead() {
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
+  /**
+   * Accept bare domains ("startclaw.ai") in addition to full URLs. The browser's
+   * native type=url validation requires a protocol; founders shouldn't have to
+   * know that. Prepend https:// when missing.
+   */
+  function normalizeUrl(raw: string): string {
+    const trimmed = raw.trim();
+    if (!trimmed) return '';
+    if (/^https?:\/\//i.test(trimmed)) return trimmed;
+    return `https://${trimmed}`;
+  }
+
   async function handleSubmit(e: React.FormEvent) {
     e.preventDefault();
-    if (!url.trim()) return;
+    const normalized = normalizeUrl(url);
+    if (!normalized) return;
     setError(null);
     setSubmitting(true);
 
     try {
-      const facts = await autoImportProductFacts(projectId, url.trim());
-      patchScratch({ homepageUrl: url.trim(), productFacts: facts });
+      const facts = await autoImportProductFacts(projectId, normalized);
+      patchScratch({ homepageUrl: normalized, productFacts: facts });
       setStep(2);
       await navigate('/onboarding/kb');
     } catch (err) {
@@ -39,7 +52,7 @@ export function Step2SiteRead() {
   }
 
   function handleSkip() {
-    patchScratch({ homepageUrl: url.trim() });
+    patchScratch({ homepageUrl: normalizeUrl(url) });
     setStep(2);
     void navigate('/onboarding/kb');
   }
@@ -70,11 +83,15 @@ export function Step2SiteRead() {
           </label>
           <Input
             id="homepage-url"
-            type="url"
+            type="text"
+            inputMode="url"
+            autoCapitalize="off"
+            autoCorrect="off"
+            spellCheck={false}
             required
             value={url}
             onChange={(e) => setUrl(e.target.value)}
-            placeholder="https://yourproduct.com"
+            placeholder="yourproduct.com"
             aria-label="Homepage URL"
           />
         </div>

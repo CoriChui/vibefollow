@@ -23,8 +23,12 @@ function pathnameToStep(pathname: string): number {
 
 /** Row of step-indicator dots.
  *  current: active step pill (22×8 orange).
- *  done: 8×8 teal circles.
- *  future: 8×8 cream-deep circles with line-strong border.
+ *  done: 8×8 charcoal circles (settled, finished).
+ *  future: 8×8 cream-deep circles with line-strong border (dormant).
+ *
+ *  Teal is intentionally NOT used here — it's reserved for workspace
+ *  identity (avatar, illustrations). Three-state signal hierarchy:
+ *  cream-deep → orange → charcoal.
  */
 export function StepDots({ current, total }: { current: number; total: number }) {
   return (
@@ -41,7 +45,7 @@ export function StepDots({ current, total }: { current: number; total: number })
               isCurrent
                 ? 'w-[22px] h-[8px] bg-orange border-orange-deep rounded-[4px]'
                 : isDone
-                  ? 'w-[8px] h-[8px] rounded-full bg-teal border-teal'
+                  ? 'w-[8px] h-[8px] rounded-full bg-charcoal border-charcoal'
                   : 'w-[8px] h-[8px] rounded-full bg-cream-deep border border-line-strong',
             )}
             aria-hidden="true"

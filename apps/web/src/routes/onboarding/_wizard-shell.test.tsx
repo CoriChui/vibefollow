@@ -93,9 +93,9 @@ describe('StepDots', () => {
     const { container } = render(<StepDots current={3} total={8} />);
     const dots = Array.from(container.querySelectorAll('span[aria-hidden="true"]'));
 
-    // Steps 1 and 2 are done (teal)
-    expect(dots[0]).toHaveClass('bg-teal');
-    expect(dots[1]).toHaveClass('bg-teal');
+    // Steps 1 and 2 are done (charcoal — settled, finished)
+    expect(dots[0]).toHaveClass('bg-charcoal');
+    expect(dots[1]).toHaveClass('bg-charcoal');
 
     // Step 3 is current (orange pill, 22px wide)
     expect(dots[2]).toHaveClass('bg-orange');

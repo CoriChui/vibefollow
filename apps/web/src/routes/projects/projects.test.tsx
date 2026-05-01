@@ -246,9 +246,14 @@ describe('ProjectsPicker', () => {
 
     // The new project is active + marked as wizard-incomplete in localStorage so
     // a later picker click resumes onboarding rather than dropping into the queue.
+    // Scratch fields are seeded so step-1 prefills name/timezone instead of
+    // showing an empty input next to "Project already created".
     expect(localStorageMock.getItem('arm.activeProjectId')).toBe('proj-2');
     expect(localStorageMock.getItem('arm.onboarding.proj-2')).toBe(
-      JSON.stringify({ highestStep: 0 }),
+      JSON.stringify({
+        highestStep: 0,
+        scratch: { projectName: 'New Project', projectTimezone: 'America/New_York' },
+      }),
     );
   });
 });

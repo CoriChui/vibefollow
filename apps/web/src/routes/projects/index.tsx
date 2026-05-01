@@ -173,9 +173,18 @@ export function ProjectsPicker() {
       // a later click on the project card from the picker land back on the
       // wizard at the right step instead of dumping them into an empty queue.
       localStorage.setItem(ACTIVE_PROJECT_KEY, newProject.id);
+      // Seed the wizard with scratch fields so step-1 prefills the project
+      // name + timezone from what the founder just typed in this dialog
+      // (instead of showing an empty placeholder).
       localStorage.setItem(
         `${ONBOARDING_KEY_PREFIX}${newProject.id}`,
-        JSON.stringify({ highestStep: 0 }),
+        JSON.stringify({
+          highestStep: 0,
+          scratch: {
+            projectName: newProject.name,
+            projectTimezone: newProject.timezone,
+          },
+        }),
       );
       setNewName('');
       setNewTimezone('UTC');
