@@ -37,7 +37,7 @@ interface InlineStatProps {
 function InlineStat({ value, label, urgent }: InlineStatProps) {
   return (
     <div className="space-y-0.5">
-      <div className="font-serif font-bold text-[22px] leading-none text-charcoal">
+      <div className="font-serif font-bold text-[32px] leading-none text-charcoal">
         {urgent && typeof value === 'number' && value > 0 && <UrgencyDot />}
         {value}
       </div>
@@ -72,22 +72,22 @@ export function ProjectCard({ project, stats, isActive, onSelect }: ProjectCardP
       tabIndex={0}
       role="button"
       className={cn(
-        'relative bg-paper border-[1.5px] border-charcoal rounded-card p-5 cursor-pointer',
+        'relative bg-paper border-[1.5px] border-charcoal rounded-card p-8 lg:p-10 cursor-pointer min-h-[260px]',
         'transition-all hover:shadow-stamp focus-visible:outline-none focus-visible:ring-2',
         'focus-visible:ring-orange motion-safe:hover:-translate-y-0.5',
         isActive && 'ring-[1.5px] ring-orange ring-offset-2 ring-offset-cream',
       )}
     >
       {/* Header */}
-      <div className="mb-4 space-y-1.5">
-        <h3 className="font-serif font-bold text-[22px] leading-tight text-charcoal [font-variation-settings:'opsz'_20,'SOFT'_50]">
+      <div className="mb-7 space-y-2">
+        <h3 className="font-serif font-bold text-[32px] leading-tight text-charcoal [font-variation-settings:'opsz'_28,'SOFT'_50]">
           {project.name}
         </h3>
         <Pill variant={statusVariant(project.status)}>{project.status}</Pill>
       </div>
 
       {/* Stats grid */}
-      <div className="grid grid-cols-2 lg:grid-cols-4 gap-4">
+      <div className="grid grid-cols-2 lg:grid-cols-4 gap-6">
         {isLoading ? (
           <>
             <StatSkeleton />

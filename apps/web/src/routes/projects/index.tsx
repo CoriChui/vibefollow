@@ -230,7 +230,7 @@ export function ProjectsPicker() {
 
         {/* Project card grid */}
         {!isEmpty && !loading && (
-          <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-5">
+          <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
             {sortedProjects.map((project) => (
               <ProjectCard
                 key={project.id}
