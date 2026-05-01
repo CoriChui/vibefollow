@@ -1,7 +1,7 @@
-updated_at: 2026-05-01T18:05:00Z
+updated_at: 2026-05-01T19:31:07Z
 focus:
   release: '2026-04-29-email-and-deliverability'
-  feature: null
+  feature: '05-knowledge-base-documents'
 releases:
   - id: '2026-04-24-foundations'
     slug: 'foundations'
@@ -20,11 +20,11 @@ releases:
       current: 'email-and-deliverability-v1'
       locked: false
     progress:
-      features_total: 4
+      features_total: 5
       features_completed: 4
-      percentage: 100.0
+      percentage: 80.0
 session:
   run_active: false
   run_started_at: null
-  last_action: 'Feature 04-projects-portfolio COMPLETED. Single-agent inline feature. Release 2026-04-29-email-and-deliverability now 4/4 done.'
-  resume: 'Release at 100%. /yolo:release end to close, or add more features.'
+  last_action: 'Added feature 05-knowledge-base-documents. KB ingestion extends URL-only → PDF/DOCX/TXT/MD via existing services/markitdown sidecar; review-before-save tickbox UX; provenance tags on every chunk. Surfaces in onboarding step-3 + projects/settings.'
+  resume: 'Phase 3 — this is a backend + frontend feature, larger than 03/04. Recommend dispatching 2-3 sequential agents (api endpoints + Prisma migration → web upload component + review UX → wire into step-3 + settings) instead of one inline pass.'

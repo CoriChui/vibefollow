@@ -1,0 +1,139 @@
+id: '05'
+name: knowledge-base-documents
+title: 'Knowledge base — document upload (PDF / DOCX / TXT / MD) with review-before-save'
+release: '2026-04-29-email-and-deliverability'
+goal: |
+  Extend the knowledge-base ingestion pipeline beyond URL-only inputs
+  to accept document uploads (PDF, DOCX, TXT, MD). The original product
+  spec listed file upload as a planned KB input alongside URLs, and the
+  `services/markitdown` Python sidecar (already running on port 51080)
+  exists specifically for this purpose — we're activating an
+  already-built backend capability and surfacing it to the founder.
+
+  Format whitelist: PDF, DOCX, TXT, MD only. Explicitly NOT XLSX
+  (spreadsheets are structured data; the LLM flattens rows into prose
+  and invents confident statements about numbers it shouldn't be
+  citing in marketing email). Explicitly NOT PPTX (mostly visuals +
+  speaker notes; markitdown loses 70% of the meaning and what's left
+  reads as authoritative bullet fragments). The constraint is the
+  feature: trying to support every office format dilutes grounding
+  quality.
+
+  Storage strategy (MVP): markitdown extracts each upload to markdown
+  → chunks → embeddings → Postgres. The original binary file is NOT
+  persisted. Founder sees the parsed text in the review step before it
+  enters the live KB; if they need to update, they reupload.
+
+  Review-before-save: after extraction, render every extracted section
+  (top-level heading or chunk) with a checkbox. Founder ticks which
+  ones are accurate; only ticked sections are committed to the KB.
+  Same pattern as the homepage auto-import "review tariffs/features"
+  screen — proven UX, defangs the stale-doc-poisons-the-AI failure
+  mode, and matches the project's hard rule that the AI never invents
+  facts not grounded in confirmed KB content.
+
+  Provenance tagging: every KB chunk created from a file upload is
+  tagged with source filename + ingestion timestamp. When the AI
+  cites a fact in a draft, the hallucination log can trace it back
+  to "page 4 of startclaw-pitch.pdf, ingested 2026-05-02". Without
+  provenance, debugging hallucinations becomes archaeology.
+
+  Surface area: upload UI lives in BOTH onboarding step-3 (knowledge
+  base step) AND projects/settings (Knowledge Base section). The
+  upload component itself is shared. Onboarding upload flows directly
+  into the wizard's KB-state machine; settings upload is for ongoing
+  KB management as founders ship new features and want to add the
+  current pricing PDF, the new whitepaper, etc.
+
+  File size limit: 25 MB per file (markitdown handles larger but the
+  founder probably doesn't want to wait, and a 50MB whitepaper has way
+  more chunks than the AI will ever retrieve). Total per-project KB
+  size limit deferred to a future feature (metering already tracks it).
+
+  Out of scope: original-file persistence (S3 / Postgres bytea — defer
+  to a future feature when founders ask "where did I upload that PDF
+  three months ago"); XLSX / PPTX / image OCR; auto-refresh of file
+  contents; collaborative review (multiple founders signing off on
+  extracted sections); KB versioning.
+
+success_criteria:
+  - 'Founder can upload a PDF, DOCX, TXT, or MD file (≤ 25 MB) from the onboarding step-3 KB screen and see the extracted markdown with a checkbox per section before any chunk is written to the database.'
+  - 'XLSX, PPTX, image, and other unsupported formats are rejected at the file-input level (accept attribute) AND at the API level (server-side MIME validation) with a clear founder-facing error.'
+  - 'Same upload + review flow exists on /projects/settings under the Knowledge Base section; founder can list / re-upload / delete file-sourced KB sources without going back through onboarding.'
+  - 'Each KB chunk created from a file upload persists `source_kind=file`, `source_filename`, `ingested_at`, and (where markitdown returns it) `source_section_heading` for provenance. The hallucination log query that resolves a draft → its retrieved chunks can render the original filename + section.'
+  - 'Backend integrates the existing `services/markitdown` sidecar via HTTP (`http://markitdown:51080/...`); no new Python work, no new dependencies. The new file-upload endpoint validates MIME, calls markitdown, and returns the extracted markdown + section list to the client without writing anything until the founder confirms.'
+  - 'Two new API endpoints under `services/api/src/modules/knowledge-base/`: `POST /projects/:projectId/knowledge/sources/file/extract` (multipart upload → markdown + sections preview) and `POST /projects/:projectId/knowledge/sources/file/commit` (accepts the tickbox selection → creates KB chunks). Existing URL-source endpoints unchanged.'
+  - 'pnpm --filter @ai-revenue-manager/web lint, check-types, test all exit 0; api-side equivalents (jest) green; new integration test exercises the round trip with a sample PDF + DOCX fixture.'
+  - 'No file changes outside `services/api/src/modules/knowledge-base/`, `apps/web/src/lib/onboarding-client.ts` (or a new `kb-upload-client.ts`), `apps/web/src/components/`, `apps/web/src/routes/onboarding/step-3-kb.tsx`, `apps/web/src/routes/projects/settings.tsx`, and the Prisma schema (new columns on knowledge_chunks for source_kind / source_filename / ingested_at). No changes to packages/shared/src/schemas or any module outside knowledge-base.'
+
+scope:
+  directories:
+    - services/api/src/modules/knowledge-base/
+    - services/api/prisma/
+    - apps/web/src/components/
+    - apps/web/src/lib/
+    - apps/web/src/routes/onboarding/step-3-kb.tsx
+    - apps/web/src/routes/projects/settings.tsx
+  patterns: []
+
+depends_on:
+  - '04-projects-portfolio'
+
+services_touched:
+  - services/api
+  - apps/web
+
+domain_entities:
+  - knowledge_chunks
+  - knowledge_sources
+
+business_rules:
+  - 'Format whitelist enforced both client-side (accept=".pdf,.docx,.txt,.md") and server-side (MIME validation); unsupported formats rejected with a clear error before extraction.'
+  - 'Files capped at 25 MB; uploads exceeding the cap are rejected at the API edge (multer/multipart config) before reaching markitdown.'
+  - 'No KB chunks are written until the founder confirms the review-step selection. Extraction-only and commit are two separate API calls.'
+  - 'Original binary file is NOT persisted — markitdown extraction → embeddings → Postgres, then the upload is discarded.'
+  - 'Every KB chunk created from a file upload carries source_kind=file, source_filename, ingested_at for hallucination-log traceability.'
+
+integration_map: []
+
+research_skipped: true
+branch_point: null
+previous_failure: null
+status: pending
+created_at: '2026-05-01T19:31:07Z'
+started_at: null
+completed_at: null
+updated_at: '2026-05-01T19:31:07Z'
+
+bypass_reason: null
+bypass_from_status: null
+run_failure_count: 0
+research_retry_count: 0
+verify_retry_count: 0
+hook_gate_bypass_count: 0
+
+lint_commands:
+  - 'pnpm --filter @ai-revenue-manager/web lint'
+  - 'pnpm --filter @ai-revenue-manager/web check-types'
+  - 'pnpm --filter @ai-revenue-manager/api lint'
+  - 'pnpm --filter @ai-revenue-manager/api check-types'
+test_commands:
+  - 'pnpm --filter @ai-revenue-manager/web test'
+  - 'pnpm --filter @ai-revenue-manager/api test'
+
+tasks:
+  total: 0
+  completed: 0
+  completed_ids: []
+  current: null
+
+intent_qa:
+  - question: 'Where should document upload live in the UI?'
+    answer: 'Both onboarding step-3 + projects/settings (Recommended)'
+    asked_at: '2026-05-01T19:31:07Z'
+  - question: 'How should uploaded files be stored?'
+    answer: 'Extracted markdown only (Recommended for MVP) — markitdown → chunks → embeddings → Postgres; original discarded'
+    asked_at: '2026-05-01T19:31:07Z'
+  - question: 'How should the review-before-save step work?'
+    answer: 'Full extracted text with tickbox per section (Recommended) — same pattern as the homepage auto-import review screen'
+    asked_at: '2026-05-01T19:31:07Z'
