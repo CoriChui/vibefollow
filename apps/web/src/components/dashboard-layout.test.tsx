@@ -35,7 +35,7 @@ vi.mock('../lib/auth-client', () => ({
 const mockLogout = vi.fn();
 vi.mock('../lib/auth-context', () => ({
   useAuth: () => ({
-    founder: null,
+    founder: { id: 'founder-1', email: 'test@example.com', name: 'Sam Cooke', status: 'active' },
     status: 'authed' as const,
     login: vi.fn(),
     register: vi.fn(),
@@ -104,8 +104,34 @@ describe('DashboardLayout', () => {
     });
   });
 
-  describe('nav links', () => {
-    it('renders navigation links for Queue, Replies, Users, Analytics, Settings', async () => {
+  describe('sidebar structure', () => {
+    it('renders a Dashboard navigation nav with 4 operational links', async () => {
+      renderLayout('/projects/queue');
+
+      await waitFor(() => {
+        const nav = screen.getByRole('navigation', { name: 'Dashboard navigation' });
+        expect(nav).toBeInTheDocument();
+
+        // The 4 operational links must be inside this nav
+        expect(nav).toHaveTextContent('Queue');
+        expect(nav).toHaveTextContent('Replies');
+        expect(nav).toHaveTextContent('Users');
+        expect(nav).toHaveTextContent('Analytics');
+      });
+    });
+
+    it('Settings link exists outside the Dashboard navigation nav', async () => {
+      renderLayout('/projects/queue');
+
+      await waitFor(() => {
+        const nav = screen.getByRole('navigation', { name: 'Dashboard navigation' });
+        const settingsLink = screen.getByRole('link', { name: 'Settings' });
+        expect(settingsLink).toBeInTheDocument();
+        expect(nav).not.toContainElement(settingsLink);
+      });
+    });
+
+    it('renders 4 operational nav links: Queue, Replies, Users, Analytics', async () => {
       renderLayout('/projects/queue');
 
       await waitFor(() => {
@@ -113,30 +139,19 @@ describe('DashboardLayout', () => {
         expect(screen.getByRole('link', { name: 'Replies' })).toBeInTheDocument();
         expect(screen.getByRole('link', { name: 'Users' })).toBeInTheDocument();
         expect(screen.getByRole('link', { name: 'Analytics' })).toBeInTheDocument();
+      });
+    });
+
+    it('Settings link is rendered separately from the operational nav', async () => {
+      renderLayout('/projects/settings');
+
+      await waitFor(() => {
         expect(screen.getByRole('link', { name: 'Settings' })).toBeInTheDocument();
-      });
-    });
-
-    it('Queue link is rendered in the nav', async () => {
-      renderLayout('/projects/queue');
-
-      await waitFor(() => {
-        const queueLink = screen.getByRole('link', { name: 'Queue' });
-        expect(queueLink).toBeInTheDocument();
-      });
-    });
-
-    it('Users link is rendered in the nav', async () => {
-      renderLayout('/projects/users');
-
-      await waitFor(() => {
-        const usersLink = screen.getByRole('link', { name: 'Users' });
-        expect(usersLink).toBeInTheDocument();
       });
     });
   });
 
-  describe('project name and switcher', () => {
+  describe('project switcher', () => {
     it('resolves and displays the active project name', async () => {
       renderLayout('/projects/queue');
 
@@ -166,15 +181,40 @@ describe('DashboardLayout', () => {
     });
   });
 
-  describe('logout', () => {
-    it('calls logout when Logout button is clicked', async () => {
+  describe('user avatar and logout dropdown', () => {
+    it('renders the Account menu button', async () => {
+      renderLayout('/projects/queue');
+
+      await waitFor(() => {
+        expect(screen.getByRole('button', { name: 'Account menu' })).toBeInTheDocument();
+      });
+    });
+
+    it('opens a dropdown with a Logout item when Account menu button is clicked', async () => {
       const user = userEvent.setup();
       mockLogout.mockResolvedValue(undefined);
 
       renderLayout('/projects/queue');
 
-      const logoutBtn = screen.getByRole('button', { name: 'Logout' });
-      await user.click(logoutBtn);
+      const accountBtn = await screen.findByRole('button', { name: 'Account menu' });
+      await user.click(accountBtn);
+
+      await waitFor(() => {
+        expect(screen.getByRole('menuitem', { name: 'Logout' })).toBeInTheDocument();
+      });
+    });
+
+    it('calls logout when Logout menu item is clicked', async () => {
+      const user = userEvent.setup();
+      mockLogout.mockResolvedValue(undefined);
+
+      renderLayout('/projects/queue');
+
+      const accountBtn = await screen.findByRole('button', { name: 'Account menu' });
+      await user.click(accountBtn);
+
+      const logoutItem = await screen.findByRole('menuitem', { name: 'Logout' });
+      await user.click(logoutItem);
 
       await waitFor(() => {
         expect(mockLogout).toHaveBeenCalledOnce();

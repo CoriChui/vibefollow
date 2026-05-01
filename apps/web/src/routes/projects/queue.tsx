@@ -47,9 +47,7 @@ const TAB_LABELS: Record<QueueTab, string> = {
 };
 
 /** Maps DraftStatus to a mid-century Pill variant. */
-function statusPillVariant(
-  status: DraftStatus,
-): 'pending' | 'approved' | 'sent' | 'skipped' {
+function statusPillVariant(status: DraftStatus): 'pending' | 'approved' | 'sent' | 'skipped' {
   switch (status) {
     case 'pending':
     case 'postponed':
