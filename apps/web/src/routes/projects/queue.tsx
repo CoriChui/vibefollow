@@ -29,6 +29,7 @@ import { Label } from '@/components/ui/label';
 import { Textarea } from '@/components/ui/textarea';
 import { SectionHead } from '@/components/ui/section-head';
 import { EmptyCard } from '@/components/ui/empty-card';
+import { Pill } from '@/components/ui/badge';
 
 const ACTIVE_PROJECT_KEY = 'arm.activeProjectId';
 const POLL_INTERVAL_MS = 10_000;
@@ -45,28 +46,33 @@ const TAB_LABELS: Record<QueueTab, string> = {
   skipped: 'Skipped',
 };
 
-/**
- * Returns Tailwind className string for a given DraftStatus.
- * Preserves the legacy color semantics that tests assert against.
- */
-function statusBadgeClass(status: DraftStatus): string {
+/** Maps DraftStatus to a mid-century Pill variant. */
+function statusPillVariant(
+  status: DraftStatus,
+): 'pending' | 'approved' | 'sent' | 'skipped' {
   switch (status) {
     case 'pending':
-      return 'bg-blue-100 text-blue-800 border-blue-200';
-    case 'approved':
-      return 'bg-green-100 text-green-800 border-green-200';
-    case 'edited':
-      return 'bg-yellow-100 text-yellow-800 border-yellow-200';
-    case 'auto_sent':
-      return 'bg-purple-100 text-purple-800 border-purple-200';
     case 'postponed':
-      return 'bg-orange-100 text-orange-800 border-orange-200';
-    case 'skipped':
-      return 'bg-gray-100 text-gray-600 border-gray-200';
     case 'escalated':
-      return 'bg-red-100 text-red-800 border-red-200';
+      return 'pending';
+    case 'approved':
+    case 'edited':
+      return 'approved';
+    case 'auto_sent':
+      return 'sent';
+    case 'skipped':
     case 'expired':
-      return 'bg-red-50 text-red-600 border-red-100';
+      return 'skipped';
+  }
+}
+
+/** Human-readable label for the Pill body. */
+function statusLabel(status: DraftStatus): string {
+  switch (status) {
+    case 'auto_sent':
+      return 'Auto-sent';
+    default:
+      return status.charAt(0).toUpperCase() + status.slice(1);
   }
 }
 
@@ -354,14 +360,9 @@ function DraftCard({ draft, onUpdate }: { draft: Draft; onUpdate: (d: Draft) => 
           <p className="font-serif text-[15px] font-medium text-charcoal leading-snug [font-variation-settings:'opsz'_14,'SOFT'_30] flex-1 min-w-0 truncate">
             {draft.subject}
           </p>
-          <span
-            className={[
-              'inline-flex items-center shrink-0 rounded-pill px-2.5 py-0.5 text-[11px] font-medium border',
-              statusBadgeClass(draft.status),
-            ].join(' ')}
-          >
-            {draft.status}
-          </span>
+          <Pill variant={statusPillVariant(draft.status)} className="shrink-0">
+            {statusLabel(draft.status)}
+          </Pill>
         </div>
         <p className="text-[13px] text-charcoal-soft line-clamp-2">
           {draft.bodyText.slice(0, 200)}

@@ -186,30 +186,35 @@ describe('Queue route', () => {
         </MemoryRouter>,
       );
 
+      // Pills render the status capitalized (with "auto_sent" → "Auto-sent").
+      const labelFor = (s: string) =>
+        s === 'auto_sent' ? 'Auto-sent' : s.charAt(0).toUpperCase() + s.slice(1);
+
+      // Find the Pill (not the tab) for a given status — Pills carry rounded-pill
+      // and uppercase-tracking classes; tabs use rounded-[8px].
+      function pillFor(label: string) {
+        const matches = screen.getAllByText(label);
+        const pill = matches
+          .map((el) => el.closest('span'))
+          .find((el) => el?.className.includes('rounded-pill'));
+        if (!pill) throw new Error(`No Pill found for label "${label}"`);
+        return pill;
+      }
+
       await waitFor(() => {
         for (const status of allStatuses) {
-          expect(screen.getByText(status)).toBeInTheDocument();
+          const matches = screen.queryAllByText(labelFor(status));
+          expect(matches.length).toBeGreaterThan(0);
         }
       });
 
-      // Collect badge className values and verify they are all distinct
-      const badges = screen.getAllByText((text) =>
-        allStatuses.includes(text as (typeof allStatuses)[number]),
-      );
-
-      // We expect 8 badges (one per status)
-      expect(badges.length).toBeGreaterThanOrEqual(8);
-
-      // Verify each status label appears and has a className containing a color indicator
-      const pendingBadge = screen.getByText('pending');
-      const approvedBadge = screen.getByText('approved');
-      const skippedBadge = screen.getByText('skipped');
-      const escalatedBadge = screen.getByText('escalated');
-
-      expect(pendingBadge.className).toContain('blue');
-      expect(approvedBadge.className).toContain('green');
-      expect(skippedBadge.className).toContain('gray');
-      expect(escalatedBadge.className).toContain('red');
+      // Mid-century palette: pending → rust, approved → teal, sent → charcoal,
+      // skipped → charcoal-soft. postponed/escalated map to pending; edited
+      // maps to approved; expired maps to skipped.
+      expect(pillFor(labelFor('pending')).className).toContain('text-rust');
+      expect(pillFor(labelFor('approved')).className).toContain('text-teal-deep');
+      expect(pillFor(labelFor('auto_sent')).className).toContain('text-charcoal');
+      expect(pillFor(labelFor('skipped')).className).toContain('text-charcoal-soft');
     });
   });
 

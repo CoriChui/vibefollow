@@ -26,7 +26,7 @@ const AtomMark = React.forwardRef<SVGSVGElement, AtomMarkProps>(
           r="4"
           fill="#E8743C"
           className={animated ? 'motion-safe:animate-pulse' : undefined}
-          style={{ transformOrigin: 'center', transformBox: 'fill-box' }}
+          style={animated ? { transformOrigin: 'center', transformBox: 'fill-box' } : undefined}
         />
 
         {/* Orbit 1 — horizontal */}
@@ -38,34 +38,36 @@ const AtomMark = React.forwardRef<SVGSVGElement, AtomMarkProps>(
           stroke="#1F1A14"
           strokeWidth="1.5"
           className={animated ? 'motion-safe:animate-orbit' : undefined}
-          style={{ transformOrigin: 'center', transformBox: 'fill-box' }}
+          style={animated ? { transformOrigin: 'center', transformBox: 'fill-box' } : undefined}
         />
 
         {/* Orbit 2 — 60° rotated, teal */}
-        <ellipse
-          cx="20"
-          cy="20"
-          rx="18"
-          ry="6"
-          stroke="#4A7C7E"
-          strokeWidth="1.5"
-          transform="rotate(60 20 20)"
-          className={animated ? 'motion-safe:animate-orbit-rev' : undefined}
-          style={{ transformOrigin: 'center', transformBox: 'fill-box' }}
-        />
+        <g transform="rotate(60 20 20)">
+          <ellipse
+            cx="20"
+            cy="20"
+            rx="18"
+            ry="6"
+            stroke="#4A7C7E"
+            strokeWidth="1.5"
+            className={animated ? 'motion-safe:animate-orbit-rev' : undefined}
+            style={animated ? { transformOrigin: 'center', transformBox: 'fill-box' } : undefined}
+          />
+        </g>
 
         {/* Orbit 3 — 120° rotated */}
-        <ellipse
-          cx="20"
-          cy="20"
-          rx="18"
-          ry="6"
-          stroke="#1F1A14"
-          strokeWidth="1.5"
-          transform="rotate(120 20 20)"
-          className={animated ? 'motion-safe:animate-orbit' : undefined}
-          style={{ transformOrigin: 'center', transformBox: 'fill-box' }}
-        />
+        <g transform="rotate(120 20 20)">
+          <ellipse
+            cx="20"
+            cy="20"
+            rx="18"
+            ry="6"
+            stroke="#1F1A14"
+            strokeWidth="1.5"
+            className={animated ? 'motion-safe:animate-orbit' : undefined}
+            style={animated ? { transformOrigin: 'center', transformBox: 'fill-box' } : undefined}
+          />
+        </g>
       </svg>
     );
   },

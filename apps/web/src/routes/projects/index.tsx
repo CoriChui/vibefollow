@@ -1,7 +1,7 @@
 // Projects index — mid-century hero landing.
 // Onboarding redirect + project picker logic preserved verbatim.
 import { useEffect, useState } from 'react';
-import { Link, Navigate } from 'react-router';
+import { Link, Navigate, useNavigate } from 'react-router';
 import { DateTime } from 'luxon';
 import { getProjects, createProject } from '../../lib/auth-client';
 import type { Project } from '../../lib/auth-client';
@@ -162,6 +162,7 @@ function HeroSection({ projectId }: { projectId: string | null }) {
 }
 
 export function ProjectsPicker() {
+  const navigate = useNavigate();
   const [projects, setProjects] = useState<Project[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
@@ -199,6 +200,7 @@ export function ProjectsPicker() {
   function selectProject(id: string) {
     localStorage.setItem(ACTIVE_PROJECT_KEY, id);
     setActiveId(id);
+    void navigate('/projects/queue');
   }
 
   async function handleCreate(e: React.FormEvent) {
