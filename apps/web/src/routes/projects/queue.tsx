@@ -393,6 +393,7 @@ export function Queue() {
     approved: 0,
     skipped: 0,
   });
+  const [triggerFilter, setTriggerFilter] = useState<string | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const pollingRef = useRef<ReturnType<typeof setInterval> | null>(null);
@@ -439,9 +440,17 @@ export function Queue() {
     });
   }
 
-  const activeDrafts = draftsByTab[activeTab];
-  const activeTotal = totalsByTab[activeTab];
+  const tabDrafts = draftsByTab[activeTab];
+  const availableTriggers = Array.from(new Set(tabDrafts.map((d) => d.triggerRule))).sort();
+  const activeDrafts =
+    triggerFilter === null ? tabDrafts : tabDrafts.filter((d) => d.triggerRule === triggerFilter);
+  const activeTotal = triggerFilter === null ? totalsByTab[activeTab] : activeDrafts.length;
   const pendingCount = totalsByTab.pending;
+
+  // Reset trigger filter when switching tabs (the trigger set differs per tab).
+  useEffect(() => {
+    setTriggerFilter(null);
+  }, [activeTab]);
 
   if (loading) {
     return (
@@ -452,7 +461,7 @@ export function Queue() {
   }
 
   return (
-    <div className="py-12 px-8 lg:px-12 space-y-8 max-w-[1280px]">
+    <div className="py-12 px-8 lg:px-12 space-y-8">
       <SectionHead
         eyebrow="§ 01 — Draft Queue"
         heading={
@@ -514,12 +523,33 @@ export function Queue() {
 
         <div className="flex-1" />
 
-        <Button variant="default" size="sm">
-          Filter by trigger ▾
-        </Button>
-        <Button variant="orange" size="sm">
-          + New campaign
-        </Button>
+        <DropdownMenu>
+          <DropdownMenuTrigger asChild>
+            <Button variant="default" size="sm" disabled={availableTriggers.length === 0}>
+              {triggerFilter ?? 'Filter by trigger'} ▾
+            </Button>
+          </DropdownMenuTrigger>
+          <DropdownMenuContent align="end">
+            {triggerFilter !== null && (
+              <DropdownMenuItem onSelect={() => setTriggerFilter(null)}>
+                Clear filter
+              </DropdownMenuItem>
+            )}
+            {availableTriggers.length === 0 ? (
+              <DropdownMenuItem disabled>No triggers in this tab</DropdownMenuItem>
+            ) : (
+              availableTriggers.map((trigger) => (
+                <DropdownMenuItem
+                  key={trigger}
+                  onSelect={() => setTriggerFilter(trigger)}
+                  aria-checked={triggerFilter === trigger}
+                >
+                  {trigger}
+                </DropdownMenuItem>
+              ))
+            )}
+          </DropdownMenuContent>
+        </DropdownMenu>
       </div>
 
       {/* Draft list */}
