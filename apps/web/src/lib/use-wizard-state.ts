@@ -3,6 +3,12 @@ import type { ProductFacts } from './onboarding-client';
 
 const STORAGE_KEY_PREFIX = 'arm.onboarding.';
 
+export interface WizardUploadedFile {
+  filename: string;
+  chunksCreated: number;
+  ingestedAt: string;
+}
+
 export interface WizardScratch {
   /** Name of the project — entered in step 1 */
   projectName?: string;
@@ -14,6 +20,8 @@ export interface WizardScratch {
   productFacts?: ProductFacts;
   /** API key token shown in step 7 — wiped after confirmed copy */
   apiKeyToken?: string;
+  /** Documents uploaded during step 3 — persisted so the list survives refresh */
+  uploadedFiles?: WizardUploadedFile[];
 }
 
 export interface WizardState {

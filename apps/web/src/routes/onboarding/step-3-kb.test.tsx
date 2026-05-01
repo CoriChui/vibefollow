@@ -39,8 +39,14 @@ vi.mock('@/lib/env', () => ({
   parseWebEnv: () => ({ VITE_API_URL: 'http://localhost:4730/api' }),
 }));
 
+vi.mock('@/lib/kb-upload-client', () => ({
+  uploadAndExtract: vi.fn(),
+  commitExtraction: vi.fn(),
+}));
+
 const onboardingClientMock = await import('@/lib/onboarding-client');
 const useWizardStateMock = await import('@/lib/use-wizard-state');
+const kbUploadClientMock = await import('@/lib/kb-upload-client');
 const { Step3Kb } = await import('./step-3-kb');
 
 const preloadedFacts = {
@@ -166,5 +172,69 @@ describe('Step3Kb', () => {
         'https://docs.myapp.com',
       );
     });
+  });
+
+  it('shows ExtractionReview after upload, then success row after commit', async () => {
+    const user = userEvent.setup();
+    const { patchScratch } = makeWizardHook();
+
+    const fakeExtraction = {
+      extractionId: 'ext-1',
+      filename: 'guide.pdf',
+      sections: [
+        {
+          id: 'sec-0',
+          heading: 'Intro',
+          preview: 'Introduction text',
+          fullText: 'Introduction text',
+          tokenCount: 10,
+        },
+      ],
+      totalTokens: 10,
+    };
+
+    vi.mocked(kbUploadClientMock.uploadAndExtract).mockResolvedValue(fakeExtraction);
+    vi.mocked(kbUploadClientMock.commitExtraction).mockResolvedValue({
+      sourcesCreated: 1,
+      chunksCreated: 1,
+      filename: 'guide.pdf',
+    });
+
+    render(
+      <MemoryRouter>
+        <Step3Kb />
+      </MemoryRouter>,
+    );
+
+    // Drop zone should be visible initially.
+    expect(screen.getByRole('button', { name: /upload document/i })).toBeInTheDocument();
+
+    // Simulate file drop via the hidden file input.
+    const fileInput = document.querySelector('input[type="file"]') as HTMLInputElement;
+    const file = new File(['%PDF-1.4'], 'guide.pdf', { type: 'application/pdf' });
+    await user.upload(fileInput, file);
+
+    // ExtractionReview should appear.
+    await waitFor(() => {
+      expect(screen.getByText('Intro')).toBeInTheDocument();
+    });
+
+    // Click "Commit to KB".
+    await user.click(screen.getByRole('button', { name: /commit to kb/i }));
+
+    // Success row should appear in the uploaded list.
+    await waitFor(() => {
+      expect(screen.getByText('guide.pdf')).toBeInTheDocument();
+      expect(screen.getByText(/1 chunks/)).toBeInTheDocument();
+    });
+
+    // patchScratch should have been called with the updated uploadedFiles.
+    expect(patchScratch).toHaveBeenCalledWith(
+      expect.objectContaining({
+        uploadedFiles: expect.arrayContaining([
+          expect.objectContaining({ filename: 'guide.pdf', chunksCreated: 1 }),
+        ]),
+      }),
+    );
   });
 });

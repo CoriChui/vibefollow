@@ -391,8 +391,25 @@ export class KnowledgeBaseService {
   }
 
   /**
+   * Returns true for MIME types (or extensions when MIME is octet-stream) that
+   * can be read directly as UTF-8 text without going through the markitdown sidecar.
+   * The sidecar only supports PDF / DOCX / HTML — TXT and MD would return 400.
+   */
+  private isPlainTextFile(mimeType: string, filename: string): boolean {
+    const normalised = mimeType.split(';')[0]?.trim().toLowerCase() ?? '';
+    if (normalised === 'text/plain' || normalised === 'text/markdown') return true;
+    if (normalised === 'application/octet-stream') {
+      return /\.(txt|md)$/i.test(filename);
+    }
+    return false;
+  }
+
+  /**
    * Extract sections from an uploaded document without writing to the database.
    * Returns an ExtractionPayload held in memory for 10 minutes.
+   *
+   * TXT / MD files are read directly as UTF-8 — the markitdown sidecar does not
+   * support those MIME types and would return 400.
    */
   async extractDocumentSections(file: {
     buffer: Buffer;
@@ -401,11 +418,17 @@ export class KnowledgeBaseService {
   }): Promise<ExtractionPayload> {
     this.validateUploadMime(file.mimeType, file.filename);
 
-    const markdown = await this.markitdownClientService.convertToMarkdown({
-      buffer: file.buffer,
-      mimeType: file.mimeType,
-      filename: file.filename,
-    });
+    let markdown: string;
+    if (this.isPlainTextFile(file.mimeType, file.filename)) {
+      // Read directly as UTF-8 — no markitdown round-trip needed.
+      markdown = file.buffer.toString('utf-8');
+    } else {
+      markdown = await this.markitdownClientService.convertToMarkdown({
+        buffer: file.buffer,
+        mimeType: file.mimeType,
+        filename: file.filename,
+      });
+    }
 
     const rawSections = parseMarkdownIntoSections(markdown);
     const sections: ExtractedSection[] = rawSections.map((s, i) => ({

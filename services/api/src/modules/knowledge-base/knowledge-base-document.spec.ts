@@ -771,4 +771,40 @@ describe('KnowledgeBase Document Upload (extract + commit)', () => {
       .attach('file', Buffer.from('%PDF'), { filename: 'x.pdf', contentType: 'application/pdf' })
       .expect(401);
   });
+
+  // ── 8. TXT/MD bypass: markitdown NOT called for text/plain ────────────────
+
+  it('extracts text/plain directly without calling markitdown', async () => {
+    const founder = seedFounder({ email: 'f8@test.com' });
+    const project = seedProject({ founderId: founder.id, name: 'P', timezone: 'UTC' });
+    const token = issueToken(jwtService, founder.id);
+    const server = app.getHttpServer() as Server;
+
+    const txtContent = `## Pricing\n\nStarter plan is $9/month.\n\n## Features\n\nUnlimited emails.`;
+    const txtBuffer = Buffer.from(txtContent, 'utf-8');
+
+    // Reset so we can assert call count precisely for this test.
+    fakeMarkitdown.extract.mockReset();
+
+    const res = await request(server)
+      .post(`/api/projects/${project.id}/knowledge/sources/file/extract`)
+      .set('Authorization', `Bearer ${token}`)
+      .attach('file', txtBuffer, {
+        filename: 'notes.txt',
+        contentType: 'text/plain',
+      })
+      .expect(200);
+
+    // Markitdown was NOT called — TXT is read directly as UTF-8.
+    expect(fakeMarkitdown.extract).not.toHaveBeenCalled();
+
+    const body = res.body as ExtractResponseBody;
+    expect(body.data).toHaveProperty('extractionId');
+    expect(body.data.filename).toBe('notes.txt');
+    expect(body.data.sections.length).toBeGreaterThanOrEqual(2);
+    // The two ## headings should appear as section headings.
+    const headings = body.data.sections.map((s) => s.heading);
+    expect(headings).toContain('Pricing');
+    expect(headings).toContain('Features');
+  });
 });
