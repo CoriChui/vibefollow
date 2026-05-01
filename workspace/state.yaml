@@ -1,7 +1,7 @@
-updated_at: 2026-05-01T12:42:42Z
+updated_at: 2026-05-01T17:50:00Z
 focus:
   release: '2026-04-29-email-and-deliverability'
-  feature: '03-sidebar-navigation'
+  feature: null
 releases:
   - id: '2026-04-24-foundations'
     slug: 'foundations'
@@ -21,10 +21,10 @@ releases:
       locked: false
     progress:
       features_total: 3
-      features_completed: 2
-      percentage: 66.7
+      features_completed: 3
+      percentage: 100.0
 session:
   run_active: false
   run_started_at: null
-  last_action: 'Added feature 03-sidebar-navigation to follow up on 02-mid-century-redesign nav UX feedback (sidebar replaces top tabs).'
-  resume: 'Start with /yolo:feature start 03-sidebar-navigation, or run the pipeline manually phase-by-phase as with feature 02.'
+  last_action: 'Feature 03-sidebar-navigation COMPLETED. Single-agent inline feature. Release 2026-04-29-email-and-deliverability now 3/3 done.'
+  resume: 'Release at 100%. /yolo:release end to close, or add more features.'
