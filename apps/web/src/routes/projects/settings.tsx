@@ -79,7 +79,7 @@ function SettingsSection({
   children: React.ReactNode;
 }) {
   return (
-    <Card variant="paper" className="p-6 space-y-5">
+    <Card variant="paper" className="p-8 lg:p-10 space-y-7">
       <div className="space-y-1">
         <Eyebrow tone="rust" prefix="arrow">
           {eyebrow}
@@ -146,7 +146,7 @@ function SendingDomainSection({ projectId }: { projectId: string }) {
 
   if (loading) {
     return (
-      <Card variant="paper" className="p-6">
+      <Card variant="paper" className="p-8">
         <p className="text-sm text-charcoal-soft font-mono">Loading sending domain…</p>
       </Card>
     );
@@ -154,7 +154,7 @@ function SendingDomainSection({ projectId }: { projectId: string }) {
 
   if (!domain) {
     return (
-      <Card variant="paper" className="p-6 space-y-3">
+      <Card variant="paper" className="p-8 space-y-4">
         <Eyebrow tone="rust" prefix="arrow">
           Sending domain
         </Eyebrow>
@@ -186,7 +186,7 @@ function SendingDomainSection({ projectId }: { projectId: string }) {
         : 'DKIM pending verification';
 
   return (
-    <Card variant="paper" className="p-6 space-y-5">
+    <Card variant="paper" className="p-8 lg:p-10 space-y-7">
       {/* Domain header */}
       <div className="flex items-start justify-between gap-4">
         <div className="space-y-1">
@@ -696,7 +696,8 @@ export function Settings() {
   }
 
   return (
-    <div className="py-12 px-8 lg:px-12 space-y-8 max-w-2xl">
+    <div className="py-12 px-8 lg:px-12 space-y-12">
+      {/* SectionHead spans full width so the sub right-aligns to screen edge */}
       <SectionHead
         eyebrow="§ 05 — Settings"
         heading={
@@ -707,20 +708,21 @@ export function Settings() {
         sub="Email sending, frequency, quiet hours, and domain verification."
       />
 
-      {/* Sending domain */}
-      {projectId && <SendingDomainSection projectId={projectId} />}
+      <div className="space-y-12 max-w-[960px]">
+        {/* Sending domain */}
+        {projectId && <SendingDomainSection projectId={projectId} />}
 
-      {/* Key actions */}
-      {projectId && <KeyActionsSection projectId={projectId} />}
+        {/* Key actions */}
+        {projectId && <KeyActionsSection projectId={projectId} />}
 
-      {/* Settings form */}
-      <form
-        onSubmit={(e) => {
-          void handleSubmit(e);
-        }}
-        className="space-y-5"
-        aria-label="Settings form"
-      >
+        {/* Settings form */}
+        <form
+          onSubmit={(e) => {
+            void handleSubmit(e);
+          }}
+          className="space-y-8"
+          aria-label="Settings form"
+        >
         {/* Auto-send toggle */}
         <SettingsSection eyebrow="Sending" title="Auto-send">
           <div className="flex items-center gap-3">
@@ -859,19 +861,20 @@ export function Settings() {
           </div>
         </SettingsSection>
 
-        {/* Submit */}
-        <div className="flex items-center gap-4 pt-2">
-          <Button type="submit" variant="primary" disabled={saving} aria-label="Save settings">
-            {saving ? 'Saving…' : 'Save settings'}
-          </Button>
-          {submitSuccess && <p className="text-sm text-teal-deep font-mono">Settings saved.</p>}
-          {submitError && (
-            <p className="text-sm text-rust" role="alert">
-              {submitError}
-            </p>
-          )}
-        </div>
-      </form>
+          {/* Submit */}
+          <div className="flex items-center gap-4 pt-2">
+            <Button type="submit" variant="primary" disabled={saving} aria-label="Save settings">
+              {saving ? 'Saving…' : 'Save settings'}
+            </Button>
+            {submitSuccess && <p className="text-sm text-teal-deep font-mono">Settings saved.</p>}
+            {submitError && (
+              <p className="text-sm text-rust" role="alert">
+                {submitError}
+              </p>
+            )}
+          </div>
+        </form>
+      </div>
     </div>
   );
 }
