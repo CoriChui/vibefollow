@@ -3,8 +3,12 @@ fastapi==0.115.6
 uvicorn[standard]==0.34.0
 python-multipart==0.0.20
 
-# Markdown extraction — minimal extras (pdf + docx only; avoids onnxruntime / heavy native deps)
-markitdown[pdf,docx]==0.1.1
+# Markdown extraction — minimal extras (docx only; PDF is handled by PyMuPDF directly)
+markitdown[docx]==0.1.1
+
+# PDF extraction — PyMuPDF builds Unicode mappings from glyph metrics when the PDF
+# lacks a /ToUnicode CMap (common in TCPDF / wkhtmltopdf / iText output).
+pymupdf>=1.24,<2.0
 
 # Dev / test
 httpx==0.28.1
