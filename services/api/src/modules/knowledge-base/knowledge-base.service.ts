@@ -24,6 +24,9 @@ export const UPLOAD_ALLOWED_MIMES = new Set([
   'application/vnd.openxmlformats-officedocument.wordprocessingml.document',
   'text/plain',
   'text/markdown',
+  // Some browsers / OSes send the legacy text/x-markdown variant for .md files.
+  // Both refer to the same RFC-7763 format; treat them as equivalent.
+  'text/x-markdown',
 ]);
 
 /** Allowed file extensions (fallback for generic application/octet-stream). */
@@ -397,7 +400,13 @@ export class KnowledgeBaseService {
    */
   private isPlainTextFile(mimeType: string, filename: string): boolean {
     const normalised = mimeType.split(';')[0]?.trim().toLowerCase() ?? '';
-    if (normalised === 'text/plain' || normalised === 'text/markdown') return true;
+    if (
+      normalised === 'text/plain' ||
+      normalised === 'text/markdown' ||
+      normalised === 'text/x-markdown'
+    ) {
+      return true;
+    }
     if (normalised === 'application/octet-stream') {
       return /\.(txt|md)$/i.test(filename);
     }
