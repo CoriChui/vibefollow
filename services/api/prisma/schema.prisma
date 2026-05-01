@@ -189,6 +189,14 @@ enum KnowledgeSourceType {
   @@map("knowledge_source_type")
 }
 
+enum KnowledgeSourceKind {
+  URL
+  FILE
+  TEXT
+
+  @@map("knowledge_source_kind")
+}
+
 enum KnowledgeSourceStatus {
   auto_imported
   client_added
@@ -217,14 +225,18 @@ model KnowledgeSource {
 }
 
 model KnowledgeChunk {
-  id        String                      @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
-  projectId String                      @map("project_id") @db.Uuid
-  sourceId  String                      @map("source_id") @db.Uuid
-  content   String
-  embedding Unsupported("vector(1536)")?
-  tokenCount Int                        @default(0) @map("token_count")
-  position  Int                         @default(0)
-  createdAt DateTime                    @default(now()) @map("created_at") @db.Timestamptz
+  id                   String                      @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  projectId            String                      @map("project_id") @db.Uuid
+  sourceId             String                      @map("source_id") @db.Uuid
+  content              String
+  embedding            Unsupported("vector(1536)")?
+  tokenCount           Int                         @default(0) @map("token_count")
+  position             Int                         @default(0)
+  sourceKind           KnowledgeSourceKind         @default(URL) @map("source_kind")
+  sourceFilename       String?                     @map("source_filename")
+  sourceSectionHeading String?                     @map("source_section_heading")
+  ingestedAt           DateTime                    @default(now()) @map("ingested_at") @db.Timestamptz(6)
+  createdAt            DateTime                    @default(now()) @map("created_at") @db.Timestamptz
 
   project Project         @relation(fields: [projectId], references: [id], onDelete: Cascade)
   source  KnowledgeSource @relation(fields: [sourceId], references: [id], onDelete: Cascade)

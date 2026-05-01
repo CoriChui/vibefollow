@@ -1,12 +1,122 @@
-import { Injectable, Logger, NotFoundException, BadRequestException } from '@nestjs/common';
+import {
+  Injectable,
+  Logger,
+  NotFoundException,
+  BadRequestException,
+  GoneException,
+} from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
+import { randomUUID } from 'crypto';
 import { PrismaService } from '../../database/prisma.service.js';
 import { OpenAiEmbeddingsClient } from './embeddings/openai-embeddings.client.js';
 import { chunkText } from './chunking/chunker.js';
 import { extractFromUrl } from './extractors/url.extractor.js';
 import { extractFromFile, type FileInput } from './extractors/file.extractor.js';
 import { MarkitdownClient } from './extractors/markitdown.client.js';
+import { MarkitdownClientService } from './markitdown-client.service.js';
 import type { Env } from '@ai-revenue-manager/shared';
+
+// ── Document-upload types ─────────────────────────────────────────────────────
+
+/** Allowed MIME types for file upload (server-side validation). */
+export const UPLOAD_ALLOWED_MIMES = new Set([
+  'application/pdf',
+  'application/vnd.openxmlformats-officedocument.wordprocessingml.document',
+  'text/plain',
+  'text/markdown',
+]);
+
+/** Allowed file extensions (fallback for generic application/octet-stream). */
+const UPLOAD_ALLOWED_EXTENSIONS = /\.(pdf|docx|txt|md)$/i;
+
+/** In-memory extraction cache TTL: 10 minutes. */
+const EXTRACTION_TTL_MS = 10 * 60 * 1000;
+
+export interface ExtractedSection {
+  id: string;
+  heading: string;
+  preview: string;
+  fullText: string;
+  tokenCount: number;
+}
+
+export interface ExtractionPayload {
+  extractionId: string;
+  filename: string;
+  sections: ExtractedSection[];
+  totalTokens: number;
+}
+
+interface CacheEntry {
+  payload: ExtractionPayload;
+  timer: ReturnType<typeof setTimeout>;
+}
+
+/** Rough char-to-token estimate used for fixed-size fallback chunking. */
+function estimateTokens(text: string): number {
+  const words = text.split(/\s+/).filter(Boolean).length;
+  return Math.ceil(words / 0.75);
+}
+
+/**
+ * Parse Markdown into sections.
+ * Splits on `## ` headings.  Falls back to fixed ~800-token chunks when there
+ * are no headings.
+ */
+export function parseMarkdownIntoSections(markdown: string): Omit<ExtractedSection, 'id'>[] {
+  // Try to split on ## headings (h2)
+  const headingPattern = /^## (.+)$/m;
+
+  if (headingPattern.test(markdown)) {
+    // Split preserving the delimiter
+    const parts = markdown.split(/(?=^## )/m).filter((p) => p.trim());
+
+    const sections: Omit<ExtractedSection, 'id'>[] = [];
+
+    for (const part of parts) {
+      const lines = part.split('\n');
+      const firstLine = lines[0] ?? '';
+      const headingMatch = /^## (.+)$/.exec(firstLine);
+      const heading = headingMatch ? headingMatch[1].trim() : firstLine.trim() || 'Section';
+      const body = lines.slice(1).join('\n').trim();
+      const fullText = body || part.trim();
+      const preview = fullText.slice(0, 200);
+      const tokenCount = estimateTokens(fullText);
+      sections.push({ heading, preview, fullText, tokenCount });
+    }
+
+    return sections.length > 0 ? sections : [fallbackSection(markdown)];
+  }
+
+  // No headings — fixed-size chunks (~800 tokens ≈ ~3200 chars)
+  const CHUNK_CHARS = 3200;
+  const sections: Omit<ExtractedSection, 'id'>[] = [];
+  let remaining = markdown.trim();
+  let idx = 0;
+
+  while (remaining.length > 0) {
+    const chunk = remaining.slice(0, CHUNK_CHARS).trim();
+    remaining = remaining.slice(CHUNK_CHARS).trim();
+    sections.push({
+      heading: `Section ${idx + 1}`,
+      preview: chunk.slice(0, 200),
+      fullText: chunk,
+      tokenCount: estimateTokens(chunk),
+    });
+    idx++;
+  }
+
+  return sections.length > 0 ? sections : [fallbackSection(markdown)];
+}
+
+function fallbackSection(text: string): Omit<ExtractedSection, 'id'> {
+  return {
+    heading: 'Content',
+    preview: text.slice(0, 200),
+    fullText: text.trim(),
+    tokenCount: estimateTokens(text),
+  };
+}
 
 export interface KnowledgeSourceWithChunkCount {
   id: string;
@@ -26,11 +136,15 @@ export interface KnowledgeSourceWithChunkCount {
 export class KnowledgeBaseService {
   private readonly logger = new Logger(KnowledgeBaseService.name);
 
+  /** In-memory store for pending extractions (TTL-evicted). */
+  private readonly extractionCache = new Map<string, CacheEntry>();
+
   constructor(
     private readonly prisma: PrismaService,
     private readonly embeddings: OpenAiEmbeddingsClient,
     private readonly config: ConfigService<Env, true>,
     private readonly markitdown: MarkitdownClient,
+    private readonly markitdownClientService: MarkitdownClientService,
   ) {}
 
   /** Add a URL source: creates the KnowledgeSource row with client_added status. Ingest runs async. */
@@ -239,5 +353,177 @@ export class KnowledgeBaseService {
     }
 
     this.logger.log({ sourceId, chunkCount: chunks.length }, 'Ingest complete');
+  }
+
+  // ── Document upload: extract + commit ─────────────────────────────────────
+
+  /**
+   * Validate MIME type for document upload.
+   * Falls back to extension check when MIME is generic (application/octet-stream).
+   */
+  private validateUploadMime(mimeType: string, filename: string): void {
+    const normalised = mimeType.split(';')[0]?.trim().toLowerCase() ?? '';
+
+    if (normalised === 'application/octet-stream') {
+      if (!UPLOAD_ALLOWED_EXTENSIONS.test(filename)) {
+        throw new BadRequestException({
+          errors: [
+            {
+              code: 'unsupported_format',
+              message: `File extension not allowed. Accepted: .pdf, .docx, .txt, .md`,
+            },
+          ],
+        });
+      }
+      return;
+    }
+
+    if (!UPLOAD_ALLOWED_MIMES.has(normalised)) {
+      throw new BadRequestException({
+        errors: [
+          {
+            code: 'unsupported_format',
+            message: `File type '${normalised}' is not supported. Accepted: PDF, DOCX, TXT, MD`,
+          },
+        ],
+      });
+    }
+  }
+
+  /**
+   * Extract sections from an uploaded document without writing to the database.
+   * Returns an ExtractionPayload held in memory for 10 minutes.
+   */
+  async extractDocumentSections(file: {
+    buffer: Buffer;
+    mimeType: string;
+    filename: string;
+  }): Promise<ExtractionPayload> {
+    this.validateUploadMime(file.mimeType, file.filename);
+
+    const markdown = await this.markitdownClientService.convertToMarkdown({
+      buffer: file.buffer,
+      mimeType: file.mimeType,
+      filename: file.filename,
+    });
+
+    const rawSections = parseMarkdownIntoSections(markdown);
+    const sections: ExtractedSection[] = rawSections.map((s, i) => ({
+      ...s,
+      id: `sec-${i}`,
+    }));
+
+    const totalTokens = sections.reduce((sum, s) => sum + s.tokenCount, 0);
+
+    const extractionId = randomUUID();
+
+    const payload: ExtractionPayload = {
+      extractionId,
+      filename: file.filename,
+      sections,
+      totalTokens,
+    };
+
+    // Store with TTL eviction
+    const timer = setTimeout(() => {
+      this.extractionCache.delete(extractionId);
+    }, EXTRACTION_TTL_MS);
+
+    // Allow Node to exit without waiting for this timer
+    if (timer.unref) timer.unref();
+
+    this.extractionCache.set(extractionId, { payload, timer });
+
+    return payload;
+  }
+
+  /**
+   * Commit selected sections from a pending extraction to the knowledge base.
+   * Generates embeddings and inserts knowledge_chunks with FILE provenance fields.
+   */
+  async commitDocumentSections(
+    projectId: string,
+    extractionId: string,
+    selectedSectionIds: string[],
+  ): Promise<{ sourcesCreated: number; chunksCreated: number; filename: string }> {
+    const entry = this.extractionCache.get(extractionId);
+
+    if (!entry) {
+      throw new GoneException({
+        errors: [
+          {
+            code: 'extraction_expired',
+            message: 'Extraction expired or not found. Please re-upload the file.',
+          },
+        ],
+      });
+    }
+
+    const { payload } = entry;
+
+    const selectedSections = payload.sections.filter((s) => selectedSectionIds.includes(s.id));
+
+    if (selectedSections.length === 0) {
+      throw new BadRequestException({
+        errors: [
+          {
+            code: 'no_sections_selected',
+            message: 'No valid sections matched the provided selectedSectionIds.',
+          },
+        ],
+      });
+    }
+
+    // Create a KnowledgeSource row for provenance
+    const source = await this.prisma.knowledgeSource.create({
+      data: {
+        projectId,
+        type: 'file',
+        status: 'client_added',
+        filename: payload.filename,
+      },
+    });
+
+    // Embed all selected section texts
+    const texts = selectedSections.map((s) => s.fullText);
+    const embeddingVectors = await this.embeddings.embedMany(texts);
+
+    // Insert chunks with FILE provenance fields
+    for (let i = 0; i < selectedSections.length; i++) {
+      const section = selectedSections[i];
+      const vector = embeddingVectors[i];
+      const embeddingLiteral = `[${vector.join(',')}]`;
+
+      await this.prisma.$executeRawUnsafe(
+        `INSERT INTO knowledge_chunks
+           (id, project_id, source_id, content, embedding, token_count, position,
+            source_kind, source_filename, source_section_heading, ingested_at, created_at)
+         VALUES
+           (gen_random_uuid(), $1, $2, $3, $4::vector, $5, $6, 'FILE', $7, $8, now(), now())`,
+        projectId,
+        source.id,
+        section.fullText,
+        embeddingLiteral,
+        section.tokenCount,
+        i,
+        payload.filename,
+        section.heading,
+      );
+    }
+
+    // Evict from cache now that commit is done
+    clearTimeout(entry.timer);
+    this.extractionCache.delete(extractionId);
+
+    this.logger.log(
+      { projectId, sourceId: source.id, chunksCreated: selectedSections.length },
+      'Document commit complete',
+    );
+
+    return {
+      sourcesCreated: 1,
+      chunksCreated: selectedSections.length,
+      filename: payload.filename,
+    };
   }
 }
