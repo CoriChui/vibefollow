@@ -9,22 +9,35 @@ export interface AtomMarkProps extends React.SVGAttributes<SVGSVGElement> {
 /**
  * Atomic-age mark — three orbits + nucleus.
  *
- * Animation strategy:
- * - Rings are STATIC at 0° / 60° / 120°. Rotating an asymmetric ellipse
- *   visibly stretches and squashes (an ellipse looks different at every
- *   angle), which made the previous rotating-ring versions read as
- *   "pulsating" rather than orbiting. Static rings are the textbook
- *   atom-diagram pattern and what modern loading spinners use.
- * - Three DOTS orbit the nucleus on circular paths. Different periods
- *   (4 / 3 / 5 seconds) and one reversed direction keep the dots from
- *   syncing into a static-looking arrangement.
+ * Animation uses SVG `<animateMotion>` with `<mpath>` references so each
+ * dot travels ALONG its orbit path. The orbit rings themselves stay
+ * stationary — that's the difference from the previous CSS / SMIL
+ * `rotate` approaches, which rotated the whole orbit (ring + dot) and
+ * made the elliptical rings appear to twist through 3D as they swept
+ * through 0–360°. At slow speeds that read as a 3D shimmer; at the
+ * 4s / 3s / 5s rotation speeds it just looked distorted.
  *
- * Each dot's path is a true circle of radius 18 around the nucleus —
- * slightly off the corresponding ellipse perimeter at non-cardinal
- * points, but the eye reads it as a particle orbiting the atom.
+ * Each orbit is a `<g>` wrapping the static orbit path + a dot. The
+ * `<g>` carries the static angular offset (0° / 60° / 120°). The dot
+ * has an `<animateMotion>` child that follows the orbit path id via
+ * `<mpath>`. Orbit 2 reverses direction via `keyPoints="1;0"`.
+ *
+ * Each orbit's `<path>` id is suffixed with a unique React-instance id
+ * so multiple AtomMarks on the same page (e.g. a small static one in
+ * the sidebar + a big animated one in a loading state) don't collide
+ * on `document.getElementById`.
  */
 const AtomMark = React.forwardRef<SVGSVGElement, AtomMarkProps>(
   ({ size = 36, animated = false, className, ...props }, ref) => {
+    const id = React.useId();
+    const o1 = `${id}-o1`;
+    const o2 = `${id}-o2`;
+    const o3 = `${id}-o3`;
+
+    // Ellipse perimeter as a path: rx=18, ry=6, centered (20,20).
+    // Two arcs (sweep flag 1) form a closed ellipse: M (right) → arc → (left) → arc → (right).
+    const ellipsePath = 'M 38 20 A 18 6 0 1 1 2 20 A 18 6 0 1 1 38 20 Z';
+
     return (
       <svg
         ref={ref}
@@ -36,71 +49,53 @@ const AtomMark = React.forwardRef<SVGSVGElement, AtomMarkProps>(
         className={cn(className)}
         {...props}
       >
-        {/* Static rings */}
-        <ellipse cx="20" cy="20" rx="18" ry="6" stroke="#1F1A14" strokeWidth="1.5" />
-        <ellipse
-          cx="20"
-          cy="20"
-          rx="18"
-          ry="6"
-          stroke="#4A7C7E"
-          strokeWidth="1.5"
-          transform="rotate(60 20 20)"
-        />
-        <ellipse
-          cx="20"
-          cy="20"
-          rx="18"
-          ry="6"
-          stroke="#E8743C"
-          strokeWidth="1.5"
-          transform="rotate(120 20 20)"
-        />
+        {/* Orbit 1 — horizontal, charcoal */}
+        <g>
+          <path id={o1} d={ellipsePath} stroke="#1F1A14" strokeWidth="1.5" fill="none" />
+          <circle r="1.6" fill="#1F1A14">
+            {animated && (
+              <animateMotion dur="4s" repeatCount="indefinite">
+                <mpath href={`#${o1}`} />
+              </animateMotion>
+            )}
+            {!animated && <set attributeName="cx" to="38" />}
+            {!animated && <set attributeName="cy" to="20" />}
+          </circle>
+        </g>
 
-        {/* Orbit-1 dot — charcoal, 4s clockwise */}
-        <circle cx="38" cy="20" r="1.8" fill="#1F1A14">
-          {animated && (
-            <animateTransform
-              attributeName="transform"
-              attributeType="XML"
-              type="rotate"
-              from="0 20 20"
-              to="360 20 20"
-              dur="4s"
-              repeatCount="indefinite"
-            />
-          )}
-        </circle>
+        {/* Orbit 2 — 60° offset, teal, reverse direction */}
+        <g transform="rotate(60 20 20)">
+          <path id={o2} d={ellipsePath} stroke="#4A7C7E" strokeWidth="1.5" fill="none" />
+          <circle r="1.4" fill="#4A7C7E">
+            {animated && (
+              <animateMotion
+                dur="3s"
+                repeatCount="indefinite"
+                keyPoints="1;0"
+                keyTimes="0;1"
+                calcMode="linear"
+              >
+                <mpath href={`#${o2}`} />
+              </animateMotion>
+            )}
+            {!animated && <set attributeName="cx" to="38" />}
+            {!animated && <set attributeName="cy" to="20" />}
+          </circle>
+        </g>
 
-        {/* Orbit-2 dot — teal, 3s counter-clockwise (start at 60°) */}
-        <circle cx="38" cy="20" r="1.6" fill="#4A7C7E" transform="rotate(60 20 20)">
-          {animated && (
-            <animateTransform
-              attributeName="transform"
-              attributeType="XML"
-              type="rotate"
-              from="60 20 20"
-              to="-300 20 20"
-              dur="3s"
-              repeatCount="indefinite"
-            />
-          )}
-        </circle>
-
-        {/* Orbit-3 dot — orange, 5s clockwise (start at 120°) */}
-        <circle cx="38" cy="20" r="1.6" fill="#E8743C" transform="rotate(120 20 20)">
-          {animated && (
-            <animateTransform
-              attributeName="transform"
-              attributeType="XML"
-              type="rotate"
-              from="120 20 20"
-              to="480 20 20"
-              dur="5s"
-              repeatCount="indefinite"
-            />
-          )}
-        </circle>
+        {/* Orbit 3 — 120° offset, orange */}
+        <g transform="rotate(120 20 20)">
+          <path id={o3} d={ellipsePath} stroke="#E8743C" strokeWidth="1.5" fill="none" />
+          <circle r="1.4" fill="#E8743C">
+            {animated && (
+              <animateMotion dur="5s" repeatCount="indefinite">
+                <mpath href={`#${o3}`} />
+              </animateMotion>
+            )}
+            {!animated && <set attributeName="cx" to="38" />}
+            {!animated && <set attributeName="cy" to="20" />}
+          </circle>
+        </g>
 
         {/* Nucleus — static, the still center */}
         <circle cx="20" cy="20" r="4" fill="#E8743C" />
