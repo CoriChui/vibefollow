@@ -25,6 +25,9 @@ import { Eyebrow } from '@/components/ui/eyebrow';
 import { Pill } from '@/components/ui/badge';
 import { DnsRow } from '@/components/ui/dns-row';
 import { SectionHead } from '@/components/ui/section-head';
+import { DocumentUpload } from '@/components/knowledge-base/document-upload';
+import { ExtractionReview } from '@/components/knowledge-base/extraction-review';
+import type { ExtractionResult, CommitResult } from '@/lib/kb-upload-client';
 
 // Mirror of EVENT_NAME_REGEX in services/api
 const EVENT_NAME_REGEX = /^[a-z][a-z0-9_]{1,79}$/;
@@ -616,6 +619,69 @@ function KeyActionsSection({ projectId }: { projectId: string }) {
   );
 }
 
+// ─── Knowledge Base section ───────────────────────────────────────────────────
+
+interface KbUploadedFile {
+  filename: string;
+  chunksCreated: number;
+  ingestedAt: string;
+}
+
+function KnowledgeBaseSection({ projectId }: { projectId: string }) {
+  const [pendingExtraction, setPendingExtraction] = useState<ExtractionResult | null>(null);
+  const [uploadedFiles, setUploadedFiles] = useState<KbUploadedFile[]>([]);
+
+  function handleCommitted(result: CommitResult) {
+    setUploadedFiles((prev) => [
+      ...prev,
+      {
+        filename: result.filename,
+        chunksCreated: result.chunksCreated,
+        ingestedAt: new Date().toISOString(),
+      },
+    ]);
+    setPendingExtraction(null);
+  }
+
+  return (
+    <SettingsSection
+      eyebrow="Knowledge base"
+      title="Source documents"
+      description="Upload PDFs, DOCX, TXT, or MD files. We'll extract the text and add selected sections to the knowledge base."
+    >
+      {pendingExtraction ? (
+        <ExtractionReview
+          extraction={pendingExtraction}
+          projectId={projectId}
+          onCommitted={handleCommitted}
+          onCancel={() => setPendingExtraction(null)}
+        />
+      ) : (
+        <DocumentUpload projectId={projectId} onExtracted={setPendingExtraction} />
+      )}
+
+      {uploadedFiles.length > 0 && (
+        <ul className="space-y-2 pt-2">
+          {uploadedFiles.map((f, i) => (
+            <li key={i} className="flex items-center gap-2 text-sm">
+              <span className="text-teal-deep">✓</span>
+              <span className="font-medium text-charcoal">{f.filename}</span>
+              <span className="text-charcoal-soft">·</span>
+              <span className="font-mono text-[11px] text-charcoal-soft">
+                {f.chunksCreated} chunks
+              </span>
+            </li>
+          ))}
+        </ul>
+      )}
+
+      <p className="text-[11px] font-mono text-charcoal-soft pt-2">
+        Note: deleting documents from the KB requires a separate management step (coming soon).
+      </p>
+    </SettingsSection>
+  );
+}
+
 // ─── Main Settings route ──────────────────────────────────────────────────────
 
 export function Settings() {
@@ -714,6 +780,9 @@ export function Settings() {
 
         {/* Key actions */}
         {projectId && <KeyActionsSection projectId={projectId} />}
+
+        {/* Knowledge base */}
+        {projectId && <KnowledgeBaseSection projectId={projectId} />}
 
         {/* Settings form */}
         <form

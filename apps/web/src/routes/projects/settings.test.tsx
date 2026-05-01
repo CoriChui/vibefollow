@@ -53,8 +53,14 @@ vi.mock('@/lib/env', () => ({
   parseWebEnv: () => ({ VITE_API_URL: 'http://localhost:4730/api' }),
 }));
 
+vi.mock('@/lib/kb-upload-client', () => ({
+  uploadAndExtract: vi.fn(),
+  commitExtraction: vi.fn(),
+}));
+
 const settingsClientMock = await import('@/lib/settings-client');
 const emailDomainClientMock = await import('@/lib/email-domain-client');
+const kbUploadClientMock = await import('@/lib/kb-upload-client');
 const { Settings } = await import('./settings');
 
 function makeSettings(overrides: Partial<ProjectSettings> = {}): ProjectSettings {
@@ -282,6 +288,91 @@ describe('Settings route', () => {
 
       await waitFor(() => {
         expect(screen.getByRole('alert')).toHaveTextContent(/Validation failed/);
+      });
+    });
+  });
+
+  describe('Knowledge base section', () => {
+    it('renders the document upload drop zone', async () => {
+      vi.mocked(settingsClientMock.getSettings).mockResolvedValue(makeSettings());
+
+      render(
+        <MemoryRouter>
+          <Settings />
+        </MemoryRouter>,
+      );
+
+      await waitFor(() => {
+        expect(screen.getByRole('button', { name: /upload document/i })).toBeInTheDocument();
+      });
+    });
+
+    it('renders the coming-soon caption for document deletion', async () => {
+      vi.mocked(settingsClientMock.getSettings).mockResolvedValue(makeSettings());
+
+      render(
+        <MemoryRouter>
+          <Settings />
+        </MemoryRouter>,
+      );
+
+      await waitFor(() => {
+        expect(screen.getByText(/deleting documents from the KB/i)).toBeInTheDocument();
+      });
+    });
+
+    it('shows ExtractionReview after upload, then success row after commit', async () => {
+      const user = userEvent.setup();
+      vi.mocked(settingsClientMock.getSettings).mockResolvedValue(makeSettings());
+
+      const fakeExtraction = {
+        extractionId: 'ext-settings-1',
+        filename: 'manual.pdf',
+        sections: [
+          {
+            id: 'sec-0',
+            heading: 'Overview',
+            preview: 'Overview text',
+            fullText: 'Overview text',
+            tokenCount: 8,
+          },
+        ],
+        totalTokens: 8,
+      };
+
+      vi.mocked(kbUploadClientMock.uploadAndExtract).mockResolvedValue(fakeExtraction);
+      vi.mocked(kbUploadClientMock.commitExtraction).mockResolvedValue({
+        sourcesCreated: 1,
+        chunksCreated: 1,
+        filename: 'manual.pdf',
+      });
+
+      render(
+        <MemoryRouter>
+          <Settings />
+        </MemoryRouter>,
+      );
+
+      // Wait for settings to load.
+      await waitFor(() => screen.getByLabelText('Save settings'));
+
+      // Upload a file via the hidden input.
+      const fileInput = document.querySelector('input[type="file"]') as HTMLInputElement;
+      const file = new File(['%PDF-1.4'], 'manual.pdf', { type: 'application/pdf' });
+      await user.upload(fileInput, file);
+
+      // ExtractionReview should appear with the section heading.
+      await waitFor(() => {
+        expect(screen.getByText('Overview')).toBeInTheDocument();
+      });
+
+      // Commit the extraction.
+      await user.click(screen.getByRole('button', { name: /commit to kb/i }));
+
+      // Success row should appear.
+      await waitFor(() => {
+        expect(screen.getByText('manual.pdf')).toBeInTheDocument();
+        expect(screen.getByText(/1 chunks/)).toBeInTheDocument();
       });
     });
   });

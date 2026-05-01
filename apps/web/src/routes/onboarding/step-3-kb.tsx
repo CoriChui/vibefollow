@@ -1,13 +1,16 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { useNavigate } from 'react-router';
 import { saveProductFacts, addKbSource } from '@/lib/onboarding-client';
 import type { ProductFacts } from '@/lib/onboarding-client';
-import { useWizardState } from '@/lib/use-wizard-state';
+import { useWizardState, type WizardUploadedFile } from '@/lib/use-wizard-state';
 import { Eyebrow } from '@/components/ui/eyebrow';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Textarea } from '@/components/ui/textarea';
 import { StepDots, WizardBackLink } from './_wizard-shell';
+import { DocumentUpload } from '@/components/knowledge-base/document-upload';
+import { ExtractionReview } from '@/components/knowledge-base/extraction-review';
+import type { ExtractionResult } from '@/lib/kb-upload-client';
 
 const ACTIVE_PROJECT_KEY = 'arm.activeProjectId';
 
@@ -85,6 +88,17 @@ export function Step3Kb() {
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
+  const [pendingExtraction, setPendingExtraction] = useState<ExtractionResult | null>(null);
+  const [uploadedFiles, setUploadedFiles] = useState<WizardUploadedFile[]>(
+    state.scratch.uploadedFiles ?? [],
+  );
+
+  // Persist uploadedFiles to wizard scratch so the list survives a page refresh.
+  // patchScratch is stable (memoised in useWizardState), so it is safe to omit from deps.
+  useEffect(() => {
+    patchScratch({ uploadedFiles });
+  }, [uploadedFiles]);
+
   function handleFactChange(key: 'product_name' | 'value_prop', value: string) {
     setFacts((prev) => ({ ...prev, [key]: value }));
   }
@@ -148,6 +162,55 @@ export function Step3Kb() {
         className="space-y-6"
         aria-label="Product facts form"
       >
+        {/* — Documents subsection — */}
+        <div className="space-y-4">
+          <Eyebrow tone="rust" prefix="arrow">
+            Documents
+          </Eyebrow>
+          <h3 className="font-serif font-bold text-[22px] text-charcoal [font-variation-settings:'opsz'_22,'SOFT'_50]">
+            Upload PDFs, docs, and notes
+          </h3>
+          <p className="text-[13px] text-charcoal-soft leading-relaxed">
+            We&apos;ll extract the text and let you confirm what to keep.
+          </p>
+
+          {pendingExtraction ? (
+            <ExtractionReview
+              extraction={pendingExtraction}
+              projectId={projectId}
+              onCommitted={(result) => {
+                setUploadedFiles((prev) => [
+                  ...prev,
+                  {
+                    filename: result.filename,
+                    chunksCreated: result.chunksCreated,
+                    ingestedAt: new Date().toISOString(),
+                  },
+                ]);
+                setPendingExtraction(null);
+              }}
+              onCancel={() => setPendingExtraction(null)}
+            />
+          ) : (
+            <DocumentUpload projectId={projectId} onExtracted={setPendingExtraction} />
+          )}
+
+          {uploadedFiles.length > 0 && (
+            <ul className="space-y-2 pt-2">
+              {uploadedFiles.map((f, i) => (
+                <li key={i} className="flex items-center gap-2 text-sm">
+                  <span className="text-teal-deep">✓</span>
+                  <span className="font-medium text-charcoal">{f.filename}</span>
+                  <span className="text-charcoal-soft">·</span>
+                  <span className="font-mono text-[11px] text-charcoal-soft">
+                    {f.chunksCreated} chunks
+                  </span>
+                </li>
+              ))}
+            </ul>
+          )}
+        </div>
+
         <div className="space-y-4">
           <div>
             <label htmlFor="product-name" className="block text-sm font-medium text-charcoal mb-1">
