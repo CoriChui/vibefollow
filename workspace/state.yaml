@@ -1,7 +1,7 @@
-updated_at: 2026-05-01T11:32:00Z
+updated_at: 2026-05-01T12:25:00Z
 focus:
   release: '2026-04-29-email-and-deliverability'
-  feature: '02-mid-century-redesign'
+  feature: null
 releases:
   - id: '2026-04-24-foundations'
     slug: 'foundations'
@@ -21,10 +21,10 @@ releases:
       locked: false
     progress:
       features_total: 2
-      features_completed: 1
-      percentage: 50.0
+      features_completed: 2
+      percentage: 100.0
 session:
   run_active: false
   run_started_at: null
-  last_action: 'Phase 1 setup complete: worktree at ../.ai-followups-worktrees/02-mid-century-redesign on branch feature/02-mid-century-redesign. Feature status -> researching.'
-  resume: 'Phase 2 (plan) — write plan.md for the mid-century redesign and proceed to Phase 3.'
+  last_action: 'Feature 02-mid-century-redesign COMPLETED. Merge commit 10031f7. Release 2026-04-29-email-and-deliverability now 2/2 features done (100%). 56 files changed, 244/244 web tests pass.'
+  resume: 'Release at 100%. Add more features with /yolo:feature add (e.g. bounce/complaint webhook handling, open/click tracking, deliverability dashboard) or close the release with /yolo:release end. A pre-merge stash named "pre-mid-century-merge" is on the stack — pop and reconcile manually.'
