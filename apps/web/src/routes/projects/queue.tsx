@@ -452,7 +452,7 @@ export function Queue() {
   }
 
   return (
-    <div className="py-12 px-8 lg:px-12 space-y-8">
+    <div className="py-12 px-8 lg:px-12 space-y-8 max-w-[1280px]">
       <SectionHead
         eyebrow="§ 01 — Draft Queue"
         heading={

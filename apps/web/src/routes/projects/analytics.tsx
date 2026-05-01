@@ -73,7 +73,7 @@ export function Analytics() {
     typeof n === 'number' && Number.isFinite(n) ? n : 0;
 
   return (
-    <div className="py-12 px-8 lg:px-12 space-y-10">
+    <div className="py-12 px-8 lg:px-12 space-y-10 max-w-[1280px]">
       <SectionHead
         eyebrow="§ 04 — Analytics"
         heading={
