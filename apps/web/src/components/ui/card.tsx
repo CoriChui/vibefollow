@@ -1,14 +1,37 @@
-// shadcn-ui v2 New York preset; do not edit — mirror upstream
 import * as React from 'react';
+import { cva, type VariantProps } from 'class-variance-authority';
 import { cn } from '@/lib/utils';
 
-const Card = React.forwardRef<HTMLDivElement, React.HTMLAttributes<HTMLDivElement>>(
-  ({ className, ...props }, ref) => (
-    <div
-      ref={ref}
-      className={cn('rounded-xl border bg-card text-card-foreground shadow', className)}
-      {...props}
-    />
+const cardVariants = cva('relative border-[1.5px] border-charcoal text-card-foreground', {
+  variants: {
+    variant: {
+      paper: 'bg-paper rounded-card',
+      cream: 'bg-paper rounded-card-lg',
+      warm: 'bg-cream-warm rounded-card',
+      dark: 'bg-charcoal text-cream rounded-card overflow-hidden',
+    },
+  },
+  defaultVariants: {
+    variant: 'paper',
+  },
+});
+
+export interface CardProps
+  extends React.HTMLAttributes<HTMLDivElement>, VariantProps<typeof cardVariants> {}
+
+const Card = React.forwardRef<HTMLDivElement, CardProps>(
+  ({ className, variant, children, ...props }, ref) => (
+    <div ref={ref} className={cn(cardVariants({ variant }), className)} {...props}>
+      {variant === 'dark' && (
+        <span
+          className="pointer-events-none absolute -top-10 -right-10 w-36 h-36 rounded-full opacity-50"
+          style={{
+            background: 'radial-gradient(circle, #E8743C 0%, transparent 65%)',
+          }}
+        />
+      )}
+      {children}
+    </div>
   ),
 );
 Card.displayName = 'Card';
@@ -52,4 +75,4 @@ const CardFooter = React.forwardRef<HTMLDivElement, React.HTMLAttributes<HTMLDiv
 );
 CardFooter.displayName = 'CardFooter';
 
-export { Card, CardHeader, CardFooter, CardTitle, CardDescription, CardContent };
+export { Card, CardHeader, CardFooter, CardTitle, CardDescription, CardContent, cardVariants };

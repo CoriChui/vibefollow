@@ -1,27 +1,32 @@
-// shadcn-ui v2 New York preset; do not edit — mirror upstream
 import * as React from 'react';
 import { Slot } from '@radix-ui/react-slot';
 import { cva, type VariantProps } from 'class-variance-authority';
 import { cn } from '@/lib/utils';
 
 const buttonVariants = cva(
-  'inline-flex items-center justify-center gap-2 whitespace-nowrap rounded-md text-sm font-medium transition-colors focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring disabled:pointer-events-none disabled:opacity-50 [&_svg]:pointer-events-none [&_svg]:size-4 [&_svg]:shrink-0',
+  'inline-flex items-center justify-center gap-2 whitespace-nowrap font-medium transition-colors focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring disabled:pointer-events-none disabled:opacity-50 [&_svg]:pointer-events-none [&_svg]:size-4 [&_svg]:shrink-0',
   {
     variants: {
       variant: {
-        default: 'bg-primary text-primary-foreground shadow hover:bg-primary/90',
-        destructive: 'bg-destructive text-destructive-foreground shadow-sm hover:bg-destructive/90',
+        default:
+          'border-[1.5px] border-charcoal bg-cream text-charcoal rounded-pill hover:bg-cream-deep',
+        primary:
+          'bg-charcoal text-cream border-[1.5px] border-charcoal rounded-pill hover:bg-charcoal-soft',
+        orange:
+          'bg-orange text-cream border-[1.5px] border-orange-deep rounded-pill hover:bg-orange-deep',
+        destructive: 'bg-rust text-cream border-[1.5px] border-rust rounded-pill hover:bg-rust/90',
+        ghost: 'border-0 hover:bg-cream-warm rounded-pill',
+        link: 'text-charcoal underline-offset-4 hover:underline',
         outline:
-          'border border-input bg-background shadow-sm hover:bg-accent hover:text-accent-foreground',
-        secondary: 'bg-secondary text-secondary-foreground shadow-sm hover:bg-secondary/80',
-        ghost: 'hover:bg-accent hover:text-accent-foreground',
-        link: 'text-primary underline-offset-4 hover:underline',
+          'border-[1.5px] border-charcoal bg-cream text-charcoal rounded-pill hover:bg-cream-deep',
+        secondary:
+          'bg-cream-warm text-charcoal border-[1.5px] border-charcoal rounded-pill hover:bg-cream-deep',
       },
       size: {
-        default: 'h-9 px-4 py-2',
-        sm: 'h-8 rounded-md px-3 text-xs',
-        lg: 'h-10 rounded-md px-8',
-        icon: 'h-9 w-9',
+        default: 'px-4 py-2 text-sm',
+        sm: 'px-3 py-1.5 text-xs',
+        lg: 'px-5 py-2.5 text-base',
+        icon: 'size-9 grid place-items-center',
       },
     },
     defaultVariants: {
