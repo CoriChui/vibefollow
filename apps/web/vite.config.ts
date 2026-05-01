@@ -5,7 +5,17 @@ import { resolve } from 'node:path';
 export default defineConfig({
   plugins: [react()],
   server: {
-    port: 4731,
+    port: 50220,
+    // allow the Cloudflare tunnel hostname; leading-dot wildcard covers any sibling kaonstudio.uk subdomain
+    allowedHosts: ['aifollowups.kaonstudio.uk', '.kaonstudio.uk', 'localhost'],
+    // proxy /api → NestJS so the tunnel can serve everything via a single ingress
+    // (browser hits https://aifollowups.kaonstudio.uk/api/... → tunnel → :50220 → here → :54676)
+    proxy: {
+      '/api': {
+        target: 'http://localhost:54676',
+        changeOrigin: true,
+      },
+    },
   },
   resolve: {
     alias: {
