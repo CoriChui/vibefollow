@@ -140,7 +140,7 @@ export function Replies() {
   }
 
   return (
-    <div className="py-12 px-8 lg:px-12 space-y-8 max-w-[1280px]">
+    <div className="py-12 px-8 lg:px-12 space-y-8">
       <SectionHead
         eyebrow="§ 02 — Replies"
         heading={

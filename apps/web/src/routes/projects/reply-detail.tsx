@@ -116,7 +116,7 @@ export function ReplyDetail() {
   const confidence = 0.85; // tone confidence not in current API; render realistic default
 
   return (
-    <div className="py-12 px-8 lg:px-12 space-y-8 max-w-[1280px]">
+    <div className="py-12 px-8 lg:px-12 space-y-8">
       {/* Back link */}
       <Link
         to="/projects/replies"

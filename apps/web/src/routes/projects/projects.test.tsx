@@ -118,6 +118,9 @@ describe('ProjectsPicker', () => {
   it('persists selected project id to localStorage and navigates to queue', async () => {
     const user = userEvent.setup();
     mockGetProjects.mockResolvedValueOnce([sampleProject]);
+    // Explicitly mark this project as fully onboarded so the click goes to /queue,
+    // not /onboarding (the picker treats missing markers as "needs onboarding").
+    localStorageMock.setItem('arm.onboarding.proj-1', JSON.stringify({ highestStep: 8 }));
 
     renderProjects();
 
@@ -130,14 +133,15 @@ describe('ProjectsPicker', () => {
     });
   });
 
-  it('active project card has the orange ring class', async () => {
+  it('active project card uses the orange border (not the default charcoal)', async () => {
     localStorageMock.setItem('arm.activeProjectId', 'proj-1');
     mockGetProjects.mockResolvedValueOnce([sampleProject]);
 
     renderProjects();
 
     const card = await waitFor(() => screen.getByRole('button', { name: /Acme SaaS/i }));
-    expect(card.className).toMatch(/ring-orange/);
+    expect(card.className).toMatch(/border-orange/);
+    expect(card.className).not.toMatch(/border-charcoal(?!\w)/);
   });
 
   it('projects with higher urgency render before lower urgency', async () => {
@@ -206,15 +210,12 @@ describe('ProjectsPicker', () => {
     expect(skeletons.length).toBeGreaterThan(0);
   });
 
-  it('create-project form posts and re-fetches the list', async () => {
+  it('create-project form posts then navigates the founder into onboarding', async () => {
     const user = userEvent.setup();
     const existingProject = { ...sampleProject, id: 'proj-0', name: 'Existing' };
     const newProject = { ...sampleProject, id: 'proj-2', name: 'New Project' };
 
-    // First fetch: one existing project; second fetch: after create
-    mockGetProjects
-      .mockResolvedValueOnce([existingProject])
-      .mockResolvedValueOnce([existingProject, newProject]);
+    mockGetProjects.mockResolvedValueOnce([existingProject]);
     mockCreateProject.mockResolvedValueOnce(newProject);
 
     renderProjects();
@@ -238,8 +239,16 @@ describe('ProjectsPicker', () => {
       });
     });
 
+    // Founder is now on /onboarding/project — the picker is no longer visible.
     await waitFor(() => {
-      expect(screen.getByRole('button', { name: /New Project/i })).toBeInTheDocument();
+      expect(screen.getByText('Onboarding')).toBeInTheDocument();
     });
+
+    // The new project is active + marked as wizard-incomplete in localStorage so
+    // a later picker click resumes onboarding rather than dropping into the queue.
+    expect(localStorageMock.getItem('arm.activeProjectId')).toBe('proj-2');
+    expect(localStorageMock.getItem('arm.onboarding.proj-2')).toBe(
+      JSON.stringify({ highestStep: 0 }),
+    );
   });
 });

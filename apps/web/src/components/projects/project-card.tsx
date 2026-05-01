@@ -72,10 +72,10 @@ export function ProjectCard({ project, stats, isActive, onSelect }: ProjectCardP
       tabIndex={0}
       role="button"
       className={cn(
-        'relative bg-paper border-[1.5px] border-charcoal rounded-card p-8 lg:p-10 cursor-pointer min-h-[260px]',
-        'transition-all hover:shadow-stamp focus-visible:outline-none focus-visible:ring-2',
-        'focus-visible:ring-orange motion-safe:hover:-translate-y-0.5',
-        isActive && 'ring-[1.5px] ring-orange ring-offset-2 ring-offset-cream',
+        'relative bg-paper border-[1.5px] rounded-card p-8 lg:p-10 cursor-pointer min-h-[260px]',
+        'transition-all hover:shadow-stamp focus:outline-none focus-visible:outline-none',
+        'motion-safe:hover:-translate-y-0.5',
+        isActive ? 'border-orange' : 'border-charcoal focus-visible:border-orange',
       )}
     >
       {/* Header */}

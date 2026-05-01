@@ -26,7 +26,13 @@ import {
 } from '@/components/ui/dropdown-menu';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
-import { Select } from '@/components/ui/select';
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from '@/components/ui/select';
 import { Textarea } from '@/components/ui/textarea';
 import { SectionHead } from '@/components/ui/section-head';
 import { EmptyCard } from '@/components/ui/empty-card';
@@ -287,16 +293,19 @@ function DraftActions({ draft, onUpdate }: { draft: Draft; onUpdate: (updated: D
           <div className="py-2 space-y-2">
             <Label htmlFor={`postpone-hours-${draft.id}`}>Delay by</Label>
             <Select
-              id={`postpone-hours-${draft.id}`}
-              value={postponeHours}
-              onChange={(e) => setPostponeHours(Number(e.target.value) as 1 | 2 | 3 | 4 | 8 | 24)}
-              aria-label="Hours to postpone"
+              value={String(postponeHours)}
+              onValueChange={(v) => setPostponeHours(Number(v) as 1 | 2 | 3 | 4 | 8 | 24)}
             >
-              {([1, 2, 3, 4, 8, 24] as const).map((h) => (
-                <option key={h} value={h}>
-                  {h} hour{h !== 1 ? 's' : ''}
-                </option>
-              ))}
+              <SelectTrigger id={`postpone-hours-${draft.id}`} aria-label="Hours to postpone">
+                <SelectValue />
+              </SelectTrigger>
+              <SelectContent>
+                {([1, 2, 3, 4, 8, 24] as const).map((h) => (
+                  <SelectItem key={h} value={String(h)}>
+                    {h} hour{h !== 1 ? 's' : ''}
+                  </SelectItem>
+                ))}
+              </SelectContent>
             </Select>
           </div>
           <DialogFooter>

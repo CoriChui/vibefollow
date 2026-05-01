@@ -11,19 +11,38 @@ import { Button } from '@/components/ui/button';
 import { ProjectCard } from '@/components/projects/project-card';
 import { CreateProjectCard } from '@/components/projects/create-project-card';
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from '@/components/ui/dialog';
+import { Input } from '@/components/ui/input';
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from '@/components/ui/select';
 
 const ACTIVE_PROJECT_KEY = 'arm.activeProjectId';
 const ONBOARDING_KEY_PREFIX = 'arm.onboarding.';
 
-/** Return true if the wizard state for a project is incomplete (highestStep < 8) */
+/**
+ * Return true if the wizard hasn't completed for a project.
+ *
+ * Default to TRUE when localStorage has no marker — without server-side
+ * confirmation, a missing marker is treated as "needs onboarding" rather
+ * than "completed". The cost is a one-time extra trip through the wizard
+ * for projects that finished setup on another browser; the alternative
+ * (dumping a fresh project into an empty dashboard) is the worse UX.
+ *
+ * A project is "complete" only when localStorage explicitly records
+ * highestStep === 8 (the wizard writes this on the final step).
+ */
 function isWizardIncomplete(projectId: string): boolean {
   try {
     const raw = localStorage.getItem(`${ONBOARDING_KEY_PREFIX}${projectId}`);
-    if (!raw) return false;
+    if (!raw) return true;
     const parsed = JSON.parse(raw) as { highestStep?: number };
-    return typeof parsed.highestStep === 'number' && parsed.highestStep < 8;
+    return !(typeof parsed.highestStep === 'number' && parsed.highestStep >= 8);
   } catch {
-    return false;
+    return true;
   }
 }
 
@@ -134,7 +153,13 @@ export function ProjectsPicker() {
   function selectProject(id: string) {
     localStorage.setItem(ACTIVE_PROJECT_KEY, id);
     setActiveId(id);
-    void navigate('/projects/queue');
+    // Route based on onboarding state: incomplete (or never started) → resume
+    // the wizard at the right step; otherwise the founder lands in the queue.
+    if (isWizardIncomplete(id)) {
+      void navigate(resumeStepPath(id));
+    } else {
+      void navigate('/projects/queue');
+    }
   }
 
   async function handleCreate(e: React.FormEvent) {
@@ -142,11 +167,20 @@ export function ProjectsPicker() {
     setCreateError(null);
     setCreating(true);
     try {
-      await createProject({ name: newName, timezone: newTimezone });
+      const newProject = await createProject({ name: newName, timezone: newTimezone });
+      // Activate the new project, mark the wizard as incomplete (highestStep:0),
+      // and send the founder straight to onboarding. The marker is what makes
+      // a later click on the project card from the picker land back on the
+      // wizard at the right step instead of dumping them into an empty queue.
+      localStorage.setItem(ACTIVE_PROJECT_KEY, newProject.id);
+      localStorage.setItem(
+        `${ONBOARDING_KEY_PREFIX}${newProject.id}`,
+        JSON.stringify({ highestStep: 0 }),
+      );
       setNewName('');
       setNewTimezone('UTC');
       setDialogOpen(false);
-      await doFetchProjects();
+      void navigate('/onboarding/project');
     } catch (err) {
       setCreateError(err instanceof Error ? err.message : 'Failed to create project');
     } finally {
@@ -272,13 +306,12 @@ export function ProjectsPicker() {
               >
                 Name
               </label>
-              <input
+              <Input
                 id="project-name"
                 type="text"
                 required
                 value={newName}
                 onChange={(e) => setNewName(e.target.value)}
-                className="block w-full border-[1.5px] border-charcoal rounded-card bg-cream px-3 py-2 text-sm font-sans focus:outline-none focus:ring-2 focus:ring-orange"
               />
             </div>
 
@@ -289,18 +322,18 @@ export function ProjectsPicker() {
               >
                 Timezone
               </label>
-              <select
-                id="project-timezone"
-                value={newTimezone}
-                onChange={(e) => setNewTimezone(e.target.value)}
-                className="block w-full border-[1.5px] border-charcoal rounded-card bg-cream px-3 py-2 text-sm font-sans focus:outline-none focus:ring-2 focus:ring-orange"
-              >
-                {TIMEZONES.map((tz) => (
-                  <option key={tz} value={tz}>
-                    {tz}
-                  </option>
-                ))}
-              </select>
+              <Select value={newTimezone} onValueChange={setNewTimezone}>
+                <SelectTrigger id="project-timezone" aria-label="Timezone">
+                  <SelectValue />
+                </SelectTrigger>
+                <SelectContent>
+                  {TIMEZONES.map((tz) => (
+                    <SelectItem key={tz} value={tz}>
+                      {tz}
+                    </SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
             </div>
 
             {createError && (

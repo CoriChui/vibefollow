@@ -282,9 +282,11 @@ describe('Queue route', () => {
         expect(screen.getByText('Postpone draft')).toBeInTheDocument();
       });
 
-      // Select 4 hours
+      // Select 4 hours — Radix Select is a custom listbox, not a native <select>.
       const select = screen.getByRole('combobox', { name: /hours to postpone/i });
-      await user.selectOptions(select, '4');
+      await user.click(select);
+      const option = await screen.findByRole('option', { name: /^4 hours$/i });
+      await user.click(option);
 
       // Submit
       const submitBtn = screen.getByRole('button', { name: /postpone draft by 4 hours/i });
