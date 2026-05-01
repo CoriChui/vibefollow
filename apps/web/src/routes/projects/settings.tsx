@@ -350,7 +350,7 @@ function KeyActionRow({ action, onUpdate, onDelete }: KeyActionRowProps) {
           checked={isConversion}
           onChange={(e) => setIsConversion(e.target.checked)}
           aria-label={`Mark ${action.name} as conversion event`}
-          className="h-3.5 w-3.5 rounded border-charcoal text-orange focus:ring-orange"
+          className="h-4 w-4 rounded border-charcoal accent-orange focus:ring-orange"
         />
         Conversion
       </label>
@@ -498,7 +498,7 @@ function AddKeyActionForm({ projectId, onAdd }: AddKeyActionFormProps) {
             type="checkbox"
             checked={isConversion}
             onChange={(e) => setIsConversion(e.target.checked)}
-            className="h-3.5 w-3.5 rounded border-charcoal text-orange focus:ring-orange"
+            className="h-4 w-4 rounded border-charcoal accent-orange focus:ring-orange"
           />
           Mark as conversion
         </label>
@@ -731,7 +731,7 @@ export function Settings() {
               type="checkbox"
               checked={form.autoSendEnabled}
               onChange={(e) => handleChange('autoSendEnabled', e.target.checked)}
-              className="h-4 w-4 rounded border-charcoal text-orange focus:ring-orange"
+              className="h-4 w-4 rounded border-charcoal accent-orange focus:ring-orange"
               aria-label="Auto-send enabled"
             />
             <Label htmlFor="auto-send" className="text-sm font-medium text-charcoal">
@@ -758,7 +758,7 @@ export function Settings() {
                   value={preset.value}
                   checked={form.frequencyPreset === preset.value}
                   onChange={() => handleChange('frequencyPreset', preset.value)}
-                  className="mt-0.5 h-4 w-4 text-orange border-charcoal focus:ring-orange"
+                  className="mt-0.5 h-4 w-4 accent-orange border-charcoal focus:ring-orange"
                 />
                 <div>
                   <p className="text-sm font-medium text-charcoal">{preset.label}</p>
