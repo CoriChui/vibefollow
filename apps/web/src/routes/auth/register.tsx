@@ -1,6 +1,11 @@
 import { useState } from 'react';
 import { Link, useNavigate } from 'react-router';
 import { useAuth } from '../../lib/auth-context';
+import { Card } from '../../components/ui/card';
+import { Button } from '../../components/ui/button';
+import { Eyebrow } from '../../components/ui/eyebrow';
+import { AtomMark } from '../../components/icons/atom-mark';
+import { Starburst } from '../../components/icons/starburst';
 
 export function Register() {
   const { register } = useAuth();
@@ -26,22 +31,42 @@ export function Register() {
   }
 
   return (
-    <div className="min-h-screen flex items-center justify-center bg-gray-50">
-      <div className="w-full max-w-md space-y-8 p-8 bg-white rounded-lg shadow">
-        <div>
-          <h1 className="text-2xl font-semibold text-gray-900">Create account</h1>
-          <p className="mt-1 text-sm text-gray-500">AI Revenue Manager</p>
+    <main className="min-h-screen flex items-center justify-center px-8 py-16">
+      <Card variant="cream" className="w-full max-w-[480px] p-10 lg:p-12 relative overflow-hidden">
+        {/* Ornament */}
+        <Starburst
+          size={80}
+          color="#E8743C"
+          centerColor="#E8743C"
+          className="absolute -top-4 -right-4 opacity-[0.13] pointer-events-none"
+        />
+
+        <div className="flex items-center gap-3 mb-6">
+          <AtomMark size={32} animated={false} />
+          <span className="font-serif font-black text-lg leading-none">AI Revenue Manager</span>
         </div>
+
+        <Eyebrow tone="rust" prefix="arrow">
+          Start a workspace
+        </Eyebrow>
+
+        <h1 className="font-serif font-black text-[44px] leading-none tracking-tight mt-3 mb-3 font-fraunces-display">
+          Make a new <em className="font-fraunces-display-soft italic text-orange">workspace</em>.
+        </h1>
+
+        <p className="text-charcoal-soft text-base mb-8">
+          We&apos;ll have your AI Revenue Manager onboarded inside ten minutes.
+        </p>
 
         <form
           onSubmit={(e) => {
             void handleSubmit(e);
           }}
-          className="space-y-4"
+          className="space-y-4 mb-6"
         >
           <div>
-            <label htmlFor="name" className="block text-sm font-medium text-gray-700">
-              Name <span className="text-gray-400">(optional)</span>
+            <label htmlFor="name" className="block text-sm font-medium text-charcoal mb-1.5">
+              Name <span className="text-charcoal-soft">(optional)</span>
             </label>
             <input
               id="name"
@@ -49,12 +74,12 @@ export function Register() {
               autoComplete="name"
               value={name}
               onChange={(e) => setName(e.target.value)}
-              className="mt-1 block w-full rounded-md border border-gray-300 px-3 py-2 text-sm focus:border-blue-500 focus:outline-none focus:ring-1 focus:ring-blue-500"
+              className="block w-full rounded-card border-[1.5px] border-charcoal bg-paper px-3 py-2 text-sm focus:border-orange focus:outline-none focus:ring-1 focus:ring-orange"
             />
           </div>
 
           <div>
-            <label htmlFor="email" className="block text-sm font-medium text-gray-700">
+            <label htmlFor="email" className="block text-sm font-medium text-charcoal mb-1.5">
               Email
             </label>
             <input
@@ -64,12 +89,12 @@ export function Register() {
               required
               value={email}
               onChange={(e) => setEmail(e.target.value)}
-              className="mt-1 block w-full rounded-md border border-gray-300 px-3 py-2 text-sm focus:border-blue-500 focus:outline-none focus:ring-1 focus:ring-blue-500"
+              className="block w-full rounded-card border-[1.5px] border-charcoal bg-paper px-3 py-2 text-sm focus:border-orange focus:outline-none focus:ring-1 focus:ring-orange"
             />
           </div>
 
           <div>
-            <label htmlFor="password" className="block text-sm font-medium text-gray-700">
+            <label htmlFor="password" className="block text-sm font-medium text-charcoal mb-1.5">
               Password
             </label>
             <input
@@ -79,32 +104,28 @@ export function Register() {
               required
               value={password}
               onChange={(e) => setPassword(e.target.value)}
-              className="mt-1 block w-full rounded-md border border-gray-300 px-3 py-2 text-sm focus:border-blue-500 focus:outline-none focus:ring-1 focus:ring-blue-500"
+              className="block w-full rounded-card border-[1.5px] border-charcoal bg-paper px-3 py-2 text-sm focus:border-orange focus:outline-none focus:ring-1 focus:ring-orange"
             />
           </div>
 
           {error && (
-            <p className="text-sm text-red-600" role="alert">
+            <p className="text-sm text-rust" role="alert">
               {error}
             </p>
           )}
 
-          <button
-            type="submit"
-            disabled={loading}
-            className="w-full rounded-md bg-blue-600 px-4 py-2 text-sm font-medium text-white hover:bg-blue-700 focus:outline-none focus:ring-2 focus:ring-blue-500 focus:ring-offset-2 disabled:opacity-50"
-          >
-            {loading ? 'Creating account…' : 'Create account'}
-          </button>
+          <Button variant="orange" type="submit" disabled={loading} className="w-full">
+            {loading ? 'Creating account…' : 'Create account →'}
+          </Button>
         </form>
 
-        <p className="text-center text-sm text-gray-500">
-          Already have an account?{' '}
-          <Link to="/auth/login" className="font-medium text-blue-600 hover:text-blue-500">
-            Sign in
+        <p className="mt-8 text-center text-sm text-charcoal-soft">
+          Already have a workspace?{' '}
+          <Link to="/auth/login" className="text-charcoal underline-offset-4 hover:underline">
+            Sign in.
           </Link>
         </p>
-      </div>
-    </div>
+      </Card>
+    </main>
   );
 }

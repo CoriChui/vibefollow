@@ -1,6 +1,8 @@
 import { useEffect } from 'react';
 import { useNavigate } from 'react-router';
 import { useAuth } from '../../lib/auth-context';
+import { Card } from '../../components/ui/card';
+import { AtomMark } from '../../components/icons/atom-mark';
 
 export function GoogleCallback() {
   const { status, refresh } = useAuth();
@@ -19,5 +21,23 @@ export function GoogleCallback() {
     // status === 'loading' — wait
   }, [status, navigate]);
 
-  return <div>Loading…</div>;
+  return (
+    <main className="min-h-screen flex items-center justify-center px-8 py-16">
+      <Card
+        variant="cream"
+        className="w-full max-w-[480px] p-10 lg:p-12 flex flex-col items-center text-center gap-6 relative overflow-hidden"
+      >
+        <AtomMark size={64} animated={true} />
+
+        <h1 className="font-serif font-black text-[36px] leading-none tracking-tight font-fraunces-display">
+          Hooking you up.{' '}
+          <em className="font-fraunces-display-soft italic text-orange">One moment.</em>
+        </h1>
+
+        <p className="text-charcoal-soft text-base" role="status">
+          Loading…
+        </p>
+      </Card>
+    </main>
+  );
 }

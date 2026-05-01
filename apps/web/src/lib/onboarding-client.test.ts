@@ -105,7 +105,7 @@ describe('onboarding-client', () => {
       expect(url).toBe(`${API}/projects/proj-1/onboarding/auto-import`);
       expect(init.method).toBe('POST');
       const body = JSON.parse(init.body as string) as Record<string, unknown>;
-      expect(body).toEqual({ url: 'https://example.com' });
+      expect(body).toEqual({ homepageUrl: 'https://example.com' });
       expect(result).toMatchObject(facts);
     });
 
@@ -128,7 +128,12 @@ describe('onboarding-client', () => {
 
   describe('saveProductFacts()', () => {
     it('PATCHes /projects/:id/onboarding/product-facts and unwraps data', async () => {
-      const facts = { product_name: 'MyApp', value_prop: 'v', tariffs: 't', features: 'f' };
+      const facts = {
+        product_name: 'MyApp',
+        value_prop: 'v',
+        tariffs: [{ name: 'Starter', summary: 'Core' }],
+        features: [{ name: 'Feature A', summary: 'Does A' }],
+      };
       fetchMock.mockResolvedValueOnce(makeOkResponse(facts));
 
       const result = await saveProductFacts('proj-1', facts);
@@ -141,11 +146,12 @@ describe('onboarding-client', () => {
   });
 
   describe('addKbSource()', () => {
-    it('POSTs to /projects/:id/knowledge-base/sources', async () => {
+    it('POSTs to /projects/:id/knowledge/sources/url', async () => {
       const source = {
         id: 'src-1',
         projectId: 'proj-1',
         url: 'https://docs.com',
+        status: 'pending',
         createdAt: '2026-01-01T00:00:00Z',
       };
       fetchMock.mockResolvedValueOnce(makeOkResponse(source));
@@ -153,7 +159,7 @@ describe('onboarding-client', () => {
       const result = await addKbSource('proj-1', 'https://docs.com');
 
       const [url, init] = fetchMock.mock.calls[0] as [string, RequestInit];
-      expect(url).toBe(`${API}/projects/proj-1/knowledge-base/sources`);
+      expect(url).toBe(`${API}/projects/proj-1/knowledge/sources/url`);
       expect(init.method).toBe('POST');
       const body = JSON.parse(init.body as string) as Record<string, unknown>;
       expect(body).toEqual({ url: 'https://docs.com' });
@@ -166,26 +172,34 @@ describe('onboarding-client', () => {
       const keyAction = {
         id: 'ka-1',
         projectId: 'proj-1',
-        eventName: 'signed_up',
+        name: 'Signed Up',
+        eventNames: ['signed_up'],
         weight: 5,
-        description: null,
+        requiredCount: 1,
+        isConversion: false,
+        position: 0,
         createdAt: '2026-01-01T00:00:00Z',
       };
       fetchMock.mockResolvedValueOnce(makeOkResponse(keyAction));
 
-      const result = await createKeyAction('proj-1', { eventName: 'signed_up', weight: 5 });
+      const result = await createKeyAction('proj-1', {
+        name: 'Signed Up',
+        eventNames: ['signed_up'],
+        weight: 5,
+      });
 
       const [url, init] = fetchMock.mock.calls[0] as [string, RequestInit];
       expect(url).toBe(`${API}/projects/proj-1/key-actions`);
       expect(init.method).toBe('POST');
-      expect(result.eventName).toBe('signed_up');
+      expect(result.name).toBe('Signed Up');
+      expect(result.eventNames).toEqual(['signed_up']);
     });
 
     it('throws error from error envelope', async () => {
       fetchMock.mockResolvedValueOnce(
         makeErrorResponse([{ code: 'VALIDATION', message: 'Event name is required' }], 422),
       );
-      await expect(createKeyAction('proj-1', { eventName: '', weight: 1 })).rejects.toThrow(
+      await expect(createKeyAction('proj-1', { name: '', eventNames: [] })).rejects.toThrow(
         'Event name is required',
       );
     });
@@ -198,7 +212,9 @@ describe('onboarding-client', () => {
         projectId: 'proj-1',
         name: 'Default',
         prefix: 'arm_',
-        token: 'arm_supersecrettoken',
+        plaintext: 'arm_supersecrettoken',
+        last4: 'oken',
+        status: 'active',
         createdAt: '2026-01-01T00:00:00Z',
       };
       fetchMock.mockResolvedValueOnce(makeOkResponse(apiKey));
@@ -210,7 +226,7 @@ describe('onboarding-client', () => {
       expect(init.method).toBe('POST');
       const body = JSON.parse(init.body as string) as Record<string, unknown>;
       expect(body).toEqual({ name: 'Default' });
-      expect(result.token).toBe('arm_supersecrettoken');
+      expect(result.plaintext).toBe('arm_supersecrettoken');
     });
   });
 });

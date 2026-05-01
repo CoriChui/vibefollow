@@ -43,7 +43,7 @@ describe('Unsubscribe page', () => {
     renderUnsubscribe();
 
     await waitFor(() => {
-      expect(screen.getByText(/you have been unsubscribed/i)).toBeInTheDocument();
+      expect(screen.getByRole('heading', { name: /you're off the list/i })).toBeInTheDocument();
     });
     expect(screen.getByText('user@example.com')).toBeInTheDocument();
   });
@@ -86,7 +86,7 @@ describe('Unsubscribe page', () => {
     await user.click(screen.getByRole('button', { name: /try again/i }));
 
     await waitFor(() => {
-      expect(screen.getByText(/you have been unsubscribed/i)).toBeInTheDocument();
+      expect(screen.getByRole('heading', { name: /you're off the list/i })).toBeInTheDocument();
     });
     expect(mockSubmitUnsubscribe).toHaveBeenCalledTimes(2);
   });
