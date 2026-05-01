@@ -6,6 +6,9 @@ python-multipart==0.0.20
 # Markdown extraction — minimal extras (docx only; PDF is handled by PyMuPDF directly)
 markitdown[docx]==0.1.1
 
+# DOCX heading-aware extraction (pure-python; no system deps required)
+python-docx>=1.1.2,<2.0
+
 # PDF extraction — PyMuPDF builds Unicode mappings from glyph metrics when the PDF
 # lacks a /ToUnicode CMap (common in TCPDF / wkhtmltopdf / iText output).
 pymupdf>=1.24,<2.0
