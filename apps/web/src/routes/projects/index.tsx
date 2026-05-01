@@ -168,7 +168,9 @@ export function ProjectsPicker() {
 
   return (
     <div className="min-h-screen">
-      <div className="py-12 px-8 lg:px-12 space-y-8 max-w-[1100px]">
+      <div className="py-12 px-8 lg:px-12 space-y-8">
+        {/* Section head spans the full content width so the sub paragraph
+            can right-align to the screen edge. */}
         <SectionHead
           eyebrow="§ — Workspaces"
           heading={
@@ -179,71 +181,74 @@ export function ProjectsPicker() {
           sub="Pick a workspace to dive into, or spin up a new one. Cards re-rank by what needs your attention right now."
         />
 
-        {/* Resume onboarding banner */}
-        {incompleteProjectId && (
-          <div
-            className="border-[1.5px] border-orange bg-orange/10 rounded-card px-5 py-4 flex items-center justify-between"
-            role="status"
-            aria-label="Resume onboarding banner"
-          >
-            <div>
-              <p className="font-medium text-charcoal">Onboarding incomplete</p>
-              <p className="text-sm text-charcoal-soft mt-0.5">
-                You have an unfinished setup for the active project.
+        {/* Body — capped width, holds banner + cards */}
+        <div className="space-y-8 max-w-[1100px]">
+          {/* Resume onboarding banner */}
+          {incompleteProjectId && (
+            <div
+              className="border-[1.5px] border-orange bg-orange/10 rounded-card px-5 py-4 flex items-center justify-between"
+              role="status"
+              aria-label="Resume onboarding banner"
+            >
+              <div>
+                <p className="font-medium text-charcoal">Onboarding incomplete</p>
+                <p className="text-sm text-charcoal-soft mt-0.5">
+                  You have an unfinished setup for the active project.
+                </p>
+              </div>
+              <Link
+                to={resumeStepPath(incompleteProjectId)}
+                onClick={() => localStorage.setItem(ACTIVE_PROJECT_KEY, incompleteProjectId)}
+                className="ml-4 shrink-0"
+                aria-label="Resume onboarding"
+              >
+                <Button variant="orange" size="sm">
+                  Resume onboarding
+                </Button>
+              </Link>
+            </div>
+          )}
+
+          {loading && <p className="text-sm text-charcoal-soft font-mono">Loading projects…</p>}
+
+          {error && (
+            <p className="text-sm text-rust" role="alert">
+              {error}
+            </p>
+          )}
+
+          {/* Empty state */}
+          {isEmpty && (
+            <div className="flex flex-col items-center gap-4">
+              <div className="w-full max-w-[480px]">
+                <CreateProjectCard oversized onClick={() => setDialogOpen(true)} />
+              </div>
+              <p className="text-sm text-charcoal-soft">
+                No projects yet. Spin one up to get started.{' '}
+                <Link to="/onboarding" className="underline hover:text-charcoal">
+                  Or finish onboarding →
+                </Link>
               </p>
             </div>
-            <Link
-              to={resumeStepPath(incompleteProjectId)}
-              onClick={() => localStorage.setItem(ACTIVE_PROJECT_KEY, incompleteProjectId)}
-              className="ml-4 shrink-0"
-              aria-label="Resume onboarding"
-            >
-              <Button variant="orange" size="sm">
-                Resume onboarding
-              </Button>
-            </Link>
-          </div>
-        )}
+          )}
 
-        {loading && <p className="text-sm text-charcoal-soft font-mono">Loading projects…</p>}
-
-        {error && (
-          <p className="text-sm text-rust" role="alert">
-            {error}
-          </p>
-        )}
-
-        {/* Empty state */}
-        {isEmpty && (
-          <div className="flex flex-col items-center gap-4">
-            <div className="w-full max-w-[480px]">
-              <CreateProjectCard oversized onClick={() => setDialogOpen(true)} />
+          {/* Project card grid */}
+          {!isEmpty && !loading && (
+            <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
+              {sortedProjects.map((project) => (
+                <ProjectCard
+                  key={project.id}
+                  project={project}
+                  stats={statsByProject[project.id] ?? 'loading'}
+                  isActive={project.id === activeId}
+                  onSelect={() => selectProject(project.id)}
+                />
+              ))}
+              {/* Final CTA card */}
+              <CreateProjectCard onClick={() => setDialogOpen(true)} />
             </div>
-            <p className="text-sm text-charcoal-soft">
-              No projects yet. Spin one up to get started.{' '}
-              <Link to="/onboarding" className="underline hover:text-charcoal">
-                Or finish onboarding →
-              </Link>
-            </p>
-          </div>
-        )}
-
-        {/* Project card grid */}
-        {!isEmpty && !loading && (
-          <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
-            {sortedProjects.map((project) => (
-              <ProjectCard
-                key={project.id}
-                project={project}
-                stats={statsByProject[project.id] ?? 'loading'}
-                isActive={project.id === activeId}
-                onSelect={() => selectProject(project.id)}
-              />
-            ))}
-            {/* Final CTA card */}
-            <CreateProjectCard onClick={() => setDialogOpen(true)} />
-          </div>
-        )}
+          )}
+        </div>
       </div>
 
       {/* Create project dialog */}

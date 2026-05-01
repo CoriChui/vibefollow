@@ -489,7 +489,7 @@ export function Queue() {
                 setActiveTab(tab);
               }}
               className={[
-                'inline-flex items-center gap-1.5 px-3 py-1.5 rounded-[8px] text-[12px] font-medium font-sans transition-colors',
+                'inline-flex items-center gap-1.5 px-3 py-1.5 rounded-[14px] text-[12px] font-medium font-sans transition-colors',
                 activeTab === tab
                   ? 'bg-charcoal text-cream'
                   : 'text-charcoal-soft hover:text-charcoal hover:bg-cream',

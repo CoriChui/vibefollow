@@ -119,19 +119,9 @@ export function DashboardLayout() {
                 )
               }
             >
-              {({ isActive }: { isActive: boolean }) => (
-                <>
-                  {isActive && (
-                    <span
-                      className="absolute left-0 top-2 bottom-2 w-[3px] bg-orange rounded-r-full"
-                      aria-hidden="true"
-                    />
-                  )}
-                  <span>{item.label}</span>
-                  {item.count != null && (
-                    <span className="font-mono text-[11px] opacity-75">{item.count}</span>
-                  )}
-                </>
+              <span>{item.label}</span>
+              {item.count != null && (
+                <span className="font-mono text-[11px] opacity-75">{item.count}</span>
               )}
             </NavLink>
           ))}
