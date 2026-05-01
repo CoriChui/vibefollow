@@ -76,9 +76,9 @@ const config: Config = {
         },
       },
       animation: {
-        orbit: 'orbit 24s linear infinite',
-        'orbit-rev': 'orbit-rev 18s linear infinite',
-        'orbit-slow': 'orbit 30s linear infinite',
+        orbit: 'orbit 12s linear infinite',
+        'orbit-rev': 'orbit-rev 9s linear infinite',
+        'orbit-slow': 'orbit 15s linear infinite',
         pulse: 'pulse 4s ease-in-out infinite',
         drift: 'drift 6s ease-in-out infinite',
       },

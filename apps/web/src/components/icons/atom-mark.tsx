@@ -55,11 +55,11 @@ const AtomMark = React.forwardRef<SVGSVGElement, AtomMarkProps>(
           </g>
         </g>
 
-        {/* Orbit 3 — 120° offset, charcoal stroke + charcoal dot */}
+        {/* Orbit 3 — 120° offset, orange stroke + orange dot */}
         <g transform="rotate(120 20 20)">
           <g className={animated ? 'animate-orbit-slow' : undefined} style={orbitStyle}>
-            <ellipse cx="20" cy="20" rx="18" ry="6" stroke="#1F1A14" strokeWidth="1.5" />
-            <circle cx="38" cy="20" r="1.4" fill="#1F1A14" />
+            <ellipse cx="20" cy="20" rx="18" ry="6" stroke="#E8743C" strokeWidth="1.5" />
+            <circle cx="38" cy="20" r="1.4" fill="#E8743C" />
           </g>
         </g>
 
