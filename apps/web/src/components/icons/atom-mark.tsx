@@ -6,8 +6,25 @@ export interface AtomMarkProps extends React.SVGAttributes<SVGSVGElement> {
   animated?: boolean;
 }
 
+/**
+ * Atomic-age mark — three orbits + nucleus. When `animated`, each orbit
+ * (ellipse stroke + colored dot at its right edge) rotates as a unit
+ * around the SVG center. The dot is what makes the rotation visible —
+ * a centered ellipse spinning on its own center looks identical at
+ * every angle, so the mockup's mockup-style symmetric ellipses needed
+ * orbiting dots to show motion.
+ *
+ * Outer SVG attribute `rotate(N 20 20)` sets each orbit's static angle
+ * offset (0°, 60°, 120°). Inner <g> takes the CSS animation, which
+ * rotates around the SVG viewBox center (transform-box: view-box).
+ * The two transforms compose: static offset + animated 0→360° spin.
+ */
 const AtomMark = React.forwardRef<SVGSVGElement, AtomMarkProps>(
   ({ size = 36, animated = false, className, ...props }, ref) => {
+    const orbitStyle: React.CSSProperties | undefined = animated
+      ? { transformOrigin: 'center', transformBox: 'view-box' }
+      : undefined;
+
     return (
       <svg
         ref={ref}
@@ -19,55 +36,30 @@ const AtomMark = React.forwardRef<SVGSVGElement, AtomMarkProps>(
         className={cn(className)}
         {...props}
       >
-        {/* Nucleus */}
-        <circle
-          cx="20"
-          cy="20"
-          r="4"
-          fill="#E8743C"
-          className={animated ? 'motion-safe:animate-pulse' : undefined}
-          style={animated ? { transformOrigin: 'center', transformBox: 'fill-box' } : undefined}
-        />
+        {/* Orbit 1 — horizontal, charcoal stroke + orange dot */}
+        <g className={animated ? 'motion-safe:animate-orbit' : undefined} style={orbitStyle}>
+          <ellipse cx="20" cy="20" rx="18" ry="6" stroke="#1F1A14" strokeWidth="1.5" />
+          <circle cx="38" cy="20" r="1.6" fill="#E8743C" />
+        </g>
 
-        {/* Orbit 1 — horizontal */}
-        <ellipse
-          cx="20"
-          cy="20"
-          rx="18"
-          ry="6"
-          stroke="#1F1A14"
-          strokeWidth="1.5"
-          className={animated ? 'motion-safe:animate-orbit' : undefined}
-          style={animated ? { transformOrigin: 'center', transformBox: 'fill-box' } : undefined}
-        />
-
-        {/* Orbit 2 — 60° rotated, teal */}
+        {/* Orbit 2 — 60° offset, teal stroke + teal dot, reverse direction */}
         <g transform="rotate(60 20 20)">
-          <ellipse
-            cx="20"
-            cy="20"
-            rx="18"
-            ry="6"
-            stroke="#4A7C7E"
-            strokeWidth="1.5"
-            className={animated ? 'motion-safe:animate-orbit-rev' : undefined}
-            style={animated ? { transformOrigin: 'center', transformBox: 'fill-box' } : undefined}
-          />
+          <g className={animated ? 'motion-safe:animate-orbit-rev' : undefined} style={orbitStyle}>
+            <ellipse cx="20" cy="20" rx="18" ry="6" stroke="#4A7C7E" strokeWidth="1.5" />
+            <circle cx="38" cy="20" r="1.4" fill="#4A7C7E" />
+          </g>
         </g>
 
-        {/* Orbit 3 — 120° rotated */}
+        {/* Orbit 3 — 120° offset, charcoal stroke + charcoal dot */}
         <g transform="rotate(120 20 20)">
-          <ellipse
-            cx="20"
-            cy="20"
-            rx="18"
-            ry="6"
-            stroke="#1F1A14"
-            strokeWidth="1.5"
-            className={animated ? 'motion-safe:animate-orbit' : undefined}
-            style={animated ? { transformOrigin: 'center', transformBox: 'fill-box' } : undefined}
-          />
+          <g className={animated ? 'motion-safe:animate-orbit-slow' : undefined} style={orbitStyle}>
+            <ellipse cx="20" cy="20" rx="18" ry="6" stroke="#1F1A14" strokeWidth="1.5" />
+            <circle cx="38" cy="20" r="1.4" fill="#1F1A14" />
+          </g>
         </g>
+
+        {/* Nucleus — static, the still center */}
+        <circle cx="20" cy="20" r="4" fill="#E8743C" />
       </svg>
     );
   },
