@@ -9,22 +9,18 @@ export interface AtomMarkProps extends React.SVGAttributes<SVGSVGElement> {
 /**
  * Atomic-age mark — three orbits + nucleus.
  *
- * Animation uses SVG `<animateMotion>` with `<mpath>` references so each
- * dot travels ALONG its orbit path. The orbit rings themselves stay
- * stationary — that's the difference from the previous CSS / SMIL
- * `rotate` approaches, which rotated the whole orbit (ring + dot) and
- * made the elliptical rings appear to twist through 3D as they swept
- * through 0–360°. At slow speeds that read as a 3D shimmer; at the
- * 4s / 3s / 5s rotation speeds it just looked distorted.
+ * Animation uses SVG `<animateMotion>` with `<mpath>`: each dot travels
+ * along its orbit path while the rings stay stationary. All three dots
+ * share the same period (4s) and the same direction — they orbit in
+ * lock-step, each on a 60°-offset ring. The result is a synchronised
+ * three-electron atom rather than three independently spinning rings.
  *
- * Each orbit is a `<g>` wrapping the static orbit path + a dot. The
- * `<g>` carries the static angular offset (0° / 60° / 120°). The dot
- * has an `<animateMotion>` child that follows the orbit path id via
- * `<mpath>`. Orbit 2 reverses direction via `keyPoints="1;0"`.
+ * Earlier iterations tried staggered speeds + reverse direction; that
+ * produced visual chaos at fast tempos and a "wobble" at slow ones.
+ * Same-speed-same-direction reads as one coherent motion.
  *
- * Each orbit's `<path>` id is suffixed with a unique React-instance id
- * so multiple AtomMarks on the same page (e.g. a small static one in
- * the sidebar + a big animated one in a loading state) don't collide
+ * Each orbit's `<path>` id is suffixed with React.useId so multiple
+ * AtomMarks on the same page (sidebar + loading state) don't collide
  * on `document.getElementById`.
  */
 const AtomMark = React.forwardRef<SVGSVGElement, AtomMarkProps>(
@@ -52,7 +48,7 @@ const AtomMark = React.forwardRef<SVGSVGElement, AtomMarkProps>(
         {/* Orbit 1 — horizontal, charcoal */}
         <g>
           <path id={o1} d={ellipsePath} stroke="#1F1A14" strokeWidth="1.5" fill="none" />
-          <circle r="1.6" fill="#1F1A14">
+          <circle r="2.4" fill="#1F1A14">
             {animated && (
               <animateMotion dur="4s" repeatCount="indefinite">
                 <mpath href={`#${o1}`} />
@@ -63,18 +59,12 @@ const AtomMark = React.forwardRef<SVGSVGElement, AtomMarkProps>(
           </circle>
         </g>
 
-        {/* Orbit 2 — 60° offset, teal, reverse direction */}
+        {/* Orbit 2 — 60° offset, teal */}
         <g transform="rotate(60 20 20)">
           <path id={o2} d={ellipsePath} stroke="#4A7C7E" strokeWidth="1.5" fill="none" />
-          <circle r="1.4" fill="#4A7C7E">
+          <circle r="2.4" fill="#4A7C7E">
             {animated && (
-              <animateMotion
-                dur="3s"
-                repeatCount="indefinite"
-                keyPoints="1;0"
-                keyTimes="0;1"
-                calcMode="linear"
-              >
+              <animateMotion dur="4s" repeatCount="indefinite">
                 <mpath href={`#${o2}`} />
               </animateMotion>
             )}
@@ -86,9 +76,9 @@ const AtomMark = React.forwardRef<SVGSVGElement, AtomMarkProps>(
         {/* Orbit 3 — 120° offset, orange */}
         <g transform="rotate(120 20 20)">
           <path id={o3} d={ellipsePath} stroke="#E8743C" strokeWidth="1.5" fill="none" />
-          <circle r="1.4" fill="#E8743C">
+          <circle r="2.4" fill="#E8743C">
             {animated && (
-              <animateMotion dur="5s" repeatCount="indefinite">
+              <animateMotion dur="4s" repeatCount="indefinite">
                 <mpath href={`#${o3}`} />
               </animateMotion>
             )}
