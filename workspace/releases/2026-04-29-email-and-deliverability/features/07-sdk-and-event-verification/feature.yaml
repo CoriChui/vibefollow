@@ -24,21 +24,32 @@ goal: |
      real-time list of incoming events as they arrive. Each event
      gets a status marker:
        - ✓ green: name matches one of the 8 STANDARD_EVENT_NAMES
-       - ⚠ yellow: name is unrecognised — if it's a near-miss to a
-         standard name (Levenshtein ≤ 2), surface a "Did you mean
-         `user_signed_up`?" hint with a "Yes, alias for this project"
-         action that creates a per-project alias row (small one-off,
-         not a sprawling settings UI). If not a near-miss, render
-         as a custom event (which is fine).
-       - ⚪ grey: custom event, recognised as intentional non-standard
+       - ⚠ yellow: name is unrecognised AND looks like a near-miss
+         to a standard name (Levenshtein ≤ 2). Inline hint: "Looks
+         like a misspelled standard event — rename to
+         `user_signed_up` in your backend or use the SDK's typed
+         method (`arm.users.signedUp(...)`)." Informational only;
+         the founder fixes it in their code, not via a settings UI.
+       - ⚪ grey: custom event (recognised as intentional non-
+         standard — flows into engagement signal + key-action
+         matching, no action needed)
      Founder cannot advance past step-7 until at least one
      `user_signed_up` event has been received — that's the
-     load-bearing event for the entire lifecycle engine.
+     load-bearing event for the entire lifecycle engine. An "I'll
+     verify later" link allows skipping with a persistent banner in
+     /projects/queue until verification succeeds.
 
   Together these two pieces make the standard-event contract
   enforceable without configuration: the SDK guarantees the names at
-  authoring time, and the live panel catches misalignment at
-  integration time before it can silently break trigger rules.
+  authoring time, and the live panel surfaces misalignment at
+  integration time so the founder fixes it in their own code before
+  it can silently break trigger rules.
+
+  Explicitly NOT shipping aliases / mapping tables. If a founder's
+  backend emits the wrong name, they fix the backend (or adopt the
+  SDK). Per-project mapping rows would be a permanent configuration
+  surface that drifts and breaks; cleaner to keep the contract
+  enforced exactly once, at integration time.
 
   Out of scope (deferred to features 08 and 09):
     - Custom events as draft-generation context (feature 08).
@@ -53,18 +64,16 @@ success_criteria:
   - 'Each named SDK method calls the existing `POST /v1/events` endpoint with the canonical event name from `@ai-revenue-manager/shared` STANDARD_EVENT_NAMES — names are imported from shared, never hardcoded in the SDK.'
   - 'TypeScript autocomplete on `arm.users.<dot>` lists exactly the 8 standard methods. Calling `arm.track(userId, "user_signed_up", ...)` with a reserved name does NOT throw or warn at runtime — the generic track is allowed to call any name (mirrors Segment/Mixpanel) — but the documentation-level recommendation is to use named methods for standard events.'
   - 'Onboarding step-7 (api-key) renders a new "Live event verification" panel below the existing API-key reveal. The panel polls (or websocket-subscribes if available) for new events on the project at 2s interval, lists the last 20 received events with name + timestamp + status marker (✓/⚠/⚪).'
-  - 'For ⚠ near-miss events (Levenshtein distance ≤ 2 to a standard name), an inline "Did you mean `<standard>`?" CTA offers to alias the founder''s name to the standard name for this project. Aliasing is implemented as a tiny per-project row in a new `event_aliases` table (`{ projectId, fromName, toStandardName }`); the ingest pipeline applies the alias before lifecycle routing.'
+  - 'For ⚠ near-miss events (Levenshtein distance ≤ 2 to a standard name), an inline informational hint surfaces the suggested correct name + a one-line instruction to rename in the founder''s backend or adopt the SDK. No alias / mapping persistence — the panel reports, the founder fixes their code.'
   - 'The Save & continue button on step-7 is disabled until the live panel has received at least one event whose canonical name (post-alias) is `user_signed_up`. A small inline message explains the gate. A "I''ll verify later" escape link allows advancing without a verified signup, but surfaces a persistent banner in /projects/queue until verification succeeds.'
-  - 'pnpm --filter @ai-revenue-manager/api lint + check-types + test all exit 0; web equivalents green; new tests cover the SDK''s 8 named methods (each emits the right canonical event name) and the alias resolution at ingest.'
-  - 'No file changes outside `packages/sdk/`, `packages/shared/src/lifecycle.ts` (small additions if needed), `services/api/src/modules/ingest/`, `services/api/prisma/schema.prisma` (new `event_aliases` table + migration), `apps/web/src/lib/`, `apps/web/src/routes/onboarding/step-7-api-key.tsx`, `apps/web/src/components/`, and the test files for those.'
+  - 'pnpm --filter @ai-revenue-manager/api lint + check-types + test all exit 0; web equivalents green; new tests cover the SDK''s 8 named methods (each emits the right canonical event name) and the live-panel near-miss detection (Levenshtein helper).'
+  - 'No file changes outside `packages/sdk/`, `packages/shared/src/lifecycle.ts` (small additions if needed), `services/api/src/modules/ingest/` (small additions for the live-panel feed only — no schema changes), `apps/web/src/lib/`, `apps/web/src/routes/onboarding/step-7-api-key.tsx`, `apps/web/src/components/`, and the test files for those. NO Prisma schema changes — aliases are not persisted.'
 
 scope:
   directories:
     - packages/sdk/
     - packages/shared/src/
     - services/api/src/modules/ingest/
-    - services/api/src/modules/key-actions/
-    - services/api/prisma/
     - apps/web/src/lib/
     - apps/web/src/routes/onboarding/step-7-api-key.tsx
     - apps/web/src/components/
@@ -79,13 +88,12 @@ services_touched:
 
 domain_entities:
   - events
-  - event_aliases
   - tracked_users
 
 business_rules:
   - 'SDK named-method names map 1:1 to the 8 STANDARD_EVENT_NAMES constants in @ai-revenue-manager/shared. Renaming a constant (highly unlikely) requires updating the SDK in lockstep — they''re part of the same release.'
   - 'Generic track() accepts any event name including reserved ones. Whether reserved-name calls go through standard-routing or are intercepted as custom is an API decision, not an SDK decision: ingest routes by name match against STANDARD_EVENT_NAMES, period. SDK is a thin wrapper.'
-  - 'Event aliases apply BEFORE lifecycle routing. The aliased event name is what gets stored, what triggers stage transitions, what counts toward key actions. The original (un-aliased) name is preserved in the raw event row for debugging.'
+  - 'No alias / mapping persistence anywhere. Event names received at ingest are matched against STANDARD_EVENT_NAMES exactly (post-trim, post-lowercase). Mismatches flow to Tier 2 (custom). The contract is enforced once at integration time, never patched per-project after the fact.'
   - 'Step-7 advance gate is signup-only by design. Other standard events not received during onboarding is not a hard block — the founder may legitimately not have a `payment_failed` flow yet. Signup is the universal load-bearing event.'
 
 integration_map: []
@@ -126,5 +134,5 @@ tasks:
 
 intent_qa:
   - question: 'How should we close the silent-failure mode where founders emit non-standard event names?'
-    answer: 'Typed SDK + live verification at step-7. No mapping table — standard names are constants in code, the SDK encodes the contract via named methods, and the live panel catches misalignment at integration time with optional per-project aliasing on near-misses.'
+    answer: 'Typed SDK + live verification at step-7. No mapping table, no aliases, no persisted-mapping anywhere. Standard names are constants in code, the SDK encodes the contract via named methods, the live panel reports misalignment with informational hints, and the founder fixes their backend code (or adopts the SDK).'
     asked_at: '2026-05-02T19:22:39Z'
