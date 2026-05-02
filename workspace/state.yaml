@@ -15,14 +15,14 @@ releases:
       percentage: 100.0
   - id: '2026-04-29-email-and-deliverability'
     slug: 'email-and-deliverability'
-    status: completed
+    status: active
     intake:
       current: 'email-and-deliverability-v1'
       locked: false
     progress:
-      features_total: 7
+      features_total: 8
       features_completed: 7
-      percentage: 100.0
+      percentage: 87.5
 session:
   run_active: false
   run_started_at: null

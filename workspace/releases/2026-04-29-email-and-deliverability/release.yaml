@@ -28,7 +28,7 @@ intake:
   current: 'email-and-deliverability-v1'
   locked: false
 features:
-  total: 7
+  total: 8
   completed: 7
   bypassed: 0
   list:
@@ -53,7 +53,10 @@ features:
     - id: '07'
       name: sdk-and-event-verification
       status: completed
-status: completed
+    - id: '08'
+      name: custom-events-draft-context
+      status: pending
+status: active
 started_at: 2026-04-29T17:45:01Z
-completed_at: 2026-05-02T19:45:00Z
+completed_at: null
 intent_qa: []
