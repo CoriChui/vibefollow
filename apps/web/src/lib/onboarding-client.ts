@@ -223,6 +223,36 @@ export async function deleteKeyAction(projectId: string, id: string): Promise<vo
   }
 }
 
+// ── Suggest key actions ────────────────────────────────────────────────────────
+
+/** A single AI-suggested key action */
+export interface KeyActionSuggestion {
+  name: string;
+  weight: number;
+  isConversion: boolean;
+}
+
+/**
+ * Ask the AI to suggest 4–5 key actions for a project based on its product
+ * facts and KB chunks. Returns fallback defaults when the project has no
+ * product facts and no KB content.
+ *
+ * Endpoint: POST /api/projects/:id/onboarding/suggest-key-actions
+ */
+export async function suggestKeyActions(
+  projectId: string,
+): Promise<{ suggestions: KeyActionSuggestion[]; source: 'claude' | 'fallback-default' }> {
+  const res = await fetch(`${API_URL}/projects/${projectId}/onboarding/suggest-key-actions`, {
+    method: 'POST',
+    credentials: 'include',
+    headers: makeHeaders(),
+  });
+  return handleResponse<{
+    suggestions: KeyActionSuggestion[];
+    source: 'claude' | 'fallback-default';
+  }>(res);
+}
+
 /** API key shape — token is only present in the create response */
 export interface ApiKey {
   id: string;

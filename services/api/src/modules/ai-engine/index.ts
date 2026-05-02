@@ -4,6 +4,7 @@
  */
 
 export { AiEngineModule } from './ai-engine.module.js';
+export { AnthropicProvider } from './anthropic.provider.js';
 export { DraftOrchestrator } from './draft-orchestrator.service.js';
 export type {
   DraftOrchestratorResult,
