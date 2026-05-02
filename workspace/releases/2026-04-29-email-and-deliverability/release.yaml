@@ -28,7 +28,7 @@ intake:
   current: 'email-and-deliverability-v1'
   locked: false
 features:
-  total: 6
+  total: 7
   completed: 6
   bypassed: 0
   list:
@@ -50,6 +50,9 @@ features:
     - id: '06'
       name: suggested-key-actions
       status: completed
+    - id: '07'
+      name: sdk-and-event-verification
+      status: pending
 status: active
 started_at: 2026-04-29T17:45:01Z
 completed_at: null

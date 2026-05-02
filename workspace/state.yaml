@@ -20,9 +20,9 @@ releases:
       current: 'email-and-deliverability-v1'
       locked: false
     progress:
-      features_total: 6
+      features_total: 7
       features_completed: 6
-      percentage: 100.0
+      percentage: 85.7
 session:
   run_active: false
   run_started_at: null
