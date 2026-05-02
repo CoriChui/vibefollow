@@ -238,9 +238,9 @@ export class SendOrchestrator {
   /**
    * Resolves the From: address for the given project from its Domain row.
    *
-   * - dkimVerified       → hello@<domain.name>
-   * - transientSendActive → hello@<project-slug>.<POSTMARK_TRIAL_PARENT_DOMAIN>
-   * - no domain / neither flag → throws (draft should not have been queued without a domain)
+   * - dkimVerified → hello@<domain.name>  (production path — unchanged)
+   * - not verified → hello+<slug>@<EMAIL_TRIAL_PARENT_DOMAIN>  (trial path via plus-addressing)
+   * - no domain    → throws (draft should not have been queued without a domain)
    */
   private async resolveFromAddress(projectId: string): Promise<string> {
     const domain = await this.emailDomainService.getDomainForProject(projectId);
@@ -252,25 +252,21 @@ export class SendOrchestrator {
     }
 
     if (domain.dkimVerified) {
-      return `hello@${domain.name}`;
+      const localpart = 'hello';
+      return `${localpart}@${domain.name}`;
     }
 
-    if (domain.transientSendActive) {
-      const parentDomain = this.config.get('POSTMARK_TRIAL_PARENT_DOMAIN', { infer: true });
-      const project = await this.prisma.project.findUniqueOrThrow({
-        where: { id: projectId },
-        select: { name: true },
-      });
-      const slug = project.name
-        .toLowerCase()
-        .replace(/[^a-z0-9]+/g, '-')
-        .replace(/^-+|-+$/g, '')
-        .slice(0, 50);
-      return `hello@${slug}.${parentDomain}`;
-    }
-
-    throw new Error(
-      `SendOrchestrator: Domain for project ${projectId} is neither verified nor has transient send active — cannot resolve From: address`,
-    );
+    // Trial path: parent domain + plus-addressing for tenant isolation (RFC 5321).
+    const parentDomain = this.config.get('EMAIL_TRIAL_PARENT_DOMAIN', { infer: true });
+    const project = await this.prisma.project.findUniqueOrThrow({
+      where: { id: projectId },
+      select: { name: true },
+    });
+    const slug = project.name
+      .toLowerCase()
+      .replace(/[^a-z0-9]+/g, '-')
+      .replace(/^-+|-+$/g, '')
+      .slice(0, 50);
+    return `hello+${slug}@${parentDomain}`;
   }
 }

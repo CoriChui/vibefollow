@@ -2,6 +2,7 @@ import { useState } from 'react';
 import { useNavigate } from 'react-router';
 import { get } from '@/lib/email-domain-client';
 import type { EmailDomain } from '@/lib/email-domain-client';
+import { useWizardState } from '@/lib/use-wizard-state';
 import { ScreenDomain } from './step-6/screen-domain';
 import { ScreenDns } from './step-6/screen-dns';
 import { ScreenTrial } from './step-6/screen-trial';
@@ -13,6 +14,8 @@ type Screen = 'domain' | 'dns' | 'trial';
 export function Step6EmailDomain() {
   const navigate = useNavigate();
   const projectId = localStorage.getItem(ACTIVE_PROJECT_KEY) ?? '';
+  const { state } = useWizardState(projectId);
+  const projectName = state.scratch.projectName ?? '';
 
   const [screen, setScreen] = useState<Screen>('domain');
   const [emailDomain, setEmailDomain] = useState<EmailDomain | null>(null);
@@ -76,6 +79,7 @@ export function Step6EmailDomain() {
       return (
         <ScreenTrial
           projectId={projectId}
+          projectName={projectName}
           domainName={emailDomain?.name ?? ''}
           onComplete={handleTrialComplete}
         />

@@ -7,11 +7,10 @@
  *
  * Tests:
  *  1. No JWT → 401
- *  2. Trial path (transientSendActive=true) → 200 + messageId, From uses <slug>.<parent>
+ *  2. Trial path (dkimVerified=false) → 200 + messageId, From uses plus-addressing (hello+<slug>@<parent>)
  *  3. Verified path (dkimVerified=true) → 200 + messageId, From uses founder domain
  *  4. No Domain row → 400 domain_not_registered
- *  5. dkimVerified=false AND transientSendActive=false → 400 domain_not_active
- *  6. Foreign founder → 404
+ *  5. Foreign founder → 404
  */
 
 // Set env vars BEFORE NestJS module imports so ConfigModule validation passes.
@@ -30,7 +29,7 @@ process.env['POSTMARK_WEBHOOK_PASS'] = 'postmark-pass-secret';
 process.env['UNSUBSCRIBE_HMAC_SECRET'] = 'test-hmac-secret-for-integration-tests-min32';
 process.env['UNSUBSCRIBE_PUBLIC_URL_BASE'] = 'http://localhost:4730';
 process.env['EMAIL_FROM_FALLBACK'] = 'fallback@example.com';
-process.env['POSTMARK_TRIAL_PARENT_DOMAIN'] = 'send.aifollowups.com';
+process.env['EMAIL_TRIAL_PARENT_DOMAIN'] = 'send.aifollowups.com';
 
 import { Injectable, RequestMethod, ValidationPipe } from '@nestjs/common';
 import { PassportStrategy } from '@nestjs/passport';
@@ -379,9 +378,9 @@ describe('TestEmailController (int)', () => {
       .expect(401);
   });
 
-  // ── 2. Trial path (transientSendActive=true) → 200, From = <slug>.<parent> ─
+  // ── 2. Trial path (dkimVerified=false) → 200, From = hello+<slug>@<parent> ─
 
-  it('returns 200 + messageId on trial path; From uses <slug>.<parent>', async () => {
+  it('returns 200 + messageId on trial path; From uses plus-addressing (hello+<slug>@<parent>)', async () => {
     domainStore.set(PROJECT_ID, {
       id: DOMAIN_ID,
       projectId: PROJECT_ID,
@@ -393,7 +392,7 @@ describe('TestEmailController (int)', () => {
       dkimVerified: false,
       dkimVerifiedAt: null,
       transientSendActive: true,
-      postmarkSignatureId: '456',
+      postmarkSignatureId: null,
       signaturePendingDelete: false,
       status: 'pending_dns',
       createdAt: new Date(),
@@ -411,9 +410,9 @@ describe('TestEmailController (int)', () => {
     expect(body.ok).toBe(true);
     expect(body.messageId).toBeDefined();
 
-    // From address must use the trial subdomain.
+    // From address must use plus-addressing on the trial parent.
     expect(senderCalls.length).toBe(1);
-    expect(senderCalls[0].from).toMatch(/^hello@test-project\.send\.aifollowups\.com$/);
+    expect(senderCalls[0].from).toMatch(/^hello\+test-project@send\.aifollowups\.com$/);
   });
 
   // ── 3. Verified path (dkimVerified=true) → 200, From = hello@<domain.name> ─
@@ -469,39 +468,7 @@ describe('TestEmailController (int)', () => {
     expect(body.errors[0].code).toBe('domain_not_registered');
   });
 
-  // ── 5. dkimVerified=false AND transientSendActive=false → 400 domain_not_active ─
-
-  it('returns 400 domain_not_active when dkimVerified=false and transientSendActive=false', async () => {
-    domainStore.set(PROJECT_ID, {
-      id: DOMAIN_ID,
-      projectId: PROJECT_ID,
-      name: 'acme.io',
-      postmarkDomainId: '123',
-      dkimHost: null,
-      dkimTextValue: null,
-      returnPathCnameValue: null,
-      dkimVerified: false,
-      dkimVerifiedAt: null,
-      transientSendActive: false,
-      postmarkSignatureId: null,
-      signaturePendingDelete: false,
-      status: 'verification_failed',
-      createdAt: new Date(),
-      updatedAt: new Date(),
-    });
-
-    const token = makeJwt(OWNER_FOUNDER_ID);
-
-    const res = await request(app.getHttpServer())
-      .post(`/api/projects/${PROJECT_ID}/settings/test-email`)
-      .set('Authorization', `Bearer ${token}`)
-      .expect(400);
-
-    const body = res.body as { errors: Array<{ code: string }> };
-    expect(body.errors[0].code).toBe('domain_not_active');
-  });
-
-  // ── 6. Foreign founder → 404 ─────────────────────────────────────────────
+  // ── 5. Foreign founder → 404 ─────────────────────────────────────────────
 
   it('returns 404 when called by a founder who does not own the project', async () => {
     const token = makeJwt(FOREIGN_FOUNDER_ID);

@@ -7,9 +7,9 @@
  *   - dkimVerified === true    → verified domain path
  *                                from: hello@<domain.name>
  *                                MessageStream: 'outbound'
- *   - transientSendActive === true (DNS propagation phase)
- *                             → trial subdomain path
- *                                from: hello@<project-slug>.<POSTMARK_TRIAL_PARENT_DOMAIN>
+ *   - not yet DKIM-verified (DNS propagation phase)
+ *                             → trial parent + plus-addressing
+ *                                from: hello+<project-slug>@<EMAIL_TRIAL_PARENT_DOMAIN>
  *                                MessageStream: 'outbound'
  *   - no Domain row           → 400 domain_not_registered
  *   - dkimVerified=false AND transientSendActive=false → 400 domain_not_active
@@ -101,21 +101,11 @@ export class TestEmailController {
     let from: string;
     if (domain.dkimVerified) {
       from = `hello@${domain.name}`;
-    } else if (domain.transientSendActive) {
-      const parentDomain = this.config.get('POSTMARK_TRIAL_PARENT_DOMAIN', { infer: true });
-      const slug = this.slugify(project.name);
-      from = `hello@${slug}.${parentDomain}`;
     } else {
-      throw new BadRequestException({
-        errors: [
-          {
-            code: 'domain_not_active',
-            message:
-              'The email domain is registered but not yet active (DKIM not verified and trial send is inactive). ' +
-              'Please wait for DNS propagation to complete.',
-          },
-        ],
-      });
+      // Trial path: parent domain + plus-addressing for tenant isolation (RFC 5321).
+      const parentDomain = this.config.get('EMAIL_TRIAL_PARENT_DOMAIN', { infer: true });
+      const slug = this.slugify(project.name);
+      from = `hello+${slug}@${parentDomain}`;
     }
 
     // Determine recipient — defaults to the founder's own email.

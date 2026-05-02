@@ -30,7 +30,7 @@ const envShape = {
   POSTMARK_SERVER_TOKEN: z.string().optional(),
   POSTMARK_INBOUND_TOKEN: z.string().optional(),
   POSTMARK_ACCOUNT_TOKEN: z.string().min(1).optional(),
-  POSTMARK_TRIAL_PARENT_DOMAIN: z.string().min(1).default('send.aifollowups.com'),
+  EMAIL_TRIAL_PARENT_DOMAIN: z.string().min(1).default('send.aifollowups.kaonstudio.uk'),
   RESEND_API_KEY: z.string().optional(),
   AWS_ACCESS_KEY_ID: z.string().optional(),
   AWS_SECRET_ACCESS_KEY: z.string().optional(),
@@ -92,8 +92,8 @@ const descriptions: Record<string, string> = {
   POSTMARK_INBOUND_TOKEN: 'Postmark inbound webhook token (optional)',
   POSTMARK_ACCOUNT_TOKEN:
     'Account-level Postmark token (Domains + Signatures APIs). Different from POSTMARK_SERVER_TOKEN.',
-  POSTMARK_TRIAL_PARENT_DOMAIN:
-    'Pre-verified parent domain on operator Postmark account; per-project trial Sender Signatures created under this.',
+  EMAIL_TRIAL_PARENT_DOMAIN:
+    'Pre-verified parent domain on operator Postmark account. Trial-period From = hello+<projectSlug>@<this domain>.',
   RESEND_API_KEY: 'Resend API key (optional — one email provider required in prod)',
   AWS_ACCESS_KEY_ID: 'AWS access key for SES (optional — one email provider required in prod)',
   AWS_SECRET_ACCESS_KEY: 'AWS secret access key for SES (optional)',

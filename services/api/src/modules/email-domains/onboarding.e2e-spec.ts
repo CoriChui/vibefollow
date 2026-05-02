@@ -1,5 +1,6 @@
 /**
- * Onboarding step 6 e2e — domain-auth wizard (no SMTP credentials).
+ * Onboarding step 6 e2e — domain-auth wizard (no SMTP credentials, no per-project
+ * Sender Signatures — feature 09).
  *
  * Uses an in-memory Map-based PrismaService mock + mocked Postmark clients.
  * Does NOT require a live PostgreSQL, Redis, or Postmark instance.
@@ -7,12 +8,12 @@
  *
  * Flow verified:
  *  1. POST /api/projects/:id/email-domain — returns 201 with DNS records.
- *     Postmark Domains client returns { id, dkimHost, dkimTextValue, returnPathCNAMEValue }.
- *     Postmark Signatures client returns { id, fromEmail, confirmed }.
+ *     Postmark Domains client is called to create the domain.
+ *     Postmark Signatures client is NOT called (per-project signatures removed in feature 09).
  *  2. GET  /api/projects/:id/email-domain — status: pending_dns, transientSendActive: true,
  *     dkimVerified: false.
  *  3. flipToVerified(domainId) — simulates the DKIM-poll worker completing verification.
- *     Signatures client deleteSignature is called once and succeeds.
+ *     No signature cleanup needed.
  *  4. GET again — status: verified, transientSendActive: false, dkimVerified: true.
  *  5. Assert: at NO point was any smtp* or fromAddress field persisted via settings.
  */
@@ -33,7 +34,7 @@ process.env['POSTMARK_WEBHOOK_PASS'] = 'postmark-pass-secret';
 process.env['UNSUBSCRIBE_HMAC_SECRET'] = 'test-hmac-secret-for-integration-tests-min32';
 process.env['UNSUBSCRIBE_PUBLIC_URL_BASE'] = 'http://localhost:4730';
 process.env['EMAIL_FROM_FALLBACK'] = 'fallback@example.com';
-process.env['POSTMARK_TRIAL_PARENT_DOMAIN'] = 'send.aifollowups.com';
+process.env['EMAIL_TRIAL_PARENT_DOMAIN'] = 'send.aifollowups.com';
 
 import { Injectable, RequestMethod, ValidationPipe } from '@nestjs/common';
 import { PassportStrategy } from '@nestjs/passport';
@@ -53,7 +54,6 @@ import { HttpErrorFilter } from '../../common/http-error.filter.js';
 import { REDIS_CLIENT } from '../../common/redis/redis.tokens.js';
 import { QueueName } from '../../queues/queue-names.js';
 import { PostmarkDomainsClient } from './clients/postmark-domains.client.js';
-import { PostmarkSignaturesClient } from './clients/postmark-signatures.client.js';
 import { EmailDomainService } from './email-domain.service.js';
 import { DKIM_POLL_QUEUE_NAME } from './dkim-poll.constants.js';
 
@@ -361,10 +361,6 @@ describe('Onboarding Step 6 — domain-auth wizard (e2e)', () => {
     getDomain: jest.Mock;
     verifyDkim: jest.Mock;
   };
-  let mockSignaturesClient: {
-    createSignature: jest.Mock;
-    deleteSignature: jest.Mock;
-  };
   let emailDomainService: EmailDomainService;
 
   beforeAll(async () => {
@@ -389,16 +385,6 @@ describe('Onboarding Step 6 — domain-auth wizard (e2e)', () => {
         dkimVerified: true, // verified on poll
       }),
       verifyDkim: jest.fn().mockResolvedValue({ dkimUpdateStatus: 'Success', dkimVerified: true }),
-    };
-
-    // Mock PostmarkSignaturesClient.
-    mockSignaturesClient = {
-      createSignature: jest.fn().mockResolvedValue({
-        id: 88001,
-        fromEmail: 'hello@test-project.send.aifollowups.com',
-        confirmed: false,
-      }),
-      deleteSignature: jest.fn().mockResolvedValue(undefined),
     };
 
     // Seed founder + project.
@@ -440,8 +426,6 @@ describe('Onboarding Step 6 — domain-auth wizard (e2e)', () => {
       .useValue({ add: jest.fn().mockResolvedValue(undefined) })
       .overrideProvider(PostmarkDomainsClient)
       .useValue(mockDomainsClient)
-      .overrideProvider(PostmarkSignaturesClient)
-      .useValue(mockSignaturesClient)
       .compile();
 
     app = moduleRef.createNestApplication();
@@ -492,12 +476,6 @@ describe('Onboarding Step 6 — domain-auth wizard (e2e)', () => {
       dkimUpdateStatus: 'Success',
       dkimVerified: true,
     });
-    mockSignaturesClient.createSignature.mockResolvedValue({
-      id: 88001,
-      fromEmail: 'hello@test-project.send.aifollowups.com',
-      confirmed: false,
-    });
-    mockSignaturesClient.deleteSignature.mockResolvedValue(undefined);
 
     mockPrisma.founder.findUnique.mockImplementation(
       ({ where }: { where: { id?: string; email?: string } }) => {
@@ -587,7 +565,7 @@ describe('Onboarding Step 6 — domain-auth wizard (e2e)', () => {
 
   // ── Step 1: Register domain → DNS records returned ──────────────────────────
 
-  it('POST /email-domain returns 201 with dnsRecords and domain in pending_dns state', async () => {
+  it('POST /email-domain returns 201 with dnsRecords and domain in pending_dns state; no Sender Signature created', async () => {
     const token = makeJwt(FOUNDER_ID);
 
     const res = await request(app.getHttpServer())
@@ -602,7 +580,7 @@ describe('Onboarding Step 6 — domain-auth wizard (e2e)', () => {
         dkimVerified: boolean;
         transientSendActive: boolean;
         postmarkDomainId: string;
-        postmarkSignatureId: string;
+        postmarkSignatureId: string | null;
       };
       dnsRecords: {
         dkimHost: string;
@@ -617,15 +595,13 @@ describe('Onboarding Step 6 — domain-auth wizard (e2e)', () => {
       expect.objectContaining({ name: 'acme.io' }),
     );
 
-    // Postmark signature was created.
-    expect(mockSignaturesClient.createSignature).toHaveBeenCalledTimes(1);
-
     // Domain persisted with correct initial state.
     expect(body.domain.status).toBe('pending_dns');
     expect(body.domain.dkimVerified).toBe(false);
     expect(body.domain.transientSendActive).toBe(true);
     expect(body.domain.postmarkDomainId).toBe('99001');
-    expect(body.domain.postmarkSignatureId).toBe('88001');
+    // No per-project Sender Signature created (feature 09: plus-addressing on parent).
+    expect(body.domain.postmarkSignatureId).toBeNull();
 
     // DNS records returned.
     expect(body.dnsRecords.dkimHost).toBe('pm._domainkey.acme.io');
@@ -676,12 +652,8 @@ describe('Onboarding Step 6 — domain-auth wizard (e2e)', () => {
     const domainId = domainByProjectStore.get(PROJECT_ID);
     expect(domainId).toBeDefined();
 
-    // Simulate DKIM-poll worker calling flipToVerified.
+    // Simulate DKIM-poll worker calling flipToVerified (no signature cleanup needed — feature 09).
     await emailDomainService.flipToVerified(domainId!);
-
-    // Signature must have been deleted.
-    expect(mockSignaturesClient.deleteSignature).toHaveBeenCalledTimes(1);
-    expect(mockSignaturesClient.deleteSignature).toHaveBeenCalledWith(88001);
 
     // GET to verify final state.
     const res = await request(app.getHttpServer())

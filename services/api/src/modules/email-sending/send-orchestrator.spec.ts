@@ -357,7 +357,7 @@ describe('SendOrchestrator', () => {
       );
     });
 
-    it('passes fromAddress=hello@<slug>.<parent> when transientSendActive=true', async () => {
+    it('passes fromAddress=hello+<slug>@<parent> (plus-addressing) when dkimVerified=false', async () => {
       const draft = makeDraft();
       logRepo.findByDraftId.mockResolvedValueOnce(null);
       prisma.draft.findUnique.mockResolvedValueOnce(draft);
@@ -367,12 +367,14 @@ describe('SendOrchestrator', () => {
         transientSendActive: true,
         status: 'pending_dns',
       });
-      configService.get.mockReturnValue('send.aifollowups.com');
+      configService.get.mockReturnValue('send.aifollowups.kaonstudio.uk');
 
       await orchestrator.sendDraft('draft-uuid-1');
 
       expect(renderer.render).toHaveBeenCalledWith(
-        expect.objectContaining({ fromAddress: 'hello@test-project.send.aifollowups.com' }),
+        expect.objectContaining({
+          fromAddress: 'hello+test-project@send.aifollowups.kaonstudio.uk',
+        }),
       );
     });
   });

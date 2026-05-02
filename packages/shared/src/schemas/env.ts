@@ -42,14 +42,14 @@ const baseSchema = z.object({
     )
     .optional(),
 
-  // Pre-verified parent domain on operator Postmark account; per-project trial Sender Signatures
-  // created under this (e.g. acme.send.aifollowups.com).
-  POSTMARK_TRIAL_PARENT_DOMAIN: z
+  // Pre-verified parent domain on operator Postmark account; trial-period sends go from
+  // hello+<slug>@<this domain> using plus-addressing for tenant isolation.
+  EMAIL_TRIAL_PARENT_DOMAIN: z
     .string()
     .min(1)
-    .default('send.aifollowups.com')
+    .default('send.aifollowups.kaonstudio.uk')
     .describe(
-      'Pre-verified parent domain on operator Postmark account; per-project trial Sender Signatures created under this.',
+      'Pre-verified parent domain on operator Postmark account. Trial-period From = hello+<projectSlug>@<this>.',
     ),
   RESEND_API_KEY: z.string().optional(),
   AWS_ACCESS_KEY_ID: z.string().optional(),

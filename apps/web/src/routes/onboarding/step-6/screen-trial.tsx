@@ -5,8 +5,22 @@ import { Card } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
 import { StepDots } from '../_wizard-shell';
 
+const TRIAL_PARENT_DOMAIN = 'send.aifollowups.kaonstudio.uk';
+
+/** Derives the plus-addressed trial From address from a project name.
+ *  Mirrors the server-side slugify + plus-addressing in SendOrchestrator. */
+function buildTrialFromAddress(projectName: string): string {
+  const slug = projectName
+    .toLowerCase()
+    .replace(/[^a-z0-9]+/g, '-')
+    .replace(/^-+|-+$/g, '')
+    .slice(0, 50);
+  return `hello+${slug}@${TRIAL_PARENT_DOMAIN}`;
+}
+
 interface Props {
   projectId: string;
+  projectName: string;
   domainName: string;
   onComplete: () => void;
 }
@@ -14,15 +28,17 @@ interface Props {
 /**
  * Post-verify celebration screen. Reached after DNS DKIM verifies (cron flips
  * `dkimVerified: true`, which triggers the parent's screen advance). The trial
- * subdomain has been retired by this point — sending now goes from the founder's
+ * address auto-routes back to us — sending now goes from the founder's
  * authenticated domain.
  *
  * Filename is `screen-trial.tsx` for git-history continuity with feature 01;
  * conceptually this is the "verified" screen.
  */
-export function ScreenTrial({ projectId, domainName, onComplete }: Props) {
+export function ScreenTrial({ projectId, projectName, domainName, onComplete }: Props) {
   const navigate = useNavigate();
   const { setStep } = useWizardState(projectId);
+
+  const trialFromAddress = buildTrialFromAddress(projectName);
 
   function handleContinue() {
     setStep(6);
@@ -47,7 +63,7 @@ export function ScreenTrial({ projectId, domainName, onComplete }: Props) {
 
       <Card variant="warm" className="px-5 py-5 space-y-2 mb-8">
         <Eyebrow tone="teal" prefix="none">
-          Test sends only
+          Trial address retired
         </Eyebrow>
         <div className="flex items-center gap-2 mt-2">
           <span aria-hidden="true" className="text-teal-deep text-lg">
@@ -58,7 +74,11 @@ export function ScreenTrial({ projectId, domainName, onComplete }: Props) {
         <ul className="ml-6 space-y-1 text-sm text-charcoal-soft">
           <li>DKIM signature active on outbound mail</li>
           <li>Return-Path bounces routed back to Postmark for tracking</li>
-          <li>Trial subdomain retired — your domain is the only sender now</li>
+          <li>
+            While your domain DKIM-verified, the AI Revenue Manager sent from{' '}
+            <span className="font-mono">{trialFromAddress}</span>. This trial address auto-routes
+            back to us now that your domain is verified.
+          </li>
         </ul>
       </Card>
 
