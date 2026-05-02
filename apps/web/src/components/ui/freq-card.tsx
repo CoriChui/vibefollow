@@ -56,7 +56,7 @@ const FreqCard = React.forwardRef<HTMLDivElement, FreqCardProps>(
         >
           {frequency}
           <br />
-          <span className={cn('font-normal', selected ? 'text-mustard' : 'text-charcoal-soft')}>
+          <span className={cn('font-normal', selected ? 'text-cream/70' : 'text-charcoal-soft')}>
             {meta}
           </span>
         </div>
