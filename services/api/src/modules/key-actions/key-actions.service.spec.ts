@@ -1,5 +1,5 @@
 import { Test, TestingModule } from '@nestjs/testing';
-import { ConflictException, NotFoundException } from '@nestjs/common';
+import { BadRequestException, ConflictException, NotFoundException } from '@nestjs/common';
 import { Prisma } from '@prisma/client';
 import { KeyActionsService } from './key-actions.service.js';
 import { PrismaService } from '../../database/prisma.service.js';
@@ -115,6 +115,41 @@ describe('KeyActionsService', () => {
         service.create(FAKE_PROJECT_ID, { name: 'Duplicate', eventNames: ['ev'] }),
       ).rejects.toBeInstanceOf(ConflictException);
     });
+
+    it('throws BadRequestException with code reserved_event_name when name is a standard event', async () => {
+      await expect(
+        service.create(FAKE_PROJECT_ID, { name: 'user_signed_up', eventNames: ['user_signed_up'] }),
+      ).rejects.toBeInstanceOf(BadRequestException);
+
+      await expect(
+        service.create(FAKE_PROJECT_ID, { name: 'user_signed_up', eventNames: ['user_signed_up'] }),
+      ).rejects.toMatchObject({
+        response: {
+          errors: expect.arrayContaining([
+            expect.objectContaining({ code: 'reserved_event_name', field: 'name' }),
+          ]) as unknown[],
+        },
+      });
+    });
+
+    it('rejects all 8 standard event names in create', async () => {
+      const reserved = [
+        'user_signed_up',
+        'trial_started',
+        'feature_used',
+        'onboarding_step',
+        'subscription_changed',
+        'payment_failed',
+        'trial_expiring',
+        'user_invited',
+      ];
+
+      for (const name of reserved) {
+        await expect(
+          service.create(FAKE_PROJECT_ID, { name, eventNames: [name] }),
+        ).rejects.toBeInstanceOf(BadRequestException);
+      }
+    });
   });
 
   // ── listForProject ────────────────────────────────────────────────────────
@@ -209,6 +244,32 @@ describe('KeyActionsService', () => {
           ]) as unknown[],
         },
       });
+    });
+
+    it('throws BadRequestException with code reserved_event_name when updated name is a standard event', async () => {
+      await expect(
+        service.update(FAKE_PROJECT_ID, FAKE_KEY_ACTION_ID, { name: 'payment_failed' }),
+      ).rejects.toBeInstanceOf(BadRequestException);
+
+      await expect(
+        service.update(FAKE_PROJECT_ID, FAKE_KEY_ACTION_ID, { name: 'payment_failed' }),
+      ).rejects.toMatchObject({
+        response: {
+          errors: expect.arrayContaining([
+            expect.objectContaining({ code: 'reserved_event_name', field: 'name' }),
+          ]) as unknown[],
+        },
+      });
+    });
+
+    it('does not throw reserved_event_name when dto.name is undefined', async () => {
+      const updatedRow = makeKeyActionRow({ weight: 9 });
+      prisma.keyAction.updateMany.mockResolvedValue({ count: 1 });
+      prisma.keyAction.findFirst.mockResolvedValue(updatedRow);
+
+      await expect(
+        service.update(FAKE_PROJECT_ID, FAKE_KEY_ACTION_ID, { weight: 9 }),
+      ).resolves.toEqual(updatedRow);
     });
   });
 

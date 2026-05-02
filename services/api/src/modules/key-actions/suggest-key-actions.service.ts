@@ -14,6 +14,7 @@
  */
 
 import { Injectable, Logger } from '@nestjs/common';
+import { STANDARD_EVENT_NAMES, isStandardEventName } from '@ai-revenue-manager/shared';
 import { PrismaService } from '../../database/prisma.service.js';
 import { AnthropicProvider } from '../ai-engine/index.js';
 
@@ -50,7 +51,9 @@ const SYSTEM_PROMPT =
   '(10 = strongest conversion signal) and isConversion=true ONLY for the final paid-subscription event. ' +
   'Names must be lowercase snake_case event names a backend would emit (e.g. "dashboard_created", "first_integration_connected"). ' +
   'Return as JSON: {"suggestions": [{"name": "...", "weight": 0, "isConversion": false}, ...]}. ' +
-  'Do not return any other prose.';
+  'Do not return any other prose. ' +
+  `Do NOT propose any of these reserved event names — they're already wired into the lifecycle engine and can't double as custom key actions: ${STANDARD_EVENT_NAMES.join(', ')}. ` +
+  'Suggestions must be project-specific custom events that signal product engagement (e.g. "dashboard_created", "integration_connected", "first_message_sent").';
 
 // ── Cache ─────────────────────────────────────────────────────────────────────
 
@@ -141,7 +144,27 @@ export class SuggestKeyActionsService {
 
       const parsed = parseSuggestions(rawText);
       if (parsed !== null) {
-        suggestions = parsed;
+        // Defense-in-depth: drop any suggestion whose name collides with a reserved event name.
+        const filtered = parsed.filter((s) => !isStandardEventName(s.name));
+        if (filtered.length < parsed.length) {
+          this.logger.warn(
+            { projectId, dropped: parsed.length - filtered.length },
+            'SuggestKeyActions: dropped reserved-name suggestion(s) from Claude response',
+          );
+        }
+        // If filtering left fewer than 3, top up from fallback (only non-reserved, non-duplicate entries).
+        let final = filtered;
+        if (final.length < 3) {
+          const existingNames = new Set(final.map((s) => s.name));
+          for (const fb of FALLBACK_SUGGESTIONS) {
+            if (final.length >= 3) break;
+            if (!existingNames.has(fb.name) && !isStandardEventName(fb.name)) {
+              final = [...final, fb];
+              existingNames.add(fb.name);
+            }
+          }
+        }
+        suggestions = final;
         source = 'claude';
       } else {
         this.logger.warn(

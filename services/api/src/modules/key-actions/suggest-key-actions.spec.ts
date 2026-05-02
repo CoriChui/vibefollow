@@ -204,4 +204,65 @@ describe('SuggestKeyActionsService', () => {
       expect(result.suggestions).toHaveLength(5);
     });
   });
+
+  // ── Reserved-name filtering ───────────────────────────────────────────────
+  describe('suggestForProject() reserved-name defense-in-depth', () => {
+    it('drops suggestions whose name matches a reserved event name', async () => {
+      // Claude returns a mix: one reserved name (feature_used) + four valid ones.
+      const withReserved = JSON.stringify({
+        suggestions: [
+          { name: 'feature_used', weight: 7, isConversion: false }, // reserved — must be dropped
+          { name: 'dashboard_created', weight: 8, isConversion: false },
+          { name: 'first_integration_connected', weight: 9, isConversion: false },
+          { name: 'first_message_sent', weight: 7, isConversion: false },
+          { name: 'subscription_upgraded', weight: 10, isConversion: true },
+        ],
+      });
+
+      const mockPrisma = makeMockPrisma({
+        productFacts: PRODUCT_FACTS,
+        chunks: [{ content: 'chunk.' }],
+      });
+      const mockProvider = makeMockAnthropicProvider(withReserved);
+
+      const service = await buildService(mockPrisma, mockProvider);
+      const result = await service.suggestForProject(PROJECT_ID);
+
+      expect(result.source).toBe('claude');
+      const names = result.suggestions.map((s) => s.name);
+      expect(names).not.toContain('feature_used');
+      expect(names).toContain('dashboard_created');
+    });
+
+    it('tops up to 3 suggestions from fallback when filtering leaves fewer than 3', async () => {
+      // Claude returns only 2 non-reserved suggestions (all others are reserved).
+      const mostlyReserved = JSON.stringify({
+        suggestions: [
+          { name: 'user_signed_up', weight: 5, isConversion: false },
+          { name: 'trial_started', weight: 5, isConversion: false },
+          { name: 'subscription_changed', weight: 5, isConversion: false },
+          { name: 'dashboard_created', weight: 8, isConversion: false },
+          { name: 'report_exported', weight: 7, isConversion: false },
+        ],
+      });
+
+      const mockPrisma = makeMockPrisma({
+        productFacts: PRODUCT_FACTS,
+        chunks: [{ content: 'chunk.' }],
+      });
+      const mockProvider = makeMockAnthropicProvider(mostlyReserved);
+
+      const service = await buildService(mockPrisma, mockProvider);
+      const result = await service.suggestForProject(PROJECT_ID);
+
+      expect(result.source).toBe('claude');
+      expect(result.suggestions.length).toBeGreaterThanOrEqual(3);
+      const names = result.suggestions.map((s) => s.name);
+      expect(names).not.toContain('user_signed_up');
+      expect(names).not.toContain('trial_started');
+      expect(names).not.toContain('subscription_changed');
+      expect(names).toContain('dashboard_created');
+      expect(names).toContain('report_exported');
+    });
+  });
 });

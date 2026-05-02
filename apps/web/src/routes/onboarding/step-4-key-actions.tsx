@@ -185,6 +185,10 @@ export function Step4KeyActions() {
         Pick the 3–5 actions that signal a user is converting. We&apos;ll build the lifecycle around
         them.
       </p>
+      <p className="text-[12px] text-charcoal-soft mb-2 max-w-[540px]">
+        Custom event names only — names like <code>user_signed_up</code> or{' '}
+        <code>payment_failed</code> are already handled by the lifecycle engine.
+      </p>
       {!isBusy && !loaded && null}
       {loaded && savedCount === 0 && (
         <p className="text-charcoal-soft text-sm mb-10 max-w-[540px]">

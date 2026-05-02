@@ -1,5 +1,11 @@
-import { ConflictException, Injectable, NotFoundException } from '@nestjs/common';
+import {
+  BadRequestException,
+  ConflictException,
+  Injectable,
+  NotFoundException,
+} from '@nestjs/common';
 import { KeyAction, Prisma } from '@prisma/client';
+import { isStandardEventName } from '@ai-revenue-manager/shared';
 import { PrismaService } from '../../database/prisma.service.js';
 import { CreateKeyActionDto } from './dto/create-key-action.dto.js';
 import { UpdateKeyActionDto } from './dto/update-key-action.dto.js';
@@ -9,6 +15,17 @@ export class KeyActionsService {
   constructor(private readonly prisma: PrismaService) {}
 
   async create(projectId: string, dto: CreateKeyActionDto): Promise<KeyAction> {
+    if (isStandardEventName(dto.name)) {
+      throw new BadRequestException({
+        errors: [
+          {
+            code: 'reserved_event_name',
+            message: `'${dto.name}' is a built-in lifecycle event and can't be used as a key action.`,
+            field: 'name',
+          },
+        ],
+      });
+    }
     try {
       return await this.prisma.keyAction.create({
         data: {
@@ -58,6 +75,17 @@ export class KeyActionsService {
   }
 
   async update(projectId: string, id: string, dto: UpdateKeyActionDto): Promise<KeyAction> {
+    if (dto.name !== undefined && isStandardEventName(dto.name)) {
+      throw new BadRequestException({
+        errors: [
+          {
+            code: 'reserved_event_name',
+            message: `'${dto.name}' is a built-in lifecycle event and can't be used as a key action.`,
+            field: 'name',
+          },
+        ],
+      });
+    }
     try {
       const result = await this.prisma.keyAction.updateMany({
         where: { id, projectId },
