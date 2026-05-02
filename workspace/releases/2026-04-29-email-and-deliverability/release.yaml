@@ -28,7 +28,7 @@ intake:
   current: 'email-and-deliverability-v1'
   locked: false
 features:
-  total: 5
+  total: 6
   completed: 5
   bypassed: 0
   list:
@@ -47,6 +47,9 @@ features:
     - id: '05'
       name: knowledge-base-documents
       status: completed
+    - id: '06'
+      name: suggested-key-actions
+      status: pending
 status: active
 started_at: 2026-04-29T17:45:01Z
 completed_at: null
