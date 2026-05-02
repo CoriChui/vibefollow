@@ -29,7 +29,7 @@ intake:
   locked: false
 features:
   total: 9
-  completed: 8
+  completed: 9
   bypassed: 0
   list:
     - id: '01'
@@ -58,8 +58,8 @@ features:
       status: completed
     - id: '09'
       name: parent-domain-sending
-      status: pending
-status: active
+      status: completed
+status: completed
 started_at: 2026-04-29T17:45:01Z
-completed_at: null
+completed_at: '2026-05-03T01:45:00Z'
 intent_qa: []
