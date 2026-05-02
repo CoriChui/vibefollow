@@ -1,4 +1,4 @@
-updated_at: 2026-05-02T00:15:00Z
+updated_at: 2026-05-02T23:55:00Z
 focus:
   release: '2026-04-29-email-and-deliverability'
   feature: null
@@ -21,10 +21,10 @@ releases:
       locked: false
     progress:
       features_total: 6
-      features_completed: 5
-      percentage: 83.3
+      features_completed: 6
+      percentage: 100.0
 session:
   run_active: false
   run_started_at: null
-  last_action: 'Feature 05-knowledge-base-documents COMPLETED. Merge commit 5c15eeb. Release 2026-04-29-email-and-deliverability now 5/5 features done (100%). 21 files, 272 web tests + 560 api tests pass. TXT/MD bypass added — markitdown sidecar contract was PDF/DOCX/HTML only.'
-  resume: 'Release at 100%. /yolo:release end to close, or add more features (file-sourced KB list + delete UI in settings, original-file persistence, etc.). A pre-merge stash named "pre-feature-05-merge" is on the stack — pop and reconcile (no overlap with feature 05 files).'
+  last_action: 'Feature 06-suggested-key-actions COMPLETED. Commit 7d25ae3. Release 2026-04-29-email-and-deliverability now 6/6 features done (100%). 9 files changed, 1028 insertions, 155 deletions. POST /api/projects/:id/onboarding/suggest-key-actions returns 4-5 Claude-generated suggestions (or fallback defaults) with 1h per-project cache. Step-4 pre-populates from suggestions on first visit. 566 api tests + 277 web tests pass.'
+  resume: 'Release 2026-04-29-email-and-deliverability is 100% complete (6/6 features). Use /yolo:release end to close this release, or continue with a new release.'
