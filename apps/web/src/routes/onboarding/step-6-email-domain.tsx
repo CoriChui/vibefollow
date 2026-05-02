@@ -14,7 +14,7 @@ type Screen = 'domain' | 'dns' | 'trial';
 export function Step6EmailDomain() {
   const navigate = useNavigate();
   const projectId = localStorage.getItem(ACTIVE_PROJECT_KEY) ?? '';
-  const { state } = useWizardState(projectId);
+  const { state, setStep } = useWizardState(projectId);
   const projectName = state.scratch.projectName ?? '';
 
   const [screen, setScreen] = useState<Screen>('domain');
@@ -44,10 +44,18 @@ export function Step6EmailDomain() {
     setScreen('trial');
   }
 
-  /** Called by "I'll do this later" — exit wizard to dashboard. */
+  /**
+   * Called by "I'll do this later" — defer DNS verification but advance
+   * the wizard so the founder still sees step-7 (API key) and step-8
+   * (test email) and the wizard ends up marked complete.
+   *
+   * Without setStep(6) here, highestStep stays at 5 and isWizardIncomplete
+   * keeps re-routing the founder back into onboarding on every visit.
+   */
   function handleLater() {
     localStorage.setItem(ACTIVE_PROJECT_KEY, projectId);
-    void navigate('/projects/queue');
+    setStep(6);
+    void navigate('/onboarding/api-key');
   }
 
   /** Called when the trial screen's "Continue to next step" is clicked. */
