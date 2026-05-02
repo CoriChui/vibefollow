@@ -1,0 +1,110 @@
+id: '09'
+name: parent-domain-sending
+title: 'Send from verified parent domain (drop per-project subdomains)'
+release: '2026-04-29-email-and-deliverability'
+goal: |
+  Replace the per-project trial-subdomain sending pattern (broken at
+  Postmark — each subdomain needs its own DKIM verification, which the
+  current code doesn't actually do) with a single verified parent
+  domain + plus-addressing for tenant isolation.
+
+  Today: From = `hello@<slug>.send.aifollowups.kaonstudio.uk`. Postmark
+  rejects with "Sender Signature not confirmed" because each subdomain
+  is treated as a separate domain in Postmark, and verification was
+  never wired up.
+
+  After: From = `hello+<slug>@send.aifollowups.kaonstudio.uk`. The
+  parent is already DKIM-verified in Postmark (one-time setup).
+  Plus-addressing (`local+tag@domain`) is RFC 5321 standard — every
+  modern mail server treats `hello+startclaw@send...` and
+  `hello+othertenant@send...` as deliverable to the same mailbox while
+  keeping the tag visible in the To/From and the Return-Path. Tenant
+  isolation comes from parsing the `+<slug>` portion at inbound
+  webhook routing time, not from DNS subdomains.
+
+  This unblocks trial-period test sends in seconds — no per-project
+  DNS or Postmark setup required. The founder's REAL domain DKIM
+  flow (the two records they add to startclaw.ai for production
+  sending) is unchanged and still works exactly as before.
+
+  Out of scope:
+    - Subdomain-based per-tenant DKIM (was the broken architecture —
+      explicitly NOT being preserved).
+    - Multiple sender signatures on the parent (one is enough for the
+      trial bridge).
+    - Inbound parsing improvements beyond what's needed to route by
+      plus-tag.
+
+success_criteria:
+  - 'Email-sending module constructs trial-period From addresses as `<localpart>+<projectSlug>@<parentDomain>` where parentDomain is read from env (defaults to `send.aifollowups.kaonstudio.uk` in dev, `send.aifollowups.com` in prod). Localpart defaults to `hello` and is overridable per project via the existing fromAddress field.'
+  - 'When the project has its own DKIM-verified domain (Domain row with status=verified), the email-sender uses the founder''s real domain instead of the trial parent — that path is unchanged from current behavior.'
+  - 'Inbound webhook handler parses the To address and extracts the project slug from the `+<slug>` tag in the local-part. Routing of replies to the correct project is preserved.'
+  - 'Existing trial-subdomain database column (Domain.transientSendActive or equivalent) becomes a derived/computed value or is removed; auto-registration code that tried to add per-project Sender Signatures via Postmark API is removed entirely (it bounces because the trial subdomain has no MX, so confirmation emails dead-end).'
+  - 'Onboarding step-6 trial screen (apps/web/src/routes/onboarding/step-6/screen-trial.tsx) UI updated to show the new From-address pattern (`hello+<slug>@send.aifollowups.kaonstudio.uk`) instead of the old `hello@<slug>.send...` pattern, with copy explaining "you''ll send from this trial address until your domain DKIM-verifies."'
+  - 'pnpm --filter @ai-revenue-manager/api lint + check-types + test all exit 0; web equivalents green; new test asserts trial-period From construction + plus-tag inbound routing.'
+  - 'No file changes outside services/api/src/modules/email-sending/, services/api/src/modules/reply-handling/, services/api/src/modules/email-domains/, apps/web/src/routes/onboarding/step-6/, and the test files for those.'
+
+scope:
+  directories:
+    - services/api/src/modules/email-sending/
+    - services/api/src/modules/reply-handling/
+    - services/api/src/modules/email-domains/
+    - apps/web/src/routes/onboarding/step-6/
+  patterns: []
+
+depends_on:
+  - '08-custom-events-draft-context'
+
+services_touched:
+  - services/api
+  - apps/web
+
+domain_entities:
+  - email_domain
+  - drafts
+  - replies
+
+business_rules:
+  - 'Plus-addressing per RFC 5321: the parent mailbox `hello@send.aifollowups.kaonstudio.uk` receives mail addressed to any `hello+<anything>@send.aifollowups.kaonstudio.uk`. Tenant isolation lives in the local-part parser, not in DNS.'
+  - 'Trial parent domain is read from MARKITDOWN env or a new EMAIL_TRIAL_PARENT_DOMAIN env var (whichever fits the project''s env conventions). Default `send.aifollowups.kaonstudio.uk` in dev, override in prod via .env.'
+  - 'When founder''s real domain (e.g. `startclaw.ai`) is DKIM-verified in Postmark, ALL sends use the real domain. The trial parent is only the bridge, never used post-verification.'
+  - 'Inbound replies to `hello+<slug>@<parent>` get routed via the existing inbound webhook pipeline; the slug-extraction logic is the only new bit. Unknown / unparseable plus-tags are dropped to a dead-letter queue (or just logged) rather than misrouted.'
+  - 'Drop the auto-create-Sender-Signature-per-project code that produces the bounced confirmation emails (visible in the user''s Postmark dashboard as the broken trial entries).'
+
+integration_map: []
+
+research_skipped: true
+branch_point: null
+previous_failure: null
+status: in_progress
+created_at: '2026-05-02T20:26:43Z'
+started_at: null
+completed_at: null
+updated_at: '2026-05-02T20:26:43Z'
+
+bypass_reason: null
+bypass_from_status: null
+run_failure_count: 0
+research_retry_count: 0
+verify_retry_count: 0
+hook_gate_bypass_count: 0
+
+lint_commands:
+  - 'pnpm --filter @ai-revenue-manager/api lint'
+  - 'pnpm --filter @ai-revenue-manager/api check-types'
+  - 'pnpm --filter @ai-revenue-manager/web lint'
+  - 'pnpm --filter @ai-revenue-manager/web check-types'
+test_commands:
+  - 'pnpm --filter @ai-revenue-manager/api test'
+  - 'pnpm --filter @ai-revenue-manager/web test'
+
+tasks:
+  total: 0
+  completed: 0
+  completed_ids: []
+  current: null
+
+intent_qa:
+  - question: 'How should we fix the trial-subdomain Postmark verification gap?'
+    answer: 'Drop per-project subdomains entirely. Send from the verified parent (`hello+<slug>@send.aifollowups.kaonstudio.uk`) using plus-addressing for tenant isolation. Inbound routing keys on the +tag, not DNS. Production path (founder''s own DKIM-verified domain) is unchanged.'
+    asked_at: '2026-05-02T20:26:43Z'
