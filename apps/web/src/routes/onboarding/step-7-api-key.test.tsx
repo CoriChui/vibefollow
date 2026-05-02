@@ -38,9 +38,17 @@ vi.mock('@/lib/env', () => ({
   parseWebEnv: () => ({ VITE_API_URL: 'http://localhost:4730/api' }),
 }));
 
+// Mock the events client so the panel does not make real HTTP requests
+vi.mock('@/lib/onboarding-events-client', () => ({
+  listRecentEvents: vi.fn().mockResolvedValue([]),
+}));
+
 const onboardingClientMock = await import('@/lib/onboarding-client');
 const useWizardStateMock = await import('@/lib/use-wizard-state');
+const eventsClientMock = await import('@/lib/onboarding-events-client');
 const { Step7ApiKey } = await import('./step-7-api-key');
+
+import type { RecentEvent } from '@/lib/onboarding-events-client';
 
 function makeWizardHook(apiKeyToken?: string) {
   const patchScratch = vi.fn();
@@ -65,6 +73,8 @@ describe('Step7ApiKey', () => {
       ...globalThis.navigator,
       clipboard: { writeText },
     });
+    // Default: no events
+    vi.mocked(eventsClientMock.listRecentEvents).mockResolvedValue([]);
   });
 
   afterEach(() => {
@@ -123,7 +133,7 @@ describe('Step7ApiKey', () => {
     expect(tokenInput.readOnly).toBe(true);
   });
 
-  it('shows "Copied!" text and allows confirm after Copy is clicked', async () => {
+  it('shows "Copied!" text after Copy is clicked', async () => {
     const user = userEvent.setup();
     makeWizardHook('arm_copytoken');
 
@@ -135,15 +145,12 @@ describe('Step7ApiKey', () => {
 
     await user.click(screen.getByLabelText('Copy API key'));
 
-    // After clicking Copy the button label changes to "Copied!" and the confirm button becomes enabled
     await waitFor(() => {
       expect(screen.getByText('Copied!')).toBeInTheDocument();
     });
-    const confirmBtn = screen.getByLabelText('Confirm API key copied') as HTMLButtonElement;
-    expect(confirmBtn.disabled).toBe(false);
   });
 
-  it('confirm button is disabled until the token has been copied', () => {
+  it('Save & continue button is disabled when not copied (regardless of signup)', () => {
     makeWizardHook('arm_confirmtoken');
 
     render(
@@ -152,13 +159,14 @@ describe('Step7ApiKey', () => {
       </MemoryRouter>,
     );
 
-    const confirmBtn = screen.getByLabelText('Confirm API key copied') as HTMLButtonElement;
-    expect(confirmBtn.disabled).toBe(true);
+    const saveBtn = screen.getByLabelText('Save and continue') as HTMLButtonElement;
+    expect(saveBtn.disabled).toBe(true);
   });
 
-  it('wipes the token from scratch and advances when confirmed', async () => {
+  it('Save & continue button is disabled when copied but no user_signed_up event received', async () => {
     const user = userEvent.setup();
-    const { patchScratch, setStep } = makeWizardHook('arm_wipetoken');
+    makeWizardHook('arm_confirmtoken');
+    vi.mocked(eventsClientMock.listRecentEvents).mockResolvedValue([]);
 
     render(
       <MemoryRouter>
@@ -166,12 +174,103 @@ describe('Step7ApiKey', () => {
       </MemoryRouter>,
     );
 
-    // First copy the token
     await user.click(screen.getByLabelText('Copy API key'));
     await waitFor(() => screen.getByText('Copied!'));
 
-    // Then confirm
-    await user.click(screen.getByLabelText('Confirm API key copied'));
+    const saveBtn = screen.getByLabelText('Save and continue') as HTMLButtonElement;
+    expect(saveBtn.disabled).toBe(true);
+  });
+
+  it('Save & continue button is enabled after user_signed_up event arrives', async () => {
+    const user = userEvent.setup();
+    makeWizardHook('arm_confirmtoken');
+
+    const signupEvent: RecentEvent = {
+      id: 'evt-1',
+      name: 'user_signed_up',
+      properties: {},
+      receivedAt: new Date().toISOString(),
+      userId: 'u_1',
+      matchStatus: 'standard',
+    };
+    vi.mocked(eventsClientMock.listRecentEvents).mockResolvedValue([signupEvent]);
+
+    render(
+      <MemoryRouter>
+        <Step7ApiKey />
+      </MemoryRouter>,
+    );
+
+    await user.click(screen.getByLabelText('Copy API key'));
+    await waitFor(() => screen.getByText('Copied!'));
+
+    // Wait for panel to pick up the signup event
+    await waitFor(() => {
+      const saveBtn = screen.getByLabelText('Save and continue') as HTMLButtonElement;
+      expect(saveBtn.disabled).toBe(false);
+    });
+  });
+
+  it('renders the EventVerificationPanel', async () => {
+    makeWizardHook('arm_paneltoken');
+
+    render(
+      <MemoryRouter>
+        <Step7ApiKey />
+      </MemoryRouter>,
+    );
+
+    await waitFor(() => {
+      expect(screen.getByTestId('event-verification-panel')).toBeInTheDocument();
+    });
+  });
+
+  it('"I\'ll verify later" link navigates and sets deferred-verification flag in localStorage', async () => {
+    const user = userEvent.setup();
+    makeWizardHook('arm_deftoken');
+
+    render(
+      <MemoryRouter>
+        <Step7ApiKey />
+      </MemoryRouter>,
+    );
+
+    await user.click(screen.getByLabelText('Verify later'));
+
+    expect(_localStorageMock.getItem('arm.signupVerificationDeferred.proj-1')).toBe('true');
+  });
+
+  it('wipes the token from scratch and advances when confirmed after signup verified', async () => {
+    const user = userEvent.setup();
+    const { patchScratch, setStep } = makeWizardHook('arm_wipetoken');
+
+    const signupEvent: RecentEvent = {
+      id: 'evt-1',
+      name: 'user_signed_up',
+      properties: {},
+      receivedAt: new Date().toISOString(),
+      userId: 'u_1',
+      matchStatus: 'standard',
+    };
+    vi.mocked(eventsClientMock.listRecentEvents).mockResolvedValue([signupEvent]);
+
+    render(
+      <MemoryRouter>
+        <Step7ApiKey />
+      </MemoryRouter>,
+    );
+
+    // Copy key
+    await user.click(screen.getByLabelText('Copy API key'));
+    await waitFor(() => screen.getByText('Copied!'));
+
+    // Wait for signup verified
+    await waitFor(() => {
+      const saveBtn = screen.getByLabelText('Save and continue') as HTMLButtonElement;
+      expect(saveBtn.disabled).toBe(false);
+    });
+
+    await user.click(screen.getByLabelText('Save and continue'));
 
     expect(patchScratch).toHaveBeenCalledWith({ apiKeyToken: undefined });
     expect(setStep).toHaveBeenCalledWith(7);

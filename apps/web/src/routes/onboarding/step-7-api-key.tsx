@@ -5,6 +5,7 @@ import { useWizardState } from '@/lib/use-wizard-state';
 import { Eyebrow } from '@/components/ui/eyebrow';
 import { Button } from '@/components/ui/button';
 import { StepDots, WizardBackLink } from './_wizard-shell';
+import { EventVerificationPanel } from '@/components/onboarding/event-verification-panel';
 
 const ACTIVE_PROJECT_KEY = 'arm.activeProjectId';
 
@@ -17,6 +18,7 @@ export function Step7ApiKey() {
   const [error, setError] = useState<string | null>(null);
   const [copied, setCopied] = useState(false);
   const [confirmed, setConfirmed] = useState(false);
+  const [signupVerified, setSignupVerified] = useState(false);
 
   // The API key token — either from scratch (if user navigated back) or freshly issued
   const token = state.scratch.apiKeyToken;
@@ -57,6 +59,15 @@ export function Step7ApiKey() {
     // Wipe the token from scratch — shown ONCE
     patchScratch({ apiKeyToken: undefined });
     setConfirmed(true);
+    setStep(7);
+    void navigate('/onboarding/test-email');
+  }
+
+  function handleVerifyLater() {
+    // Set deferred-verification flag — banner in /projects/queue is feature 09
+    // TODO(feature-09): check arm.signupVerificationDeferred.<projectId> in queue.tsx and show banner
+    localStorage.setItem(`arm.signupVerificationDeferred.${projectId}`, 'true');
+    patchScratch({ apiKeyToken: undefined });
     setStep(7);
     void navigate('/onboarding/test-email');
   }
@@ -162,18 +173,46 @@ export function Step7ApiKey() {
         )}
       </div>
 
-      <footer className="flex items-center pt-6 mt-8 border-t-[1.5px] border-line">
-        <StepDots current={7} total={8} />
-        <div className="ml-auto flex gap-3 items-center">
-          <Button
+      {/* Live event verification panel */}
+      <div className="mt-8">
+        <EventVerificationPanel
+          projectId={projectId}
+          apiKey={token}
+          onSignupSeen={() => setSignupVerified(true)}
+        />
+      </div>
+
+      <footer className="flex flex-col gap-3 pt-6 mt-8 border-t-[1.5px] border-line">
+        <div className="flex items-center">
+          <StepDots current={7} total={8} />
+          <div className="ml-auto flex gap-3 items-center">
+            <Button
+              type="button"
+              variant="orange"
+              onClick={handleConfirm}
+              disabled={!copied || !signupVerified}
+              aria-label="Save and continue"
+            >
+              Save &amp; continue →
+            </Button>
+          </div>
+        </div>
+        {!signupVerified && copied && (
+          <p className="text-xs text-charcoal-soft text-right" data-testid="signup-gate-message">
+            Send a <code className="font-mono">user_signed_up</code> event from your backend to
+            continue, or use the link below to verify later.
+          </p>
+        )}
+        <div className="text-right">
+          <button
             type="button"
-            variant="orange"
-            onClick={handleConfirm}
-            disabled={!copied}
-            aria-label="Confirm API key copied"
+            onClick={handleVerifyLater}
+            className="text-xs text-charcoal-soft underline hover:text-charcoal"
+            aria-label="Verify later"
+            data-testid="verify-later-link"
           >
-            I&apos;ve copied it — continue →
-          </Button>
+            I&apos;ll verify later
+          </button>
         </div>
       </footer>
     </div>

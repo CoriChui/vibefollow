@@ -10,12 +10,16 @@ import type {
 import { QueueName } from '../../queues/queue-names.js';
 import { IdempotencyService } from '../../common/idempotency/idempotency.service.js';
 import { hashEvent } from '../../common/idempotency/dedupe-hash.js';
+import { PrismaService } from '../../database/prisma.service.js';
+import { computeMatchStatus } from './levenshtein.js';
+import type { RecentEventRow } from './ingest.controller.js';
 
 @Injectable()
 export class IngestService {
   constructor(
     @InjectQueue(QueueName.Ingest) private readonly ingestQueue: Queue,
     private readonly idempotency: IdempotencyService,
+    private readonly prisma: PrismaService,
   ) {}
 
   /**
@@ -62,5 +66,41 @@ export class IngestService {
     for (const ev of dto.events) {
       await this.enqueueEvent(projectId, ip, ev);
     }
+  }
+
+  /**
+   * Return the last `limit` events for a project, ordered by received_at DESC.
+   * Computes matchStatus + nearMissTo inline (no schema changes — derived at read time).
+   */
+  async listRecentEvents(projectId: string, limit: number): Promise<RecentEventRow[]> {
+    const rows = await this.prisma.event.findMany({
+      where: { projectId },
+      orderBy: { receivedAt: 'desc' },
+      take: limit,
+      select: {
+        id: true,
+        name: true,
+        properties: true,
+        receivedAt: true,
+        trackedUser: { select: { externalUserId: true } },
+      },
+    });
+
+    return rows.map((row) => {
+      const { matchStatus, nearMissTo } = computeMatchStatus(row.name);
+      const result: RecentEventRow = {
+        id: row.id,
+        name: row.name,
+        properties: (row.properties as Record<string, unknown>) ?? {},
+        receivedAt:
+          DateTime.fromJSDate(row.receivedAt).toUTC().toISO() ?? row.receivedAt.toISOString(),
+        userId: row.trackedUser.externalUserId,
+        matchStatus,
+      };
+      if (nearMissTo !== undefined) {
+        result.nearMissTo = nearMissTo;
+      }
+      return result;
+    });
   }
 }

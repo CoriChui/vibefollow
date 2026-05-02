@@ -8,6 +8,7 @@ import { Test, TestingModule } from '@nestjs/testing';
 import { getQueueToken } from '@nestjs/bullmq';
 import { QueueName } from '../../queues/queue-names.js';
 import { IdempotencyService } from '../../common/idempotency/idempotency.service.js';
+import { PrismaService } from '../../database/prisma.service.js';
 import { IngestService } from './ingest.service.js';
 import type {
   TrackedUserUpsertDto,
@@ -29,6 +30,13 @@ const mockIdempotencyService = {
   tryClaim: mockIdempotencyTryClaim,
 };
 
+const mockPrismaEventFindMany = jest.fn().mockResolvedValue([]);
+const mockPrismaService = {
+  event: {
+    findMany: mockPrismaEventFindMany,
+  },
+};
+
 // ── Suite ─────────────────────────────────────────────────────────────────────
 
 describe('IngestService', () => {
@@ -48,6 +56,10 @@ describe('IngestService', () => {
         {
           provide: IdempotencyService,
           useValue: mockIdempotencyService,
+        },
+        {
+          provide: PrismaService,
+          useValue: mockPrismaService,
         },
       ],
     }).compile();
@@ -181,6 +193,67 @@ describe('IngestService', () => {
 
       // Only 2 unique events should be enqueued
       expect(mockQueueAdd).toHaveBeenCalledTimes(2);
+    });
+  });
+
+  // ── listRecentEvents ──────────────────────────────────────────────────────
+
+  describe('listRecentEvents', () => {
+    it('returns standard matchStatus for exact STANDARD_EVENT_NAMES', async () => {
+      mockPrismaEventFindMany.mockResolvedValueOnce([
+        {
+          id: 'evt-1',
+          name: 'user_signed_up',
+          properties: { plan: 'trial' },
+          receivedAt: new Date('2024-06-01T10:00:00.000Z'),
+          trackedUser: { externalUserId: 'u_1' },
+        },
+      ]);
+      const rows = await service.listRecentEvents('proj-1', 20);
+      expect(rows).toHaveLength(1);
+      expect(rows[0].matchStatus).toBe('standard');
+      expect(rows[0].nearMissTo).toBeUndefined();
+    });
+
+    it('returns near-miss matchStatus for close-but-wrong event names', async () => {
+      mockPrismaEventFindMany.mockResolvedValueOnce([
+        {
+          id: 'evt-2',
+          name: 'user_signed_u', // 1 char off user_signed_up
+          properties: {},
+          receivedAt: new Date('2024-06-01T11:00:00.000Z'),
+          trackedUser: { externalUserId: 'u_2' },
+        },
+      ]);
+      const rows = await service.listRecentEvents('proj-1', 20);
+      expect(rows[0].matchStatus).toBe('near-miss');
+      expect(rows[0].nearMissTo).toBe('user_signed_up');
+    });
+
+    it('returns custom matchStatus for unrelated event names', async () => {
+      mockPrismaEventFindMany.mockResolvedValueOnce([
+        {
+          id: 'evt-3',
+          name: 'dashboard_created',
+          properties: {},
+          receivedAt: new Date('2024-06-01T12:00:00.000Z'),
+          trackedUser: { externalUserId: 'u_3' },
+        },
+      ]);
+      const rows = await service.listRecentEvents('proj-1', 20);
+      expect(rows[0].matchStatus).toBe('custom');
+      expect(rows[0].nearMissTo).toBeUndefined();
+    });
+
+    it('passes projectId and limit to prisma.event.findMany', async () => {
+      mockPrismaEventFindMany.mockResolvedValueOnce([]);
+      await service.listRecentEvents('proj-abc', 5);
+      expect(mockPrismaEventFindMany).toHaveBeenCalledWith(
+        expect.objectContaining({
+          where: { projectId: 'proj-abc' },
+          take: 5,
+        }),
+      );
     });
   });
 });
