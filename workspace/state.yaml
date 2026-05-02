@@ -1,4 +1,4 @@
-updated_at: 2026-05-02T23:55:00Z
+updated_at: 2026-05-02T19:45:00Z
 focus:
   release: '2026-04-29-email-and-deliverability'
   feature: null
@@ -15,16 +15,16 @@ releases:
       percentage: 100.0
   - id: '2026-04-29-email-and-deliverability'
     slug: 'email-and-deliverability'
-    status: active
+    status: completed
     intake:
       current: 'email-and-deliverability-v1'
       locked: false
     progress:
       features_total: 7
-      features_completed: 6
-      percentage: 85.7
+      features_completed: 7
+      percentage: 100.0
 session:
   run_active: false
   run_started_at: null
-  last_action: 'Feature 06-suggested-key-actions COMPLETED. Commit 7d25ae3. Release 2026-04-29-email-and-deliverability now 6/6 features done (100%). 9 files changed, 1028 insertions, 155 deletions. POST /api/projects/:id/onboarding/suggest-key-actions returns 4-5 Claude-generated suggestions (or fallback defaults) with 1h per-project cache. Step-4 pre-populates from suggestions on first visit. 566 api tests + 277 web tests pass.'
-  resume: 'Release 2026-04-29-email-and-deliverability is 100% complete (6/6 features). Use /yolo:release end to close this release, or continue with a new release.'
+  last_action: 'Feature 07-sdk-and-event-verification COMPLETED. Commit 5076598. Release 2026-04-29-email-and-deliverability now 7/7 features done (100%). 16 files changed, 1483 insertions, 33 deletions. New @ai-revenue-manager/sdk workspace package with AIFollowups class and 8 named methods. GET /projects/:id/onboarding/recent-events with Levenshtein matchStatus. Step-7 live-panel polls every 2s, gates Save & continue on user_signed_up arrival. 15 sdk tests + 576 api tests + 291 web tests pass.'
+  resume: 'Release 2026-04-29-email-and-deliverability is 100% complete (7/7 features). Use /yolo:release end to close this release.'

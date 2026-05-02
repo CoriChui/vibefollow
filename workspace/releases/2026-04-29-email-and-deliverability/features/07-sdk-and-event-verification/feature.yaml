@@ -101,11 +101,11 @@ integration_map: []
 research_skipped: true
 branch_point: null
 previous_failure: null
-status: pending
+status: completed
 created_at: '2026-05-02T19:22:39Z'
-started_at: null
-completed_at: null
-updated_at: '2026-05-02T19:22:39Z'
+started_at: '2026-05-02T19:30:00Z'
+completed_at: '2026-05-02T19:45:00Z'
+updated_at: '2026-05-02T19:45:00Z'
 
 bypass_reason: null
 bypass_from_status: null
@@ -127,9 +127,10 @@ test_commands:
   - 'pnpm --filter @ai-revenue-manager/sdk test'
 
 tasks:
-  total: 0
-  completed: 0
-  completed_ids: []
+  total: 1
+  completed: 1
+  completed_ids:
+    - '5076598'
   current: null
 
 intent_qa:
