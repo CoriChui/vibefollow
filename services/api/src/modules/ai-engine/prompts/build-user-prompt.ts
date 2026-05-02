@@ -9,6 +9,8 @@
  */
 
 import type { LifecycleStage, TriggerRule, RagQueryResultDto } from '@ai-revenue-manager/shared';
+import type { RecentEvent } from './format-recent-activity.js';
+import { formatRecentActivitySection } from './format-recent-activity.js';
 
 export interface UserPromptContext {
   lifecycle: LifecycleStage;
@@ -17,6 +19,10 @@ export interface UserPromptContext {
   days_since_signup: number;
   trigger_rule: TriggerRule;
   rag_chunks: RagQueryResultDto[];
+  /** Recent events for this user, sorted most-recent-first. Optional — omitted when empty. */
+  recent_events?: RecentEvent[];
+  /** Project timezone for relative timestamps. Defaults to 'UTC'. */
+  project_timezone?: string;
 }
 
 /**
@@ -37,13 +43,25 @@ export function buildAssistantUserPrompt(ctx: UserPromptContext): string {
           .join('\n\n')
       : '(no relevant knowledge base chunks found — keep the email generic and safe)';
 
+  // Build the optional "Recent activity" section. Empty string → section omitted.
+  const recentActivitySection =
+    ctx.recent_events && ctx.recent_events.length > 0
+      ? formatRecentActivitySection(ctx.recent_events, {
+          now: new Date(),
+          projectTimezone: ctx.project_timezone ?? 'UTC',
+          maxTokens: 600,
+        })
+      : '';
+
+  const recentActivityBlock = recentActivitySection ? `\n\n## ${recentActivitySection}` : '';
+
   return `## User context
 
 - Lifecycle stage: ${ctx.lifecycle}
 - Days since signup: ${ctx.days_since_signup}
 - Key actions completed: ${ctx.key_actions_done}
 - User traits summary: ${ctx.trait_summary}
-- Triggering rule: ${ctx.trigger_rule}
+- Triggering rule: ${ctx.trigger_rule}${recentActivityBlock}
 
 ## Relevant knowledge base excerpts
 

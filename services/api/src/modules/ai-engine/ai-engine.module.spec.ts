@@ -15,6 +15,31 @@
  * TZ=UTC enforced by jest.setup.cjs.
  */
 
+// Mock IngestModule to prevent its Redis-dependent providers (RateLimitModule,
+// IdempotencyModule) from loading in the wiring test. The mock module provides
+// and exports a stub IngestService under the real IngestService class token.
+// jest.mock factories must use require() — eslint-disable is intentional for this block.
+/* eslint-disable @typescript-eslint/no-require-imports */
+jest.mock('../ingest/ingest.module.js', () => {
+  const nestCommon = require('@nestjs/common') as typeof import('@nestjs/common');
+  const { IngestService } =
+    require('../ingest/ingest.service.js') as typeof import('../ingest/ingest.service.js');
+
+  @nestCommon.Module({
+    providers: [
+      {
+        provide: IngestService,
+        useValue: { listRecentEventsForUser: jest.fn().mockResolvedValue([]) },
+      },
+    ],
+    exports: [IngestService],
+  })
+  class IngestModule {}
+
+  return { IngestModule };
+});
+/* eslint-enable @typescript-eslint/no-require-imports */
+
 import { Test, TestingModule } from '@nestjs/testing';
 import { ConfigModule } from '@nestjs/config';
 import { getQueueToken } from '@nestjs/bullmq';
@@ -22,6 +47,7 @@ import { AiEngineModule } from './ai-engine.module.js';
 import { DraftOrchestrator } from './draft-orchestrator.service.js';
 import { ClaudeDraftService } from './claude-draft.service.js';
 import { KnowledgeRagService } from '../knowledge-base/index.js';
+import { IngestService } from '../ingest/ingest.service.js';
 import { AI_ENGINE_DRAFT_ORCHESTRATOR } from './trigger-engine/trigger-engine.constants.js';
 import { QueueName } from '../../queues/queue-names.js';
 import { PrismaService } from '../../database/prisma.service.js';
@@ -79,6 +105,10 @@ describe('AiEngineModule', () => {
   beforeEach(async () => {
     jest.clearAllMocks();
 
+    const ingestServiceMock = {
+      listRecentEventsForUser: jest.fn().mockResolvedValue([]),
+    };
+
     moduleRef = await Test.createTestingModule({
       imports: [
         // ConfigModule.forRoot provides ConfigService globally, satisfying the
@@ -95,6 +125,8 @@ describe('AiEngineModule', () => {
       .useValue(prismaServiceMock)
       .overrideProvider(getQueueToken(QueueName.TriggerRules))
       .useValue(queueMock)
+      .overrideProvider(IngestService)
+      .useValue(ingestServiceMock)
       .compile();
   });
 

@@ -18,6 +18,7 @@ import { Module } from '@nestjs/common';
 import { BullModule } from '@nestjs/bullmq';
 import { PrismaModule } from '../../database/prisma.module.js';
 import { KnowledgeBaseModule } from '../knowledge-base/index.js';
+import { IngestModule } from '../ingest/ingest.module.js';
 import { QueueName } from '../../queues/queue-names.js';
 
 // Anthropic / LLM layer
@@ -38,6 +39,7 @@ import { AI_ENGINE_DRAFT_ORCHESTRATOR } from './trigger-engine/trigger-engine.co
   imports: [
     PrismaModule,
     KnowledgeBaseModule,
+    IngestModule,
     // BullModule is already registered globally by QueuesModule; re-registering
     // the specific queue here ensures the @InjectQueue and @Processor decorators
     // inside this module can resolve correctly.

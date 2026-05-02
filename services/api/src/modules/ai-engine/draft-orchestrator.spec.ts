@@ -42,6 +42,7 @@ import type {
 } from './draft-orchestrator.service.js';
 import { ClaudeDraftService } from './claude-draft.service.js';
 import { PrismaService } from '../../database/prisma.service.js';
+import { IngestService } from '../ingest/ingest.service.js';
 import { DraftGenerationError } from './claude-draft.errors.js';
 import { doNotSendGate } from './trigger-engine/do-not-send.gate.js';
 import { validateDraftContent, tagEscalation } from './validators/index.js';
@@ -127,12 +128,19 @@ function makePrisma(trackedUserOverrides = {}, settingOverrides = {}) {
   };
 }
 
+function makeIngestServiceMock() {
+  return {
+    listRecentEventsForUser: jest.fn().mockResolvedValue([]),
+  };
+}
+
 // ── Test suite ────────────────────────────────────────────────────────────────
 
 describe('DraftOrchestrator._run()', () => {
   let orchestrator: DraftOrchestrator;
   let claudeMock: ReturnType<typeof makeClaudeMock>;
   let prisma: ReturnType<typeof makePrisma>;
+  let ingestMock: ReturnType<typeof makeIngestServiceMock>;
 
   const input = {
     projectId: PROJECT_ID,
@@ -148,12 +156,14 @@ describe('DraftOrchestrator._run()', () => {
 
     claudeMock = makeClaudeMock();
     prisma = makePrisma();
+    ingestMock = makeIngestServiceMock();
 
     const module: TestingModule = await Test.createTestingModule({
       providers: [
         DraftOrchestrator,
         { provide: PrismaService, useValue: prisma },
         { provide: ClaudeDraftService, useValue: claudeMock },
+        { provide: IngestService, useValue: ingestMock },
       ],
     }).compile();
 
@@ -257,6 +267,7 @@ describe('DraftOrchestrator._run()', () => {
         DraftOrchestrator,
         { provide: PrismaService, useValue: prisma },
         { provide: ClaudeDraftService, useValue: claudeMock },
+        { provide: IngestService, useValue: makeIngestServiceMock() },
       ],
     }).compile();
 

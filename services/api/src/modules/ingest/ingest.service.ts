@@ -69,6 +69,34 @@ export class IngestService {
   }
 
   /**
+   * Return the last `limit` events for a specific tracked user within a project,
+   * ordered by received_at DESC. Used by the AI engine to build the "Recent activity"
+   * prompt section.
+   */
+  async listRecentEventsForUser(
+    projectId: string,
+    trackedUserId: string,
+    limit: number = 20,
+  ): Promise<Array<{ name: string; properties: Record<string, unknown>; receivedAt: Date }>> {
+    const rows = await this.prisma.event.findMany({
+      where: { projectId, trackedUserId },
+      orderBy: { receivedAt: 'desc' },
+      take: limit,
+      select: {
+        name: true,
+        properties: true,
+        receivedAt: true,
+      },
+    });
+
+    return rows.map((row) => ({
+      name: row.name,
+      properties: (row.properties as Record<string, unknown>) ?? {},
+      receivedAt: row.receivedAt,
+    }));
+  }
+
+  /**
    * Return the last `limit` events for a project, ordered by received_at DESC.
    * Computes matchStatus + nearMissTo inline (no schema changes — derived at read time).
    */

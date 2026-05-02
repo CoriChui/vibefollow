@@ -14,6 +14,7 @@ import { DateTime } from 'luxon';
 import { parseEnv } from '@ai-revenue-manager/shared';
 import type { TriggerRule } from '@ai-revenue-manager/shared';
 import { PrismaService } from '../../database/prisma.service.js';
+import { IngestService } from '../ingest/ingest.service.js';
 import { ClaudeDraftService } from './claude-draft.service.js';
 import { DraftGenerationError } from './claude-draft.errors.js';
 import { validateDraftContent, tagEscalation } from './validators/index.js';
@@ -63,6 +64,7 @@ export class DraftOrchestrator implements DraftOrchestratorContract {
   constructor(
     private readonly prisma: PrismaService,
     private readonly claude: ClaudeDraftService,
+    private readonly ingestService: IngestService,
   ) {}
 
   async run(
@@ -131,7 +133,14 @@ export class DraftOrchestrator implements DraftOrchestratorContract {
       return { action: 'skipped', reason: dnsResult.reason ?? 'gate_blocked' };
     }
 
-    // ── Step 3: Generate draft via ClaudeDraftService ─────────────────────────
+    // ── Step 3: Load recent events for prompt context ─────────────────────────
+    const recentEvents = await this.ingestService.listRecentEventsForUser(
+      projectId,
+      trackedUserId,
+      20,
+    );
+
+    // ── Step 4: Generate draft via ClaudeDraftService ─────────────────────────
     const traits = trackedUser.traits as Record<string, unknown>;
     const traitSummary =
       typeof traits['summary'] === 'string' ? traits['summary'] : JSON.stringify(traits);
@@ -148,6 +157,7 @@ export class DraftOrchestrator implements DraftOrchestratorContract {
         project: {
           name: project.name,
           productFactsBlob,
+          timezone: project.timezone,
         },
         trackedUser: {
           lifecycle: trackedUser.lifecycleStage,
@@ -155,6 +165,7 @@ export class DraftOrchestrator implements DraftOrchestratorContract {
           key_actions_done:
             typeof traits['key_actions_done'] === 'number' ? traits['key_actions_done'] : 0,
           days_since_signup: daysSinceSignup,
+          recent_events: recentEvents,
         },
         triggerRule: triggerRule as TriggerRule,
       });

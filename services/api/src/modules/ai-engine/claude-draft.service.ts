@@ -22,18 +22,20 @@ import { KnowledgeRagService } from '../knowledge-base/index.js';
 import { buildPromptCachePrefix } from '../knowledge-base/prompt-cache-prefix.js';
 import { SYSTEM_INSTRUCTION } from './prompts/system-prompt.js';
 import { buildAssistantUserPrompt } from './prompts/build-user-prompt.js';
+import type { RecentEvent } from './prompts/format-recent-activity.js';
 import { DraftGenerationError } from './claude-draft.errors.js';
 import { AnthropicProvider } from './anthropic.provider.js';
 import { EmbeddingAdapter } from './embedding.adapter.js';
 
 export interface DraftGenInput {
   projectId: string;
-  project: { name: string; productFactsBlob: string };
+  project: { name: string; productFactsBlob: string; timezone?: string };
   trackedUser: {
     lifecycle: LifecycleStage;
     trait_summary: string;
     key_actions_done: number;
     days_since_signup: number;
+    recent_events?: RecentEvent[];
   };
   triggerRule: TriggerRule;
 }
@@ -90,6 +92,8 @@ export class ClaudeDraftService {
       days_since_signup: input.trackedUser.days_since_signup,
       trigger_rule: input.triggerRule,
       rag_chunks: retrievedChunks,
+      recent_events: input.trackedUser.recent_events,
+      project_timezone: input.project.timezone,
     });
 
     let rawResponse: Anthropic.Message;
