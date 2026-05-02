@@ -1,6 +1,6 @@
-updated_at: 2026-05-02T19:45:00Z
+updated_at: 2026-05-01T00:00:00Z
 focus:
-  release: '2026-04-29-email-and-deliverability'
+  release: null
   feature: null
 releases:
   - id: '2026-04-24-foundations'
@@ -15,16 +15,16 @@ releases:
       percentage: 100.0
   - id: '2026-04-29-email-and-deliverability'
     slug: 'email-and-deliverability'
-    status: active
+    status: completed
     intake:
       current: 'email-and-deliverability-v1'
       locked: false
     progress:
       features_total: 8
-      features_completed: 7
-      percentage: 87.5
+      features_completed: 8
+      percentage: 100.0
 session:
   run_active: false
   run_started_at: null
-  last_action: 'Feature 07-sdk-and-event-verification COMPLETED. Commit 5076598. Release 2026-04-29-email-and-deliverability now 7/7 features done (100%). 16 files changed, 1483 insertions, 33 deletions. New @ai-revenue-manager/sdk workspace package with AIFollowups class and 8 named methods. GET /projects/:id/onboarding/recent-events with Levenshtein matchStatus. Step-7 live-panel polls every 2s, gates Save & continue on user_signed_up arrival. 15 sdk tests + 576 api tests + 291 web tests pass.'
-  resume: 'Release 2026-04-29-email-and-deliverability is 100% complete (7/7 features). Use /yolo:release end to close this release.'
+  last_action: 'Feature 08-custom-events-draft-context COMPLETED. Commit ab79439. Release 2026-04-29-email-and-deliverability now 8/8 features done (100%), release completed. 9 files changed, 505 insertions. formatRecentActivitySection injects last 20 events / 600 tokens into draft prompt as "Recent activity" section with relative timestamps in project TZ. Empty section cleanly omitted. 597 api tests pass.'
+  resume: 'Release 2026-04-29-email-and-deliverability is COMPLETED (8/8 features). Use /yolo:release to start the next release.'

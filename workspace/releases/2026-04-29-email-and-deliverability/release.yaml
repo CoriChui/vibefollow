@@ -29,7 +29,7 @@ intake:
   locked: false
 features:
   total: 8
-  completed: 7
+  completed: 8
   bypassed: 0
   list:
     - id: '01'
@@ -55,8 +55,8 @@ features:
       status: completed
     - id: '08'
       name: custom-events-draft-context
-      status: pending
-status: active
+      status: completed
+status: completed
 started_at: 2026-04-29T17:45:01Z
-completed_at: null
+completed_at: 2026-05-01T00:00:00Z
 intent_qa: []
