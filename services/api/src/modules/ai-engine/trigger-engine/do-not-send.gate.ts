@@ -19,6 +19,18 @@ import { parseEnv } from '@ai-revenue-manager/shared';
 
 export interface TrackedUserSnapshot {
   id: string;
+  /**
+   * Project ID — required for the suppression-table lookup. Each project
+   * maintains its own suppression list, so the same email can be suppressed
+   * for one project but not another.
+   */
+  projectId: string;
+  /**
+   * Email address — required for the suppression-table lookup. May be null
+   * for users that haven't been identified yet (track-only event flow);
+   * such users skip the suppression check (nothing to match against).
+   */
+  email: string | null;
   lifecycleStage: string;
   traits: Record<string, unknown>;
   lastEventAt: Date | null;
@@ -42,12 +54,13 @@ export interface DoNotSendResult {
  *
  * @param trackedUser - Snapshot of the TrackedUser row.
  * @param _settings   - Project Setting row (reserved for future use).
- * @param _prisma     - PrismaService (reserved for future rule expansion).
+ * @param prisma      - PrismaService — used for the suppression-table lookup
+ *                       (Rule 6). Reserved for future rule expansion as well.
  */
-export function doNotSendGate(
+export async function doNotSendGate(
   trackedUser: TrackedUserSnapshot,
   _settings: SettingSnapshot,
-  _prisma: PrismaService,
+  prisma: PrismaService,
 ): Promise<DoNotSendResult> {
   try {
     const env = parseEnv(process.env);
@@ -57,12 +70,12 @@ export function doNotSendGate(
     // who doesn't need further onboarding nudges; they may still receive other rules, but
     // the current gate interprets "converted" as opted-out of the trigger-rule outreach for now).
     if (trackedUser.lifecycleStage === 'converted') {
-      return Promise.resolve({ pass: false, reason: 'user_converted' });
+      return { pass: false, reason: 'user_converted' };
     }
 
     // Rule 2: user must not be unsubscribed.
     if (trackedUser.lifecycleStage === 'unsubscribed') {
-      return Promise.resolve({ pass: false, reason: 'user_unsubscribed' });
+      return { pass: false, reason: 'user_unsubscribed' };
     }
 
     // Rule 3: no negative reply.
@@ -73,7 +86,7 @@ export function doNotSendGate(
       trackedUser.negativelyRepliedAt !== null ||
       trackedUser.traits.last_reply_sentiment === 'negative';
     if (hasNegativeReply) {
-      return Promise.resolve({ pass: false, reason: 'negative_reply' });
+      return { pass: false, reason: 'negative_reply' };
     }
 
     // Rule 4: last_event_at must be older than AI_ENGINE_MIN_RECENT_INACTIVE_HOURS.
@@ -83,17 +96,38 @@ export function doNotSendGate(
       const lastEventAt = DateTime.fromJSDate(trackedUser.lastEventAt, { zone: 'UTC' });
       const hoursSinceLastEvent = DateTime.utc().diff(lastEventAt, 'hours').hours;
       if (hoursSinceLastEvent < minInactiveHours) {
-        return Promise.resolve({ pass: false, reason: 'user_recently_active' });
+        return { pass: false, reason: 'user_recently_active' };
       }
     }
 
     // Rule 5: user must not be manually disabled.
     if (trackedUser.manuallyDisabled) {
-      return Promise.resolve({ pass: false, reason: 'manually_disabled' });
+      return { pass: false, reason: 'manually_disabled' };
     }
 
-    return Promise.resolve({ pass: true });
+    // Rule 6: user must not be on the project's suppression list. The suppression
+    // list is the authoritative CAN-SPAM record — populated by inbound unsubscribe
+    // clicks, hard bounces, and spam complaints. Without this check the gate would
+    // let suppressed users reach draft generation (which costs Anthropic tokens),
+    // only to be rejected at send-orchestrator time. Catching it here keeps every
+    // suppressed user out of the Claude pipeline entirely.
+    if (trackedUser.email !== null && trackedUser.email.length > 0) {
+      const suppressed = await prisma.suppression.findUnique({
+        where: {
+          projectId_emailLower: {
+            projectId: trackedUser.projectId,
+            emailLower: trackedUser.email.toLowerCase(),
+          },
+        },
+        select: { id: true, status: true },
+      });
+      if (suppressed !== null) {
+        return { pass: false, reason: `suppressed_${suppressed.status}` };
+      }
+    }
+
+    return { pass: true };
   } catch {
-    return Promise.resolve({ pass: false, reason: 'gate_error' });
+    return { pass: false, reason: 'gate_error' };
   }
 }

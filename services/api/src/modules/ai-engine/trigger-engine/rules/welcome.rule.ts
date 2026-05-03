@@ -14,11 +14,13 @@ export interface RuleMatch {
 }
 
 export async function welcomeRule(projectId: string, prisma: PrismaService): Promise<RuleMatch[]> {
-  // Find users at signed_up stage who have no existing welcome draft.
+  // Find new users (signed_up OR trial — products that fire trial_started near
+  // signup transition users into 'trial' before this hourly cron runs, so
+  // gating on 'signed_up' alone would skip welcome emails for trial signups).
   const users = await prisma.trackedUser.findMany({
     where: {
       projectId,
-      lifecycleStage: 'signed_up',
+      lifecycleStage: { in: ['signed_up', 'trial'] },
       manuallyDisabled: false,
       drafts: {
         none: {

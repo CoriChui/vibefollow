@@ -16,6 +16,8 @@ const FIXED_NOW = new Date('2024-06-10T12:00:00.000Z');
 
 const BASE_USER: TrackedUserSnapshot = {
   id: 'user-1',
+  projectId: 'project-1',
+  email: 'user@example.com',
   lifecycleStage: 'onboarding',
   traits: {},
   lastEventAt: new Date('2024-06-10T06:00:00.000Z'), // 6h ago — passes rule 4
@@ -27,7 +29,20 @@ const BASE_SETTINGS: SettingSnapshot = {
   frequencyPreset: 'balanced',
 };
 
-const fakePrisma = {} as never;
+/**
+ * Default prisma mock — Rule 6 (suppression) queries `prisma.suppression.findUnique`.
+ * Returning null = "user is not suppressed" so the BASE_USER passes through.
+ * Tests can override per-case with a single `findUnique.mockResolvedValueOnce(...)`.
+ */
+function makeFakePrisma(suppressionRow: { id: string; status: string } | null = null) {
+  return {
+    suppression: {
+      findUnique: jest.fn().mockResolvedValue(suppressionRow),
+    },
+  } as never;
+}
+
+const fakePrisma = makeFakePrisma();
 
 describe('doNotSendGate', () => {
   beforeEach(() => {
@@ -133,5 +148,54 @@ describe('doNotSendGate', () => {
     const result = await doNotSendGate(user, BASE_SETTINGS, fakePrisma);
 
     expect(result).toEqual({ pass: true });
+  });
+
+  // ── Rule 6: suppression-table consultation ──────────────────────────────
+
+  it('Rule 6: fails when user email is on the project suppression list (status: unsubscribed)', async () => {
+    const prismaWithSuppression = makeFakePrisma({ id: 'sup-1', status: 'unsubscribed' });
+
+    const result = await doNotSendGate(BASE_USER, BASE_SETTINGS, prismaWithSuppression);
+
+    expect(result).toEqual({ pass: false, reason: 'suppressed_unsubscribed' });
+  });
+
+  it('Rule 6: fails when user email is on the project suppression list (status: bounced)', async () => {
+    const prismaWithSuppression = makeFakePrisma({ id: 'sup-2', status: 'bounced' });
+
+    const result = await doNotSendGate(BASE_USER, BASE_SETTINGS, prismaWithSuppression);
+
+    expect(result).toEqual({ pass: false, reason: 'suppressed_bounced' });
+  });
+
+  it('Rule 6: skips the suppression lookup when email is null', async () => {
+    const user: TrackedUserSnapshot = { ...BASE_USER, email: null };
+    const prismaSpy = makeFakePrisma() as unknown as {
+      suppression: { findUnique: jest.Mock };
+    };
+
+    const result = await doNotSendGate(user, BASE_SETTINGS, prismaSpy as never);
+
+    expect(result).toEqual({ pass: true });
+    expect(prismaSpy.suppression.findUnique).not.toHaveBeenCalled();
+  });
+
+  it('Rule 6: queries suppression by (projectId, lower-cased email)', async () => {
+    const user: TrackedUserSnapshot = { ...BASE_USER, email: 'MixedCase@Example.COM' };
+    const prismaSpy = makeFakePrisma() as unknown as {
+      suppression: { findUnique: jest.Mock };
+    };
+
+    await doNotSendGate(user, BASE_SETTINGS, prismaSpy as never);
+
+    expect(prismaSpy.suppression.findUnique).toHaveBeenCalledWith({
+      where: {
+        projectId_emailLower: {
+          projectId: 'project-1',
+          emailLower: 'mixedcase@example.com',
+        },
+      },
+      select: { id: true, status: true },
+    });
   });
 });

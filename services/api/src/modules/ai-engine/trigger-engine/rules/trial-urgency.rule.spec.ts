@@ -67,7 +67,7 @@ describe('trialUrgencyRule', () => {
     expect(result).toHaveLength(0);
   });
 
-  it('excludes converted users via prisma where clause', async () => {
+  it('excludes terminal/post-trial stages via prisma where clause', async () => {
     const prisma = makePrisma([]);
 
     await trialUrgencyRule('project-1', prisma as never);
@@ -75,6 +75,10 @@ describe('trialUrgencyRule', () => {
     const [firstCallArgs] = prisma.trackedUser.findMany.mock.calls as [
       [{ where: { lifecycleStage: unknown } }],
     ];
-    expect(firstCallArgs[0].where.lifecycleStage).toEqual({ not: 'converted' });
+    // Trial nudge no longer makes sense for users who are already paying
+    // (converted), have departed (cancelled), or are terminal (churned/unsubscribed).
+    expect(firstCallArgs[0].where.lifecycleStage).toEqual({
+      notIn: ['converted', 'cancelled', 'churned', 'unsubscribed'],
+    });
   });
 });

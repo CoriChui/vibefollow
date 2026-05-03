@@ -26,8 +26,11 @@ export async function trialUrgencyRule(
     where: {
       projectId,
       manuallyDisabled: false,
-      // Exclude already-converted users.
-      lifecycleStage: { not: 'converted' },
+      // Exclude users where a trial nudge no longer makes sense:
+      // converted (already paying), cancelled (already left), churned/
+      // unsubscribed (terminal). Without this filter, a cancelled user with
+      // a stale trial_ends_at trait would still receive a trial-expiring email.
+      lifecycleStage: { notIn: ['converted', 'cancelled', 'churned', 'unsubscribed'] },
     },
     select: { id: true, traits: true },
   });

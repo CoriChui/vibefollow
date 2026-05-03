@@ -61,6 +61,7 @@ export class TriggerEvaluator {
           where: { id: trackedUserId },
           select: {
             id: true,
+            email: true,
             lifecycleStage: true,
             traits: true,
             lastEventAt: true,
@@ -73,6 +74,8 @@ export class TriggerEvaluator {
 
         const snapshot: TrackedUserSnapshot = {
           id: trackedUser.id,
+          projectId,
+          email: trackedUser.email,
           lifecycleStage: trackedUser.lifecycleStage,
           traits: trackedUser.traits as Record<string, unknown>,
           lastEventAt: trackedUser.lastEventAt,

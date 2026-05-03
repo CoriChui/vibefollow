@@ -27,14 +27,16 @@ describe('welcomeRule', () => {
         {
           where: {
             projectId: string;
-            lifecycleStage: string;
+            lifecycleStage: { in: string[] };
             drafts: { none: { triggerRule: string } };
           };
         },
       ],
     ];
     expect(firstCallArgs[0].where.projectId).toBe('project-1');
-    expect(firstCallArgs[0].where.lifecycleStage).toBe('signed_up');
+    // Welcome targets both signed_up AND trial — products that fire trial_started
+    // near signup transition users into 'trial' before this hourly cron runs.
+    expect(firstCallArgs[0].where.lifecycleStage).toEqual({ in: ['signed_up', 'trial'] });
     expect(firstCallArgs[0].where.drafts).toEqual({ none: { triggerRule: 'welcome' } });
 
     expect(result).toHaveLength(2);
