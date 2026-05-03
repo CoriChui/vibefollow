@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import { Eyebrow } from '@/components/ui/eyebrow';
+import { CodeBlock } from '@/components/ui/code-block';
 import { listRecentEvents, type RecentEvent } from '@/lib/onboarding-events-client';
 
 // ── Props ─────────────────────────────────────────────────────────────────────
@@ -127,12 +128,10 @@ export function EventVerificationPanel({
 
       {/* Curl example */}
       <details className="text-xs">
-        <summary className="cursor-pointer text-charcoal-soft hover:text-charcoal font-mono">
+        <summary className="cursor-pointer text-charcoal-soft hover:text-charcoal font-mono mb-2">
           Show curl example
         </summary>
-        <pre className="mt-2 bg-paper border border-line rounded-card p-3 overflow-x-auto font-mono text-charcoal whitespace-pre-wrap break-all">
-          {curlExample}
-        </pre>
+        <CodeBlock code={curlExample} language="bash" />
       </details>
 
       {/* Event list */}
