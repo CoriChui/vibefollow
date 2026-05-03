@@ -1,0 +1,107 @@
+id: '08'
+name: chat-template-refinement
+title: 'Chat template refinement — design-token patches via vibe-to-token translation'
+release: '2026-05-03-agentic-control-plane'
+created_at: 2026-05-03T18:00:00Z
+updated_at: 2026-05-03T18:00:00Z
+status: pending
+started_at: null
+completed_at: null
+bypass_reason: null
+bypass_from_status: null
+run_failure_count: 0
+research_retry_count: 0
+verify_retry_count: 0
+hook_gate_bypass_count: 0
+research_skipped: false
+branch_point: null
+previous_failure: null
+lint_commands:
+  - 'pnpm lint'
+  - 'pnpm check-types'
+test_commands:
+  - 'pnpm --filter ./services/api test'
+  - 'pnpm --filter ./apps/web test'
+tasks:
+  total: 0
+  completed: 0
+  completed_ids: []
+  current: null
+goal: |
+  Founders refine templates via chat — never by editing HTML or even MJML. Three
+  patch types the agent can produce:
+
+  1. **brand_patch** — mutate BrandProfile fields (palette / typography / voice).
+     Affects all templates derived from the profile.
+  2. **slot_patch** — mutate TemplateVersion.slots for a specific template (subject,
+     hero copy, CTA text, etc.).
+  3. **skeleton_swap** — switch the underlying MJML skeleton (minimal → editorial)
+     while preserving slot content.
+
+  The chat NEVER returns full HTML rewrites. Patches are append-only in a new
+  `template_edits` table — every refinement keeps the prior state, giving free undo
+  + version history.
+
+  Vibe-to-token translation table — calibrated, not LLM-improvised:
+    - "warmer" → primary hue shift +30–60°, saturation +5%
+    - "more minimal" → reduce divider count, increase line-height
+    - "shorter copy" → re-prompt slot-fill with `max_words` cut by 30%
+    - "more editorial" → skeleton_swap to editorial
+    - "the CTA should be orange" → recolor cta token (validated against contrast)
+
+  The LLM decides WHICH dimension to shift; the table decides HOW FAR. This is what
+  makes "make it feel like our pricing page" reproducible.
+
+  New chat tools (registered via packages/mcp-tools so MCP clients also get them):
+    - `af_propose_template_patch` — returns a preview of the patched template,
+      no DB write. Free to call repeatedly.
+    - `af_apply_template_patch` — destructive; requires confirmation token. Writes
+      a TemplateVersion + template_edits row.
+    - `af_revert_template_to_version` — rollback to any prior TemplateVersion.
+
+  Reference §3 (chat refinement loop) of
+  `~/.claude/reports/2026-05-03-template-generation-strategy.md`.
+
+success_criteria:
+  - 'Founder types "make the welcome template feel warmer and shorter" → chat returns a side-by-side before/after preview iframe + a confirmation banner. Apply writes a new TemplateVersion row.'
+  - 'Vibe-to-token translation table is hand-tuned, NOT free-form LLM CSS. Unit tests pin every supported phrase to its expected token mutation.'
+  - 'Patch chains compose: founder applies "warmer", then "shorter", then "more editorial" — each is a separate TemplateVersion row, all preserved.'
+  - 'af_revert_template_to_version restores a prior version atomically and writes an AgentAction with action=revert_template, args.targetVersion.'
+  - 'Preview render uses sandboxed iframe; founder cannot inject JS via patches (sanitized at compile time).'
+  - 'Cost per refinement turn: ≤ $0.03 (one slot-fill Claude call when content changes; zero when only tokens change).'
+  - 'Round-trip latency for token-only patches: < 500ms (no Claude call). Slot-fill patches: < 3s.'
+  - 'MCP clients (Claude Desktop) can call af_propose_template_patch and af_apply_template_patch with confirmation tokens.'
+
+scope:
+  directories:
+    - 'services/api/src/modules/templates/'
+    - 'services/api/src/modules/chat/'
+    - 'packages/mcp-tools/src/tools/'
+    - 'apps/web/src/components/templates/'
+  patterns: []
+depends_on: ['01', '02', '05', '06', '07']
+services_touched: ['services/api', 'apps/web', 'packages/mcp-tools']
+domain_entities: ['Template', 'TemplateVersion', 'BrandProfile', 'AgentAction']
+business_rules:
+  - rule: 'Chat returns patches, NEVER HTML strings. The prompt explicitly forbids returning HTML, MJML, or CSS as output. Tool schemas reject string outputs that look like HTML.'
+    enforcement: 'code_invariant'
+    applies_to: []
+  - rule: 'TemplateVersion is append-only. Every refinement = new row with parentVersionId pointer. Revert = create a new row whose mjml/tokens/slots match a prior row.'
+    enforcement: 'app_layer_service'
+    applies_to: ['TemplateVersion']
+  - rule: 'Vibe-to-token mappings are exhaustive. Phrases not in the table return a structured "needs_clarification" response — never a free-form CSS guess.'
+    enforcement: 'app_layer_service'
+    applies_to: []
+integration_map:
+  - type: http_outbound
+    name: 'Anthropic Messages API (slot-fill on content patches)'
+    from_service: 'services/api'
+    to_service: 'api.anthropic.com'
+    entities_involved: ['TemplateVersion']
+intent_qa:
+  - question: 'Why vibe-to-token table instead of letting Claude generate CSS?'
+    answer: '"Warmer" is reproducible only if the rule is hand-tuned. LLM-improvised CSS shifts vary turn-to-turn — same phrase yields different colors. Calibration table = predictable outcomes; LLM picks the dimension, not the magnitude.'
+    asked_at: 2026-05-03T18:00:00Z
+  - question: 'Why no full WYSIWYG editor?'
+    answer: 'Brand promise is "founder curates". Drag-drop is composition. Chat refinement keeps the founder out of HTML entirely while still giving them creative control through natural language. Klaviyo + Mailchimp own the WYSIWYG market; the wedge is "AI employee, not AI tool".'
+    asked_at: 2026-05-03T18:00:00Z

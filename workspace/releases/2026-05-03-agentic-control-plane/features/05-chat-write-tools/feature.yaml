@@ -1,0 +1,104 @@
+id: '05'
+name: chat-write-tools
+title: 'Chat write tools — confirmation tokens, Sonnet routing, AgentAction audit log'
+release: '2026-05-03-agentic-control-plane'
+created_at: 2026-05-03T18:00:00Z
+updated_at: 2026-05-03T18:00:00Z
+status: pending
+started_at: null
+completed_at: null
+bypass_reason: null
+bypass_from_status: null
+run_failure_count: 0
+research_retry_count: 0
+verify_retry_count: 0
+hook_gate_bypass_count: 0
+research_skipped: false
+branch_point: null
+previous_failure: null
+lint_commands:
+  - 'pnpm lint'
+  - 'pnpm check-types'
+test_commands:
+  - 'pnpm --filter ./services/api test'
+  - 'pnpm --filter ./apps/web test'
+tasks:
+  total: 0
+  completed: 0
+  completed_ids: []
+  current: null
+goal: |
+  Add destructive write tools to the chat + MCP surfaces, gated by a one-shot
+  confirmation-token protocol. Sonnet 4.7 takes over from Haiku the moment a write
+  tool is needed. Every write logs an AgentAction row with beforeState / afterState.
+
+  Tools added (registered via packages/mcp-tools, available to both executors):
+    - `af_pause_user` — soft-pause via TrackedUser.manuallyDisabled, accepts user_id
+      OR cohort filter; cohort impact estimator caps at MAX_BULK_OPERATIONS=200.
+    - `af_resume_user`
+    - `af_edit_draft` — modify subject / body / cta of a pending draft.
+    - `af_approve_draft` / `af_skip_draft` / `af_postpone_draft`
+    - `af_change_settings` — frequencyPreset, deadlineHours, quietHours*, autoSendEnabled.
+    - `af_send_test_email` — explicit recipient confirm required.
+    - `af_revoke_api_key`
+    - `af_pause_project` / `af_resume_project`
+
+  Architecture:
+    - First call to a destructive tool returns `confirmation_required` SSE event with
+      a 60s HMAC-signed token stored in Redis.
+    - Frontend renders a yellow banner: "I'm about to pause 12 users (cohort: past_due,
+      inactive ≥14d). Confirm?"
+    - Founder approves → POST /api/chat/sessions/:id/confirmations → fresh single-use
+      token. Agent re-calls the tool with the token; tool registry consumes it.
+    - AgentAction row written in the same DB transaction as the actual mutation.
+
+  ChatModelRouter promotes the session to Sonnet 4.7 on first write tool detection
+  and emits a `model_switched` SSE event.
+
+  Reference sections 3, 4, 6 of `~/.claude/reports/2026-05-03-chatbot-architecture-plan.md`
+  and the destructive-action protocol in `~/.claude/reports/2026-05-03-mcp-server-design.md`.
+
+success_criteria:
+  - 'Founder can ask "pause user_42 for 7 days because of negative reply" and the chat surfaces a confirmation banner; on Confirm the user is paused and an AgentAction row records action=pause_user, args, beforeState, afterState, confirmedBy=founderId.'
+  - 'Cohort writes (e.g. "pause all past_due users") refuse if estimated impact > 200 users with code cohort_too_large.'
+  - 'Confirmation tokens are single-use, HMAC-signed, 60-second expiry, Redis-stored. Replay attempts return invalid_token.'
+  - 'AgentAction.beforeState + afterState are captured atomically with the mutation (single Prisma $transaction).'
+  - 'ChatModelRouter switches Haiku → Sonnet on first write-tool need; model_switched SSE event renders in the UI as a small label.'
+  - '"Claude activity" timeline component on /projects/settings lists the last 50 AgentAction rows with status, timestamp, founder-friendly summary, and a "View details" expansion.'
+  - 'MCP server (feature 04) gains the same write tools via the shared registry. Same confirmation-token protocol applies — MCP clients call once, get confirmation_required, ask the user (Claude Desktop UI), then re-call.'
+  - 'E2E test: complete a pause_user round-trip via SSE chat (pose request → confirm → assert DB state + AgentAction row).'
+
+scope:
+  directories:
+    - 'services/api/src/modules/chat/'
+    - 'services/api/src/modules/agent-actions/'
+    - 'packages/mcp-tools/src/tools/'
+    - 'apps/web/src/components/chat/'
+    - 'apps/web/src/routes/projects/settings.tsx'
+  patterns: []
+depends_on: ['01', '02', '03']
+services_touched: ['services/api', 'apps/web', 'packages/mcp-tools', 'services/mcp']
+domain_entities: ['AgentAction', 'TrackedUser', 'Draft', 'Setting', 'Project']
+business_rules:
+  - rule: 'No destructive tool may execute without a valid, single-use confirmation token. Tool registry enforces this BEFORE the handler runs.'
+    enforcement: 'code_invariant'
+    applies_to: []
+  - rule: 'Bulk destructive operations are bounded by MAX_BULK_OPERATIONS=200. There is no af_skip_all_drafts or similar — the agent must iterate per-row, each call counts against rate limit.'
+    enforcement: 'app_layer_service'
+    applies_to: []
+  - rule: 'AgentAction is append-only. Rollback writes a NEW row with status=rolled_back, never mutates the original.'
+    enforcement: 'code_invariant'
+    applies_to: ['AgentAction']
+integration_map:
+  - type: cache_outbound
+    name: 'Redis (confirmation token store, 60s TTL)'
+    from_service: 'services/api'
+    to_service: 'redis'
+    entities_involved: []
+intent_qa:
+  - question: 'Why split read tools (feature 03) from write tools (this feature)?'
+    answer: 'Confirmation-token plumbing is non-trivial (Redis store, HMAC, frontend banner, two-turn protocol). Bundling with the chat MVP would inflate that release and prevent founders from using read-only chat while writes are stabilized.'
+    asked_at: 2026-05-03T18:00:00Z
+  - question: 'Why one Sonnet model rather than always Haiku?'
+    answer: 'Write tools require multi-step reasoning (estimate cohort, summarize impact, propose confirmation). Haiku is good enough for "list past_due users" but underperforms on "edit this draft to soften the tone, then approve". Routing keeps cost low for read traffic while ensuring write quality.'
+    asked_at: 2026-05-03T18:00:00Z

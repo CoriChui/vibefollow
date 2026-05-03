@@ -1,0 +1,101 @@
+id: '06'
+name: brand-profile-capture
+title: 'Brand profile capture — extract design DNA from the landing page'
+release: '2026-05-03-agentic-control-plane'
+created_at: 2026-05-03T18:00:00Z
+updated_at: 2026-05-03T18:00:00Z
+status: pending
+started_at: null
+completed_at: null
+bypass_reason: null
+bypass_from_status: null
+run_failure_count: 0
+research_retry_count: 0
+verify_retry_count: 0
+hook_gate_bypass_count: 0
+research_skipped: false
+branch_point: null
+previous_failure: null
+lint_commands:
+  - 'pnpm lint'
+  - 'pnpm check-types'
+test_commands:
+  - 'pnpm --filter ./services/api test'
+tasks:
+  total: 0
+  completed: 0
+  completed_ids: []
+  current: null
+goal: |
+  Capture the visual + voice DNA of the founder's landing page into a `BrandProfile`
+  row at project creation. This is what makes "make it feel like our pricing page"
+  reproducible later in template generation (feature 07) and chat refinement (feature 08).
+
+  Three-source capture pipeline (runs once on first project activation, re-runnable
+  on demand from settings):
+    1. **DOM extract** — already-running site crawl (markitdown) is extended to pull
+       computed CSS color tokens, font-family declarations, hex codes from the
+       `<style>` and inline attributes. This gives the canonical palette + typeface.
+    2. **Vision pass** — Claude vision call on the rendered hero screenshot to score
+       prominence (which color "feels like" the brand), illustration / photo / abstract
+       categorization, density vibe (minimal / branded / editorial).
+    3. **Voice pass** — Claude text call over the headline + sub-headline + CTA copy
+       to extract tone samples ("warm", "technical", "playful") and 3 short voice
+       exemplar phrases.
+
+  Output written to BrandProfile (created in feature 01):
+    - `palette: { primary, secondary, accent, neutral }` — hex codes
+    - `typography: { display, body, mono? }` — font-family stacks
+    - `vibe: 'minimal' | 'branded-card' | 'editorial' | 'plain'` — picks the default
+      MJML skeleton in feature 07
+    - `voiceSamples: string[]` — copy snippets for the LLM to mirror
+    - `imageHints: { hero?: 'photo' | 'illustration' | 'abstract' }`
+    - `capturedAt`, `capturedFrom: url`, `capturedVersion: int`
+
+  The founder can re-trigger capture from settings ("Re-scan brand from
+  yourproduct.com").
+
+success_criteria:
+  - 'A new BrandProfile row is written for every existing project (backfill via service call) and for every new project created after this feature ships.'
+  - 'The DOM-extract path uses the existing markitdown crawler — no new browser dependency.'
+  - 'Vision pass uses claude-haiku-4-5 (cost-bounded; one call per project per capture).'
+  - 'Voice pass returns 3 short exemplar phrases (each ≤120 chars) usable as style anchors in template prompts.'
+  - 'Re-capture endpoint POST /api/projects/:id/brand-profile/recapture works idempotently — preserves capturedVersion lineage.'
+  - 'Settings page shows BrandProfile at-a-glance (color swatches, sample text in display + body fonts) with a "Re-scan" button.'
+  - 'AgentAction is emitted on re-capture so chat-driven re-scans appear in the timeline.'
+  - 'Cost per capture: ≤ $0.02. Budgeted on a separate counter from ChatBudget so brand work does not eat into chat allowance.'
+
+scope:
+  directories:
+    - 'services/api/src/modules/brand-profile/'
+    - 'services/api/src/modules/knowledge-base/'
+    - 'apps/web/src/routes/projects/settings.tsx'
+  patterns: []
+depends_on: ['01']
+services_touched: ['services/api', 'apps/web', 'services/markitdown']
+domain_entities: ['BrandProfile', 'Project']
+business_rules:
+  - rule: 'BrandProfile capture is idempotent on re-trigger; capturedVersion increments rather than overwrites the previous record. Most-recent version is the active one.'
+    enforcement: 'app_layer_service'
+    applies_to: ['BrandProfile']
+  - rule: 'If DOM extract returns 0 hex tokens (e.g. SPA with all CSS via JS), fall back to vision-derived palette. Never fail the capture entirely — better to ship a low-confidence profile than block template generation.'
+    enforcement: 'app_layer_service'
+    applies_to: ['BrandProfile']
+integration_map:
+  - type: http_outbound
+    name: 'Anthropic Messages API (vision pass)'
+    from_service: 'services/api'
+    to_service: 'api.anthropic.com'
+    entities_involved: ['BrandProfile']
+  - type: http_outbound
+    name: 'markitdown crawler (DOM extract)'
+    from_service: 'services/api'
+    to_service: 'services/markitdown'
+    entities_involved: ['BrandProfile']
+intent_qa:
+  - question: 'Why three sources instead of just letting Claude vision do it all?'
+    answer: 'DOM extract gives canonical hex codes (vision tends to round). Vision gives prominence (which of 5 hex codes is the BRAND color). Voice gives tone exemplars (vision cannot read copy meaningfully). Each source is best at one job.'
+    asked_at: 2026-05-03T18:00:00Z
+  - question: 'Why not let founders enter colors manually?'
+    answer: 'Founders can override capture results in settings (palette swatches are editable text inputs). But default capture is automatic — manual entry is the escape hatch, not the primary flow. The brand promise is "it just looks right".'
+    asked_at: 2026-05-03T18:00:00Z

@@ -1,0 +1,100 @@
+id: '07'
+name: mjml-template-generation
+title: 'MJML template generation — skeletons, slot-fill, 2-3 pre-generated variants'
+release: '2026-05-03-agentic-control-plane'
+created_at: 2026-05-03T18:00:00Z
+updated_at: 2026-05-03T18:00:00Z
+status: pending
+started_at: null
+completed_at: null
+bypass_reason: null
+bypass_from_status: null
+run_failure_count: 0
+research_retry_count: 0
+verify_retry_count: 0
+hook_gate_bypass_count: 0
+research_skipped: false
+branch_point: null
+previous_failure: null
+lint_commands:
+  - 'pnpm lint'
+  - 'pnpm check-types'
+test_commands:
+  - 'pnpm --filter ./services/api test'
+  - 'pnpm --filter ./apps/web test'
+tasks:
+  total: 0
+  completed: 0
+  completed_ids: []
+  current: null
+goal: |
+  Generate 2–3 brand-aware HTML email templates per project using hand-authored MJML
+  skeletons + Claude-driven slot-filling. NEVER free-form HTML — that's the only
+  architecture that survives Outlook (90% of B2B reads).
+
+  Components shipped:
+    - 4 hand-authored MJML skeletons under `services/api/src/modules/templates/skeletons/`:
+      `minimal.mjml`, `branded-card.mjml`, `editorial.mjml`, `plain.mjml`. Each
+      golden-snapshot tested at multiple breakpoints + Litmus-style HTML/CSS
+      compatibility lints.
+    - `TemplateGeneratorService.preGenerateForProject(projectId)` — runs at
+      first activation (after BrandProfile feature 06 captures DNA). Picks 2–3
+      skeletons matching the BrandProfile.vibe and produces per-skeleton:
+      design tokens (colors, fonts), MJML body content slots, subject line samples.
+      Persists each as a Template + TemplateVersion in DB.
+    - MJML compile step + golden-snapshot diffing in CI prevents regressions in the
+      compiled HTML output (Outlook DPI fixes, table-based layouts, Apple Mail dark
+      mode).
+    - Template picker UI on /projects/settings: founders see all generated templates
+      side-by-side (rendered preview iframe) and pick one as `is_default = true`.
+    - Existing draft-rendering pipeline (`email-renderer.service.ts`) is updated to
+      compile from the project's default Template instead of holding inline HTML.
+
+  This feature does NOT add chat refinement — that's feature 08. Founders can pick
+  among the pre-generated variants but cannot yet say "make it warmer".
+
+  Reference: `~/.claude/reports/2026-05-03-template-generation-strategy.md`.
+
+success_criteria:
+  - '4 MJML skeletons exist, each compiles to valid HTML and renders correctly in Litmus tests across Outlook 2016/2019/365, Apple Mail (light + dark), Gmail web, and iOS Mail.'
+  - 'TemplateGeneratorService picks 2–3 skeletons per BrandProfile.vibe and pre-generates Templates on first project activation.'
+  - 'Each Template has a TemplateVersion with: { mjml: string, designTokens: jsonb, slots: jsonb, subjectSamples: string[] }.'
+  - 'Founder visits /projects/settings → Templates tab and sees rendered previews of all generated variants. Selecting one sets is_default=true.'
+  - 'Existing email-renderer.service compiles drafts from `project.defaultTemplate.latestVersion` instead of inline HTML; existing draft tests still pass after a backfill seeds default Templates for existing projects.'
+  - 'Cost per project: ≤ $0.10 for the 2–3 variant pre-generation (one Claude call per variant for slot content, MJML + tokens are local).'
+  - "CI golden-snapshot tests fail the build if a skeleton's compiled HTML diverges from snapshot in a way that affects Outlook rendering."
+  - 'AgentAction emitted on Template creation and on default-Template change.'
+
+scope:
+  directories:
+    - 'services/api/src/modules/templates/'
+    - 'services/api/src/modules/email-sending/'
+    - 'apps/web/src/routes/projects/settings.tsx'
+    - 'apps/web/src/components/templates/'
+  patterns: []
+depends_on: ['01', '06']
+services_touched: ['services/api', 'apps/web']
+domain_entities: ['Template', 'TemplateVersion', 'BrandProfile', 'Project', 'Draft']
+business_rules:
+  - rule: 'Templates are MJML-only at the source level; raw HTML cannot be persisted in TemplateVersion.mjml. The compile-to-HTML step is server-side and deterministic.'
+    enforcement: 'code_invariant'
+    applies_to: ['TemplateVersion']
+  - rule: 'Every project must have exactly one default Template at all times after first activation. The migration backfills a default; the API rejects unsetting the default without selecting a replacement.'
+    enforcement: 'app_layer_service'
+    applies_to: ['Template', 'Project']
+  - rule: 'Compiled HTML is regression-tested against golden snapshots in CI. Skeleton edits that change rendered output without snapshot updates fail the build.'
+    enforcement: 'code_invariant'
+    applies_to: []
+integration_map:
+  - type: http_outbound
+    name: 'Anthropic Messages API (slot-fill content generation)'
+    from_service: 'services/api'
+    to_service: 'api.anthropic.com'
+    entities_involved: ['Template', 'TemplateVersion']
+intent_qa:
+  - question: 'Why MJML over raw HTML?'
+    answer: 'Outlook is 90% of B2B email opens. Raw HTML from Claude breaks Outlook every time without table-based layouts, MSO conditional comments, and bullet-proof button code. MJML compiles those for us, deterministically. Hand-authored skeletons + slot-fill is the only sustainable shape.'
+    asked_at: 2026-05-03T18:00:00Z
+  - question: 'Why pre-generate 2-3 variants instead of generating on demand?'
+    answer: 'Founders curate, never compose. Seeing 3 options upfront is faster than typing "make me a template" and waiting 8s for one. Cost is bounded (~$0.10 per project, one-time).'
+    asked_at: 2026-05-03T18:00:00Z

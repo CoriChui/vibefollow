@@ -1,0 +1,76 @@
+id: '02'
+name: shared-tool-registry
+title: 'Shared tool registry — single source of truth for chat + MCP'
+release: '2026-05-03-agentic-control-plane'
+created_at: 2026-05-03T18:00:00Z
+updated_at: 2026-05-03T18:00:00Z
+status: pending
+started_at: null
+completed_at: null
+bypass_reason: null
+bypass_from_status: null
+run_failure_count: 0
+research_retry_count: 0
+verify_retry_count: 0
+hook_gate_bypass_count: 0
+research_skipped: false
+branch_point: null
+previous_failure: null
+lint_commands:
+  - 'pnpm lint'
+  - 'pnpm check-types'
+test_commands:
+  - 'pnpm --filter ./packages/mcp-tools test'
+tasks:
+  total: 0
+  completed: 0
+  completed_ids: []
+  current: null
+goal: |
+  Build `packages/mcp-tools` — a new workspace package that holds tool, resource, and
+  prompt definitions exactly once. Two executors consume the registry: the in-app
+  chatbot (services/api/chat, feature 03) and the MCP server (services/mcp, feature 04).
+  Tool definitions live here; transport, auth, and confirmation policy diverge per
+  executor.
+
+  Concretely:
+    - `ToolRegistry` class with `register(tool)` + `get(name)` + `list()` + `execute(name, args, ctx)`.
+    - `defineTool({ name, description, inputSchema (Zod), destructive, confirmationRequired, scopes, handler })`.
+    - `ToolHandlerCtx` interface — projectId, founderId, executorKind ('mcp' | 'in-process'), apiClient (for MCP) or services (for in-process).
+    - Resource registry: `af://` URI scheme + `resources/list` + `resources/read` adapters.
+    - Prompt registry: parameterized prompt templates.
+
+  No actual tools are added in this feature — just the framework. Features 03 + 04 then
+  add their first 4 read tools and reuse this registry; feature 05 adds the destructive
+  ones.
+
+success_criteria:
+  - 'New `packages/mcp-tools/` workspace package compiles, exports ToolRegistry + defineTool + types. ESM-only, matches the rest of the monorepo.'
+  - 'ToolRegistry enforces uniqueness on tool names and validates Zod schemas at registration time.'
+  - 'Resource URI scheme parser supports `af://project/{id}/path` patterns and route-extracts param names.'
+  - 'Confirmation-token contract documented in `packages/mcp-tools/src/confirmation.ts` (interface only — actual Redis store lives in feature 05).'
+  - 'Unit tests cover registry register/get/list/execute, schema validation rejection, and resource URI parsing edge cases.'
+  - 'No tools are registered in this feature. Features 03–05 import the registry and add tools there.'
+
+scope:
+  directories:
+    - 'packages/mcp-tools/'
+  patterns: []
+depends_on: []
+services_touched: ['packages/mcp-tools']
+domain_entities: []
+business_rules:
+  - rule: 'Tool names use snake_case prefix `af_` (e.g. `af_list_users`). Names without the prefix are rejected at registration time. This prevents collisions with built-in MCP server names.'
+    enforcement: 'app_layer_service'
+    applies_to: []
+  - rule: 'Resource URIs use scheme `af://` exclusively. Other schemes throw at parse time.'
+    enforcement: 'app_layer_service'
+    applies_to: []
+integration_map: []
+intent_qa:
+  - question: 'Why a new package and not a directory inside services/api?'
+    answer: 'services/mcp (feature 04) is a separate service that runs as a stdio child process for Claude Desktop. It cannot import from services/api directly without pulling in NestJS lifecycle. A standalone package is the only shape that lets both executors share definitions cleanly.'
+    asked_at: 2026-05-03T18:00:00Z
+  - question: 'Why no actual tools in this feature?'
+    answer: 'The registry framework is a small isolated PR; the tools come with their consumers. Splitting prevents a 50-file mega-PR and lets feature 03/04/05 each commit their own tool surface.'
+    asked_at: 2026-05-03T18:00:00Z

@@ -1,0 +1,105 @@
+id: '04'
+name: mcp-stdio-mvp
+title: 'MCP server stdio MVP — Claude Desktop integration via npx @ai-followups/mcp'
+release: '2026-05-03-agentic-control-plane'
+created_at: 2026-05-03T18:00:00Z
+updated_at: 2026-05-03T18:00:00Z
+status: pending
+started_at: null
+completed_at: null
+bypass_reason: null
+bypass_from_status: null
+run_failure_count: 0
+research_retry_count: 0
+verify_retry_count: 0
+hook_gate_bypass_count: 0
+research_skipped: false
+branch_point: null
+previous_failure: null
+lint_commands:
+  - 'pnpm lint'
+  - 'pnpm check-types'
+test_commands:
+  - 'pnpm --filter ./services/mcp test'
+  - 'pnpm --filter ./services/api test'
+tasks:
+  total: 0
+  completed: 0
+  completed_ids: []
+  current: null
+goal: |
+  Ship `services/mcp` — a separate NestJS standalone service that exposes AI Followups
+  capabilities to Claude Desktop via the MCP protocol's stdio transport. Same tools as
+  the in-app chatbot (feature 03) — different transport, different auth.
+
+  Concretely:
+    - `services/mcp/` package with MCP SDK stdio handler.
+    - Reads `AF_MCP_KEY` from environment / argv on startup.
+    - Authenticates each tool call via the existing `api_keys` table extended with
+      `key_type ENUM('ingest', 'mcp')` + `scopes TEXT[]` + `last_used_at TIMESTAMPTZ`.
+    - Tool execution is "thin protocol adapter" — handlers POST to `services/api`
+      via HTTP loopback so all business logic, validation, metering, and audit
+      stay in one place.
+    - 4 read tools mirroring feature 03 (`af_list_users`, `af_get_user_profile`,
+      `af_get_metrics`, `af_search_kb`) plus 6 read-only resources
+      (`af://projects`, `af://project/{id}`, `af://project/{id}/drafts`,
+      `af://draft/{id}`, `af://user/{id}/profile`, `af://project/{id}/metrics/weekly`).
+    - 2 prompts: `af_summarize_my_week`, `af_audit_user_lifecycle`.
+    - npm-published as `@ai-followups/mcp` with a bin entry so founders can use:
+      ```json
+      { "mcpServers": { "ai-followups": { "command": "npx", "args": ["-y", "@ai-followups/mcp"], "env": { "AF_MCP_KEY": "..." } } } }
+      ```
+    - UI tab "MCP keys" under /projects/settings — issue / list / revoke.
+    - mcp_audit_log table records every call (apiKeyId, projectId, toolName, args,
+      result, durationMs, ip).
+
+  Reference: `~/.claude/reports/2026-05-03-mcp-server-design.md`.
+
+success_criteria:
+  - 'A founder can paste an MCP key into Claude Desktop config, restart Claude Desktop, and have af_list_users / af_get_metrics / af://project/{id} available without any other setup.'
+  - 'Each MCP key is scoped to ONE project. Founders with multiple projects register multiple servers under distinct names (af-followups-acme, af-followups-betacorp).'
+  - 'api_keys schema migration adds key_type, scopes, last_used_at WITHOUT breaking existing ingest keys (default key_type=ingest, default scopes=ingest standard set).'
+  - 'mcp_audit_log surfaces in the dashboard as a "Claude activity timeline" so founders see what Claude did overnight.'
+  - 'Rate limit: 60 calls/min per tool, 600/hour per key. Rate-limit errors return MCP-spec error code -32000 with retryAfter.'
+  - 'Read-only tools work end-to-end against a real local Claude Desktop install (manual smoke test documented).'
+  - 'Tool definitions are imported from packages/mcp-tools — zero duplicated tool schemas vs. the in-app chatbot.'
+  - 'CI publishes `@ai-followups/mcp` to npm on tag (deferred from this feature — build pipeline only; no auto-publish).'
+
+scope:
+  directories:
+    - 'services/mcp/'
+    - 'services/api/src/modules/api-keys/'
+    - 'services/api/prisma/'
+    - 'apps/web/src/routes/projects/settings.tsx'
+  patterns: []
+depends_on: ['01', '02', '03']
+services_touched: ['services/api', 'services/mcp', 'apps/web', 'packages/mcp-tools']
+domain_entities: ['ApiKey', 'AgentAction']
+business_rules:
+  - rule: 'MCP keys cannot be used for event ingestion endpoints. Ingest keys cannot be used for MCP tool calls. Cross-type usage returns 403 forbidden_key_type.'
+    enforcement: 'app_layer_service'
+    applies_to: ['ApiKey']
+  - rule: 'MCP server validates the API key on EVERY call (no caching). Revocation takes effect within seconds.'
+    enforcement: 'app_layer_service'
+    applies_to: ['ApiKey']
+  - rule: 'Tracked-user emails returned via MCP resources are PII-masked (j***@acme.com) unless the founder grants users:read:pii scope explicitly when issuing the key.'
+    enforcement: 'app_layer_service'
+    applies_to: ['TrackedUser']
+integration_map:
+  - type: http_outbound
+    name: 'services/api loopback (tool handlers POST to /api endpoints)'
+    from_service: 'services/mcp'
+    to_service: 'services/api'
+    entities_involved: ['ApiKey', 'TrackedUser', 'Draft']
+  - type: stdio_inbound
+    name: 'Claude Desktop ↔ stdio child process'
+    from_service: 'claude.app'
+    to_service: 'services/mcp'
+    entities_involved: ['ApiKey']
+intent_qa:
+  - question: 'Why a separate service instead of bundling MCP into services/api?'
+    answer: 'MCP stdio is a long-lived child process model that fits awkwardly inside NestJS HTTP request lifecycle. Different process model, different deploy cadence (founders update Claude Desktop config without redeploying the API). Shared tool-registry package solves the duplication concern.'
+    asked_at: 2026-05-03T18:00:00Z
+  - question: 'Why no HTTP+SSE transport in this feature?'
+    answer: 'Stdio for Claude Desktop is the immediate use case (founders use Claude Desktop locally). HTTP+SSE for hosted MCP clients is a phase-2 addition; same handler logic, different transport adapter. Premature to build before there is a hosted client to test against.'
+    asked_at: 2026-05-03T18:00:00Z

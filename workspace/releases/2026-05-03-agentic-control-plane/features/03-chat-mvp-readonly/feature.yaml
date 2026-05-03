@@ -1,0 +1,92 @@
+id: '03'
+name: chat-mvp-readonly
+title: 'In-app chat MVP — slide-over with 4 read tools, Haiku-only, cost-metered'
+release: '2026-05-03-agentic-control-plane'
+created_at: 2026-05-03T18:00:00Z
+updated_at: 2026-05-03T18:00:00Z
+status: pending
+started_at: null
+completed_at: null
+bypass_reason: null
+bypass_from_status: null
+run_failure_count: 0
+research_retry_count: 0
+verify_retry_count: 0
+hook_gate_bypass_count: 0
+research_skipped: false
+branch_point: null
+previous_failure: null
+lint_commands:
+  - 'pnpm lint'
+  - 'pnpm check-types'
+test_commands:
+  - 'pnpm --filter ./services/api test'
+  - 'pnpm --filter ./apps/web test'
+tasks:
+  total: 0
+  completed: 0
+  completed_ids: []
+  current: null
+goal: |
+  Ship the in-app chatbot in read-only form: founders ask Claude questions about their
+  data ("how many past_due users do I have? what's my bounce rate this week? show me
+  the lifecycle for user_42") and get streamed text + tool-result cards back. No write
+  tools yet — those land in feature 05.
+
+  Concretely:
+    - Slide-over panel reachable via Cmd+K from anywhere (NOT a /chat route).
+    - `useChatContext()` registry — every page registers what it's currently showing
+      (user detail, queue filter, reply detail) so "this user" works without UUIDs.
+    - `services/api/src/modules/chat/` with controller, orchestrator, tool registry,
+      cost tracker, summarizer (BullMQ worker).
+    - SSE streaming with 11 event types (text_delta / tool_use_start /
+      tool_use_executing / tool_use_result / model_switched / usage / error / done…).
+    - 4 read tools registered via `packages/mcp-tools` (feature 02): `af_list_users`,
+      `af_get_user_profile`, `af_get_metrics`, `af_search_kb`.
+    - Per-founder ChatBudget caps ($0.50/mo free, $5/mo paid).
+    - Haiku 4.5 only in this feature; Sonnet routing arrives with feature 05.
+    - Cacheable system prefix (CHAT_SYSTEM_PROMPT + per-project KB excerpt) +
+      cacheable tools array — sorted-by-key for stable cache hits.
+
+  Reference: `~/.claude/reports/2026-05-03-chatbot-architecture-plan.md`.
+
+success_criteria:
+  - 'Cmd+K from any dashboard page opens the chat slide-over. Page-context auto-injection works on /queue, /users/:id, /replies/:id, /analytics, /settings.'
+  - 'Founder can stream a response from Claude that calls one of the 4 read tools and renders the result inline as a collapsible tool-call card.'
+  - 'Tool results show row counts and clickable references that navigate to the underlying page (e.g. clicking a user row opens /users/:id).'
+  - 'ChatBudget enforcement returns 429 with a clear "raise your cap in Settings → AI Assistant" message when monthly micro-USD spend exceeds the founder cap.'
+  - 'ChatSession is reused across page reloads within a 24h window via GET /api/chat/sessions/active. New session button manually starts a fresh thread.'
+  - 'Conversation summarizer (background worker) compresses messages older than the live N=20 window into ChatSession.summarySoFar, keeping prompt size bounded.'
+  - 'Anthropic SDK usage is wired with prompt caching: the cacheable prefix yields ≥30% cache-read tokens after the second turn in a session.'
+  - 'Unit tests on tool registry, SSE event-shape, cost-tracker math; e2e on session lifecycle.'
+
+scope:
+  directories:
+    - 'services/api/src/modules/chat/'
+    - 'services/api/src/modules/metrics/'
+    - 'apps/web/src/components/chat/'
+    - 'apps/web/src/lib/chat-context.tsx'
+  patterns: []
+depends_on: ['01', '02']
+services_touched: ['services/api', 'apps/web', 'packages/mcp-tools']
+domain_entities: ['ChatSession', 'ChatMessage', 'ChatBudget']
+business_rules:
+  - rule: 'ChatSession.projectId is bound at session creation; subsequent tool calls cannot operate on a different project. Switching projects in the dashboard requires a new chat session.'
+    enforcement: 'app_layer_service'
+    applies_to: ['ChatSession', 'ChatMessage']
+  - rule: 'Cacheable system blocks (CHAT_SYSTEM_PROMPT, project KB excerpt, tools array) must be byte-stable across calls within a session. A unit test fails the build if TOOL_DEFINITIONS introduces non-deterministic content (Date.now, random IDs).'
+    enforcement: 'code_invariant'
+    applies_to: []
+integration_map:
+  - type: http_outbound
+    name: 'Anthropic Messages API (Haiku 4.5)'
+    from_service: 'services/api'
+    to_service: 'api.anthropic.com'
+    entities_involved: ['ChatSession', 'ChatMessage']
+intent_qa:
+  - question: 'Why slide-over instead of /chat route?'
+    answer: 'Founders ask "what about THIS user" while looking at a user. A /chat route forces them to copy the UUID. A slide-over keeps the underlying page visible and the page-context registry resolves "this user" automatically.'
+    asked_at: 2026-05-03T18:00:00Z
+  - question: 'Why no write tools in this feature?'
+    answer: 'Confirmation-token plumbing is non-trivial (Redis store + UI banner + HMAC + 60s expiry). Splitting reads from writes lets the MVP ship in 12 dev-days without bundling a confirmation system the founder can sanity-check separately.'
+    asked_at: 2026-05-03T18:00:00Z

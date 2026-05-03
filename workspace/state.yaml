@@ -1,6 +1,6 @@
-updated_at: '2026-05-03T01:45:00Z'
+updated_at: '2026-05-04T00:05:00Z'
 focus:
-  release: null
+  release: '2026-05-03-agentic-control-plane'
   feature: null
 releases:
   - id: '2026-04-24-foundations'
@@ -23,8 +23,18 @@ releases:
       features_total: 9
       features_completed: 9
       percentage: 100.0
+  - id: '2026-05-03-agentic-control-plane'
+    slug: 'agentic-control-plane'
+    status: active
+    intake:
+      current: 'agentic-control-plane-v1'
+      locked: false
+    progress:
+      features_total: 11
+      features_completed: 0
+      percentage: 0.0
 session:
   run_active: false
   run_started_at: null
-  last_action: 'Feature 09-parent-domain-sending COMPLETED. Commit 4c1dce9. Release 2026-04-29-email-and-deliverability now 9/9 features done (100%), release completed. Replaced broken per-project trial-subdomain pattern with plus-addressing on verified parent domain (EMAIL_TRIAL_PARENT_DOMAIN). Removed auto-Sender-Signature registration from EmailDomainService.registerDomain (PostmarkSignaturesClient.createSignature call deleted). From address: hello+<slug>@send.aifollowups.kaonstudio.uk for trial period. 597 api tests + 295 web tests pass.'
-  resume: 'Release 2026-04-29-email-and-deliverability is COMPLETED (9/9 features). Use /yolo:release to start the next release.'
+  last_action: 'Release 2026-05-03-agentic-control-plane activated. Research saved to research.md + research-output.yaml (5 open_questions auto-resolved with default_assumption — all non-blocking). Feature-breakdown skipped (11 features were pre-scaffolded out-of-band). Ready to begin /yolo:feature start 01.'
+  resume: 'Release 2026-05-03-agentic-control-plane is ACTIVE (0/11 features). Run /yolo:feature start 01 to begin with the control-plane schema migration.'

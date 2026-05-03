@@ -1,0 +1,107 @@
+id: '2026-05-03-agentic-control-plane'
+slug: 'agentic-control-plane'
+title: 'Agentic control plane — chat, MCP, AI templates, and the schema to make them real'
+created_at: 2026-05-03T18:00:00Z
+updated_at: '2026-05-04T00:05:00Z'
+goal: |
+  Move the founder from "form-driven dashboard" to "ask the AI assistant" for every
+  operation. Build the schema/control-plane primitives, the in-app chatbot, the MCP
+  server (Claude Desktop integration), and AI-driven HTML email template generation.
+  The brand promise is "AI employee, not AI tool" — the founder curates, never composes.
+
+  Strategic context: the previous release (email-and-deliverability) closed the
+  deliverability gap so real email can ship. This release closes the manual-operation
+  gap: every dashboard surface that is form-driven today is replaceable by chat in v1
+  of this release, and every capability the in-app chat exposes is also available to
+  Claude Desktop via the MCP server.
+
+  Architecture chosen across four parallel deep reviews:
+    - Single shared tool registry (`packages/mcp-tools`) feeds two executors —
+      MCP (services/mcp, stdio + later SSE) and the in-app chatbot (services/api/chat).
+      Tool definitions live once; transport and auth diverge.
+    - Confirmation tokens (60s, single-use, HMAC-signed, Redis-stored) gate every
+      destructive operation. The agent cannot one-shot a destructive action.
+    - AgentAction audit log records every write the agent performed with rationale +
+      before/after state. Surfaces in UI as "Claude activity timeline".
+    - HTML templates use MJML skeletons + slot-filling (NEVER free-form HTML rewrites).
+      Chat returns design-token patches; MJML compiles deterministically. Survives
+      Outlook (90% of B2B reads).
+    - Custom trigger rules become data, not code: founder describes a rule in chat,
+      the agent compiles it into a JSON predicate stored on TriggerRuleConfig. This
+      is the wedge feature competitors don't have.
+
+  See the strategy reports synthesizing this release at:
+    - ~/.claude/reports/2026-05-03-ux-bottleneck-audit.md
+    - ~/.claude/reports/2026-05-03-template-generation-strategy.md
+    - ~/.claude/reports/2026-05-03-chatbot-architecture-plan.md
+    - ~/.claude/reports/2026-05-03-mcp-server-design.md
+    - ~/.claude/reports/2026-05-03-data-model-capability-gaps.md
+success_criteria:
+  - 'A global chatbot slide-over (Cmd+K) lets the founder run every read operation in the dashboard via natural language: list users, get user profile, get metrics, search KB.'
+  - 'The chatbot can perform every destructive write op (pause user, edit draft, change settings, approve draft) behind a one-shot confirmation token surfaced as a yellow banner. The agent never one-shots writes.'
+  - 'An MCP server (`services/mcp`) ships as `npx @ai-followups/mcp` and works in Claude Desktop with a single API-key paste. Founders read + control their AI Followups workspace from outside the app.'
+  - 'In-app chat and MCP share `packages/mcp-tools` — every tool defined once, both surfaces gain new capabilities by default.'
+  - 'Every email draft renders from a project Template (MJML skeleton + design tokens), not inline HTML. Drafts reference templateId; templates have versions and a default designation.'
+  - 'New projects get 2–3 pre-generated template variants on first activation, derived from a BrandProfile captured from the landing page (color palette, typography, voice samples).'
+  - 'Founders refine templates via chat using design-token patches ("warmer", "the CTA should be orange") — not by editing HTML. Patches are append-only in `template_edits`, giving free undo/version history.'
+  - 'The 8 trigger rules move from hardcoded TS files to TriggerRuleConfig rows with JSON predicates. Founders author / clone / disable rules through the chatbot in natural language; the agent compiles to predicates.'
+  - 'Inbound replies are auto-classified for intent (not just tone) and a draft reply is generated for the founder to approve. AI does not auto-send replies (REQ-072 unchanged).'
+  - 'Bulk queue operations are accessible via chat ("pause all past_due users for 3 days") with cohort-size guards (MAX_BULK_OPERATIONS=200) and confirmation tokens.'
+  - 'Saved Audiences (predicate DSL → Prisma where) and Sequences (multi-step cadences with per-step deadlines) are first-class entities, queryable by the agent and bindable to trigger rules.'
+  - 'AgentAction audit log records every write the agent performed; "Claude activity" timeline surfaces it in the UI. Founders can see what their AI did overnight.'
+  - 'Anthropic spend is bounded by per-founder ChatBudget rows ($0.50/mo free, $5/mo paid default). Haiku 4.5 routes read traffic; Sonnet 4.7 takes over on first write tool or explicit `/sonnet`.'
+  - 'All previously-shipped features (lifecycle stages, plan denormalization, sender quality, do-not-send gate) continue to work unchanged. The lifecycle engine and existing draft pipeline are not refactored — chat sits on top.'
+intake:
+  current: 'agentic-control-plane-v1'
+  locked: false
+features:
+  total: 11
+  completed: 0
+  bypassed: 0
+  list:
+    - id: '01'
+      name: control-plane-schema
+      status: pending
+    - id: '02'
+      name: shared-tool-registry
+      status: pending
+    - id: '03'
+      name: chat-mvp-readonly
+      status: pending
+    - id: '04'
+      name: mcp-stdio-mvp
+      status: pending
+    - id: '05'
+      name: chat-write-tools
+      status: pending
+    - id: '06'
+      name: brand-profile-capture
+      status: pending
+    - id: '07'
+      name: mjml-template-generation
+      status: pending
+    - id: '08'
+      name: chat-template-refinement
+      status: pending
+    - id: '09'
+      name: trigger-rules-as-data
+      status: pending
+    - id: '10'
+      name: reply-copilot
+      status: pending
+    - id: '11'
+      name: audience-and-sequences
+      status: pending
+status: active
+started_at: '2026-05-04T00:05:00Z'
+completed_at: null
+intent_qa:
+  - question: 'Why one big release instead of two (chat/MCP first, templates + rules later)?'
+    answer: 'They share the schema (Template, TriggerRuleConfig, ChatSession, AgentAction, Audience, Sequence) and the tool registry — splitting them across releases would force a second migration and re-architect the registry. The deep-review agents independently converged on the same five missing models, which means the data work is shared by every feature here.'
+    asked_at: 2026-05-03T18:00:00Z
+  - question: 'What does this release explicitly NOT do?'
+    answer: 'No public Claude Web/SSE transport (stdio-only for v1 of MCP — hosted clients deferred). No OAuth flow for third-party MCP clients (deferred to a later release). No drag-drop template editor (intentional — chat refinement only). No multi-tenant agent service account (every tool call inherits the founder JWT). No proactive agent that emails the founder unsolicited (Phase 2 candidate).'
+    asked_at: 2026-05-03T18:00:00Z
+  - question: 'How does this release interact with the just-shipped lifecycle stages refinement?'
+    answer: 'The chatbot reads lifecycle data (planName, planInterval, planMrr, lifecycleStage including the new trial/past_due/cancelled) but does not modify the lifecycle engine. Trigger rules being moved to data (feature 09) wraps the existing 8 rules — does not delete them — so the engine keeps working on the same logic, just sourced from rows instead of TS classes.'
+    asked_at: 2026-05-03T18:00:00Z

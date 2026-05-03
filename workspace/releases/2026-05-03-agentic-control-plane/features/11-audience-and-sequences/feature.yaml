@@ -1,0 +1,114 @@
+id: '11'
+name: audience-and-sequences
+title: 'Audience + Sequence — saved segments and multi-step cadences'
+release: '2026-05-03-agentic-control-plane'
+created_at: 2026-05-03T18:00:00Z
+updated_at: 2026-05-03T18:00:00Z
+status: pending
+started_at: null
+completed_at: null
+bypass_reason: null
+bypass_from_status: null
+run_failure_count: 0
+research_retry_count: 0
+verify_retry_count: 0
+hook_gate_bypass_count: 0
+research_skipped: false
+branch_point: null
+previous_failure: null
+lint_commands:
+  - 'pnpm lint'
+  - 'pnpm check-types'
+test_commands:
+  - 'pnpm --filter ./services/api test'
+  - 'pnpm --filter ./apps/web test'
+tasks:
+  total: 0
+  completed: 0
+  completed_ids: []
+  current: null
+goal: |
+  Today TrackedUser filtering is ad-hoc — exposed once on the /users page as a stage
+  dropdown. There's no saved-segment object the agent can refer to ("yearly past_due"),
+  and drafts are one-shot per trigger rule with no notion of multi-step cadence.
+
+  This feature lights up two coupled primitives:
+
+  **Audience** — saved query bound to predicate DSL (same DSL feature 09 introduced):
+    - Founder asks "save a segment called 'high-value past_due' for yearly subscribers
+      in past_due for >14 days" → AgentActionable; persists as Audience row.
+    - Audiences appear as filter chips on /users.
+    - Audiences are referenceable from Sequence and TriggerRuleConfig.
+    - Bulk queue ops via chat: "pause everyone in 'high-value past_due' for 3 days" →
+      cohort_too_large guard checks Audience.estimatedSize first.
+
+  **Sequence + SequenceStep + SequenceEnrollment** — multi-step cadence:
+    - Sequence has steps: each step has { templateId, deadlineHours, predicate }.
+    - SequenceEnrollment tracks user × Sequence × current step + last advance time.
+    - A user can be enrolled in at most ONE sequence at a time per project (prevents
+      double-emailing).
+    - Founder asks "create a 3-email winback sequence for 'high-value past_due'
+      with templates A → B → C, 3 days apart" → agent composes Sequence, returns
+      preview, founder confirms.
+    - Sequence step transitions run on the same hourly cron as trigger rules,
+      respecting global throttle and quiet hours.
+
+  Chat tools:
+    - `af_save_audience` (create from current filter or DSL)
+    - `af_list_audiences`
+    - `af_create_sequence`, `af_enroll_user_in_sequence`, `af_pause_sequence`,
+      `af_resume_sequence`
+    - `af_pause_audience` (bulk shortcut backed by SequenceEnrollment + manuallyDisabled)
+
+  Reference §5 of `~/.claude/reports/2026-05-03-data-model-capability-gaps.md`
+  and §6 of `~/.claude/reports/2026-05-03-ux-bottleneck-audit.md`.
+
+success_criteria:
+  - 'Audience model has predicate DSL (compile to Prisma where), name, estimatedSize (cached, recomputed every 15min via cron).'
+  - 'Founder can save an Audience via chat, see it on /users as a chip, and reference it by name in subsequent chat ("pause yearly past_due").'
+  - 'Sequence with 3 steps × 1000 enrolled users runs via the existing hourly cron without exceeding the 20 sends/hour/project throttle. Excess is queued for the next tick, prioritized by engagement_score.'
+  - 'A user enrolled in Sequence A cannot be auto-enrolled in Sequence B; the second enrollment returns already_enrolled. Manual reassignment requires confirmation.'
+  - 'Pausing a Sequence pauses all current SequenceEnrollment rows. Resume continues from the same step.'
+  - 'TriggerRuleConfig (feature 09) can target an Audience by audienceId — replacing inline predicates for re-usable cohorts.'
+  - 'AgentAction logs every Audience create/edit/delete and every Sequence start/pause/resume with beforeState + afterState (sequence step + enrollment counts).'
+  - 'MCP clients can author Audiences and Sequences via the shared registry.'
+
+scope:
+  directories:
+    - 'services/api/src/modules/audiences/'
+    - 'services/api/src/modules/sequences/'
+    - 'services/api/src/modules/ai-engine/trigger-engine/'
+    - 'packages/mcp-tools/src/tools/'
+    - 'apps/web/src/routes/projects/users.tsx'
+    - 'apps/web/src/routes/projects/sequences.tsx'
+  patterns: []
+depends_on: ['01', '02', '05', '07', '09']
+services_touched: ['services/api', 'apps/web', 'packages/mcp-tools']
+domain_entities:
+  [
+    'Audience',
+    'Sequence',
+    'SequenceStep',
+    'SequenceEnrollment',
+    'TriggerRuleConfig',
+    'Template',
+    'AgentAction',
+  ]
+business_rules:
+  - rule: 'A TrackedUser is enrolled in at most one active Sequence per project. Attempting a second enrollment returns already_enrolled. The founder can manually re-enroll with confirmation, which terminates the prior enrollment.'
+    enforcement: 'app_layer_service'
+    applies_to: ['SequenceEnrollment']
+  - rule: 'SequenceStep transitions respect: global throttle (20 sends/hour/project), quiet hours, do-not-send gate, suppression list. Sequences cannot bypass any existing safety.'
+    enforcement: 'code_invariant'
+    applies_to: ['SequenceStep', 'EmailSendLog']
+  - rule: 'Audience.estimatedSize is cached for 15min. Bulk operations (pause, sequence enrollment) use the LIVE count, not the cache, to avoid stale-bound surprises.'
+    enforcement: 'app_layer_service'
+    applies_to: ['Audience']
+integration_map: []
+intent_qa:
+  - question: 'Why one-active-sequence-per-user instead of allowing parallel enrollments?'
+    answer: 'Parallel sequences are a stacking-tax: same user gets 2-3 emails the same day from different cadences, hitting the throttle and looking spammy. One-at-a-time is the safe default; founders can manually re-enroll if they need to interrupt.'
+    asked_at: 2026-05-03T18:00:00Z
+  - question: 'Why bundle Audience and Sequence into one feature?'
+    answer: 'They share the predicate DSL, both depend on TriggerRuleConfig binding (feature 09), and a sequence without an audience is awkward (you start by hand-picking users). Pairing them avoids a half-shipped state where Audiences exist but no consumer uses them.'
+    asked_at: 2026-05-03T18:00:00Z

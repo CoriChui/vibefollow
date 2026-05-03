@@ -1,0 +1,111 @@
+id: '10'
+name: reply-copilot
+title: 'Reply co-pilot — intent classification + drafted reply for founder approval'
+release: '2026-05-03-agentic-control-plane'
+created_at: 2026-05-03T18:00:00Z
+updated_at: 2026-05-03T18:00:00Z
+status: pending
+started_at: null
+completed_at: null
+bypass_reason: null
+bypass_from_status: null
+run_failure_count: 0
+research_retry_count: 0
+verify_retry_count: 0
+hook_gate_bypass_count: 0
+research_skipped: false
+branch_point: null
+previous_failure: null
+lint_commands:
+  - 'pnpm lint'
+  - 'pnpm check-types'
+test_commands:
+  - 'pnpm --filter ./services/api test'
+  - 'pnpm --filter ./apps/web test'
+tasks:
+  total: 0
+  completed: 0
+  completed_ids: []
+  current: null
+goal: |
+  Today inbound replies get tone-classified (positive / neutral / negative) and routed
+  to the founder's reply-to. The co-pilot extends this:
+
+  1. **Intent classification** — beyond tone, classify each reply as one of:
+     `interested`, `objection`, `question`, `meeting_request`, `unsubscribe_intent`,
+     `support_issue`, `out_of_office`, `other`. Persisted on the Reply row.
+  2. **Structured data extraction** — pull meeting-time proposals, requested
+     features, blockers, competitor mentions. Stored as JSON on Reply.extractedData.
+  3. **Drafted reply** — generate a suggested response per inbound reply and persist
+     as a new `ReplyDraft` (NOT auto-sent — REQ-072 unchanged). The founder
+     reviews + approves; on Approve we send via the existing email pipeline.
+  4. **Auto-detect explicit unsubscribe** — beyond the unsubscribe-link click,
+     detect "stop emailing me" / "remove me" / "не пишите мне больше" via the
+     intent classifier and auto-add to Suppression with status=user_request_inbound.
+
+  Replies UI changes:
+    - Each reply card shows: tone (existing), intent (new), extracted data summary,
+      drafted reply preview with [Edit] [Approve & Send] [Skip].
+    - Approve & Send writes an EmailSendLog like any other outbound, threaded by
+      In-Reply-To header.
+    - Skip records on Reply.dismissedDraftAt.
+
+  Chat tools:
+    - `af_summarize_replies` — "what are the top 3 themes in last week's replies?"
+    - `af_compose_reply_draft` — manually trigger a re-draft for a specific reply.
+
+  This feature respects the existing constraint: AI does NOT auto-send replies. It
+  only DRAFTS them. Founder remains the final word.
+
+  Reference §3 (reply-co-pilot drafting) of
+  `~/.claude/reports/2026-05-03-ux-bottleneck-audit.md`.
+
+success_criteria:
+  - 'Every inbound reply gets tone, intent, and extractedData populated on persistence.'
+  - 'A ReplyDraft is auto-generated within 30s of inbound webhook receipt for replies whose intent is one of: interested, objection, question, meeting_request, support_issue.'
+  - 'No ReplyDraft is generated for: unsubscribe_intent (we suppress, not reply), out_of_office (we wait).'
+  - 'Founder can approve a draft → it sends via the existing pipeline with In-Reply-To threading. Skip records dismissedDraftAt; the founder is never emailed by us about a skipped draft.'
+  - 'Auto-add to suppression on detected explicit unsubscribe phrasing (multi-language: en, es, ru as a starting set). False-positive rate validated against a hand-labeled fixture set ≥98% precision.'
+  - 'AI does NOT auto-send any reply at any point. The send-orchestrator rejects ReplyDraft → outbound transitions without an explicit founder-approval AgentAction.'
+  - 'Cost per reply: ≤ $0.02 (one Claude Haiku call for classify + extract + draft, all in one prompt).'
+  - 'AgentAction logs every approve/skip with beforeState (reply received), afterState (replied / skipped).'
+
+scope:
+  directories:
+    - 'services/api/src/modules/reply-handling/'
+    - 'services/api/src/modules/email-sending/'
+    - 'services/api/src/modules/chat/'
+    - 'apps/web/src/routes/projects/replies.tsx'
+    - 'apps/web/src/routes/projects/reply-detail.tsx'
+  patterns: []
+depends_on: ['01', '02', '05']
+services_touched: ['services/api', 'apps/web', 'packages/mcp-tools']
+domain_entities: ['Reply', 'ReplyDraft', 'AgentAction', 'Suppression']
+business_rules:
+  - rule: 'No reply may be sent on behalf of the founder without an explicit approve action recorded as an AgentAction with status=executed AND a corresponding human approval. The send-orchestrator enforces this on every reply-thread message.'
+    enforcement: 'code_invariant'
+    applies_to: ['ReplyDraft', 'EmailSendLog']
+  - rule: 'Detected explicit unsubscribe phrasing immediately writes Suppression even if the founder takes no action. This complies with CAN-SPAM intent — withdrawal of consent is recipient-driven.'
+    enforcement: 'app_layer_service'
+    applies_to: ['Suppression']
+  - rule: 'ReplyDraft is single-use. Editing produces a new ReplyDraft row; the previous one is preserved for audit.'
+    enforcement: 'app_layer_service'
+    applies_to: ['ReplyDraft']
+integration_map:
+  - type: http_inbound
+    name: 'Postmark inbound webhook (existing)'
+    from_service: 'postmarkapp.com'
+    to_service: 'services/api'
+    entities_involved: ['Reply', 'ReplyDraft']
+  - type: http_outbound
+    name: 'Anthropic Messages API (classify + extract + draft, single call)'
+    from_service: 'services/api'
+    to_service: 'api.anthropic.com'
+    entities_involved: ['Reply', 'ReplyDraft']
+intent_qa:
+  - question: 'Why not auto-send replies for high-confidence drafts?'
+    answer: 'REQ-072 is non-negotiable: AI does not reply on behalf of the client. The trust deficit on AI auto-replies is too high — one hallucinated commitment ruins a deal. Drafted-for-approval is the right ergonomics: the founder spends 5s per reply instead of 5 minutes.'
+    asked_at: 2026-05-03T18:00:00Z
+  - question: 'Why classify intent in addition to tone?'
+    answer: 'Tone is "should we keep emailing this user". Intent is "what does this reply MEAN". Founders need both — a positive-toned objection still needs handling. Combining them lets us prioritize meeting-requests + support-issues over generic positivity.'
+    asked_at: 2026-05-03T18:00:00Z
