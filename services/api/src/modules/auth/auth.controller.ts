@@ -27,21 +27,39 @@ export class AuthController {
   @Public()
   @Post('register')
   @HttpCode(HttpStatus.CREATED)
-  async register(@Body() dto: RegisterDto) {
+  async register(@Body() dto: RegisterDto, @Res() res: Response) {
+    const env = parseEnv(process.env);
     const result = await this.authService.registerWithPassword({
       email: dto.email,
       password: dto.password,
       name: dto.name,
     });
-    return { data: result };
+
+    res.cookie('arm_session', result.accessToken, {
+      httpOnly: true,
+      sameSite: 'lax',
+      secure: env.NODE_ENV === 'production',
+      maxAge: 7 * 24 * 60 * 60 * 1000,
+    });
+
+    return res.json({ data: result });
   }
 
   @Public()
   @Post('login')
   @HttpCode(HttpStatus.OK)
-  async login(@Body() dto: LoginDto) {
+  async login(@Body() dto: LoginDto, @Res() res: Response) {
+    const env = parseEnv(process.env);
     const result = await this.authService.login(dto.email, dto.password);
-    return { data: result };
+
+    res.cookie('arm_session', result.accessToken, {
+      httpOnly: true,
+      sameSite: 'lax',
+      secure: env.NODE_ENV === 'production',
+      maxAge: 7 * 24 * 60 * 60 * 1000,
+    });
+
+    return res.json({ data: result });
   }
 
   @Public()
