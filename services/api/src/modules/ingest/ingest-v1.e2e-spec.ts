@@ -16,7 +16,7 @@ process.env['GOOGLE_CLIENT_SECRET'] = 'test-client-secret';
 process.env['GOOGLE_CALLBACK_URL'] = 'http://localhost:4730/api/auth/google/callback';
 process.env['REDIS_URL'] = 'redis://localhost:6379';
 
-import { Injectable, RequestMethod, ValidationPipe } from '@nestjs/common';
+import { Injectable, ValidationPipe } from '@nestjs/common';
 import { PassportStrategy } from '@nestjs/passport';
 import { Strategy } from 'passport-google-oauth20';
 import { Test, TestingModule } from '@nestjs/testing';
@@ -377,9 +377,7 @@ describe('Ingest v1 (e2e)', () => {
 
     app = moduleRef.createNestApplication();
     app.set('trust proxy', true);
-    app.setGlobalPrefix('api', {
-      exclude: [{ path: 'v1/(.*)', method: RequestMethod.ALL }],
-    });
+    app.setGlobalPrefix('api');
     app.useGlobalPipes(
       new ValidationPipe({ whitelist: true, forbidNonWhitelisted: true, transform: true }),
     );
@@ -496,13 +494,13 @@ describe('Ingest v1 (e2e)', () => {
     });
   });
 
-  // ── POST /v1/users ────────────────────────────────────────────────────────
+  // ── POST /api/v1/users ────────────────────────────────────────────────────────
 
-  describe('POST /v1/users', () => {
+  describe('POST /api/v1/users', () => {
     it('returns 401 without Authorization header', async () => {
       const server = app.getHttpServer();
       const res = await request(server)
-        .post('/v1/users')
+        .post('/api/v1/users')
         .send({ external_user_id: 'user-1' })
         .expect(401);
 
@@ -513,7 +511,7 @@ describe('Ingest v1 (e2e)', () => {
     it('returns 401 with malformed Bearer token (no sk_ prefix)', async () => {
       const server = app.getHttpServer();
       const res = await request(server)
-        .post('/v1/users')
+        .post('/api/v1/users')
         .set('Authorization', 'Bearer xyz_notanactualkey')
         .send({ external_user_id: 'user-1' })
         .expect(401);
@@ -529,7 +527,7 @@ describe('Ingest v1 (e2e)', () => {
 
       const server = app.getHttpServer();
       const res = await request(server)
-        .post('/v1/users')
+        .post('/api/v1/users')
         .set('Authorization', bearerHeader())
         .send({ external_user_id: 'user-1' })
         .expect(401);
@@ -545,7 +543,7 @@ describe('Ingest v1 (e2e)', () => {
 
       const server = app.getHttpServer();
       const res = await request(server)
-        .post('/v1/users')
+        .post('/api/v1/users')
         .set('Authorization', bearerHeader())
         .send({ external_user_id: 'user-1' })
         .expect(403);
@@ -557,7 +555,7 @@ describe('Ingest v1 (e2e)', () => {
     it('returns 202 with valid active key on active project', async () => {
       const server = app.getHttpServer();
       const res = await request(server)
-        .post('/v1/users')
+        .post('/api/v1/users')
         .set('Authorization', bearerHeader())
         .send({ external_user_id: 'user-abc', email: 'user@example.com' })
         .expect(202);
@@ -571,13 +569,13 @@ describe('Ingest v1 (e2e)', () => {
     });
   });
 
-  // ── POST /v1/events ───────────────────────────────────────────────────────
+  // ── POST /api/v1/events ───────────────────────────────────────────────────────
 
-  describe('POST /v1/events', () => {
+  describe('POST /api/v1/events', () => {
     it('returns 202 and enqueues event', async () => {
       const server = app.getHttpServer();
       const res = await request(server)
-        .post('/v1/events')
+        .post('/api/v1/events')
         .set('Authorization', bearerHeader())
         .send({
           external_user_id: 'user-1',
@@ -605,14 +603,14 @@ describe('Ingest v1 (e2e)', () => {
 
       // First call
       await request(server)
-        .post('/v1/events')
+        .post('/api/v1/events')
         .set('Authorization', bearerHeader())
         .send(eventPayload)
         .expect(202);
 
       // Second call with the same payload
       await request(server)
-        .post('/v1/events')
+        .post('/api/v1/events')
         .set('Authorization', bearerHeader())
         .send(eventPayload)
         .expect(202);
@@ -624,7 +622,7 @@ describe('Ingest v1 (e2e)', () => {
     it('enqueues event with no body.timestamp (server-generated occurredAt)', async () => {
       const server = app.getHttpServer();
       const res = await request(server)
-        .post('/v1/events')
+        .post('/api/v1/events')
         .set('Authorization', bearerHeader())
         .send({ external_user_id: 'user-2', name: 'signup' })
         .expect(202);
@@ -635,9 +633,9 @@ describe('Ingest v1 (e2e)', () => {
     });
   });
 
-  // ── POST /v1/events/batch ─────────────────────────────────────────────────
+  // ── POST /api/api/v1/events/batch ─────────────────────────────────────────────────
 
-  describe('POST /v1/events/batch', () => {
+  describe('POST /api/api/v1/events/batch', () => {
     it('returns 202 and enqueues 100 unique events', async () => {
       const events = Array.from({ length: 100 }, (_, i) => ({
         external_user_id: `user-${i}`,
@@ -647,7 +645,7 @@ describe('Ingest v1 (e2e)', () => {
 
       const server = app.getHttpServer();
       const res = await request(server)
-        .post('/v1/events/batch')
+        .post('/api/api/v1/events/batch')
         .set('Authorization', bearerHeader())
         .send({ events })
         .expect(202);
@@ -665,7 +663,7 @@ describe('Ingest v1 (e2e)', () => {
 
       const server = app.getHttpServer();
       const res = await request(server)
-        .post('/v1/events/batch')
+        .post('/api/api/v1/events/batch')
         .set('Authorization', bearerHeader())
         .send({ events })
         .expect(400);
@@ -688,7 +686,7 @@ describe('Ingest v1 (e2e)', () => {
 
       // 1000th request — should be allowed
       const res1000 = await request(server)
-        .post('/v1/events')
+        .post('/api/v1/events')
         .set('Authorization', bearerHeader())
         .send({ external_user_id: 'user-rate', name: 'click' })
         .expect(202);
@@ -697,7 +695,7 @@ describe('Ingest v1 (e2e)', () => {
 
       // 1001st request — should be rate limited
       const res1001 = await request(server)
-        .post('/v1/events')
+        .post('/api/v1/events')
         .set('Authorization', bearerHeader())
         .send({ external_user_id: 'user-rate', name: 'click' })
         .expect(429);
@@ -718,9 +716,9 @@ describe('Ingest v1 (e2e)', () => {
       await request(server).get('/api/health').expect(200);
     });
 
-    it('GET /api/v1/users returns 404 (confirms /v1 is NOT mounted under /api)', async () => {
+    it('GET /api/api/v1/users returns 404 (confirms /v1 is NOT mounted under /api)', async () => {
       const server = app.getHttpServer();
-      await request(server).get('/api/v1/users').expect(404);
+      await request(server).get('/api/api/v1/users').expect(404);
     });
   });
 });
