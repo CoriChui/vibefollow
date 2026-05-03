@@ -71,7 +71,7 @@ function textToFeatures(text: string): ProductFacts['features'] {
     });
 }
 
-export function Step3Kb() {
+export function Step2Kb() {
   const navigate = useNavigate();
   const projectId = localStorage.getItem(ACTIVE_PROJECT_KEY) ?? '';
   const { state, patchScratch, setStep } = useWizardState(projectId);
@@ -130,8 +130,8 @@ export function Step3Kb() {
       };
       await saveProductFacts(projectId, merged);
       patchScratch({ productFacts: merged });
-      setStep(3);
-      await navigate('/onboarding/key-actions');
+      setStep(2);
+      await navigate('/onboarding/email-domain');
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Failed to save product facts');
     } finally {
@@ -142,10 +142,10 @@ export function Step3Kb() {
   return (
     <div>
       <div className="mb-8">
-        <WizardBackLink to="/onboarding/site-read" label="Site read" />
+        <WizardBackLink to="/onboarding/project" label="Project" />
       </div>
       <Eyebrow tone="rust" prefix="arrow" className="mb-3">
-        Step 03 / 08 — Knowledge base
+        Step 02 / 05 — Knowledge base
       </Eyebrow>
       <h2 className="font-serif font-black text-[42px] leading-none tracking-tight mt-3 mb-3 font-fraunces-display">
         Feed it your <em className="font-fraunces-display-soft italic text-orange">house style.</em>
@@ -320,7 +320,7 @@ export function Step3Kb() {
         )}
 
         <footer className="flex items-center pt-6 mt-8 border-t-[1.5px] border-line">
-          <StepDots current={3} total={8} />
+          <StepDots current={2} total={5} />
           <div className="ml-auto flex gap-3 items-center">
             <Button
               variant="orange"

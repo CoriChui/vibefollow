@@ -6,13 +6,10 @@ import { cn } from '@/lib/utils';
 
 const STEPS: Array<{ label: string; path: string; number: number }> = [
   { number: 1, label: 'Project', path: '/onboarding/project' },
-  { number: 2, label: 'Site', path: '/onboarding/site-read' },
-  { number: 3, label: 'Knowledge', path: '/onboarding/kb' },
-  { number: 4, label: 'Key Actions', path: '/onboarding/key-actions' },
-  { number: 5, label: 'Frequency', path: '/onboarding/frequency' },
-  { number: 6, label: 'Email domain', path: '/onboarding/email-domain' },
-  { number: 7, label: 'API Key', path: '/onboarding/api-key' },
-  { number: 8, label: 'Test Email', path: '/onboarding/test-email' },
+  { number: 2, label: 'Knowledge', path: '/onboarding/kb' },
+  { number: 3, label: 'Email domain', path: '/onboarding/email-domain' },
+  { number: 4, label: 'Connect', path: '/onboarding/connect' },
+  { number: 5, label: 'Review', path: '/onboarding/review' },
 ];
 
 /** Map a URL pathname to a 1-based step number (0 if unknown) */

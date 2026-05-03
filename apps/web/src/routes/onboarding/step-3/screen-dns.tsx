@@ -136,7 +136,7 @@ export function ScreenDns({ projectId, domain: initialDomain, onVerified, onLate
   return (
     <div className="space-y-5">
       <Eyebrow tone="rust" prefix="arrow" className="mb-3">
-        Step 06 / 08 — Sending domain
+        Step 03 / 05 — Sending domain
       </Eyebrow>
       <div className="flex items-start justify-between gap-4">
         <div className="flex-1">
@@ -189,7 +189,7 @@ export function ScreenDns({ projectId, domain: initialDomain, onVerified, onLate
       </div>
 
       <footer className="flex justify-between items-center pt-6 mt-4 border-t-[1.5px] border-line">
-        <StepDots current={6} total={8} />
+        <StepDots current={3} total={5} />
         <div className="flex flex-col items-end gap-1">
           <button
             type="button"

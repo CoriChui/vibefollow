@@ -1,12 +1,23 @@
 import { useEffect, useState } from 'react';
 import { useNavigate } from 'react-router';
 import { createProject, getProjects } from '@/lib/auth-client';
+import { autoImportProductFacts } from '@/lib/onboarding-client';
 import { useWizardState } from '@/lib/use-wizard-state';
 import { Eyebrow } from '@/components/ui/eyebrow';
 import { Button } from '@/components/ui/button';
+import { Input } from '@/components/ui/input';
+import { DotsLoader } from '@/components/icons/dots-loader';
 import { StepDots, WizardBackLink } from './_wizard-shell';
 
 const ACTIVE_PROJECT_KEY = 'arm.activeProjectId';
+
+const IMPORT_CAPTIONS = [
+  'Reading your homepage…',
+  'Skimming the hero…',
+  'Finding pricing…',
+  'Pulling features…',
+  'Almost there…',
+];
 
 const TIMEZONES: string[] = (() => {
   try {
@@ -16,6 +27,16 @@ const TIMEZONES: string[] = (() => {
   }
 })();
 
+/**
+ * Step 1 of the 5-step onboarding flow — collects project name + timezone +
+ * homepage URL on a single screen. On submit:
+ *   1. Creates the project (or no-ops if one already exists for this session)
+ *   2. Kicks off `autoImportProductFacts` against the homepage URL
+ *   3. Navigates to step 2 (knowledge base)
+ *
+ * Founders who don't have a crawlable public site can skip the import — we'll
+ * still create the project; the AI suggester later falls back to KB-only context.
+ */
 export function Step1Project() {
   const navigate = useNavigate();
 
@@ -26,13 +47,14 @@ export function Step1Project() {
 
   const [name, setName] = useState(state.scratch.projectName ?? '');
   const [timezone, setTimezone] = useState(state.scratch.projectTimezone ?? 'UTC');
+  const [url, setUrl] = useState(state.scratch.homepageUrl ?? '');
   const [submitting, setSubmitting] = useState(false);
+  const [phase, setPhase] = useState<'idle' | 'creating' | 'crawling'>('idle');
+  const [captionIndex, setCaptionIndex] = useState(0);
   const [error, setError] = useState<string | null>(null);
 
-  // Fallback: if we have an existing project but no scratch yet (e.g. project
-  // was created in an older session that didn't seed wizard state), fetch the
-  // project from the server and populate the form so the founder doesn't see
-  // an empty input next to a "Project already created" hint.
+  // Hydrate name/timezone from server when re-entering with an existing project
+  // but no scratch state — same fallback the legacy step-1 had.
   useEffect(() => {
     if (!existingProjectId) return;
     if (state.scratch.projectName) return;
@@ -47,47 +69,145 @@ export function Step1Project() {
         patchScratch({ projectName: found.name, projectTimezone: found.timezone });
       })
       .catch(() => {
-        // Silent — the form remains editable; submitting will still advance
-        // the founder past this step without re-creating the project.
+        // Silent — form remains editable.
       });
     return () => {
       cancelled = true;
     };
   }, [existingProjectId, state.scratch.projectName, patchScratch]);
 
+  // Cycle the loading caption every ~2.5s while crawling.
+  useEffect(() => {
+    if (phase !== 'crawling') {
+      setCaptionIndex(0);
+      return;
+    }
+    const id = setInterval(() => {
+      setCaptionIndex((i) => Math.min(i + 1, IMPORT_CAPTIONS.length - 1));
+    }, 2500);
+    return () => clearInterval(id);
+  }, [phase]);
+
+  /**
+   * Accept bare domains ("startclaw.ai") in addition to full URLs. The browser's
+   * native type=url validation requires a protocol; founders shouldn't have to
+   * know that. Prepend https:// when missing.
+   */
+  function normalizeUrl(raw: string): string {
+    const trimmed = raw.trim();
+    if (!trimmed) return '';
+    if (/^https?:\/\//i.test(trimmed)) return trimmed;
+    return `https://${trimmed}`;
+  }
+
+  async function ensureProjectId(): Promise<string> {
+    if (existingProjectId) return existingProjectId;
+    setPhase('creating');
+    const project = await createProject({ name: name.trim(), timezone });
+    localStorage.setItem(ACTIVE_PROJECT_KEY, project.id);
+    const rawKey = `arm.onboarding.${project.id}`;
+    const initial = {
+      highestStep: 1,
+      scratch: { projectName: project.name, projectTimezone: project.timezone },
+    };
+    localStorage.setItem(rawKey, JSON.stringify(initial));
+    patchScratch({ projectName: project.name, projectTimezone: project.timezone });
+    return project.id;
+  }
+
   async function handleSubmit(e: React.FormEvent) {
     e.preventDefault();
     if (!name.trim()) return;
+    const normalized = normalizeUrl(url);
+    if (!normalized) {
+      setError('Enter your homepage URL — or click "Skip site import" if there isn\'t one.');
+      return;
+    }
     setError(null);
     setSubmitting(true);
 
     try {
-      if (existingProjectId) {
-        setStep(1);
-        await navigate('/onboarding/site-read');
-        return;
+      const projectId = await ensureProjectId();
+
+      setPhase('crawling');
+      try {
+        const facts = await autoImportProductFacts(projectId, normalized);
+        patchScratch({ homepageUrl: normalized, productFacts: facts });
+      } catch (err) {
+        // Non-fatal — record the URL anyway and let the founder continue.
+        // Surface a soft warning rather than blocking the flow.
+        patchScratch({ homepageUrl: normalized });
+        setError(
+          err instanceof Error
+            ? `Couldn't read the homepage — you can add knowledge base docs on the next step. (${err.message})`
+            : 'Auto-import failed. You can still continue and add knowledge manually.',
+        );
+        // Don't `return` — still advance, the founder can drop docs in step 2.
       }
 
-      const project = await createProject({ name: name.trim(), timezone });
-
-      localStorage.setItem(ACTIVE_PROJECT_KEY, project.id);
-
-      const rawKey = `arm.onboarding.${project.id}`;
-      const initial = {
-        highestStep: 1,
-        scratch: { projectName: project.name, projectTimezone: project.timezone },
-      };
-      localStorage.setItem(rawKey, JSON.stringify(initial));
-
-      patchScratch({ projectName: project.name, projectTimezone: project.timezone });
       setStep(1);
-
-      await navigate('/onboarding/site-read');
+      await navigate('/onboarding/kb');
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Failed to create project');
     } finally {
       setSubmitting(false);
+      setPhase('idle');
     }
+  }
+
+  async function handleSkipImport() {
+    if (!name.trim()) {
+      setError('Project name is required.');
+      return;
+    }
+    setError(null);
+    setSubmitting(true);
+    try {
+      await ensureProjectId();
+      patchScratch({ homepageUrl: normalizeUrl(url) });
+      setStep(1);
+      await navigate('/onboarding/kb');
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Failed to create project');
+    } finally {
+      setSubmitting(false);
+      setPhase('idle');
+    }
+  }
+
+  if (phase === 'crawling') {
+    return (
+      <div>
+        <div className="mb-8">
+          <WizardBackLink to="/projects" label="Projects" />
+        </div>
+        <Eyebrow tone="rust" prefix="arrow" className="mb-3">
+          Step 01 / 05 — Project
+        </Eyebrow>
+        <h2 className="font-serif font-black text-[42px] leading-none tracking-tight mt-3 mb-3 font-fraunces-display">
+          Reading <em className="font-fraunces-display-soft italic text-orange">your site…</em>
+        </h2>
+        <div
+          className="flex flex-col items-center text-center py-10"
+          role="status"
+          aria-live="polite"
+        >
+          <DotsLoader size={14} className="mb-8" aria-label="Reading homepage" />
+          <p
+            key={captionIndex}
+            className="font-serif text-[22px] text-charcoal [font-variation-settings:'opsz'_22,'SOFT'_30] motion-safe:animate-in motion-safe:fade-in motion-safe:duration-500"
+          >
+            {IMPORT_CAPTIONS[captionIndex]}
+          </p>
+          <p className="mt-3 text-[12px] font-mono uppercase tracking-[0.18em] text-charcoal-soft">
+            Reading {normalizeUrl(url).replace(/^https?:\/\//, '')}
+          </p>
+        </div>
+        <footer className="flex items-center pt-6 mt-8 border-t-[1.5px] border-line">
+          <StepDots current={1} total={5} />
+        </footer>
+      </div>
+    );
   }
 
   return (
@@ -96,13 +216,14 @@ export function Step1Project() {
         <WizardBackLink to="/projects" label="Projects" />
       </div>
       <Eyebrow tone="rust" prefix="arrow" className="mb-3">
-        Step 01 / 08 — Project
+        Step 01 / 05 — Project
       </Eyebrow>
       <h2 className="font-serif font-black text-[42px] leading-none tracking-tight mt-3 mb-3 font-fraunces-display">
         What are we sending <em className="font-fraunces-display-soft italic text-orange">for?</em>
       </h2>
-      <p className="text-charcoal-soft text-base mb-12 max-w-[540px]">
-        We&apos;ll personalize every email with this — make it the name your customers already know.
+      <p className="text-charcoal-soft text-base mb-10 max-w-[540px]">
+        Tell us the product name and where to look — we&apos;ll ground the AI in your real
+        positioning so every email reads like you wrote it.
       </p>
 
       <form
@@ -131,6 +252,24 @@ export function Step1Project() {
                 : 'border-charcoal',
             ].join(' ')}
             aria-label="Project name"
+          />
+        </div>
+
+        <div>
+          <label htmlFor="homepage-url" className="block text-sm font-medium text-charcoal mb-1">
+            Homepage URL
+          </label>
+          <Input
+            id="homepage-url"
+            type="text"
+            inputMode="url"
+            autoCapitalize="off"
+            autoCorrect="off"
+            spellCheck={false}
+            value={url}
+            onChange={(e) => setUrl(e.target.value)}
+            placeholder="yourproduct.com"
+            aria-label="Homepage URL"
           />
         </div>
 
@@ -170,24 +309,31 @@ export function Step1Project() {
 
         {existingProjectId && (
           <p className="text-xs text-charcoal-soft">
-            ✓ Project already created. Edit the name later in Settings.
+            ✓ Project already created. Edit name and timezone later in Settings.
           </p>
         )}
 
         <footer className="flex items-center pt-6 mt-8 border-t-[1.5px] border-line">
-          <StepDots current={1} total={8} />
-          <div className="ml-auto">
+          <StepDots current={1} total={5} />
+          <div className="ml-auto flex gap-3 items-center">
+            <button
+              type="button"
+              onClick={() => {
+                void handleSkipImport();
+              }}
+              disabled={submitting}
+              className="text-sm text-charcoal-soft hover:text-charcoal underline disabled:opacity-50"
+              aria-label="Skip site import"
+            >
+              No public site →
+            </button>
             <Button
               variant="orange"
               type="submit"
               disabled={submitting}
               aria-label="Create project and continue"
             >
-              {submitting
-                ? 'Creating…'
-                : existingProjectId
-                  ? 'Save & continue →'
-                  : 'Save & continue →'}
+              {submitting ? 'Creating…' : 'Save & continue →'}
             </Button>
           </div>
         </footer>

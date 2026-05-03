@@ -33,14 +33,14 @@ const ONBOARDING_KEY_PREFIX = 'arm.onboarding.';
  * (dumping a fresh project into an empty dashboard) is the worse UX.
  *
  * A project is "complete" only when localStorage explicitly records
- * highestStep === 8 (the wizard writes this on the final step).
+ * highestStep === 5 (the wizard writes this on the final step).
  */
 function isWizardIncomplete(projectId: string): boolean {
   try {
     const raw = localStorage.getItem(`${ONBOARDING_KEY_PREFIX}${projectId}`);
     if (!raw) return true;
     const parsed = JSON.parse(raw) as { highestStep?: number };
-    return !(typeof parsed.highestStep === 'number' && parsed.highestStep >= 8);
+    return !(typeof parsed.highestStep === 'number' && parsed.highestStep >= 5);
   } catch {
     return true;
   }
@@ -54,14 +54,11 @@ function resumeStepPath(projectId: string): string {
     const parsed = JSON.parse(raw) as { highestStep?: number };
     const step = typeof parsed.highestStep === 'number' ? parsed.highestStep + 1 : 1;
     const paths: Record<number, string> = {
-      1: '/onboarding/site-read',
-      2: '/onboarding/kb',
-      3: '/onboarding/key-actions',
-      4: '/onboarding/frequency',
-      5: '/onboarding/email-domain',
-      6: '/onboarding/api-key',
-      7: '/onboarding/test-email',
-      8: '/onboarding/test-email',
+      1: '/onboarding/kb',
+      2: '/onboarding/email-domain',
+      3: '/onboarding/connect',
+      4: '/onboarding/review',
+      5: '/onboarding/review',
     };
     return paths[step] ?? '/onboarding/project';
   } catch {

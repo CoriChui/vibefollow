@@ -61,10 +61,10 @@ export function ScreenDomain({ projectId, onSuccess, onAlreadyRegistered }: Prop
   return (
     <div>
       <div className="mb-8">
-        <WizardBackLink to="/onboarding/frequency" label="Frequency" />
+        <WizardBackLink to="/onboarding/kb" label="Knowledge base" />
       </div>
       <Eyebrow tone="rust" prefix="arrow" className="mb-3">
-        Step 06 / 08 — Sending domain
+        Step 03 / 05 — Sending domain
       </Eyebrow>
       <h2 className="font-serif font-black text-[42px] leading-none tracking-tight mt-3 mb-3 font-fraunces-display">
         Mail from <em className="font-fraunces-display-soft italic text-orange">your</em> own
@@ -119,7 +119,7 @@ export function ScreenDomain({ projectId, onSuccess, onAlreadyRegistered }: Prop
         )}
 
         <footer className="flex items-center pt-6 mt-8 border-t-[1.5px] border-line">
-          <StepDots current={6} total={8} />
+          <StepDots current={3} total={5} />
           <div className="ml-auto flex gap-3 items-center">
             <Button
               variant="orange"

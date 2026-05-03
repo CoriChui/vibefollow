@@ -47,7 +47,7 @@ vi.mock('@/lib/kb-upload-client', () => ({
 const onboardingClientMock = await import('@/lib/onboarding-client');
 const useWizardStateMock = await import('@/lib/use-wizard-state');
 const kbUploadClientMock = await import('@/lib/kb-upload-client');
-const { Step3Kb } = await import('./step-3-kb');
+const { Step2Kb } = await import('./step-2-kb');
 
 const preloadedFacts = {
   product_name: 'MyApp',
@@ -71,7 +71,7 @@ function makeWizardHook(productFacts = preloadedFacts) {
   return { patchScratch, setStep };
 }
 
-describe('Step3Kb', () => {
+describe('Step2Kb', () => {
   beforeEach(() => {
     vi.clearAllMocks();
     _localStorageMock.clear();
@@ -88,7 +88,7 @@ describe('Step3Kb', () => {
 
     render(
       <MemoryRouter>
-        <Step3Kb />
+        <Step2Kb />
       </MemoryRouter>,
     );
 
@@ -106,7 +106,7 @@ describe('Step3Kb', () => {
 
     render(
       <MemoryRouter>
-        <Step3Kb />
+        <Step2Kb />
       </MemoryRouter>,
     );
 
@@ -122,7 +122,7 @@ describe('Step3Kb', () => {
           productFacts: expect.objectContaining({ product_name: 'MyApp' }),
         }),
       );
-      expect(setStep).toHaveBeenCalledWith(3);
+      expect(setStep).toHaveBeenCalledWith(2);
     });
   });
 
@@ -134,7 +134,7 @@ describe('Step3Kb', () => {
 
     render(
       <MemoryRouter>
-        <Step3Kb />
+        <Step2Kb />
       </MemoryRouter>,
     );
 
@@ -159,7 +159,7 @@ describe('Step3Kb', () => {
 
     render(
       <MemoryRouter>
-        <Step3Kb />
+        <Step2Kb />
       </MemoryRouter>,
     );
 
@@ -202,7 +202,7 @@ describe('Step3Kb', () => {
 
     render(
       <MemoryRouter>
-        <Step3Kb />
+        <Step2Kb />
       </MemoryRouter>,
     );
 

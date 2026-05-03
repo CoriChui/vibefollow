@@ -53,7 +53,7 @@ Object.defineProperty(globalThis, 'navigator', {
 
 const emailDomainClientMock = await import('@/lib/email-domain-client');
 const useWizardStateMock = await import('@/lib/use-wizard-state');
-const { Step6EmailDomain } = await import('./step-6-email-domain');
+const { Step3EmailDomain } = await import('./step-3-email-domain');
 
 const REGISTERED_DOMAIN: EmailDomain = {
   id: 'domain-1',
@@ -79,7 +79,7 @@ function makeWizardHook() {
   return { setStep };
 }
 
-describe('Step6EmailDomain', () => {
+describe('Step3EmailDomain', () => {
   beforeEach(() => {
     vi.clearAllMocks();
     _localStorageMock.clear();
@@ -100,7 +100,7 @@ describe('Step6EmailDomain', () => {
 
     render(
       <MemoryRouter>
-        <Step6EmailDomain />
+        <Step3EmailDomain />
       </MemoryRouter>,
     );
 
@@ -117,7 +117,7 @@ describe('Step6EmailDomain', () => {
 
     render(
       <MemoryRouter>
-        <Step6EmailDomain />
+        <Step3EmailDomain />
       </MemoryRouter>,
     );
 
@@ -136,7 +136,7 @@ describe('Step6EmailDomain', () => {
 
     render(
       <MemoryRouter>
-        <Step6EmailDomain />
+        <Step3EmailDomain />
       </MemoryRouter>,
     );
 
@@ -164,7 +164,7 @@ describe('Step6EmailDomain', () => {
 
     render(
       <MemoryRouter>
-        <Step6EmailDomain />
+        <Step3EmailDomain />
       </MemoryRouter>,
     );
 
@@ -203,7 +203,7 @@ describe('Step6EmailDomain', () => {
 
     render(
       <MemoryRouter>
-        <Step6EmailDomain />
+        <Step3EmailDomain />
       </MemoryRouter>,
     );
 

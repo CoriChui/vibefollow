@@ -83,14 +83,14 @@ describe('WizardShell', () => {
 });
 
 describe('StepDots', () => {
-  it('renders 8 dots total', () => {
-    const { container } = render(<StepDots current={3} total={8} />);
+  it('renders 5 dots total', () => {
+    const { container } = render(<StepDots current={3} total={5} />);
     const dots = container.querySelectorAll('span[aria-hidden="true"]');
-    expect(dots).toHaveLength(8);
+    expect(dots).toHaveLength(5);
   });
 
   it('marks done steps, current step, and future steps distinctly', () => {
-    const { container } = render(<StepDots current={3} total={8} />);
+    const { container } = render(<StepDots current={3} total={5} />);
     const dots = Array.from(container.querySelectorAll('span[aria-hidden="true"]'));
 
     // Steps 1 and 2 are done (charcoal — settled, finished)
@@ -101,12 +101,12 @@ describe('StepDots', () => {
     expect(dots[2]).toHaveClass('bg-orange');
     expect(dots[2]).toHaveClass('w-[22px]');
 
-    // Steps 4–8 are future (cream-deep)
+    // Steps 4–5 are future (cream-deep)
     expect(dots[3]).toHaveClass('bg-cream-deep');
   });
 
   it('renders step 1 as current when current=1 (no done dots)', () => {
-    const { container } = render(<StepDots current={1} total={8} />);
+    const { container } = render(<StepDots current={1} total={5} />);
     const dots = Array.from(container.querySelectorAll('span[aria-hidden="true"]'));
 
     expect(dots[0]).toHaveClass('bg-orange');

@@ -3,15 +3,15 @@ import { useNavigate } from 'react-router';
 import { get } from '@/lib/email-domain-client';
 import type { EmailDomain } from '@/lib/email-domain-client';
 import { useWizardState } from '@/lib/use-wizard-state';
-import { ScreenDomain } from './step-6/screen-domain';
-import { ScreenDns } from './step-6/screen-dns';
-import { ScreenTrial } from './step-6/screen-trial';
+import { ScreenDomain } from './step-3/screen-domain';
+import { ScreenDns } from './step-3/screen-dns';
+import { ScreenTrial } from './step-3/screen-trial';
 
 const ACTIVE_PROJECT_KEY = 'arm.activeProjectId';
 
 type Screen = 'domain' | 'dns' | 'trial';
 
-export function Step6EmailDomain() {
+export function Step3EmailDomain() {
   const navigate = useNavigate();
   const projectId = localStorage.getItem(ACTIVE_PROJECT_KEY) ?? '';
   const { state, setStep } = useWizardState(projectId);
@@ -46,16 +46,13 @@ export function Step6EmailDomain() {
 
   /**
    * Called by "I'll do this later" — defer DNS verification but advance
-   * the wizard so the founder still sees step-7 (API key) and step-8
-   * (test email) and the wizard ends up marked complete.
-   *
-   * Without setStep(6) here, highestStep stays at 5 and isWizardIncomplete
-   * keeps re-routing the founder back into onboarding on every visit.
+   * the wizard so the founder still sees step-4 (Connect & verify) and
+   * the wizard ends up marked complete on the review screen.
    */
   function handleLater() {
     localStorage.setItem(ACTIVE_PROJECT_KEY, projectId);
-    setStep(6);
-    void navigate('/onboarding/api-key');
+    setStep(3);
+    void navigate('/onboarding/connect');
   }
 
   /** Called when the trial screen's "Continue to next step" is clicked. */

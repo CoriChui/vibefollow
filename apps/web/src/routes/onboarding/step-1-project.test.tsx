@@ -31,6 +31,15 @@ vi.mock('@/lib/auth-client', () => ({
   getProjects: vi.fn().mockResolvedValue([]),
 }));
 
+vi.mock('@/lib/onboarding-client', () => ({
+  autoImportProductFacts: vi.fn().mockResolvedValue({
+    product_name: '',
+    value_prop: '',
+    tariffs: [],
+    features: [],
+  }),
+}));
+
 vi.mock('@/lib/use-wizard-state', () => ({
   useWizardState: vi.fn(),
 }));
@@ -40,6 +49,7 @@ vi.mock('@/lib/env', () => ({
 }));
 
 const authClientMock = await import('@/lib/auth-client');
+const onboardingClientMock = await import('@/lib/onboarding-client');
 const useWizardStateMock = await import('@/lib/use-wizard-state');
 const { Step1Project } = await import('./step-1-project');
 
@@ -66,7 +76,7 @@ describe('Step1Project', () => {
     _localStorageMock.clear();
   });
 
-  it('renders project name and timezone inputs', () => {
+  it('renders project name, homepage URL, and timezone inputs', () => {
     makeWizardHook();
 
     render(
@@ -76,10 +86,11 @@ describe('Step1Project', () => {
     );
 
     expect(screen.getByLabelText('Project name')).toBeInTheDocument();
+    expect(screen.getByLabelText('Homepage URL')).toBeInTheDocument();
     expect(screen.getByLabelText('Project timezone')).toBeInTheDocument();
   });
 
-  it('calls createProject with form values on submit', async () => {
+  it('calls createProject and autoImportProductFacts on submit with name + URL', async () => {
     const user = userEvent.setup();
     makeWizardHook();
 
@@ -100,6 +111,7 @@ describe('Step1Project', () => {
     );
 
     await user.type(screen.getByLabelText('Project name'), 'Test SaaS');
+    await user.type(screen.getByLabelText('Homepage URL'), 'testsaas.com');
     await user.click(screen.getByLabelText('Create project and continue'));
 
     await waitFor(() => {
@@ -107,6 +119,12 @@ describe('Step1Project', () => {
         name: 'Test SaaS',
         timezone: 'UTC',
       });
+    });
+    await waitFor(() => {
+      expect(onboardingClientMock.autoImportProductFacts).toHaveBeenCalledWith(
+        'proj-new',
+        'https://testsaas.com',
+      );
     });
   });
 
@@ -131,6 +149,7 @@ describe('Step1Project', () => {
     );
 
     await user.type(screen.getByLabelText('Project name'), 'My Project');
+    await user.type(screen.getByLabelText('Homepage URL'), 'myproject.io');
     await user.click(screen.getByLabelText('Create project and continue'));
 
     await waitFor(() => {
@@ -151,6 +170,7 @@ describe('Step1Project', () => {
     );
 
     await user.type(screen.getByLabelText('Project name'), 'Duplicate');
+    await user.type(screen.getByLabelText('Homepage URL'), 'duplicate.com');
     await user.click(screen.getByLabelText('Create project and continue'));
 
     await waitFor(() => {
@@ -179,12 +199,43 @@ describe('Step1Project', () => {
     );
 
     await user.type(screen.getByLabelText('Project name'), 'Scratch Project');
+    await user.type(screen.getByLabelText('Homepage URL'), 'scratch.co');
     await user.click(screen.getByLabelText('Create project and continue'));
 
     await waitFor(() => {
       expect(patchScratch).toHaveBeenCalledWith(
         expect.objectContaining({ projectName: 'Scratch Project' }),
       );
+      expect(setStep).toHaveBeenCalledWith(1);
+    });
+  });
+
+  it('"No public site" skip path creates project without crawling', async () => {
+    const user = userEvent.setup();
+    const { setStep } = makeWizardHook();
+
+    vi.mocked(authClientMock.createProject).mockResolvedValue({
+      id: 'proj-headless',
+      name: 'Headless',
+      timezone: 'UTC',
+      status: 'active',
+      founderId: 'founder-1',
+      createdAt: '2026-01-01T00:00:00Z',
+      updatedAt: '2026-01-01T00:00:00Z',
+    });
+
+    render(
+      <MemoryRouter>
+        <Step1Project />
+      </MemoryRouter>,
+    );
+
+    await user.type(screen.getByLabelText('Project name'), 'Headless');
+    await user.click(screen.getByLabelText('Skip site import'));
+
+    await waitFor(() => {
+      expect(authClientMock.createProject).toHaveBeenCalled();
+      expect(onboardingClientMock.autoImportProductFacts).not.toHaveBeenCalled();
       expect(setStep).toHaveBeenCalledWith(1);
     });
   });

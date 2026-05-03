@@ -41,16 +41,16 @@ export function ScreenTrial({ projectId, projectName, domainName, onComplete }: 
   const trialFromAddress = buildTrialFromAddress(projectName);
 
   function handleContinue() {
-    setStep(6);
+    setStep(3);
     localStorage.setItem('arm.activeProjectId', projectId);
-    void navigate('/onboarding/api-key');
+    void navigate('/onboarding/connect');
     onComplete();
   }
 
   return (
     <div>
       <Eyebrow tone="rust" prefix="arrow" className="mb-3">
-        Step 06 / 08 — Sending domain
+        Step 03 / 05 — Sending domain
       </Eyebrow>
       <h2 className="font-serif font-black text-[42px] leading-none tracking-tight mt-3 mb-3 font-fraunces-display">
         Mail from <em className="font-fraunces-display-soft italic text-orange">your</em> own
@@ -83,7 +83,7 @@ export function ScreenTrial({ projectId, projectName, domainName, onComplete }: 
       </Card>
 
       <footer className="flex justify-between items-center pt-6 mt-4 border-t-[1.5px] border-line">
-        <StepDots current={6} total={8} />
+        <StepDots current={3} total={5} />
         <Button
           type="button"
           variant="orange"
