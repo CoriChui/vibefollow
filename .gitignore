@@ -49,6 +49,10 @@ coverage/
 .coverage/
 *.lcov
 
+# Python bytecode (markitdown sidecar)
+__pycache__/
+*.pyc
+
 # Cache
 .cache/
 .eslintcache
