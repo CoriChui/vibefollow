@@ -2,7 +2,7 @@ import { parseEnv } from './env';
 
 const validEnv: Record<string, unknown> = {
   NODE_ENV: 'development',
-  PORT: '4730',
+  PORT: '54676',
   DATABASE_URL: 'postgresql://user:pass@localhost:5432/db',
   JWT_SECRET: 'a-very-long-secret-that-is-at-least-32-chars-long',
   ANTHROPIC_API_KEY: 'sk-ant-test',
@@ -14,7 +14,7 @@ describe('parseEnv', () => {
   it('happy path: parses a full valid environment', () => {
     const env = parseEnv(validEnv);
     expect(env.NODE_ENV).toBe('development');
-    expect(env.PORT).toBe(4730);
+    expect(env.PORT).toBe(54676);
     expect(env.DATABASE_URL).toBe('postgresql://user:pass@localhost:5432/db');
   });
 
@@ -133,9 +133,9 @@ describe('parseEnv', () => {
   });
 
   describe('markitdown sidecar env vars', () => {
-    it('applies default MARKITDOWN_URL (http://localhost:8080) when omitted', () => {
+    it('applies default MARKITDOWN_URL (http://localhost:51080) when omitted', () => {
       const env = parseEnv(validEnv);
-      expect(env.MARKITDOWN_URL).toBe('http://localhost:8080');
+      expect(env.MARKITDOWN_URL).toBe('http://localhost:51080');
     });
 
     it('accepts a valid MARKITDOWN_URL', () => {

@@ -5,7 +5,7 @@ services:
     image: pgvector/pgvector:pg16
     restart: unless-stopped
     ports:
-      - '55432:5432'
+      - '51364:5432'
     environment:
       POSTGRES_USER: ai_revenue_manager
       POSTGRES_PASSWORD: ${POSTGRES_PASSWORD}
@@ -25,7 +25,7 @@ services:
     image: redis:7-alpine
     restart: unless-stopped
     ports:
-      - '55379:6379'
+      - '51663:6379'
     volumes:
       - redis_data:/data
     healthcheck:
@@ -42,10 +42,18 @@ services:
       context: services/markitdown
     container_name: ai-revenue-manager-markitdown
     restart: unless-stopped
+    # Host-published for local dev (api running on host needs to reach it).
+    # In compose-internal traffic, the api uses http://markitdown:8080.
+    ports:
+      - '51080:8080'
     expose:
       - '8080'
     healthcheck:
-      test: ['CMD-SHELL', 'curl -fsS http://localhost:8080/healthz || exit 1']
+      test:
+        - 'CMD'
+        - 'python'
+        - '-c'
+        - 'import urllib.request,sys; sys.exit(0 if urllib.request.urlopen("http://localhost:8080/healthz",timeout=2).status==200 else 1)'
       interval: 10s
       timeout: 5s
       retries: 3
@@ -70,7 +78,7 @@ services:
       MARKITDOWN_URL: http://markitdown:8080
       MARKITDOWN_TIMEOUT_MS: 30000
     ports:
-      - '4730:4730'
+      - '54676:54676'
     networks:
       - ai-revenue-manager-internal
     profiles:
