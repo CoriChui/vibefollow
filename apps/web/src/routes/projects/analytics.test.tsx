@@ -53,6 +53,12 @@ function makeUsage(overrides: Partial<MonthlyUsage> = {}): MonthlyUsage {
     draftsQueued: 150,
     repliesReceived: 42,
     recomputedAt: '2025-06-15T10:00:00Z',
+    senderQuality: {
+      bouncedCount: 0,
+      complainedCount: 0,
+      bounceRate: 0,
+      complaintRate: 0,
+    },
     ...overrides,
   };
 }

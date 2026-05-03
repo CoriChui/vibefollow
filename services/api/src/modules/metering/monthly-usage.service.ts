@@ -23,6 +23,21 @@ export interface MonthlyUsageRollup {
   draftsQueued: number;
   repliesReceived: number;
   recomputedAt: Date | null;
+  /**
+   * Sender quality, computed live on each getRollup call from email_send_logs
+   * status counts in the same month. Rates are 0–1 (multiply by 100 for %).
+   * Total sends used as denominator is `emailsSent` for the month.
+   */
+  senderQuality: {
+    /** Hard bounces: invalid recipient. Bad sign — capped at 2% by reputable providers. */
+    bouncedCount: number;
+    /** Spam complaints — recipient hit "Report spam". Should stay below 0.1%. */
+    complainedCount: number;
+    /** Bounce rate — bouncedCount / emailsSent (0 when no sends). */
+    bounceRate: number;
+    /** Complaint rate — complainedCount / emailsSent (0 when no sends). */
+    complaintRate: number;
+  };
 }
 
 @Injectable()
@@ -123,8 +138,16 @@ export class MonthlyUsageService {
       where: { projectId_yearMonth: { projectId, yearMonth: resolvedYearMonth } },
     });
 
+    // ── Live sender-quality aggregation ──────────────────────────────────
+    // Uses (project_id, sent_at) index. One query per dashboard load is cheap.
+    const senderQuality = await this.computeSenderQuality(
+      projectId,
+      project.timezone,
+      resolvedYearMonth,
+    );
+
     if (row) {
-      return row;
+      return { ...row, senderQuality };
     }
 
     // Synthetic zero rollup — no DB write
@@ -136,6 +159,56 @@ export class MonthlyUsageService {
       draftsQueued: 0,
       repliesReceived: 0,
       recomputedAt: null,
+      senderQuality,
+    };
+  }
+
+  /**
+   * Counts bounced + complained logs for the given month and derives rates
+   * over total sends. Splits hard bounces from spam complaints because they
+   * have very different operational meaning: bounces flag bad addresses to
+   * scrub, complaints flag content/permission issues that get domains blocked.
+   *
+   * The denominator (total sends) is computed in the SAME query as the bounce
+   * and complaint counts so a hot mid-hour window can't inflate the rate by
+   * mismatching live bounces against a stale cached `emailsSent` value.
+   */
+  private async computeSenderQuality(
+    projectId: string,
+    timezone: string,
+    yearMonth: string,
+  ): Promise<MonthlyUsageRollup['senderQuality']> {
+    const monthStart = DateTime.fromFormat(yearMonth, 'yyyy-MM', { zone: timezone }).startOf(
+      'month',
+    );
+    const monthEnd = monthStart.plus({ months: 1 });
+
+    const counts = await this.prisma.emailSendLog.groupBy({
+      by: ['status'],
+      where: {
+        projectId,
+        sentAt: {
+          gte: monthStart.toJSDate(),
+          lt: monthEnd.toJSDate(),
+        },
+      },
+      _count: { _all: true },
+    });
+
+    let bouncedCount = 0;
+    let complainedCount = 0;
+    let totalSent = 0;
+    for (const row of counts) {
+      if (row.status === 'bounced') bouncedCount = row._count._all;
+      if (row.status === 'complained') complainedCount = row._count._all;
+      totalSent += row._count._all;
+    }
+
+    return {
+      bouncedCount,
+      complainedCount,
+      bounceRate: totalSent > 0 ? bouncedCount / totalSent : 0,
+      complaintRate: totalSent > 0 ? complainedCount / totalSent : 0,
     };
   }
 }

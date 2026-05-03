@@ -44,6 +44,7 @@ describe('MonthlyUsageService', () => {
     };
     emailSendLog: {
       count: jest.Mock;
+      groupBy: jest.Mock;
     };
     draft: {
       count: jest.Mock;
@@ -64,6 +65,7 @@ describe('MonthlyUsageService', () => {
       },
       emailSendLog: {
         count: jest.fn().mockResolvedValue(5),
+        groupBy: jest.fn().mockResolvedValue([]),
       },
       draft: {
         count: jest.fn().mockResolvedValue(10),
@@ -208,14 +210,23 @@ describe('MonthlyUsageService', () => {
   // ── getRollup ─────────────────────────────────────────────────────────────
 
   describe('getRollup', () => {
-    it('returns the existing row when found', async () => {
+    it('returns the existing row when found, with sender-quality augmentation', async () => {
       mockPrisma.project.findUniqueOrThrow.mockResolvedValue({ timezone: 'UTC' });
       const row = makeMonthlyUsageRow('2026-03');
       mockPrisma.monthlyUsage.findUnique.mockResolvedValue(row);
 
       const result = await service.getRollup(PROJECT_ID, '2026-03');
 
-      expect(result).toEqual(row);
+      // The base row fields are preserved verbatim; senderQuality is computed
+      // live from email_send_logs (groupBy mock returns []) and surfaces as
+      // a sibling object on the rollup.
+      expect(result).toMatchObject(row);
+      expect(result.senderQuality).toEqual({
+        bouncedCount: 0,
+        complainedCount: 0,
+        bounceRate: 0,
+        complaintRate: 0,
+      });
     });
 
     it('returns synthetic zero rollup when no row exists', async () => {

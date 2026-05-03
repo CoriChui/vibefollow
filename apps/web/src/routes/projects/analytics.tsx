@@ -15,16 +15,24 @@ interface MetricCardProps {
   label: string;
   value: React.ReactNode;
   sub?: string;
+  /** When set, switches the headline color from teal to a status tone. */
+  tone?: 'teal' | 'mustard' | 'rust';
 }
 
-function MetricCard({ label, value, sub }: MetricCardProps) {
+const TONE_TEXT_CLASS: Record<NonNullable<MetricCardProps['tone']>, string> = {
+  teal: 'text-teal-deep',
+  mustard: 'text-mustard',
+  rust: 'text-rust',
+};
+
+function MetricCard({ label, value, sub, tone = 'teal' }: MetricCardProps) {
   return (
     <Card variant="paper" className="p-6 space-y-2">
       <Eyebrow tone="teal" prefix="none" className="text-[10px]">
         {label}
       </Eyebrow>
       <div
-        className="font-serif font-bold text-teal-deep leading-none [font-variation-settings:'opsz'_48,'SOFT'_0]"
+        className={`font-serif font-bold leading-none [font-variation-settings:'opsz'_48,'SOFT'_0] ${TONE_TEXT_CLASS[tone]}`}
         style={{ fontSize: '48px' }}
         aria-label={`${label}: ${typeof value === 'string' ? value : ''}`}
       >
@@ -33,6 +41,50 @@ function MetricCard({ label, value, sub }: MetricCardProps) {
       {sub && <p className="text-[12px] text-charcoal-soft">{sub}</p>}
     </Card>
   );
+}
+
+/**
+ * Below this volume, individual bounces or complaints can swing rates wildly
+ * (1 bounce in 1 send = "100%"). Hide the rate and tone until we have enough
+ * sends to make the percentage meaningful. Pulled from typical email-provider
+ * dashboards (Postmark, SES) which similarly suppress quality scores below
+ * a few dozen sends.
+ */
+const SENDER_QUALITY_MIN_SAMPLES = 50;
+
+/** Format a 0-1 rate as a percentage with sensible precision. */
+function formatRate(rate: number): string {
+  if (rate === 0) return '0%';
+  if (rate < 0.001) return '<0.1%';
+  return `${(rate * 100).toFixed(rate < 0.01 ? 2 : 1)}%`;
+}
+
+/**
+ * Sender-quality tone heuristics — calibrated to industry-standard thresholds.
+ *
+ *   Bounce:
+ *     ≥ 5%   ⇒ rust   — SES suspension review threshold
+ *     ≥ 2%   ⇒ mustard — domain reputation starts to slip
+ *     <  2%  ⇒ teal
+ *   Complaint:
+ *     ≥ 0.1% ⇒ rust   — Postmark / SES throttle threshold
+ *     ≥ 0.05% ⇒ mustard
+ *     < 0.05% ⇒ teal
+ *
+ * Thresholds intentionally less aggressive than naive "1% bounce is bad" —
+ * Postmark's published ceiling is ~10% before account review, SES escalates
+ * at 5%. Founders shouldn't see "At risk" until they're actually at risk.
+ */
+function bounceTone(rate: number): MetricCardProps['tone'] {
+  if (rate >= 0.05) return 'rust';
+  if (rate >= 0.02) return 'mustard';
+  return 'teal';
+}
+
+function complaintTone(rate: number): MetricCardProps['tone'] {
+  if (rate >= 0.001) return 'rust';
+  if (rate >= 0.0005) return 'mustard';
+  return 'teal';
 }
 
 export function Analytics() {
@@ -123,6 +175,76 @@ export function Analytics() {
             value={safeNum(usage.repliesReceived).toLocaleString()}
           />
         </div>
+      )}
+
+      {/* Sender quality */}
+      {usage?.senderQuality && (
+        <section className="space-y-4">
+          <SectionHead
+            eyebrow="§ 04.2 — Sender quality"
+            heading={
+              <>
+                Inbox <em>reputation.</em>
+              </>
+            }
+            sub="Provider-level signals — values above the warning band put your domain at risk of throttling."
+          />
+          {(() => {
+            const sq = usage.senderQuality;
+            const totalSends = safeNum(usage.emailsSent);
+            // Below the sample-size threshold, individual bounces swing rates
+            // dramatically (1 bounce in 1 send = "100%"). Suppress the rate
+            // values + tone in that regime and surface a calibration note
+            // rather than alarming the founder during their first test sends.
+            const insufficient = totalSends < SENDER_QUALITY_MIN_SAMPLES;
+            const bRate = insufficient ? 'teal' : bounceTone(sq.bounceRate);
+            const cRate = insufficient ? 'teal' : complaintTone(sq.complaintRate);
+            const compositeTone =
+              insufficient || (bRate === 'teal' && cRate === 'teal')
+                ? 'teal'
+                : bRate === 'rust' || cRate === 'rust'
+                  ? 'rust'
+                  : 'mustard';
+            const compositeLabel = insufficient
+              ? 'Calibrating'
+              : compositeTone === 'rust'
+                ? 'At risk'
+                : compositeTone === 'mustard'
+                  ? 'Watch'
+                  : 'Healthy';
+            const samplesNote = insufficient
+              ? `Calibrating — needs ≥${SENDER_QUALITY_MIN_SAMPLES} sends to be meaningful`
+              : null;
+            return (
+              <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
+                <MetricCard
+                  label="Bounce rate"
+                  value={insufficient ? '—' : formatRate(sq.bounceRate)}
+                  sub={
+                    samplesNote ?? `${sq.bouncedCount} hard bounces · target < 2% · escalates at 5%`
+                  }
+                  tone={bRate}
+                />
+                <MetricCard
+                  label="Complaint rate"
+                  value={insufficient ? '—' : formatRate(sq.complaintRate)}
+                  sub={samplesNote ?? `${sq.complainedCount} spam reports · target < 0.05%`}
+                  tone={cRate}
+                />
+                <MetricCard
+                  label="Sender health"
+                  value={compositeLabel}
+                  sub={
+                    insufficient
+                      ? 'Composite scoring resumes after enough sends land'
+                      : 'Composite of bounce + complaint thresholds'
+                  }
+                  tone={compositeTone}
+                />
+              </div>
+            );
+          })()}
+        </section>
       )}
 
       {usage?.recomputedAt && (

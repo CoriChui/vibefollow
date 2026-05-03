@@ -23,6 +23,14 @@ export interface MonthlyUsage {
   draftsQueued: number;
   repliesReceived: number;
   recomputedAt: string | null;
+  /** Sender quality counts and rates, computed live by the backend on each call. */
+  senderQuality: {
+    bouncedCount: number;
+    complainedCount: number;
+    /** 0–1; multiply by 100 for %. */
+    bounceRate: number;
+    complaintRate: number;
+  };
 }
 
 interface ApiErrors {
