@@ -11,6 +11,7 @@ export const STANDARD_EVENT_NAMES = [
   'feature_used',
   'onboarding_step',
   'subscription_changed',
+  'subscription_cancelled',
   'payment_failed',
   'trial_expiring',
   'user_invited',

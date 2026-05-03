@@ -36,6 +36,15 @@ export interface DraftGenInput {
     key_actions_done: number;
     days_since_signup: number;
     recent_events?: RecentEvent[];
+    /**
+     * Plan denormalization — written by ingest when a `subscription_changed`
+     * event lands. Surfaced in the user prompt so Claude can reference plan
+     * tier and billing cycle without inferring from the event payload diff.
+     */
+    plan_name?: string | null;
+    plan_interval?: string | null;
+    /** Cents (e.g. 9900 = $99). Rendered in dollars in the prompt. */
+    plan_mrr?: number | null;
   };
   triggerRule: TriggerRule;
 }
@@ -94,6 +103,9 @@ export class ClaudeDraftService {
       rag_chunks: retrievedChunks,
       recent_events: input.trackedUser.recent_events,
       project_timezone: input.project.timezone,
+      plan_name: input.trackedUser.plan_name ?? null,
+      plan_interval: input.trackedUser.plan_interval ?? null,
+      plan_mrr: input.trackedUser.plan_mrr ?? null,
     });
 
     let rawResponse: Anthropic.Message;

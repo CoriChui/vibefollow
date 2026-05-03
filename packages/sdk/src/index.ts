@@ -75,27 +75,50 @@ export class UsersAPI {
     await this.parent.track(userId, STANDARD_EVENT_NAMES[3], properties);
   }
 
-  /** Emits `subscription_changed` */
+  /**
+   * Emits `subscription_changed`.
+   *
+   * `interval` is denormalized onto the user row by the backend so audience
+   * filters like "all yearly subscribers" can be answered without scanning
+   * event JSON. `mrr` should be in cents (e.g. 9900 = $99/mo).
+   */
   async subscriptionChanged(
     userId: string,
-    properties: { from?: string; to: string; mrr?: number },
+    properties: {
+      from?: string;
+      to: string;
+      interval?: 'monthly' | 'yearly' | 'lifetime';
+      mrr?: number;
+    },
   ): Promise<void> {
     await this.parent.track(userId, STANDARD_EVENT_NAMES[4], properties);
   }
 
+  /**
+   * Emits `subscription_cancelled` — flips the user to the `cancelled` lifecycle
+   * stage (active-but-departing). Distinct from `churned` (truly gone after
+   * grace period). Use when the founder has clicked Cancel but still has access.
+   */
+  async subscriptionCancelled(
+    userId: string,
+    properties?: { reason?: string; effectiveAt?: string },
+  ): Promise<void> {
+    await this.parent.track(userId, STANDARD_EVENT_NAMES[5], properties);
+  }
+
   /** Emits `payment_failed` */
   async paymentFailed(userId: string, properties?: { reason?: string }): Promise<void> {
-    await this.parent.track(userId, STANDARD_EVENT_NAMES[5], properties);
+    await this.parent.track(userId, STANDARD_EVENT_NAMES[6], properties);
   }
 
   /** Emits `trial_expiring` */
   async trialExpiring(userId: string, properties: { daysLeft: number }): Promise<void> {
-    await this.parent.track(userId, STANDARD_EVENT_NAMES[6], properties);
+    await this.parent.track(userId, STANDARD_EVENT_NAMES[7], properties);
   }
 
   /** Emits `user_invited` */
   async userInvited(userId: string, properties: { invitedEmail: string }): Promise<void> {
-    await this.parent.track(userId, STANDARD_EVENT_NAMES[7], properties);
+    await this.parent.track(userId, STANDARD_EVENT_NAMES[8], properties);
   }
 }
 
@@ -152,7 +175,7 @@ export class AIFollowups {
     eventName: string,
     properties?: Record<string, unknown>,
   ): Promise<void> {
-    const res = await this.fetchImpl(`${this.baseUrl}/v1/events`, {
+    const res = await this.fetchImpl(`${this.baseUrl}/api/v1/events`, {
       method: 'POST',
       headers: this.headers(),
       body: JSON.stringify({
@@ -169,7 +192,7 @@ export class AIFollowups {
    */
   async identify(userId: string, traits: IdentifyTraits): Promise<void> {
     const { email, name, plan, signupDate, company, role, ...rest } = traits;
-    const res = await this.fetchImpl(`${this.baseUrl}/v1/users`, {
+    const res = await this.fetchImpl(`${this.baseUrl}/api/v1/users`, {
       method: 'POST',
       headers: this.headers(),
       body: JSON.stringify({

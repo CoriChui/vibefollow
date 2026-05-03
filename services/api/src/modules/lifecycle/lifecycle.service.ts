@@ -41,6 +41,16 @@ export class LifecycleService {
   ): Promise<RecomputeResult> {
     const now = opts?.now ?? DateTime.utc();
 
+    // ── Per-user advisory lock ──────────────────────────────────────────────
+    // The IngestProcessor runs at concurrency: 10. Without a per-user lock,
+    // two events for the same trackedUser racing through recomputeForUser can
+    // both read the same lifecycleStage snapshot, both compute the next stage,
+    // and the second update silently overwrites the first — losing the effect
+    // of the earlier event. Postgres advisory locks scoped to the transaction
+    // serialize concurrent recomputes for the same user without blocking
+    // unrelated rows. Auto-released on commit/rollback.
+    await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtextextended(${trackedUserId}, 0))`;
+
     const user = await tx.trackedUser.findUnique({ where: { id: trackedUserId } });
     if (!user || user.projectId !== projectId) {
       throw new Error(`TrackedUser ${trackedUserId} not found for project ${projectId}`);
@@ -103,6 +113,10 @@ export class LifecycleService {
     const activationThreshold = env.LIFECYCLE_ACTIVATION_THRESHOLD;
 
     // State machine — forward monotonic with at_risk → activated reverse edge.
+    // The subscription/billing transitions (trial, past_due, cancelled) are
+    // layered on AFTER the engagement-score computation below — that ordering
+    // keeps the existing test mocks (all-time → 30d-rolling) unchanged and
+    // groups the new third event query with its consumers.
     let nextStage: LifecycleStageType = user.lifecycleStage;
     if (nextStage === 'signed_up') nextStage = 'onboarding';
     if (nextStage === 'onboarding' && keyActionsDone.length >= activationThreshold)
@@ -129,6 +143,98 @@ export class LifecycleService {
       return sum + matched * ka.weight;
     }, 0);
     const engagementScore = Math.min(baseScore + weightedScore, ENGAGEMENT_SCORE_MAX);
+
+    // ── Subscription/billing transitions (third query) ─────────────────────
+    // Layered on top of the event-count-driven state machine above. We need
+    // most-recent timestamps for trial_started, subscription_changed,
+    // subscription_cancelled, and payment_failed so cause/effect ordering
+    // holds (e.g. past_due → activated when a successful subscription_changed
+    // lands AFTER a payment_failed).
+    const subscriptionEventTimestamps = await tx.event.groupBy({
+      by: ['name'],
+      where: {
+        trackedUserId,
+        name: {
+          in: ['trial_started', 'subscription_changed', 'subscription_cancelled', 'payment_failed'],
+        },
+      },
+      _max: { occurredAt: true },
+    });
+    const lastEventAtByName = new Map<string, Date>(
+      subscriptionEventTimestamps
+        .filter((row) => row._max.occurredAt !== null)
+        .map((row) => [row.name, row._max.occurredAt as Date]),
+    );
+    const trialStartedAt = lastEventAtByName.get('trial_started') ?? null;
+    const lastSubChange = lastEventAtByName.get('subscription_changed') ?? null;
+    const cancelledAt = lastEventAtByName.get('subscription_cancelled') ?? null;
+    const lastPaymentFailed = lastEventAtByName.get('payment_failed') ?? null;
+
+    // Trial — promote onboarding to trial when trial_started lands and the user
+    // hasn't already moved into a paid plan. (signed_up is unreachable here:
+    // the cascade above already advances it to onboarding.)
+    if (
+      nextStage === 'onboarding' &&
+      trialStartedAt !== null &&
+      (lastSubChange === null || lastSubChange < trialStartedAt)
+    ) {
+      nextStage = 'trial';
+    }
+
+    // Trial → activated when a subscription_changed event lands after trial_started.
+    if (
+      nextStage === 'trial' &&
+      lastSubChange !== null &&
+      (trialStartedAt === null || lastSubChange > trialStartedAt)
+    ) {
+      nextStage = 'activated';
+    }
+
+    // Past due — payment_failed more recent than the last successful subscription_changed.
+    // Applies to active-revenue states (trial/activated/converted/at_risk) and idempotently
+    // re-confirms past_due if it's the current state.
+    if (
+      lastPaymentFailed !== null &&
+      (lastSubChange === null || lastPaymentFailed > lastSubChange) &&
+      ['trial', 'activated', 'converted', 'at_risk', 'past_due'].includes(nextStage)
+    ) {
+      nextStage = 'past_due';
+    }
+
+    // Recover from past_due — successful subscription_changed lands after the failure.
+    // Restore the prior conversion designation if the user had ever satisfied
+    // conversion criteria; otherwise land in activated. Without this, a paying
+    // customer with a card decline gets silently demoted from converted →
+    // past_due → activated, losing analytics + trigger-rule eligibility tied to
+    // conversion status.
+    if (
+      nextStage === 'past_due' &&
+      lastSubChange !== null &&
+      lastPaymentFailed !== null &&
+      lastSubChange > lastPaymentFailed
+    ) {
+      nextStage = hasConversion ? 'converted' : 'activated';
+    }
+
+    // Cancelled — any subscription_cancelled event short-circuits everything
+    // except terminal states (already excluded above by the TERMINAL_STAGES guard).
+    if (cancelledAt !== null && (lastSubChange === null || lastSubChange < cancelledAt)) {
+      nextStage = 'cancelled';
+    }
+
+    // Cancelled → recovery — when the founder re-subscribes after cancelling
+    // (subscription_changed AFTER the cancellation timestamp), pull them out
+    // of cancelled. Same conversion-preservation rule as past_due recovery:
+    // re-subscribed users who previously converted go back to `converted`,
+    // not `activated`.
+    if (
+      nextStage === 'cancelled' &&
+      cancelledAt !== null &&
+      lastSubChange !== null &&
+      lastSubChange > cancelledAt
+    ) {
+      nextStage = hasConversion ? 'converted' : 'activated';
+    }
 
     const changed = nextStage !== user.lifecycleStage || engagementScore !== user.engagementScore;
     if (changed) {

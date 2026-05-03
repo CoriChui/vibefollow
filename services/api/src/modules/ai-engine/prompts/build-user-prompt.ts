@@ -23,6 +23,29 @@ export interface UserPromptContext {
   recent_events?: RecentEvent[];
   /** Project timezone for relative timestamps. Defaults to 'UTC'. */
   project_timezone?: string;
+  /** Plan denormalization — surfaced as a single line so Claude doesn't have to infer from events. */
+  plan_name?: string | null;
+  plan_interval?: string | null;
+  /** Cents. */
+  plan_mrr?: number | null;
+}
+
+/**
+ * Render the plan-info one-liner as a `Plan: …` row, or empty string when no
+ * plan info is set. Format: `Plan: pro · yearly · $99 ARR`. Falls back to just
+ * the parts that are set.
+ */
+function formatPlanLine(
+  ctx: Pick<UserPromptContext, 'plan_name' | 'plan_interval' | 'plan_mrr'>,
+): string {
+  const parts: string[] = [];
+  if (ctx.plan_name) parts.push(ctx.plan_name);
+  if (ctx.plan_interval) parts.push(ctx.plan_interval);
+  if (typeof ctx.plan_mrr === 'number' && ctx.plan_mrr > 0) {
+    const dollars = (ctx.plan_mrr / 100).toFixed(0);
+    parts.push(`$${dollars} MRR`);
+  }
+  return parts.length > 0 ? `\n- Plan: ${parts.join(' · ')}` : '';
 }
 
 /**
@@ -61,7 +84,7 @@ export function buildAssistantUserPrompt(ctx: UserPromptContext): string {
 - Days since signup: ${ctx.days_since_signup}
 - Key actions completed: ${ctx.key_actions_done}
 - User traits summary: ${ctx.trait_summary}
-- Triggering rule: ${ctx.trigger_rule}${recentActivityBlock}
+- Triggering rule: ${ctx.trigger_rule}${formatPlanLine(ctx)}${recentActivityBlock}
 
 ## Relevant knowledge base excerpts
 

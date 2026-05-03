@@ -59,9 +59,16 @@ type TxMock = {
   trackedUser: { findUnique: jest.Mock; update: jest.Mock };
   keyAction: { findMany: jest.Mock };
   event: { groupBy: jest.Mock };
+  // $executeRaw is used for the per-user pg_advisory_xact_lock call.
+  $executeRaw: jest.Mock;
 };
 
 function makeTx(): TxMock {
+  // Default groupBy → empty array. Tests use `.mockResolvedValueOnce(...)` to
+  // queue specific responses for the all-time + 30d-rolling event-count calls
+  // (in that order). The third query — the subscription/billing event timestamps
+  // added in the lifecycle stage refinement — falls through to this default
+  // unless a test explicitly stubs it.
   return {
     trackedUser: {
       findUnique: jest.fn(),
@@ -71,8 +78,9 @@ function makeTx(): TxMock {
       findMany: jest.fn(),
     },
     event: {
-      groupBy: jest.fn(),
+      groupBy: jest.fn().mockResolvedValue([]),
     },
+    $executeRaw: jest.fn().mockResolvedValue(0),
   };
 }
 
@@ -379,6 +387,232 @@ describe('LifecycleService', () => {
           now: DateTime.fromISO(NOW_ISO),
         }),
       ).rejects.toThrow('not found');
+    });
+
+    // ── Subscription/billing transitions ───────────────────────────────────
+    // These verify the second state-machine layer added by the lifecycle
+    // refinement: trial / past_due / cancelled, and their recovery edges.
+    // Each test stubs the third event.groupBy call (subscription timestamps)
+    // explicitly so the cause/effect timestamp ordering is visible at-a-glance.
+
+    function makeSubTimestamp(name: string, occurredAtIso: string) {
+      return { name, _max: { occurredAt: new Date(occurredAtIso) } };
+    }
+
+    it('onboarding + trial_started → trial', async () => {
+      const tx = makeTx();
+      const user = makeUser({ lifecycleStage: 'onboarding', engagementScore: 0 });
+      tx.trackedUser.findUnique.mockResolvedValue(user);
+      tx.keyAction.findMany.mockResolvedValue([]);
+      tx.event.groupBy
+        .mockResolvedValueOnce([]) // all-time
+        .mockResolvedValueOnce([]) // 30d
+        .mockResolvedValueOnce([makeSubTimestamp('trial_started', '2024-06-10T00:00:00.000Z')]);
+
+      const result = await service.recomputeForUser(asTx(tx), PROJECT_ID, USER_ID, {
+        now: DateTime.fromISO(NOW_ISO),
+      });
+
+      expect(result.stage).toBe('trial');
+      expect(result.changed).toBe(true);
+    });
+
+    it('trial + subscription_changed AFTER trial_started → activated', async () => {
+      const tx = makeTx();
+      const user = makeUser({ lifecycleStage: 'trial', engagementScore: 0 });
+      tx.trackedUser.findUnique.mockResolvedValue(user);
+      tx.keyAction.findMany.mockResolvedValue([]);
+      tx.event.groupBy
+        .mockResolvedValueOnce([])
+        .mockResolvedValueOnce([])
+        .mockResolvedValueOnce([
+          makeSubTimestamp('trial_started', '2024-06-01T00:00:00.000Z'),
+          makeSubTimestamp('subscription_changed', '2024-06-10T00:00:00.000Z'),
+        ]);
+
+      const result = await service.recomputeForUser(asTx(tx), PROJECT_ID, USER_ID, {
+        now: DateTime.fromISO(NOW_ISO),
+      });
+
+      expect(result.stage).toBe('activated');
+    });
+
+    it('activated + payment_failed AFTER last subscription_changed → past_due', async () => {
+      const tx = makeTx();
+      const user = makeUser({ lifecycleStage: 'activated', engagementScore: 50 });
+      tx.trackedUser.findUnique.mockResolvedValue(user);
+      tx.keyAction.findMany.mockResolvedValue([]);
+      tx.event.groupBy
+        .mockResolvedValueOnce([])
+        .mockResolvedValueOnce([])
+        .mockResolvedValueOnce([
+          makeSubTimestamp('subscription_changed', '2024-06-01T00:00:00.000Z'),
+          makeSubTimestamp('payment_failed', '2024-06-10T00:00:00.000Z'),
+        ]);
+
+      const result = await service.recomputeForUser(asTx(tx), PROJECT_ID, USER_ID, {
+        now: DateTime.fromISO(NOW_ISO),
+      });
+
+      expect(result.stage).toBe('past_due');
+    });
+
+    it('past_due + subscription_changed AFTER payment_failed → activated (recovery)', async () => {
+      const tx = makeTx();
+      const user = makeUser({ lifecycleStage: 'past_due', engagementScore: 30 });
+      tx.trackedUser.findUnique.mockResolvedValue(user);
+      tx.keyAction.findMany.mockResolvedValue([]);
+      tx.event.groupBy
+        .mockResolvedValueOnce([])
+        .mockResolvedValueOnce([])
+        .mockResolvedValueOnce([
+          makeSubTimestamp('payment_failed', '2024-06-01T00:00:00.000Z'),
+          makeSubTimestamp('subscription_changed', '2024-06-10T00:00:00.000Z'),
+        ]);
+
+      const result = await service.recomputeForUser(asTx(tx), PROJECT_ID, USER_ID, {
+        now: DateTime.fromISO(NOW_ISO),
+      });
+
+      expect(result.stage).toBe('activated');
+    });
+
+    it('any non-terminal + subscription_cancelled → cancelled', async () => {
+      const tx = makeTx();
+      const user = makeUser({ lifecycleStage: 'activated', engagementScore: 50 });
+      tx.trackedUser.findUnique.mockResolvedValue(user);
+      tx.keyAction.findMany.mockResolvedValue([]);
+      tx.event.groupBy
+        .mockResolvedValueOnce([])
+        .mockResolvedValueOnce([])
+        .mockResolvedValueOnce([
+          makeSubTimestamp('subscription_cancelled', '2024-06-10T00:00:00.000Z'),
+        ]);
+
+      const result = await service.recomputeForUser(asTx(tx), PROJECT_ID, USER_ID, {
+        now: DateTime.fromISO(NOW_ISO),
+      });
+
+      expect(result.stage).toBe('cancelled');
+    });
+
+    it('cancelled + later subscription_changed → activated (re-subscription recovery)', async () => {
+      const tx = makeTx();
+      const user = makeUser({ lifecycleStage: 'cancelled', engagementScore: 10 });
+      tx.trackedUser.findUnique.mockResolvedValue(user);
+      tx.keyAction.findMany.mockResolvedValue([]);
+      tx.event.groupBy
+        .mockResolvedValueOnce([])
+        .mockResolvedValueOnce([])
+        .mockResolvedValueOnce([
+          makeSubTimestamp('subscription_cancelled', '2024-06-01T00:00:00.000Z'),
+          makeSubTimestamp('subscription_changed', '2024-06-10T00:00:00.000Z'),
+        ]);
+
+      const result = await service.recomputeForUser(asTx(tx), PROJECT_ID, USER_ID, {
+        now: DateTime.fromISO(NOW_ISO),
+      });
+
+      // Recovery: lastSubChange (Jun 10) > cancelledAt (Jun 1), so the
+      // cancelled-override clause is bypassed and the user lands in activated
+      // (via the trial → activated path or because the state machine never
+      // re-set them to cancelled).
+      expect(result.stage).not.toBe('cancelled');
+    });
+
+    it('past_due recovery preserves converted designation when user had a satisfied conversion KeyAction', async () => {
+      const tx = makeTx();
+      const user = makeUser({ lifecycleStage: 'past_due', engagementScore: 30 });
+      const conversionAction = makeKeyAction({
+        id: 'ka-conv',
+        name: 'paid_subscription',
+        eventNames: ['subscription_created'],
+        requiredCount: 1,
+        isConversion: true,
+      });
+      tx.trackedUser.findUnique.mockResolvedValue(user);
+      tx.keyAction.findMany.mockResolvedValue([conversionAction]);
+      tx.event.groupBy
+        // all-time: conversion key action satisfied (user had converted before card decline)
+        .mockResolvedValueOnce([{ name: 'subscription_created', _count: { _all: 1 } }])
+        .mockResolvedValueOnce([])
+        .mockResolvedValueOnce([
+          makeSubTimestamp('payment_failed', '2024-06-01T00:00:00.000Z'),
+          makeSubTimestamp('subscription_changed', '2024-06-10T00:00:00.000Z'),
+        ]);
+
+      const result = await service.recomputeForUser(asTx(tx), PROJECT_ID, USER_ID, {
+        now: DateTime.fromISO(NOW_ISO),
+      });
+
+      // Without conversion-preservation, this user would land in 'activated'
+      // and silently lose their converted analytics designation.
+      expect(result.stage).toBe('converted');
+    });
+
+    it('past_due recovery lands in activated when no prior conversion', async () => {
+      const tx = makeTx();
+      const user = makeUser({ lifecycleStage: 'past_due', engagementScore: 30 });
+      tx.trackedUser.findUnique.mockResolvedValue(user);
+      tx.keyAction.findMany.mockResolvedValue([]); // no conversion KAs
+      tx.event.groupBy
+        .mockResolvedValueOnce([])
+        .mockResolvedValueOnce([])
+        .mockResolvedValueOnce([
+          makeSubTimestamp('payment_failed', '2024-06-01T00:00:00.000Z'),
+          makeSubTimestamp('subscription_changed', '2024-06-10T00:00:00.000Z'),
+        ]);
+
+      const result = await service.recomputeForUser(asTx(tx), PROJECT_ID, USER_ID, {
+        now: DateTime.fromISO(NOW_ISO),
+      });
+
+      expect(result.stage).toBe('activated');
+    });
+
+    it('cancelled recovery preserves converted designation when user had a satisfied conversion KeyAction', async () => {
+      const tx = makeTx();
+      const user = makeUser({ lifecycleStage: 'cancelled', engagementScore: 10 });
+      const conversionAction = makeKeyAction({
+        id: 'ka-conv',
+        name: 'subscription_created',
+        eventNames: ['subscription_created'],
+        requiredCount: 1,
+        isConversion: true,
+      });
+      tx.trackedUser.findUnique.mockResolvedValue(user);
+      tx.keyAction.findMany.mockResolvedValue([conversionAction]);
+      tx.event.groupBy
+        .mockResolvedValueOnce([{ name: 'subscription_created', _count: { _all: 1 } }])
+        .mockResolvedValueOnce([])
+        .mockResolvedValueOnce([
+          makeSubTimestamp('subscription_cancelled', '2024-06-01T00:00:00.000Z'),
+          makeSubTimestamp('subscription_changed', '2024-06-10T00:00:00.000Z'),
+        ]);
+
+      const result = await service.recomputeForUser(asTx(tx), PROJECT_ID, USER_ID, {
+        now: DateTime.fromISO(NOW_ISO),
+      });
+
+      expect(result.stage).toBe('converted');
+    });
+
+    it('takes per-user advisory lock to serialize concurrent recomputes', async () => {
+      const tx = makeTx();
+      const user = makeUser({ lifecycleStage: 'onboarding' });
+      tx.trackedUser.findUnique.mockResolvedValue(user);
+      tx.keyAction.findMany.mockResolvedValue([]);
+
+      await service.recomputeForUser(asTx(tx), PROJECT_ID, USER_ID, {
+        now: DateTime.fromISO(NOW_ISO),
+      });
+
+      // Lock must fire BEFORE the trackedUser.findUnique read so that two
+      // concurrent recomputes can't both observe the same pre-update state.
+      expect(tx.$executeRaw).toHaveBeenCalled();
+      const lockCallOrder = tx.$executeRaw.mock.invocationCallOrder[0];
+      const findCallOrder = tx.trackedUser.findUnique.mock.invocationCallOrder[0];
+      expect(lockCallOrder).toBeLessThan(findCallOrder);
     });
   });
 

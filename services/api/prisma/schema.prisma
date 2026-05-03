@@ -44,9 +44,12 @@ enum ApiKeyStatus {
 enum LifecycleStage {
   signed_up
   onboarding
+  trial
   activated
   converted
+  past_due
   at_risk
+  cancelled
   churned
   unsubscribed
 
@@ -131,6 +134,13 @@ model TrackedUser {
   createdAt        DateTime       @default(now()) @map("created_at") @db.Timestamptz
   updatedAt        DateTime       @updatedAt @map("updated_at") @db.Timestamptz
   lastEventAt      DateTime?      @map("last_event_at") @db.Timestamptz
+
+  // Plan denormalization — written by the subscription_changed event handler so
+  // queries like "all yearly subscribers" don't have to scan event JSON.
+  planName        String?   @map("plan_name")
+  planInterval    String?   @map("plan_interval") // 'monthly' | 'yearly' | 'lifetime'
+  planMrr         Int?      @map("plan_mrr")      // cents
+  planChangedAt   DateTime? @map("plan_changed_at") @db.Timestamptz
 
   negativelyRepliedAt DateTime? @map("negatively_replied_at") @db.Timestamptz
 

@@ -119,6 +119,45 @@ export class IngestProcessor extends WorkerHost {
           data: { lastEventAt: occurredAt },
         });
       }
+      // Plan denormalization — keeps the tracked_user row in sync with the
+      // user's current plan so audience filters, the LLM prompt, and dashboards
+      // can read plan info without scanning the events table.
+      //
+      // SNAPSHOT SEMANTICS: each `subscription_changed` payload is treated as
+      // the user's NEW full plan state, not a patch — fields not present in
+      // the payload are explicitly nulled. This matches Stripe webhook /
+      // Segment-style conventions and avoids the "downgrade to free" hazard
+      // where stale planInterval/planMrr would otherwise get fed into the LLM
+      // prompt and mislead Claude about a user who's no longer paying.
+      // `subscription_cancelled` clears all plan fields so audience filters
+      // like "all yearly subscribers" don't return cancelled users.
+      if (dto.name === 'subscription_changed' && dto.properties) {
+        const props = dto.properties;
+        const planUpdate: Prisma.TrackedUserUpdateInput = {
+          planName: typeof props.to === 'string' ? props.to : null,
+          planInterval:
+            typeof props.interval === 'string' &&
+            ['monthly', 'yearly', 'lifetime'].includes(props.interval)
+              ? props.interval
+              : null,
+          planMrr:
+            typeof props.mrr === 'number' && Number.isFinite(props.mrr)
+              ? Math.round(props.mrr)
+              : null,
+          planChangedAt: occurredAt,
+        };
+        await tx.trackedUser.update({ where: { id: user.id }, data: planUpdate });
+      } else if (dto.name === 'subscription_cancelled') {
+        await tx.trackedUser.update({
+          where: { id: user.id },
+          data: {
+            planName: null,
+            planInterval: null,
+            planMrr: null,
+            planChangedAt: occurredAt,
+          },
+        });
+      }
       // Recompute lifecycle stage + engagement score atomically with the event insert.
       // Lifecycle errors intentionally propagate to fail the transaction and allow BullMQ retry.
       await this.lifecycle.recomputeForUser(tx, projectId, user.id);

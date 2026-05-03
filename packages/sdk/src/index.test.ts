@@ -12,9 +12,7 @@ import { STANDARD_EVENT_NAMES } from '@ai-revenue-manager/shared';
 function makeOkFetch(status = 202): typeof fetch {
   return vi
     .fn()
-    .mockResolvedValue(
-      new Response(JSON.stringify({ data: { accepted: true } }), { status }),
-    ) as unknown as typeof fetch;
+    .mockResolvedValue(new Response(JSON.stringify({ data: { accepted: true } }), { status }));
 }
 
 function makeErrorFetch(status: number, body: unknown): typeof fetch {
@@ -22,9 +20,7 @@ function makeErrorFetch(status: number, body: unknown): typeof fetch {
   // Response object — the body stream is consumed on the first res.json() call.
   return vi
     .fn()
-    .mockImplementation(() =>
-      Promise.resolve(new Response(JSON.stringify(body), { status })),
-    ) as unknown as typeof fetch;
+    .mockImplementation(() => Promise.resolve(new Response(JSON.stringify(body), { status })));
 }
 
 function parsedBody(fetchMock: ReturnType<typeof vi.fn>): Record<string, unknown> {
@@ -47,7 +43,7 @@ describe('AIFollowups SDK', () => {
     arm = new AIFollowups({
       apiKey: 'test_key_123',
       baseUrl: 'https://api.example.com',
-      fetchImpl: fetchMock as unknown as typeof fetch,
+      fetchImpl: fetchMock,
     });
   });
 
@@ -78,27 +74,40 @@ describe('AIFollowups SDK', () => {
   });
 
   it('users.subscriptionChanged emits subscription_changed', async () => {
-    await arm.users.subscriptionChanged('u_1', { from: 'trial', to: 'pro', mrr: 99 });
+    await arm.users.subscriptionChanged('u_1', {
+      from: 'trial',
+      to: 'pro',
+      interval: 'yearly',
+      mrr: 9900,
+    });
     expect(parsedBody(fetchMock).name).toBe(STANDARD_EVENT_NAMES[4]);
     expect(STANDARD_EVENT_NAMES[4]).toBe('subscription_changed');
+    const props = parsedBody(fetchMock).properties as Record<string, unknown>;
+    expect(props.interval).toBe('yearly');
+  });
+
+  it('users.subscriptionCancelled emits subscription_cancelled', async () => {
+    await arm.users.subscriptionCancelled('u_1', { reason: 'too expensive' });
+    expect(parsedBody(fetchMock).name).toBe(STANDARD_EVENT_NAMES[5]);
+    expect(STANDARD_EVENT_NAMES[5]).toBe('subscription_cancelled');
   });
 
   it('users.paymentFailed emits payment_failed', async () => {
     await arm.users.paymentFailed('u_1', { reason: 'card_declined' });
-    expect(parsedBody(fetchMock).name).toBe(STANDARD_EVENT_NAMES[5]);
-    expect(STANDARD_EVENT_NAMES[5]).toBe('payment_failed');
+    expect(parsedBody(fetchMock).name).toBe(STANDARD_EVENT_NAMES[6]);
+    expect(STANDARD_EVENT_NAMES[6]).toBe('payment_failed');
   });
 
   it('users.trialExpiring emits trial_expiring', async () => {
     await arm.users.trialExpiring('u_1', { daysLeft: 3 });
-    expect(parsedBody(fetchMock).name).toBe(STANDARD_EVENT_NAMES[6]);
-    expect(STANDARD_EVENT_NAMES[6]).toBe('trial_expiring');
+    expect(parsedBody(fetchMock).name).toBe(STANDARD_EVENT_NAMES[7]);
+    expect(STANDARD_EVENT_NAMES[7]).toBe('trial_expiring');
   });
 
   it('users.userInvited emits user_invited', async () => {
     await arm.users.userInvited('u_1', { invitedEmail: 'peer@example.com' });
-    expect(parsedBody(fetchMock).name).toBe(STANDARD_EVENT_NAMES[7]);
-    expect(STANDARD_EVENT_NAMES[7]).toBe('user_invited');
+    expect(parsedBody(fetchMock).name).toBe(STANDARD_EVENT_NAMES[8]);
+    expect(STANDARD_EVENT_NAMES[8]).toBe('user_invited');
   });
 
   // ── Generic track ────────────────────────────────────────────────────────────
@@ -119,9 +128,9 @@ describe('AIFollowups SDK', () => {
     expect(body.properties).toEqual({ foo: 'bar' });
   });
 
-  it('track() posts to /v1/events with correct Authorization header', async () => {
+  it('track() posts to /api/v1/events with correct Authorization header', async () => {
     await arm.track('u_1', 'some_event');
-    expect(calledUrl(fetchMock)).toBe('https://api.example.com/v1/events');
+    expect(calledUrl(fetchMock)).toBe('https://api.example.com/api/v1/events');
     const call = (fetchMock.mock.calls[0] as [string, RequestInit])[1];
     expect((call.headers as Record<string, string>)['Authorization']).toBe('Bearer test_key_123');
   });
@@ -135,7 +144,7 @@ describe('AIFollowups SDK', () => {
     arm = new AIFollowups({
       apiKey: 'k',
       baseUrl: 'https://api.example.com',
-      fetchImpl: fetchMock as unknown as typeof fetch,
+      fetchImpl: fetchMock,
     });
 
     await expect(arm.track('u_1', 'bad_event')).rejects.toThrow(AIFollowupsError);
@@ -147,11 +156,11 @@ describe('AIFollowups SDK', () => {
       .fn()
       .mockImplementation(() =>
         Promise.resolve(new Response('Internal Server Error', { status: 500 })),
-      ) as ReturnType<typeof vi.fn>;
+      );
     arm = new AIFollowups({
       apiKey: 'k',
       baseUrl: 'https://api.example.com',
-      fetchImpl: fetchMock as unknown as typeof fetch,
+      fetchImpl: fetchMock,
     });
 
     await expect(arm.track('u_1', 'event')).rejects.toThrow('HTTP 500');
@@ -159,9 +168,9 @@ describe('AIFollowups SDK', () => {
 
   // ── identify ─────────────────────────────────────────────────────────────────
 
-  it('identify() posts to /v1/users with user id and traits', async () => {
+  it('identify() posts to /api/v1/users with user id and traits', async () => {
     await arm.identify('u_1', { email: 'founder@example.com', plan: 'pro' });
-    expect(calledUrl(fetchMock)).toBe('https://api.example.com/v1/users');
+    expect(calledUrl(fetchMock)).toBe('https://api.example.com/api/v1/users');
     const body = parsedBody(fetchMock);
     expect(body.external_user_id).toBe('u_1');
     expect((body.traits as Record<string, unknown>).plan).toBe('pro');

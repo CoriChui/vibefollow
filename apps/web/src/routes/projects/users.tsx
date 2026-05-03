@@ -13,9 +13,12 @@ const PAGE_SIZE = 20;
 const ALL_STAGES: LifecycleStage[] = [
   'signed_up',
   'onboarding',
+  'trial',
   'activated',
   'converted',
+  'past_due',
   'at_risk',
+  'cancelled',
   'churned',
   'unsubscribed',
 ];
@@ -24,11 +27,14 @@ function stagePillVariant(stage: LifecycleStage): 'pending' | 'approved' | 'sent
   switch (stage) {
     case 'signed_up':
     case 'onboarding':
+    case 'trial':
       return 'pending';
     case 'activated':
     case 'converted':
       return 'approved';
+    case 'past_due':
     case 'at_risk':
+    case 'cancelled':
     case 'churned':
       return 'sent';
     case 'unsubscribed':

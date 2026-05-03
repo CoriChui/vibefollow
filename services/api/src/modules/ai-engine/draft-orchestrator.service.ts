@@ -87,11 +87,15 @@ export class DraftOrchestrator implements DraftOrchestratorContract {
         where: { id: trackedUserId },
         select: {
           id: true,
+          email: true,
           lifecycleStage: true,
           traits: true,
           lastEventAt: true,
           manuallyDisabled: true,
           negativelyRepliedAt: true,
+          planName: true,
+          planInterval: true,
+          planMrr: true,
         },
       }),
       this.prisma.project.findUniqueOrThrow({
@@ -113,6 +117,8 @@ export class DraftOrchestrator implements DraftOrchestratorContract {
     // ── Step 2: Re-run DoNotSendGate (defensive) ─────────────────────────────
     const snapshot: TrackedUserSnapshot = {
       id: trackedUser.id,
+      projectId,
+      email: trackedUser.email,
       lifecycleStage: trackedUser.lifecycleStage,
       traits: trackedUser.traits as Record<string, unknown>,
       lastEventAt: trackedUser.lastEventAt,
@@ -166,6 +172,9 @@ export class DraftOrchestrator implements DraftOrchestratorContract {
             typeof traits['key_actions_done'] === 'number' ? traits['key_actions_done'] : 0,
           days_since_signup: daysSinceSignup,
           recent_events: recentEvents,
+          plan_name: trackedUser.planName,
+          plan_interval: trackedUser.planInterval,
+          plan_mrr: trackedUser.planMrr,
         },
         triggerRule: triggerRule as TriggerRule,
       });
