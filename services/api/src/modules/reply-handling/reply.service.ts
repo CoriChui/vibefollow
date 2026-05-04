@@ -14,7 +14,7 @@ import { Reply } from '@prisma/client';
 import { PrismaService } from '../../database/prisma.service.js';
 import { EmailSendLogRepository } from '../email-sending/hallucination-log/email-send-log.repository.js';
 import type { PostmarkInboundPayload } from './dto/postmark-inbound.dto.js';
-import { ToneAnalyserService } from './tone-analyser.service.js';
+import { ReplyCopilotAnalyserService } from './reply-copilot-analyser.service.js';
 
 export type PersistReplyResult =
   | { skipped: true; reason: 'no_project_match' | 'no_tracked_user' }
@@ -27,7 +27,7 @@ export class ReplyService {
   constructor(
     private readonly prisma: PrismaService,
     private readonly emailSendLogRepository: EmailSendLogRepository,
-    private readonly toneAnalyser: ToneAnalyserService,
+    private readonly replyCopilotAnalyser: ReplyCopilotAnalyserService,
   ) {}
 
   /**
@@ -105,11 +105,11 @@ export class ReplyService {
       `ReplyService.persistReply: persisted Reply id=${reply.id} draftId=${draftId ?? 'n/a'} projectId=${projectId}`,
     );
 
-    // Fire tone analysis asynchronously — fire-and-forget so the webhook returns 200 immediately.
-    void this.toneAnalyser.analyse(reply.id).catch((err: unknown) => {
+    // Fire copilot analysis asynchronously — fire-and-forget so the webhook returns 200 immediately.
+    void this.replyCopilotAnalyser.analyse(reply.id).catch((err: unknown) => {
       this.logger.warn(
         { replyId: reply.id, err },
-        'ReplyService: tone analysis fire-and-forget rejected unexpectedly',
+        'ReplyService: copilot analysis fire-and-forget rejected unexpectedly',
       );
     });
 

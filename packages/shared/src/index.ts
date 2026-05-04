@@ -1,5 +1,6 @@
 export * from './schemas/env.js';
 export * from './schemas/llm-draft.js';
+export * from './schemas/reply-copilot.js';
 export * from './schemas/tone-classification.js';
 export * from './lifecycle.js';
 export * from './types/lifecycle.js';

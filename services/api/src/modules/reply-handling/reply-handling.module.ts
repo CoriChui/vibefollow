@@ -5,7 +5,8 @@
  *  - InboundWebhookController: POST /api/webhooks/inbound — Basic-auth protected,
  *    receives Postmark Inbound webhook payloads.
  *  - ReplyService: persists Reply rows and threads them to originating Drafts.
- *  - ToneAnalyserService: classifies Reply tone via Claude and updates TrackedUser on negative.
+ *  - ReplyCopilotAnalyserService: single-call classify+extract+draft+auto-suppression (feature 10).
+ *  - ToneAnalyserService: kept for deprecation path; no longer called by ReplyService.
  *  - ToneAnthropicProvider: module-local Anthropic client (avoids cross-module coupling with ai-engine).
  *
  * Imports:
@@ -23,6 +24,7 @@ import { InboundWebhookController } from './inbound-webhook.controller.js';
 import { ReplyService } from './reply.service.js';
 import { RepliesController } from './replies.controller.js';
 import { RepliesService } from './replies.service.js';
+import { ReplyCopilotAnalyserService } from './reply-copilot-analyser.service.js';
 import { ToneAnalyserService } from './tone-analyser.service.js';
 import { ToneAnthropicProvider } from './tone-anthropic.provider.js';
 
@@ -33,9 +35,10 @@ import { ToneAnthropicProvider } from './tone-anthropic.provider.js';
     ReplyService,
     RepliesService,
     EmailSendLogRepository,
+    ReplyCopilotAnalyserService,
     ToneAnalyserService,
     ToneAnthropicProvider,
   ],
-  exports: [ReplyService],
+  exports: [ReplyService, ReplyCopilotAnalyserService],
 })
 export class ReplyHandlingModule {}
