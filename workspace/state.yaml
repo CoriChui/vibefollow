@@ -1,7 +1,7 @@
-updated_at: '2026-05-04T04:30:00Z'
+updated_at: '2026-05-04T04:35:00Z'
 focus:
   release: '2026-05-03-agentic-control-plane'
-  feature: 03-chat-mvp-readonly
+  feature: null
 releases:
   - id: '2026-04-24-foundations'
     slug: 'foundations'
@@ -31,10 +31,10 @@ releases:
       locked: false
     progress:
       features_total: 11
-      features_completed: 2
-      percentage: 18.181818181818183
+      features_completed: 3
+      percentage: 27.27272727272727
 session:
   run_active: true
   run_started_at: "2026-05-04T03:08:00Z"
-  last_action: 'Hook gate passed for 03-chat-mvp-readonly. Verifying.'
-  resume: 'Verifying 03-chat-mvp-readonly.'
+  last_action: 'Feature 03-chat-mvp-readonly completed and merged. 3/11 done. Continuing /release run with feature 04.'
+  resume: 'Continuing release run. Next: 04-mcp-stdio-mvp.'
