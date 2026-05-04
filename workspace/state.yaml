@@ -1,7 +1,7 @@
-updated_at: '2026-05-04T02:53:00Z'
+updated_at: '2026-05-04T03:00:00Z'
 focus:
   release: '2026-05-03-agentic-control-plane'
-  feature: 02-shared-tool-registry
+  feature: null
 releases:
   - id: '2026-04-24-foundations'
     slug: 'foundations'
@@ -31,10 +31,10 @@ releases:
       locked: false
     progress:
       features_total: 11
-      features_completed: 1
-      percentage: 9.090909090909092
+      features_completed: 2
+      percentage: 18.181818181818183
 session:
   run_active: false
   run_started_at: null
-  last_action: 'Hook gate passed for 02-shared-tool-registry. Phase 5 (verify) starting.'
-  resume: 'Verifying 02-shared-tool-registry success criteria.'
+  last_action: 'Feature 02-shared-tool-registry completed and merged. 2/11 done.'
+  resume: 'Starting feature 03-chat-mvp-readonly next.'
