@@ -3,8 +3,8 @@ name: brand-profile-capture
 title: 'Brand profile capture — extract design DNA from the landing page'
 release: '2026-05-03-agentic-control-plane'
 created_at: 2026-05-03T18:00:00Z
-updated_at: '2026-05-04T13:55:00Z'
-status: in_progress
+updated_at: '2026-05-04T14:35:00Z'
+status: verifying
 started_at: '2026-05-04T12:59:19Z'
 completed_at: null
 bypass_reason: null
@@ -23,10 +23,12 @@ test_commands:
   - 'pnpm --filter ./services/api test'
 tasks:
   total: 4
-  completed: 2
+  completed: 4
   completed_ids:
     - 'brand-profile-module-and-dom-extract@b5d223203473f04e91b6a412fc19d0842133fa58'
     - 'vision-and-voice-passes-and-orchestrator@84aca3ce416ce0535ddb6a54739e897b46e178b1'
+    - 'backfill-and-onboarding-hook@a27e933aecea4090c6aa91dfb5c3fc5be3529830'
+    - 'settings-page-brand-profile-section@485caa2'
   current: null
 goal: |
   Capture the visual + voice DNA of the founder's landing page into a `BrandProfile`
