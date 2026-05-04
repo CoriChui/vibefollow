@@ -9,5 +9,6 @@ import { TrackedUsersService } from './tracked-users.service.js';
   imports: [PrismaModule, ProjectsModule, LifecycleModule],
   controllers: [TrackedUsersController],
   providers: [TrackedUsersService],
+  exports: [TrackedUsersService],
 })
 export class TrackedUsersModule {}

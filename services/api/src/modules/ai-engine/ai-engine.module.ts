@@ -66,6 +66,6 @@ import { AI_ENGINE_DRAFT_ORCHESTRATOR } from './trigger-engine/trigger-engine.co
       useExisting: DraftOrchestrator,
     },
   ],
-  exports: [DraftOrchestrator, ClaudeDraftService, AnthropicProvider],
+  exports: [DraftOrchestrator, ClaudeDraftService, AnthropicProvider, EmbeddingAdapter],
 })
 export class AiEngineModule {}
