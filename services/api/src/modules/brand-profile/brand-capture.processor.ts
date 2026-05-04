@@ -13,15 +13,9 @@ import { Processor, WorkerHost, InjectQueue } from '@nestjs/bullmq';
 import { Job, Queue } from 'bullmq';
 import { QueueName } from '../../queues/queue-names.js';
 import { BrandProfileService } from './brand-profile.service.js';
+import { BRAND_CAPTURE_JOB_NAME, type BrandCaptureJobPayload } from './brand-capture.types.js';
 
-export const BRAND_CAPTURE_JOB_NAME = 'brand-capture';
-
-export interface BrandCaptureJobPayload {
-  projectId: string;
-  url: string;
-  triggeredBy: 'auto' | 'manual' | 'chat';
-  founderId: string;
-}
+export { BRAND_CAPTURE_JOB_NAME, type BrandCaptureJobPayload };
 
 @Processor(QueueName.BrandCapture, { concurrency: 2 })
 export class BrandCaptureProcessor extends WorkerHost {

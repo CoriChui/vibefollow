@@ -25,7 +25,7 @@ import { extractDomTokens } from './dom-extractor.js';
 import { runVisionPass } from './vision-pass.js';
 import { runVoicePass } from './voice-pass.js';
 import { CostTracker, BrandCaptureBudgetExceeded } from './cost-tracker.js';
-import { BRAND_CAPTURE_JOB_NAME, type BrandCaptureJobPayload } from './brand-capture.processor.js';
+import { BRAND_CAPTURE_JOB_NAME, type BrandCaptureJobPayload } from './brand-capture.types.js';
 
 // ── Constants ──────────────────────────────────────────────────────────────────
 
