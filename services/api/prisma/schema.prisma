@@ -851,6 +851,7 @@ model TriggerRuleConfig {
   id            String          @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
   projectId         String          @map("project_id") @db.Uuid
   kind              TriggerRuleKind
+  name              String          @default("") @db.VarChar(120)
   enabled           Boolean         @default(true)
   priority          Int
   predicateJson     Json            @default("{}") @map("predicate_json") @db.JsonB

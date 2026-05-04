@@ -11,7 +11,6 @@
  */
 
 import { Prisma } from '@prisma/client';
-import { PrismaService } from '../../../../database/prisma.service.js';
 import { compilePredicate } from '../../../trigger-rules/dsl/compile-predicate.js';
 import type { StandardMatcherCtx, RuleMatch } from './index.js';
 
@@ -21,7 +20,7 @@ export async function customSegmentMatcher(ctx: StandardMatcherCtx): Promise<Rul
   // compilePredicate always returns `{ AND: [...] }` at the top level.
   const compiledAnd = (compiled.where as { AND: Prisma.TrackedUserWhereInput[] }).AND;
 
-  const users = await (ctx.prisma as PrismaService).trackedUser.findMany({
+  const users = await ctx.prisma.trackedUser.findMany({
     where: {
       projectId: ctx.projectId,
       AND: compiledAnd,

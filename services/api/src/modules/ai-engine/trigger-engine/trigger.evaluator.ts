@@ -131,7 +131,7 @@ export class TriggerEvaluator {
         matchedUserIds.add(trackedUserId);
         survivors.push({
           trackedUserId,
-          rule: kind as TriggerRule,
+          rule: kind,
           ...(config.templateId != null ? { templateId: config.templateId } : {}),
         });
       }

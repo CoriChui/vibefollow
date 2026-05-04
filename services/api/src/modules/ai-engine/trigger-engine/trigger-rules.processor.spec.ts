@@ -182,15 +182,15 @@ describe('TriggerRulesProcessor', () => {
 
     it('omits templateId from DraftOrchestrator.run when survivor has no templateId', async () => {
       prisma.project.findMany.mockResolvedValue([{ id: 'project-1' }]);
-      evaluator.evaluateProject.mockResolvedValue([
-        { trackedUserId: 'user-1', rule: 'welcome' },
-      ]);
+      evaluator.evaluateProject.mockResolvedValue([{ trackedUserId: 'user-1', rule: 'welcome' }]);
       (orchestrator.run as jest.Mock).mockResolvedValue({ action: 'persisted' });
 
       await processor.process(makeJob('trigger-rules-hourly'));
 
       expect(orchestrator.run).toHaveBeenCalledTimes(1);
-      const callArg = (orchestrator.run as jest.Mock).mock.calls[0][0] as Record<string, unknown>;
+      const runMock = orchestrator.run as jest.Mock;
+      const firstCall = runMock.mock.calls[0] as unknown[];
+      const callArg = firstCall[0] as Record<string, unknown>;
       expect(callArg.templateId).toBeUndefined();
     });
   });

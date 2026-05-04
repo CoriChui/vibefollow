@@ -122,7 +122,7 @@ export function compilePredicate(input: unknown): CompileResult {
         // Model the OR manually.
         ands.push({
           OR: val.in.map((v) => ({
-            traits: { path: [key], equals: v as Prisma.InputJsonValue },
+            traits: { path: [key], equals: v },
           })),
         });
       }

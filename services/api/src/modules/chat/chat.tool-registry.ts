@@ -1,8 +1,8 @@
 /**
- * ChatToolRegistry — registers all 18 chat tools (5 read + 13 write) at module init.
+ * ChatToolRegistry — registers all 22 chat tools (5 read + 17 write) at module init.
  * Read tools: af_get_metrics, af_get_user_profile, af_list_users, af_search_kb,
  *             af_propose_template_patch (non-destructive preview).
- * Write tools: 13 destructive tools requiring confirmation.
+ * Write tools: 17 destructive tools requiring confirmation.
  *
  * Creates a local ToolRegistry instance and registers the tools.
  * The orchestrator calls registry.execute() to dispatch tool calls.
@@ -28,6 +28,10 @@ import { afRevokeApiKeyTool } from './tools/af-revoke-api-key.tool.js';
 import { afSearchKbTool } from './tools/af-search-kb.tool.js';
 import { afSendTestEmailTool } from './tools/af-send-test-email.tool.js';
 import { afSkipDraftTool } from './tools/af-skip-draft.tool.js';
+import { afCloneTriggerRuleTool } from './tools/af-clone-trigger-rule.tool.js';
+import { afComposeTriggerRuleTool } from './tools/af-compose-trigger-rule.tool.js';
+import { afDeleteTriggerRuleTool } from './tools/af-delete-trigger-rule.tool.js';
+import { afToggleTriggerRuleTool } from './tools/af-toggle-trigger-rule.tool.js';
 
 @Injectable()
 export class ChatToolRegistry implements OnModuleInit {
@@ -55,7 +59,12 @@ export class ChatToolRegistry implements OnModuleInit {
     this.registry.register(afRevokeApiKeyTool);
     this.registry.register(afSendTestEmailTool);
     this.registry.register(afSkipDraftTool);
-    this.logger.log('Chat tool registry initialized with 18 tools (5 read + 13 write)');
+    // 4 trigger-rule write tools
+    this.registry.register(afCloneTriggerRuleTool);
+    this.registry.register(afComposeTriggerRuleTool);
+    this.registry.register(afDeleteTriggerRuleTool);
+    this.registry.register(afToggleTriggerRuleTool);
+    this.logger.log('Chat tool registry initialized with 22 tools (5 read + 17 write)');
   }
 
   async execute<O>(

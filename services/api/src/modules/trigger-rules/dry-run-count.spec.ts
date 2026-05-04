@@ -66,7 +66,7 @@ describe('DryRunCountService', () => {
 
     const promise = service.dryRunCount('project-1', VALID_DSL);
     // Let the resolved promise propagate before advancing timers.
-    jest.runAllTimersAsync();
+    void jest.runAllTimersAsync();
 
     const result = await promise;
     expect(result.audienceSize).toBe(42);
@@ -79,7 +79,7 @@ describe('DryRunCountService', () => {
     const service = new DryRunCountService(prisma as never);
 
     const promise = service.dryRunCount('project-1', VALID_DSL);
-    jest.runAllTimersAsync();
+    void jest.runAllTimersAsync();
 
     const result = await promise;
     expect(result.audienceSize).toBe(1000);
@@ -91,7 +91,7 @@ describe('DryRunCountService', () => {
     const service = new DryRunCountService(prisma as never);
 
     const promise = service.dryRunCount('project-1', VALID_DSL);
-    jest.runAllTimersAsync();
+    void jest.runAllTimersAsync();
 
     const result = await promise;
     expect(result.audienceSize).toBe(1000);
@@ -138,10 +138,12 @@ describe('DryRunCountService', () => {
     const service = new DryRunCountService(prisma as never);
 
     const promise = service.dryRunCount('project-abc', VALID_DSL);
-    jest.runAllTimersAsync();
+    void jest.runAllTimersAsync();
     await promise;
 
-    const callArg = (prisma.trackedUser.findMany as jest.Mock).mock.calls[0][0] as {
+    const findManyMock = prisma.trackedUser.findMany;
+    // eslint-disable-next-line @typescript-eslint/no-unsafe-member-access
+    const callArg = findManyMock.mock.calls[0]![0] as {
       where: { projectId: string };
       take: number;
     };
@@ -154,7 +156,7 @@ describe('DryRunCountService', () => {
     const service = new DryRunCountService(prisma as never);
 
     const promise = service.dryRunCount('project-1', VALID_DSL);
-    jest.runAllTimersAsync();
+    void jest.runAllTimersAsync();
 
     const result = await promise;
     expect(result.audienceSize).toBe(0);
