@@ -2,7 +2,7 @@ id: '2026-05-03-agentic-control-plane'
 slug: 'agentic-control-plane'
 title: 'Agentic control plane — chat, MCP, AI templates, and the schema to make them real'
 created_at: 2026-05-03T18:00:00Z
-updated_at: '2026-05-04T06:35:00Z'
+updated_at: '2026-05-04T08:05:00Z'
 goal: |
   Move the founder from "form-driven dashboard" to "ask the AI assistant" for every
   operation. Build the schema/control-plane primitives, the in-app chatbot, the MCP
@@ -56,7 +56,7 @@ intake:
   locked: false
 features:
   total: 11
-  completed: 4
+  completed: 5
   bypassed: 0
   list:
     - id: '01'
@@ -73,7 +73,7 @@ features:
       status: completed
     - id: '05'
       name: chat-write-tools
-      status: pending
+      status: completed
     - id: '06'
       name: brand-profile-capture
       status: pending

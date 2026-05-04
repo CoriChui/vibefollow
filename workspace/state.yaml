@@ -1,7 +1,7 @@
-updated_at: '2026-05-04T07:55:00Z'
+updated_at: '2026-05-04T08:05:00Z'
 focus:
   release: '2026-05-03-agentic-control-plane'
-  feature: 05-chat-write-tools
+  feature: null
 releases:
   - id: '2026-04-24-foundations'
     slug: 'foundations'
@@ -31,10 +31,10 @@ releases:
       locked: false
     progress:
       features_total: 11
-      features_completed: 4
-      percentage: 36.36363636363637
+      features_completed: 5
+      percentage: 45.45454545454545
 session:
   run_active: true
   run_started_at: "2026-05-04T03:08:00Z"
-  last_action: 'Hook gate passed for 05. Verifying.'
-  resume: 'Continuing release run. Next: 05-chat-write-tools.'
+  last_action: 'Feature 05 done. 5/11. Continuing with 06.'
+  resume: 'Continuing release run. Next: 06-brand-profile-capture.'
