@@ -1,7 +1,7 @@
-updated_at: '2026-05-04T06:30:00Z'
+updated_at: '2026-05-04T06:35:00Z'
 focus:
   release: '2026-05-03-agentic-control-plane'
-  feature: 04-mcp-stdio-mvp
+  feature: null
 releases:
   - id: '2026-04-24-foundations'
     slug: 'foundations'
@@ -31,10 +31,10 @@ releases:
       locked: false
     progress:
       features_total: 11
-      features_completed: 3
-      percentage: 27.27272727272727
+      features_completed: 4
+      percentage: 36.36363636363637
 session:
   run_active: true
   run_started_at: "2026-05-04T03:08:00Z"
-  last_action: 'Hook gate passed for 04. Verifying.'
-  resume: 'Planning 04-mcp-stdio-mvp. /release run in progress.'
+  last_action: 'Feature 04 completed and merged. 4/11 done. Continuing release run.'
+  resume: 'Continuing release run. Next: 05-chat-write-tools.'

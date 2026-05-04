@@ -3,10 +3,10 @@ name: mcp-stdio-mvp
 title: 'MCP server stdio MVP — Claude Desktop integration via npx @ai-followups/mcp'
 release: '2026-05-03-agentic-control-plane'
 created_at: 2026-05-03T18:00:00Z
-updated_at: "2026-05-04T06:30:00Z"
-status: verifying
+updated_at: "2026-05-04T06:35:00Z"
+status: completed
 started_at: "2026-05-04T04:38:00Z"
-completed_at: null
+completed_at: "2026-05-04T06:35:00Z"
 bypass_reason: null
 bypass_from_status: null
 run_failure_count: 0
