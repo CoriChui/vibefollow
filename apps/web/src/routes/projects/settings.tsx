@@ -31,6 +31,7 @@ import { ExtractionReview } from '@/components/knowledge-base/extraction-review'
 import type { ExtractionResult, CommitResult } from '@/lib/kb-upload-client';
 import { McpKeysSection } from '@/components/mcp-keys-section';
 import { ClaudeActivityTimeline } from '@/components/claude-activity-timeline';
+import { BrandProfileSection } from '@/components/brand-profile/brand-profile-section';
 
 // Mirror of EVENT_NAME_REGEX in services/api
 const EVENT_NAME_REGEX = /^[a-z][a-z0-9_]{1,79}$/;
@@ -792,6 +793,17 @@ export function Settings() {
 
         {/* Knowledge base */}
         {projectId && <KnowledgeBaseSection projectId={projectId} />}
+
+        {/* Brand profile */}
+        {projectId && (
+          <SettingsSection
+            eyebrow="Brand profile"
+            title="Brand profile"
+            description="Visual and voice DNA captured from your landing page. Re-scan to update, or edit fields manually."
+          >
+            <BrandProfileSection projectId={projectId} />
+          </SettingsSection>
+        )}
 
         {/* MCP keys */}
         {projectId && (

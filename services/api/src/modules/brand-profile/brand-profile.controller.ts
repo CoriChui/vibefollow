@@ -14,6 +14,7 @@ import {
   HttpCode,
   Param,
   ParseUUIDPipe,
+  Patch,
   Post,
 } from '@nestjs/common';
 import { CurrentFounder } from '../auth/decorators/current-founder.decorator.js';
@@ -21,6 +22,7 @@ import { FounderWithoutPassword } from '../auth/strategies/jwt.strategy.js';
 import { ProjectsService } from '../projects/projects.service.js';
 import { BrandProfileService } from './brand-profile.service.js';
 import { RecaptureDto } from './dto/recapture.dto.js';
+import { BrandProfileUpdateDto } from './dto/brand-profile.dto.js';
 
 @Controller('projects/:projectId/brand-profile')
 export class BrandProfileController {
@@ -62,6 +64,27 @@ export class BrandProfileController {
 
     const brandProfile = await this.brandProfileService.capture(projectId, url, {
       triggeredBy: 'manual',
+      founderId: founder.id,
+    });
+
+    return { data: brandProfile };
+  }
+
+  /**
+   * PATCH /api/projects/:projectId/brand-profile
+   *
+   * Creates a new BrandProfile version from a founder manual override.
+   * capturedVersion = active.capturedVersion + 1; capturedFromUrl = 'manual_edit'.
+   */
+  @Patch()
+  async manualUpdate(
+    @CurrentFounder() founder: FounderWithoutPassword,
+    @Param('projectId', new ParseUUIDPipe()) projectId: string,
+    @Body() dto: BrandProfileUpdateDto,
+  ) {
+    await this.projectsService.getOwned(founder.id, projectId);
+
+    const brandProfile = await this.brandProfileService.manualUpdate(projectId, dto, {
       founderId: founder.id,
     });
 

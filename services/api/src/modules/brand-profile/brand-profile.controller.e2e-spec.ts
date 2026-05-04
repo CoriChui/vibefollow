@@ -399,6 +399,7 @@ function makeMockBrandProfileService() {
     findActive: jest.fn(),
     listHistory: jest.fn(),
     backfillAll: jest.fn(),
+    manualUpdate: jest.fn(),
   };
 }
 
@@ -534,6 +535,82 @@ describe('BrandProfile (e2e)', () => {
         project.id,
         'https://example.com',
         expect.objectContaining({ triggeredBy: 'manual', founderId: founder.id }),
+      );
+    });
+  });
+
+  // ── PATCH brand-profile (manual override) ──────────────────────────────────
+
+  describe('PATCH /api/projects/:projectId/brand-profile', () => {
+    it('returns 401 without JWT', async () => {
+      const founder = seedFounder({ email: 'f@test.com' });
+      const project = seedProject({ founderId: founder.id, name: 'P', timezone: 'UTC' });
+      const server = app.getHttpServer() as Server;
+
+      await request(server)
+        .patch(`/api/projects/${project.id}/brand-profile`)
+        .send({ palette: { primary: '#FF5500' } })
+        .expect(401);
+    });
+
+    it('returns 404 when project belongs to a different founder', async () => {
+      const founderA = seedFounder({ email: 'a@test.com' });
+      const founderB = seedFounder({ email: 'b@test.com' });
+      const projectB = seedProject({ founderId: founderB.id, name: 'B', timezone: 'UTC' });
+
+      const tokenA = jwtService.sign({ sub: founderA.id });
+      const server = app.getHttpServer() as Server;
+
+      await request(server)
+        .patch(`/api/projects/${projectB.id}/brand-profile`)
+        .set('Authorization', `Bearer ${tokenA}`)
+        .send({ palette: { primary: '#FF5500' } })
+        .expect(404);
+    });
+
+    it('returns 400 when palette contains an invalid hex value', async () => {
+      const founder = seedFounder({ email: 'f@test.com' });
+      const project = seedProject({ founderId: founder.id, name: 'P', timezone: 'UTC' });
+
+      const token = jwtService.sign({ sub: founder.id });
+      const server = app.getHttpServer() as Server;
+
+      await request(server)
+        .patch(`/api/projects/${project.id}/brand-profile`)
+        .set('Authorization', `Bearer ${token}`)
+        .send({ palette: { primary: 'not-a-hex' } })
+        .expect(400);
+    });
+
+    it('returns new BrandProfile with capturedVersion = previous + 1 and capturedFromUrl = manual_edit', async () => {
+      const founder = seedFounder({ email: 'f@test.com' });
+      const project = seedProject({ founderId: founder.id, name: 'P', timezone: 'UTC' });
+      const bp = seedBrandProfile({
+        projectId: project.id,
+        capturedVersion: 3,
+        capturedFromUrl: 'manual_edit',
+      });
+
+      mockBrandProfileService.manualUpdate.mockResolvedValue(bp);
+
+      const token = jwtService.sign({ sub: founder.id });
+      const server = app.getHttpServer() as Server;
+
+      const res = await request(server)
+        .patch(`/api/projects/${project.id}/brand-profile`)
+        .set('Authorization', `Bearer ${token}`)
+        .send({ palette: { primary: '#FF5500' } })
+        .expect(200);
+
+      const body = res.body as {
+        data: { capturedVersion: number; capturedFromUrl: string };
+      };
+      expect(body.data.capturedVersion).toBe(3);
+      expect(body.data.capturedFromUrl).toBe('manual_edit');
+      expect(mockBrandProfileService.manualUpdate).toHaveBeenCalledWith(
+        project.id,
+        expect.objectContaining({ palette: { primary: '#FF5500' } }),
+        expect.objectContaining({ founderId: founder.id }),
       );
     });
   });

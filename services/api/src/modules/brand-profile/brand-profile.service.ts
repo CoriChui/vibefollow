@@ -10,7 +10,7 @@
  * findActive() returns the row with the highest capturedVersion.
  */
 
-import { BadRequestException, Injectable, Logger } from '@nestjs/common';
+import { BadRequestException, Injectable, Logger, NotFoundException } from '@nestjs/common';
 import { InjectQueue } from '@nestjs/bullmq';
 import { Queue } from 'bullmq';
 import { lookup } from 'dns/promises';
@@ -411,6 +411,110 @@ export class BrandProfileService {
 
     this.logger.log({ projectId, url }, 'first-activation brand capture enqueued');
     return true;
+  }
+
+  /**
+   * Creates a new BrandProfile version from a manual founder override.
+   * Always inserts a new row (capturedVersion + 1) rather than updating in place.
+   */
+  async manualUpdate(
+    projectId: string,
+    patch: {
+      palette?: { primary?: string; secondary?: string; accent?: string; neutral?: string };
+      typography?: { display?: string; body?: string; mono?: string };
+      voiceTokens?: { tone?: string[]; voiceSamples?: string[] };
+      vibe?: 'minimal' | 'branded_card' | 'editorial' | 'plain';
+      imageHints?: { hero?: 'photo' | 'illustration' | 'abstract' };
+    },
+    meta: { founderId: string },
+  ): Promise<BrandProfile> {
+    const active = await this.findActive(projectId);
+    if (!active) {
+      throw new NotFoundException('No active brand profile to override; run capture first.');
+    }
+
+    const nextVersion = (active.capturedVersion ?? 1) + 1;
+
+    // Deep-merge per top-level field — provided fields win; missing fields fall back to active.
+    const activePalette = active.palette as Record<string, string>;
+    const activeTypography = active.typography as Record<string, string | undefined>;
+    const activeVoiceTokens = active.voiceTokens as {
+      tone: string[];
+      voiceSamples: string[];
+    };
+    const activeImageHints = active.imageHints as Record<string, unknown>;
+
+    const mergedPalette = patch.palette
+      ? {
+          ...activePalette,
+          ...Object.fromEntries(Object.entries(patch.palette).filter(([, v]) => v !== undefined)),
+        }
+      : activePalette;
+
+    const mergedTypography = patch.typography
+      ? {
+          ...activeTypography,
+          ...Object.fromEntries(
+            Object.entries(patch.typography).filter(([, v]) => v !== undefined),
+          ),
+        }
+      : activeTypography;
+
+    const mergedVoiceTokens = patch.voiceTokens
+      ? {
+          tone: patch.voiceTokens.tone ?? activeVoiceTokens.tone,
+          voiceSamples: patch.voiceTokens.voiceSamples ?? activeVoiceTokens.voiceSamples,
+        }
+      : activeVoiceTokens;
+
+    const mergedImageHints = patch.imageHints
+      ? {
+          ...activeImageHints,
+          ...Object.fromEntries(
+            Object.entries(patch.imageHints).filter(([, v]) => v !== undefined),
+          ),
+        }
+      : activeImageHints;
+
+    const brandProfile = await this.prisma.$transaction(async (tx) => {
+      const bp = await tx.brandProfile.create({
+        data: {
+          projectId,
+          capturedVersion: nextVersion,
+          palette: mergedPalette,
+          typography: mergedTypography as Record<string, string>,
+          voiceTokens: mergedVoiceTokens,
+          vibe: patch.vibe ?? active.vibe,
+          imageHints: mergedImageHints as Record<string, string>,
+          capturedFromUrl: 'manual_edit',
+          capturedAt: DateTime.utc().toJSDate(),
+          triggeredBy: 'manual',
+          rawSnapshot: active.rawSnapshot ?? undefined,
+        },
+      });
+
+      await tx.agentAction.create({
+        data: {
+          founderId: meta.founderId,
+          projectId,
+          surface: ChatSurface.in_app_chat,
+          toolName: 'brand_profile_manual_edit',
+          status: 'executed',
+          argsJson: {
+            projectId,
+            capturedVersion: nextVersion,
+            actor: 'founder',
+          },
+          afterState: { brandProfileId: bp.id, capturedVersion: nextVersion },
+        },
+      });
+
+      return bp;
+    });
+
+    this.logger.log({ projectId, capturedVersion: nextVersion }, 'brand profile manually updated');
+
+    return brandProfile;
   }
 
   /**

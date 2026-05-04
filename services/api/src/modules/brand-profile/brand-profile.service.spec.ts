@@ -384,6 +384,88 @@ describe('BrandProfileService', () => {
     });
   });
 
+  describe('manualUpdate()', () => {
+    it('throws NotFoundException when no active brand profile exists', async () => {
+      setupMocks({ initialVersion: 0 });
+      await buildService();
+
+      // findFirst mock returns null when store is empty
+      await expect(
+        service.manualUpdate(
+          PROJECT_ID,
+          { palette: { primary: '#FF5500' } },
+          { founderId: FOUNDER_ID },
+        ),
+      ).rejects.toThrow('No active brand profile to override');
+    });
+
+    it('creates new BrandProfile with capturedVersion = active + 1 and capturedFromUrl = manual_edit', async () => {
+      setupMocks({ initialVersion: 0 });
+      await buildService();
+
+      // First, run capture to create v1 in the store
+      await service.capture(PROJECT_ID, FAKE_URL, {
+        triggeredBy: 'manual',
+        founderId: FOUNDER_ID,
+      });
+
+      // Now manually update
+      const result = await service.manualUpdate(
+        PROJECT_ID,
+        { palette: { primary: '#AABB00' } },
+        { founderId: FOUNDER_ID },
+      );
+
+      expect(result.capturedVersion).toBe(2);
+      expect(result.capturedFromUrl).toBe('manual_edit');
+    });
+
+    it('merges patch fields with active version (missing patch fields fall back to active values)', async () => {
+      setupMocks({ initialVersion: 0 });
+      await buildService();
+
+      // Capture v1
+      await service.capture(PROJECT_ID, FAKE_URL, {
+        triggeredBy: 'manual',
+        founderId: FOUNDER_ID,
+      });
+
+      // Spy on the $transaction create to verify the merged data is correct
+      const txCreateSpy = jest
+        .fn()
+        .mockImplementation(({ data }: { data: Record<string, unknown> }) => {
+          return Promise.resolve({
+            ...FAKE_BRAND_PROFILE,
+            id: 'merged-bp-id',
+            capturedVersion: data['capturedVersion'] as number,
+            capturedFromUrl: data['capturedFromUrl'] as string,
+            palette: data['palette'],
+          });
+        });
+      prisma.$transaction.mockImplementationOnce(async (fn: (tx: unknown) => Promise<unknown>) => {
+        return fn({
+          brandProfile: { create: txCreateSpy },
+          agentAction: { create: jest.fn().mockResolvedValue({ id: 'action-id' }) },
+        });
+      });
+
+      // Patch only primary color — secondary, accent, neutral should remain from active
+      await service.manualUpdate(
+        PROJECT_ID,
+        { palette: { primary: '#112233' } },
+        { founderId: FOUNDER_ID },
+      );
+
+      // Verify the create was called with the merged palette (primary overridden, others preserved)
+      type CreateArg = { data: { palette: Record<string, string> } };
+      const firstCall: CreateArg | undefined = (
+        txCreateSpy.mock.calls as Array<[CreateArg]>
+      )[0]?.[0];
+      expect(firstCall?.data.palette.primary).toBe('#112233');
+      expect(firstCall?.data.palette.secondary).toBeDefined();
+    });
+  });
+
   describe('backfillAll()', () => {
     it('returns { enqueued: 0, skipped: 0 } when no active projects exist', async () => {
       setupMocks();
