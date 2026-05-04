@@ -1,8 +1,9 @@
 /**
- * ChatToolRegistry — registers all 22 chat tools (5 read + 17 write) at module init.
+ * ChatToolRegistry — registers all 24 chat tools (6 read + 18 write) at module init.
  * Read tools: af_get_metrics, af_get_user_profile, af_list_users, af_search_kb,
- *             af_propose_template_patch (non-destructive preview).
- * Write tools: 17 destructive tools requiring confirmation.
+ *             af_propose_template_patch (non-destructive preview),
+ *             af_summarize_replies (read-only reply analytics).
+ * Write tools: 18 destructive tools requiring confirmation.
  *
  * Creates a local ToolRegistry instance and registers the tools.
  * The orchestrator calls registry.execute() to dispatch tool calls.
@@ -30,7 +31,9 @@ import { afSendTestEmailTool } from './tools/af-send-test-email.tool.js';
 import { afSkipDraftTool } from './tools/af-skip-draft.tool.js';
 import { afCloneTriggerRuleTool } from './tools/af-clone-trigger-rule.tool.js';
 import { afComposeTriggerRuleTool } from './tools/af-compose-trigger-rule.tool.js';
+import { afComposeReplyDraftTool } from './tools/af-compose-reply-draft.tool.js';
 import { afDeleteTriggerRuleTool } from './tools/af-delete-trigger-rule.tool.js';
+import { afSummarizeRepliesTool } from './tools/af-summarize-replies.tool.js';
 import { afToggleTriggerRuleTool } from './tools/af-toggle-trigger-rule.tool.js';
 
 @Injectable()
@@ -64,7 +67,11 @@ export class ChatToolRegistry implements OnModuleInit {
     this.registry.register(afComposeTriggerRuleTool);
     this.registry.register(afDeleteTriggerRuleTool);
     this.registry.register(afToggleTriggerRuleTool);
-    this.logger.log('Chat tool registry initialized with 22 tools (5 read + 17 write)');
+    // 1 reply-copilot read tool
+    this.registry.register(afSummarizeRepliesTool);
+    // 1 reply-copilot write tool
+    this.registry.register(afComposeReplyDraftTool);
+    this.logger.log('Chat tool registry initialized with 24 tools (6 read + 18 write)');
   }
 
   async execute<O>(

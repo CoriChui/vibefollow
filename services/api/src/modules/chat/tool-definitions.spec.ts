@@ -9,8 +9,8 @@ import { TOOL_DEFINITIONS } from './tool-definitions.js';
 import { CHAT_SYSTEM_PROMPT } from './system-prompt.js';
 
 describe('TOOL_DEFINITIONS', () => {
-  it('contains exactly 22 tools (5 read + 17 write)', () => {
-    expect(TOOL_DEFINITIONS).toHaveLength(22);
+  it('contains exactly 24 tools (6 read + 18 write)', () => {
+    expect(TOOL_DEFINITIONS).toHaveLength(24);
   });
 
   it('is sorted alphabetically by tool name', () => {
@@ -19,13 +19,14 @@ describe('TOOL_DEFINITIONS', () => {
     expect(names).toEqual(sorted);
   });
 
-  it('sorted order matches the expected 22-tool list', () => {
+  it('sorted order matches the expected 24-tool list', () => {
     const names = TOOL_DEFINITIONS.map((t) => t.name);
     expect(names).toEqual([
       'af_apply_template_patch',
       'af_approve_draft',
       'af_change_settings',
       'af_clone_trigger_rule',
+      'af_compose_reply_draft',
       'af_compose_trigger_rule',
       'af_delete_trigger_rule',
       'af_edit_draft',
@@ -43,15 +44,22 @@ describe('TOOL_DEFINITIONS', () => {
       'af_search_kb',
       'af_send_test_email',
       'af_skip_draft',
+      'af_summarize_replies',
       'af_toggle_trigger_rule',
     ]);
   });
 
   it('core read tools are non-destructive (destructive: false)', () => {
     const readTools = TOOL_DEFINITIONS.filter((t) =>
-      ['af_get_metrics', 'af_get_user_profile', 'af_list_users', 'af_search_kb'].includes(t.name),
+      [
+        'af_get_metrics',
+        'af_get_user_profile',
+        'af_list_users',
+        'af_search_kb',
+        'af_summarize_replies',
+      ].includes(t.name),
     );
-    expect(readTools).toHaveLength(4);
+    expect(readTools).toHaveLength(5);
     for (const tool of readTools) {
       expect(tool.destructive).toBe(false);
       expect(tool.confirmationRequired).toBe(false);
@@ -65,9 +73,9 @@ describe('TOOL_DEFINITIONS', () => {
     expect(tool?.confirmationRequired).toBe(false);
   });
 
-  it('destructive write tools require confirmation (17 total)', () => {
+  it('destructive write tools require confirmation (18 total)', () => {
     const writeTools = TOOL_DEFINITIONS.filter((t) => t.destructive);
-    expect(writeTools.length).toBe(17);
+    expect(writeTools.length).toBe(18);
     for (const tool of writeTools) {
       expect(tool.confirmationRequired).toBe(true);
     }

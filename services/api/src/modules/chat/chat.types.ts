@@ -15,6 +15,7 @@ import type { ProjectsService } from '../projects/projects.service.js';
 import type { TemplatePatchService } from '../templates/template-patch.service.js';
 import type { DryRunCountService } from '../trigger-rules/dry-run-count.service.js';
 import type { AgentActionWriter } from './agent-action-writer.service.js';
+import type { ReplyDraftService } from '../reply-handling/reply-draft.service.js';
 import type { ChatSseEvent } from './chat.sse-events.js';
 
 /**
@@ -35,6 +36,8 @@ export interface ChatToolServices {
   /** DryRunCountService — present when trigger-rule tools are registered. */
   dryRunCount?: DryRunCountService;
   agentActionWriter?: AgentActionWriter;
+  /** ReplyDraftService — present when reply-copilot tools are registered. */
+  replyDraftService?: ReplyDraftService;
 }
 
 /**

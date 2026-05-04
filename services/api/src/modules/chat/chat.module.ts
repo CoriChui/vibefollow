@@ -19,6 +19,7 @@
  *   - ProjectsModule: ProjectsService (exported)
  *   - TemplatesModule: TemplatePatchService (exported)
  *   - TriggerRulesModule: DryRunCountService (exported)
+ *   - ReplyHandlingModule: ReplyDraftService (exported) — reply-copilot tools
  *   - ChatSummarizerModule: registers chat-summarizer queue + processor
  */
 
@@ -33,6 +34,7 @@ import { ApiKeysModule } from '../api-keys/api-keys.module.js';
 import { ProjectsModule } from '../projects/projects.module.js';
 import { TemplatesModule } from '../templates/templates.module.js';
 import { TriggerRulesModule } from '../trigger-rules/trigger-rules.module.js';
+import { ReplyHandlingModule } from '../reply-handling/reply-handling.module.js';
 import { ChatOrchestrator } from './chat.orchestrator.js';
 import { ChatSessionService } from './chat.session.service.js';
 import { ChatToolRegistry } from './chat.tool-registry.js';
@@ -55,6 +57,7 @@ import { AgentActionWriter } from './agent-action-writer.service.js';
     ProjectsModule,
     TemplatesModule,
     TriggerRulesModule,
+    ReplyHandlingModule,
     ChatSummarizerModule,
     ConfirmationModule,
   ],

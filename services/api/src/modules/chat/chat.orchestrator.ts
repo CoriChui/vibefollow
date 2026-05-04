@@ -41,6 +41,7 @@ import { ApiKeyService } from '../api-keys/api-key.service.js';
 import { ProjectsService } from '../projects/projects.service.js';
 import { TemplatePatchService } from '../templates/template-patch.service.js';
 import { DryRunCountService } from '../trigger-rules/dry-run-count.service.js';
+import { ReplyDraftService } from '../reply-handling/reply-draft.service.js';
 import { AgentActionWriter } from './agent-action-writer.service.js';
 import { ChatSessionService } from './chat.session.service.js';
 import { ChatToolRegistry } from './chat.tool-registry.js';
@@ -86,6 +87,7 @@ export class ChatOrchestrator {
     private readonly templatePatch: TemplatePatchService,
     private readonly dryRunCount: DryRunCountService,
     private readonly agentActionWriter: AgentActionWriter,
+    private readonly replyDraftService: ReplyDraftService,
   ) {}
 
   async run(input: ChatOrchestratorInput): Promise<ChatOrchestratorResult> {
@@ -151,6 +153,7 @@ export class ChatOrchestrator {
       templatePatch: this.templatePatch,
       dryRunCount: this.dryRunCount,
       agentActionWriter: this.agentActionWriter,
+      replyDraftService: this.replyDraftService,
     };
 
     let hops = 0;
