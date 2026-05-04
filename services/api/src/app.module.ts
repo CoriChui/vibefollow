@@ -35,6 +35,7 @@ import { AgentActionsModule } from './modules/agent-actions/agent-actions.module
 import { BrandProfileModule } from './modules/brand-profile/brand-profile.module.js';
 import { TemplatesModule } from './modules/templates/templates.module.js';
 import { TriggerRulesModule } from './modules/trigger-rules/trigger-rules.module.js';
+import { AudiencesModule } from './modules/audiences/index.js';
 
 @Module({
   imports: [
@@ -52,6 +53,7 @@ import { TriggerRulesModule } from './modules/trigger-rules/trigger-rules.module
     AiEngineModule,
     AgentActionsModule,
     ApiKeysModule,
+    AudiencesModule,
     AuthModule,
     BrandProfileModule,
     ChatModule,

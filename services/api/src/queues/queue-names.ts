@@ -6,6 +6,7 @@ export enum QueueName {
   MonthlyUsage = 'monthly-usage',
   BrandCapture = 'brand-capture',
   TemplatePregenerate = 'template-pregenerate',
+  AudienceRecount = 'audience-recount',
 }
 
 export const ALL_QUEUES = Object.values(QueueName);
