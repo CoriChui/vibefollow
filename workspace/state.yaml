@@ -1,7 +1,7 @@
-updated_at: '2026-05-04T04:35:00Z'
+updated_at: '2026-05-04T04:50:00Z'
 focus:
   release: '2026-05-03-agentic-control-plane'
-  feature: null
+  feature: 04-mcp-stdio-mvp
 releases:
   - id: '2026-04-24-foundations'
     slug: 'foundations'
@@ -36,5 +36,5 @@ releases:
 session:
   run_active: true
   run_started_at: "2026-05-04T03:08:00Z"
-  last_action: 'Feature 03-chat-mvp-readonly completed and merged. 3/11 done. Continuing /release run with feature 04.'
-  resume: 'Continuing release run. Next: 04-mcp-stdio-mvp.'
+  last_action: 'Plan auto-approved for 04-mcp-stdio-mvp (5 sequential tasks). T1 starting.'
+  resume: 'Planning 04-mcp-stdio-mvp. /release run in progress.'
