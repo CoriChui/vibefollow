@@ -34,10 +34,26 @@ export type McpErrorResponse =
 /**
  * Map a LoopbackHttpError to an MCP error response.
  *
- * - 4xx → tool_error (CallToolResult with isError: true)
+ * - 429 → rpc_error (JSON-RPC -32000 with retryAfter in data)
+ * - other 4xx → tool_error (CallToolResult with isError: true)
  * - 5xx → rpc_error (JSON-RPC -32000 with retryAfter in data if present)
  */
 export function mapHttpErrorToMcp(err: LoopbackHttpError): McpErrorResponse {
+  if (err.statusCode === 429) {
+    return {
+      kind: 'rpc_error',
+      error: {
+        code: -32000,
+        message: `MCP rate limit exceeded (HTTP 429)`,
+        data: {
+          statusCode: 429,
+          body: err.body.slice(0, 500),
+          ...(err.retryAfter !== undefined ? { retryAfter: err.retryAfter } : {}),
+        },
+      },
+    };
+  }
+
   if (err.statusCode >= 400 && err.statusCode < 500) {
     let message: string;
     try {

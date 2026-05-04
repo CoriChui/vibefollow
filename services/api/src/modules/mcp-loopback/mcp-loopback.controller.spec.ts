@@ -3,6 +3,7 @@ import { Test, TestingModule } from '@nestjs/testing';
 import { McpLoopbackController } from './mcp-loopback.controller.js';
 import { McpLoopbackService } from './mcp-loopback.service.js';
 import { McpKeyAuthGuard } from './mcp-key-auth.guard.js';
+import { McpRateLimitGuard } from './mcp-rate-limit.guard.js';
 import type { ApiKey, Project } from '@prisma/client';
 import type { Request } from 'express';
 
@@ -40,6 +41,8 @@ describe('McpLoopbackController', () => {
       providers: [{ provide: McpLoopbackService, useValue: service }],
     })
       .overrideGuard(McpKeyAuthGuard)
+      .useValue({ canActivate: () => true })
+      .overrideGuard(McpRateLimitGuard)
       .useValue({ canActivate: () => true })
       .compile();
 

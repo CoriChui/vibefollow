@@ -7,6 +7,8 @@
  * 3. 5xx with Retry-After header → retryAfter populated in data
  * 4. 5xx without Retry-After → data.retryAfter is undefined
  * 5. 4xx with structured API error body → message extracted from errors[0].message
+ * 6. 429 with Retry-After → rpc_error -32000 with data.retryAfter
+ * 7. 429 without Retry-After → rpc_error -32000 with data.retryAfter undefined
  */
 
 import { LoopbackHttpError } from './loopback/loopback-http.client.js';
@@ -17,6 +19,39 @@ function makeHttpError(statusCode: number, body: string, retryAfter?: string): L
 }
 
 describe('mapHttpErrorToMcp', () => {
+  describe('429 rate limit → rpc_error', () => {
+    it('429 with Retry-After → rpc_error -32000 with data.retryAfter', () => {
+      const err = makeHttpError(
+        429,
+        JSON.stringify({ errors: [{ code: 'rate_limit_exceeded', message: 'rate limited' }] }),
+        '45',
+      );
+      const result = mapHttpErrorToMcp(err);
+      expect(result.kind).toBe('rpc_error');
+      if (result.kind === 'rpc_error') {
+        expect(result.error.code).toBe(-32000);
+        expect(result.error.data?.statusCode).toBe(429);
+        expect(result.error.data?.retryAfter).toBe('45');
+      }
+    });
+
+    it('429 without Retry-After → rpc_error with data.retryAfter undefined', () => {
+      const err = makeHttpError(429, 'rate limited');
+      const result = mapHttpErrorToMcp(err);
+      expect(result.kind).toBe('rpc_error');
+      if (result.kind === 'rpc_error') {
+        expect(result.error.code).toBe(-32000);
+        expect(result.error.data?.retryAfter).toBeUndefined();
+      }
+    });
+
+    it('429 → NOT a tool_error', () => {
+      const err = makeHttpError(429, 'rate limited', '30');
+      const result = mapHttpErrorToMcp(err);
+      expect(result.kind).not.toBe('tool_error');
+    });
+  });
+
   describe('4xx errors → tool_error', () => {
     it('400 → kind tool_error with isError: true', () => {
       const err = makeHttpError(400, 'Bad Request');

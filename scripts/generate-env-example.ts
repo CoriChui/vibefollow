@@ -67,6 +67,8 @@ const envShape = {
   METERING_NIGHTLY_CRON: z.string().default('0 3 * * *'),
   ANTHROPIC_CHAT_MODEL: z.string().default('claude-haiku-4-5-20251022'),
   CHAT_TOOL_HOP_LIMIT: z.coerce.number().int().positive().default(8),
+  MCP_RATE_LIMIT_TOOL_PER_MIN: z.coerce.number().int().positive().default(60),
+  MCP_RATE_LIMIT_KEY_PER_HOUR: z.coerce.number().int().positive().default(600),
 };
 
 type SchemaEntry = {
@@ -138,6 +140,8 @@ const descriptions: Record<string, string> = {
   CHAT_TOOL_HOP_LIMIT: 'Maximum number of tool-use hops per chat agent loop',
   MARKITDOWN_URL: 'URL of the markitdown extraction sidecar (default: http://localhost:8080)',
   MARKITDOWN_TIMEOUT_MS: 'HTTP timeout for markitdown sidecar requests (ms)',
+  MCP_RATE_LIMIT_TOOL_PER_MIN: 'MCP loopback: max tool calls per minute per (apiKeyId, toolName) (default: 60)',
+  MCP_RATE_LIMIT_KEY_PER_HOUR: 'MCP loopback: max total calls per hour per apiKeyId (default: 600)',
 };
 
 function describeField(key: string, field: z.ZodTypeAny): SchemaEntry {

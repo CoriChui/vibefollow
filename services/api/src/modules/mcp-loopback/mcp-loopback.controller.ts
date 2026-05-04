@@ -15,6 +15,7 @@ import type { Request } from 'express';
 import { Public } from '../auth/decorators/public.decorator.js';
 import { ZodValidationPipe } from '../../common/zod/zod-validation.pipe.js';
 import { McpKeyAuthGuard } from './mcp-key-auth.guard.js';
+import { McpRateLimitGuard } from './mcp-rate-limit.guard.js';
 import { McpLoopbackService, InvokeToolResult } from './mcp-loopback.service.js';
 import { InvokeToolDtoSchema, type InvokeToolDto } from './dto/invoke-tool.dto.js';
 import { ReadResourceDtoSchema, type ReadResourceDto } from './dto/read-resource.dto.js';
@@ -29,7 +30,7 @@ type McpRequest = Request & {
 
 @Controller('internal/mcp')
 @Public()
-@UseGuards(McpKeyAuthGuard)
+@UseGuards(McpKeyAuthGuard, McpRateLimitGuard)
 export class McpLoopbackController {
   constructor(private readonly mcpService: McpLoopbackService) {}
 

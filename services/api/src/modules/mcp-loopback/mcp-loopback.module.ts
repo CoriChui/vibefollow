@@ -22,10 +22,18 @@ import { McpKeyAuthGuard } from './mcp-key-auth.guard.js';
 import { McpLoopbackService } from './mcp-loopback.service.js';
 import { McpLoopbackController } from './mcp-loopback.controller.js';
 import { McpResourcesRegistry } from './mcp-resources.registry.js';
+import { McpRateLimitService } from './mcp-rate-limit.service.js';
+import { McpRateLimitGuard } from './mcp-rate-limit.guard.js';
 
 @Module({
   imports: [PrismaModule, ApiKeysModule, AiEngineModule, KnowledgeBaseModule, TrackedUsersModule],
   controllers: [McpLoopbackController],
-  providers: [McpKeyAuthGuard, McpLoopbackService, McpResourcesRegistry],
+  providers: [
+    McpKeyAuthGuard,
+    McpLoopbackService,
+    McpResourcesRegistry,
+    McpRateLimitService,
+    McpRateLimitGuard,
+  ],
 })
 export class McpLoopbackModule {}
