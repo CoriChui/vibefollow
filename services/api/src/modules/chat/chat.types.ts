@@ -13,6 +13,7 @@ import type { SettingsService } from '../settings/settings.service.js';
 import type { ApiKeyService } from '../api-keys/api-key.service.js';
 import type { ProjectsService } from '../projects/projects.service.js';
 import type { AgentActionWriter } from './agent-action-writer.service.js';
+import type { ChatSseEvent } from './chat.sse-events.js';
 
 /**
  * Context passed to every in-process tool handler.
@@ -40,6 +41,8 @@ export interface ChatOrchestratorInput {
   founderId: string;
   userMessage: string;
   pageContext?: string;
+  /** Optional event emitter for streaming SSE events mid-run (e.g. confirmation_required, model_switched). */
+  emitEvent?: (event: ChatSseEvent) => void;
 }
 
 /**

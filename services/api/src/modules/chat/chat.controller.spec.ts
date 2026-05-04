@@ -337,6 +337,53 @@ describe('ChatController', () => {
     }, 5000);
   });
 
+  // ── POST /sessions/:id/confirmations ──────────────────────────────────────
+
+  describe('confirmAction', () => {
+    it('returns { data: { confirmed: true, tokenSignedAt } } when session belongs to founder', async () => {
+      prisma.chatSession.findFirst.mockResolvedValue({ id: SESSION_ID });
+
+      const result = await controller.confirmAction(mockFounder, SESSION_ID, {
+        token: 'some-token.hmac',
+      });
+
+      expect(result.data.confirmed).toBe(true);
+      expect(result.data.tokenSignedAt).toBeInstanceOf(Date);
+      // eslint-disable-next-line @typescript-eslint/no-unsafe-member-access
+      const where = prisma.chatSession.findFirst.mock.calls[0][0].where as {
+        id: string;
+        founderId: string;
+      };
+      expect(where.id).toBe(SESSION_ID);
+      expect(where.founderId).toBe(FOUNDER_ID);
+    });
+
+    it('throws 404 when session is not found or not owned by founder', async () => {
+      prisma.chatSession.findFirst.mockResolvedValue(null);
+
+      await expect(
+        controller.confirmAction(mockFounder, SESSION_ID, { token: 'some-token.hmac' }),
+      ).rejects.toThrow(HttpException);
+    });
+
+    it('prevents cross-founder access by scoping findFirst with founderId', async () => {
+      prisma.chatSession.findFirst.mockResolvedValue(null);
+
+      try {
+        await controller.confirmAction(mockFounder, SESSION_ID, { token: 'some-token.hmac' });
+      } catch {
+        // expected
+      }
+
+      // eslint-disable-next-line @typescript-eslint/no-unsafe-member-access
+      const where = prisma.chatSession.findFirst.mock.calls[0][0].where as {
+        id: string;
+        founderId: string;
+      };
+      expect(where.founderId).toBe(FOUNDER_ID);
+    });
+  });
+
   // ── DateTime utility ───────────────────────────────────────────────────────
 
   describe('date formatting', () => {

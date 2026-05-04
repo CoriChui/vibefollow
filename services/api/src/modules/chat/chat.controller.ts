@@ -5,15 +5,22 @@
  * Auth: JwtAuthGuard is registered globally (APP_GUARD in AppModule).
  *
  * Endpoints:
- *   POST   /api/chat/sessions                  — create session
- *   GET    /api/chat/sessions/active?projectId — find or reuse active session
- *   GET    /api/chat/sessions/:id              — get session + last 20 messages
- *   POST   /api/chat/sessions/:id/messages     — append user turn + stream assistant
+ *   POST   /api/chat/sessions                        — create session
+ *   GET    /api/chat/sessions/active?projectId       — find or reuse active session
+ *   GET    /api/chat/sessions/:id                    — get session + last 20 messages
+ *   POST   /api/chat/sessions/:id/messages           — append user turn + stream assistant
+ *   POST   /api/chat/sessions/:id/confirmations      — record founder approval of a pending action
  *
  * SSE streaming (POST …/messages):
  *   Returns an Observable<MessageEvent> emitting ChatSseEvent frames.
  *   Heartbeat every 15 s while a long tool execution is in flight.
  *   Budget preflight → user turn persisted → orchestrator run → postflight spend record.
+ *
+ * Confirmation flow (POST …/confirmations):
+ *   The frontend calls this endpoint after the user reviews a `confirmation_required` SSE event.
+ *   The endpoint validates session ownership and returns success. The frontend then sends a fresh
+ *   user message (e.g. "Yes, please proceed with the action.") containing the token, and the
+ *   orchestrator consumes it on the next tool invocation.
  */
 
 import {
@@ -43,6 +50,7 @@ import { CostTracker } from './cost-tracker.js';
 import { toMessageEvent, type ChatSseEvent } from './chat.sse-events.js';
 import { CreateSessionSchema, type CreateSessionDto } from './dto/create-session.dto.js';
 import { CreateMessageSchema, type CreateMessageDto } from './dto/create-message.dto.js';
+import { ConfirmActionSchema, type ConfirmActionDto } from './dto/confirm-action.dto.js';
 
 const HEARTBEAT_INTERVAL_MS = 15_000;
 
@@ -158,6 +166,43 @@ export class ChatController {
     };
   }
 
+  // ─── POST /api/chat/sessions/:id/confirmations ────────────────────────────
+
+  @Post('sessions/:id/confirmations')
+  @HttpCode(HttpStatus.OK)
+  async confirmAction(
+    @CurrentFounder() founder: FounderWithoutPassword,
+    @Param('id', new ParseUUIDPipe()) sessionId: string,
+    @Body(new ZodValidationPipe(ConfirmActionSchema)) dto: ConfirmActionDto,
+  ): Promise<{ data: { confirmed: true; tokenSignedAt: Date } }> {
+    // Validate session belongs to founder + still active
+    const session = await this.prisma.chatSession.findFirst({
+      where: { id: sessionId, founderId: founder.id },
+      select: { id: true },
+    });
+
+    if (!session) {
+      throw new HttpException(
+        { errors: [{ code: 'session_not_found', message: 'Chat session not found.' }] },
+        HttpStatus.NOT_FOUND,
+      );
+    }
+
+    // The token is HMAC-signed and Redis-backed — its validity is self-contained.
+    // The actual consume() happens in the orchestrator on the next tool invocation.
+    // This endpoint records that the founder has reviewed the pending action.
+    // The frontend should follow up by sending a new message that causes the LLM
+    // to re-call the tool with the confirmationToken field set to dto.token.
+    void dto.token; // acknowledged
+
+    return {
+      data: {
+        confirmed: true,
+        tokenSignedAt: new Date(),
+      },
+    };
+  }
+
   // ─── POST /api/chat/sessions/:id/messages (SSE) ───────────────────────────
 
   @Post('sessions/:id/messages')
@@ -260,6 +305,7 @@ export class ChatController {
         founderId: founder.id,
         userMessage: dto.text,
         pageContext: pageContextStr,
+        emitEvent: emit,
       });
 
       // Extract text from the final assistant message

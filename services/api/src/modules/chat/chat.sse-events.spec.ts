@@ -100,17 +100,21 @@ describe('ChatSseEvent union', () => {
       expect(JSON.parse(msg.data)).toEqual({ type: 'heartbeat' });
     });
 
-    it('wraps confirmation_required with args', () => {
+    it('wraps confirmation_required with args and token', () => {
       const event: ChatSseEvent = {
         type: 'confirmation_required',
         toolUseId: 'tu_2',
         toolName: 'af_list_users',
         args: { limit: 10 },
+        token: 'abc.hmac',
       };
       const msg = toMessageEvent(event);
       const parsed = JSON.parse(msg.data) as typeof event;
       expect(parsed.type).toBe('confirmation_required');
-      expect(parsed.args).toEqual({ limit: 10 });
+      if (parsed.type === 'confirmation_required') {
+        expect(parsed.args).toEqual({ limit: 10 });
+        expect(parsed.token).toBe('abc.hmac');
+      }
     });
   });
 });
@@ -130,7 +134,13 @@ describe('exhaustive switch over ChatSseEvent', () => {
         outputTokens: 1,
         costMicroUsd: 1,
       },
-      { type: 'confirmation_required', toolUseId: 'tu_2', toolName: 'af_list_users', args: {} },
+      {
+        type: 'confirmation_required',
+        toolUseId: 'tu_2',
+        toolName: 'af_list_users',
+        args: {},
+        token: 'tok.hmac',
+      },
       { type: 'error', code: 'err', message: 'msg' },
       { type: 'done' },
       { type: 'heartbeat' },

@@ -565,6 +565,107 @@ describe('Chat Controller (e2e)', () => {
     });
   });
 
+  // ── POST /api/chat/sessions/:id/confirmations ─────────────────────────────
+
+  describe('POST /api/chat/sessions/:id/confirmations', () => {
+    it('returns { data: { confirmed: true } } for a valid token', async () => {
+      const server = app.getHttpServer() as Server;
+
+      // Create a session first
+      const createRes = await request(server)
+        .post('/api/chat/sessions')
+        .set('Authorization', `Bearer ${token}`)
+        .send({ projectId })
+        .expect(HttpStatus.CREATED);
+
+      const sessionId = (createRes.body as { data: { session: { id: string } } }).data.session.id;
+
+      const res = await request(server)
+        .post(`/api/chat/sessions/${sessionId}/confirmations`)
+        .set('Authorization', `Bearer ${token}`)
+        .send({ token: 'some-valid-token.hmac' })
+        .expect(HttpStatus.OK);
+
+      const body = res.body as { data: { confirmed: boolean; tokenSignedAt: string } };
+      expect(body.data.confirmed).toBe(true);
+      expect(body.data.tokenSignedAt).toBeDefined();
+    });
+
+    it('returns 404 when session not found or not owned by requester', async () => {
+      const server = app.getHttpServer() as Server;
+      const nonExistentSessionId = randomUUID();
+
+      await request(server)
+        .post(`/api/chat/sessions/${nonExistentSessionId}/confirmations`)
+        .set('Authorization', `Bearer ${token}`)
+        .send({ token: 'some-token.hmac' })
+        .expect(HttpStatus.NOT_FOUND);
+    });
+
+    it('returns 400 when token is missing from body', async () => {
+      const server = app.getHttpServer() as Server;
+
+      const createRes = await request(server)
+        .post('/api/chat/sessions')
+        .set('Authorization', `Bearer ${token}`)
+        .send({ projectId })
+        .expect(HttpStatus.CREATED);
+
+      const sessionId = (createRes.body as { data: { session: { id: string } } }).data.session.id;
+
+      await request(server)
+        .post(`/api/chat/sessions/${sessionId}/confirmations`)
+        .set('Authorization', `Bearer ${token}`)
+        .send({})
+        .expect(HttpStatus.BAD_REQUEST);
+    });
+
+    it('returns 401 without auth token', async () => {
+      const server = app.getHttpServer() as Server;
+      const someSessionId = randomUUID();
+
+      await request(server)
+        .post(`/api/chat/sessions/${someSessionId}/confirmations`)
+        .send({ token: 'some-token.hmac' })
+        .expect(HttpStatus.UNAUTHORIZED);
+    });
+
+    it('prevents cross-founder access — another founder cannot confirm a session they do not own', async () => {
+      const server = app.getHttpServer() as Server;
+
+      // Create session under founderId
+      const createRes = await request(server)
+        .post('/api/chat/sessions')
+        .set('Authorization', `Bearer ${token}`)
+        .send({ projectId })
+        .expect(HttpStatus.CREATED);
+
+      const sessionId = (createRes.body as { data: { session: { id: string } } }).data.session.id;
+
+      // Create a second founder and their token
+      const otherFounderId = nextId();
+      founders.set(otherFounderId, {
+        id: otherFounderId,
+        email: 'other@example.com',
+        passwordHash: null,
+        googleSub: null,
+        name: 'Other Founder',
+        avatarUrl: null,
+        status: 'active',
+        lastLoginAt: null,
+        createdAt: new Date(),
+        updatedAt: new Date(),
+      });
+      const otherToken = jwtService.sign({ sub: otherFounderId });
+
+      await request(server)
+        .post(`/api/chat/sessions/${sessionId}/confirmations`)
+        .set('Authorization', `Bearer ${otherToken}`)
+        .send({ token: 'some-token.hmac' })
+        .expect(HttpStatus.NOT_FOUND);
+    });
+  });
+
   // ── POST /api/chat/sessions/:id/messages (SSE) ─────────────────────────────
 
   describe('POST /api/chat/sessions/:id/messages', () => {
