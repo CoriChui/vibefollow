@@ -5,6 +5,7 @@
 
 import { DateTime } from 'luxon';
 import { stuckOnboardingRule } from './stuck-onboarding.rule.js';
+import { defaultPredicateFor } from './predicate-types.js';
 
 const FIXED_NOW = new Date('2024-06-05T10:00:00.000Z');
 
@@ -15,6 +16,8 @@ function makePrisma(users: Array<{ id: string; traits: Record<string, unknown> }
     },
   };
 }
+
+const defaultPredicate = defaultPredicateFor('onboarding_stall');
 
 describe('stuckOnboardingRule', () => {
   beforeEach(() => {
@@ -32,7 +35,11 @@ describe('stuckOnboardingRule', () => {
     ];
     const prisma = makePrisma(users);
 
-    const result = await stuckOnboardingRule('project-1', prisma as never);
+    const result = await stuckOnboardingRule({
+      projectId: 'project-1',
+      predicate: defaultPredicate,
+      prisma: prisma as never,
+    });
 
     expect(result).toHaveLength(2);
     expect(result.map((r) => r.trackedUserId)).toEqual(['user-1', 'user-2']);
@@ -46,7 +53,11 @@ describe('stuckOnboardingRule', () => {
     ];
     const prisma = makePrisma(users);
 
-    const result = await stuckOnboardingRule('project-1', prisma as never);
+    const result = await stuckOnboardingRule({
+      projectId: 'project-1',
+      predicate: defaultPredicate,
+      prisma: prisma as never,
+    });
 
     expect(result).toHaveLength(0);
   });
@@ -55,7 +66,11 @@ describe('stuckOnboardingRule', () => {
     const users = [{ id: 'user-no-trait', traits: {} }];
     const prisma = makePrisma(users);
 
-    const result = await stuckOnboardingRule('project-1', prisma as never);
+    const result = await stuckOnboardingRule({
+      projectId: 'project-1',
+      predicate: defaultPredicate,
+      prisma: prisma as never,
+    });
 
     expect(result).toHaveLength(1);
   });
@@ -63,7 +78,11 @@ describe('stuckOnboardingRule', () => {
   it('queries prisma with correct cutoff date (48h ago) and lifecycle=onboarding', async () => {
     const prisma = makePrisma([]);
 
-    await stuckOnboardingRule('project-1', prisma as never);
+    await stuckOnboardingRule({
+      projectId: 'project-1',
+      predicate: defaultPredicate,
+      prisma: prisma as never,
+    });
 
     const expectedCutoff = DateTime.fromJSDate(FIXED_NOW).minus({ hours: 48 }).toJSDate();
     const [firstCallArgs] = prisma.trackedUser.findMany.mock.calls as [

@@ -3,7 +3,7 @@
  *
  * Matches TrackedUsers who:
  *   - lifecycle_stage = 'at_risk'
- *   - have been at_risk for 3+ days (updatedAt <= now - 3d as a proxy for stage transition)
+ *   - have been at_risk for minDaysInactive+ days (updatedAt <= now - minDaysInactive as a proxy)
  *
  * v0 stand-in: uses `updatedAt` as a proxy for when the stage was last set to at_risk.
  * A future feature may add an explicit `stage_changed_at` column.
@@ -12,19 +12,24 @@
 import { DateTime } from 'luxon';
 import { PrismaService } from '../../../../database/prisma.service.js';
 import { TriggerRule } from '@ai-revenue-manager/shared';
+import { AtRiskWinbackPredicate } from './predicate-types.js';
 
 export interface RuleMatch {
   trackedUserId: string;
   ruleName: TriggerRule;
 }
 
-const AT_RISK_MIN_DAYS = 3;
+export interface ReEngagementMatcherCtx {
+  projectId: string;
+  predicate: AtRiskWinbackPredicate;
+  prisma: PrismaService;
+}
 
-export async function reEngagementRule(
-  projectId: string,
-  prisma: PrismaService,
-): Promise<RuleMatch[]> {
-  const cutoff = DateTime.utc().minus({ days: AT_RISK_MIN_DAYS }).toJSDate();
+export async function reEngagementRule(ctx: ReEngagementMatcherCtx): Promise<RuleMatch[]> {
+  const { projectId, predicate, prisma } = ctx;
+  const { minDaysInactive } = predicate;
+
+  const cutoff = DateTime.utc().minus({ days: minDaysInactive }).toJSDate();
 
   const users = await prisma.trackedUser.findMany({
     where: {

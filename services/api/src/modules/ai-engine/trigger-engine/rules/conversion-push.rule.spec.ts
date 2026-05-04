@@ -5,6 +5,7 @@
 
 import { DateTime } from 'luxon';
 import { conversionPushRule } from './conversion-push.rule.js';
+import { defaultPredicateFor } from './predicate-types.js';
 
 const FIXED_NOW = new Date('2024-06-10T12:00:00.000Z');
 
@@ -15,6 +16,8 @@ function makePrisma(users: Array<{ id: string; traits: Record<string, unknown> }
     },
   };
 }
+
+const defaultPredicate = defaultPredicateFor('feature_highlight');
 
 describe('conversionPushRule', () => {
   beforeEach(() => {
@@ -32,7 +35,11 @@ describe('conversionPushRule', () => {
       { id: 'user-trial-day8', traits: { is_on_trial: true, trial_started_at: trialStartedAt } },
     ]);
 
-    const result = await conversionPushRule('project-1', prisma as never);
+    const result = await conversionPushRule({
+      projectId: 'project-1',
+      predicate: defaultPredicate,
+      prisma: prisma as never,
+    });
 
     expect(result).toHaveLength(1);
     expect(result[0]).toEqual({ trackedUserId: 'user-trial-day8', ruleName: 'feature_highlight' });
@@ -44,7 +51,11 @@ describe('conversionPushRule', () => {
       { id: 'user-no-trial', traits: { is_on_trial: false, trial_started_at: trialStartedAt } },
     ]);
 
-    const result = await conversionPushRule('project-1', prisma as never);
+    const result = await conversionPushRule({
+      projectId: 'project-1',
+      predicate: defaultPredicate,
+      prisma: prisma as never,
+    });
 
     expect(result).toHaveLength(0);
   });
@@ -56,7 +67,11 @@ describe('conversionPushRule', () => {
       { id: 'user-too-early', traits: { is_on_trial: true, trial_started_at: trialStartedAt } },
     ]);
 
-    const result = await conversionPushRule('project-1', prisma as never);
+    const result = await conversionPushRule({
+      projectId: 'project-1',
+      predicate: defaultPredicate,
+      prisma: prisma as never,
+    });
 
     expect(result).toHaveLength(0);
   });
@@ -68,7 +83,11 @@ describe('conversionPushRule', () => {
       { id: 'user-too-late', traits: { is_on_trial: true, trial_started_at: trialStartedAt } },
     ]);
 
-    const result = await conversionPushRule('project-1', prisma as never);
+    const result = await conversionPushRule({
+      projectId: 'project-1',
+      predicate: defaultPredicate,
+      prisma: prisma as never,
+    });
 
     expect(result).toHaveLength(0);
   });
@@ -79,7 +98,11 @@ describe('conversionPushRule', () => {
       { id: 'user-bad-date', traits: { is_on_trial: true, trial_started_at: 'not-a-date' } },
     ]);
 
-    const result = await conversionPushRule('project-1', prisma as never);
+    const result = await conversionPushRule({
+      projectId: 'project-1',
+      predicate: defaultPredicate,
+      prisma: prisma as never,
+    });
 
     expect(result).toHaveLength(0);
   });
@@ -91,7 +114,11 @@ describe('conversionPushRule', () => {
       { id: 'user-day5', traits: { is_on_trial: true, trial_started_at: trialStartedAt } },
     ]);
 
-    const result = await conversionPushRule('project-1', prisma as never);
+    const result = await conversionPushRule({
+      projectId: 'project-1',
+      predicate: defaultPredicate,
+      prisma: prisma as never,
+    });
 
     expect(result).toHaveLength(1);
   });

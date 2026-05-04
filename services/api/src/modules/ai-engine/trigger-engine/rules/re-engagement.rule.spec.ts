@@ -5,6 +5,7 @@
 
 import { DateTime } from 'luxon';
 import { reEngagementRule } from './re-engagement.rule.js';
+import { defaultPredicateFor } from './predicate-types.js';
 
 const FIXED_NOW = new Date('2024-06-10T12:00:00.000Z');
 
@@ -15,6 +16,8 @@ function makePrisma(users: Array<{ id: string }>) {
     },
   };
 }
+
+const defaultPredicate = defaultPredicateFor('at_risk_winback');
 
 describe('reEngagementRule', () => {
   beforeEach(() => {
@@ -28,7 +31,11 @@ describe('reEngagementRule', () => {
   it('returns at_risk users who have been at_risk for 3+ days', async () => {
     const prisma = makePrisma([{ id: 'user-at-risk' }]);
 
-    const result = await reEngagementRule('project-1', prisma as never);
+    const result = await reEngagementRule({
+      projectId: 'project-1',
+      predicate: defaultPredicate,
+      prisma: prisma as never,
+    });
 
     expect(result).toHaveLength(1);
     expect(result[0]).toEqual({ trackedUserId: 'user-at-risk', ruleName: 'at_risk_winback' });
@@ -37,7 +44,11 @@ describe('reEngagementRule', () => {
   it('returns empty array when no matching users', async () => {
     const prisma = makePrisma([]);
 
-    const result = await reEngagementRule('project-1', prisma as never);
+    const result = await reEngagementRule({
+      projectId: 'project-1',
+      predicate: defaultPredicate,
+      prisma: prisma as never,
+    });
 
     expect(result).toHaveLength(0);
   });
@@ -45,7 +56,11 @@ describe('reEngagementRule', () => {
   it('queries with lifecycle=at_risk and updatedAt <= 3 days ago', async () => {
     const prisma = makePrisma([]);
 
-    await reEngagementRule('project-1', prisma as never);
+    await reEngagementRule({
+      projectId: 'project-1',
+      predicate: defaultPredicate,
+      prisma: prisma as never,
+    });
 
     const expectedCutoff = DateTime.fromJSDate(FIXED_NOW).minus({ days: 3 }).toJSDate();
     const [firstCallArgs] = prisma.trackedUser.findMany.mock.calls as [
@@ -61,7 +76,11 @@ describe('reEngagementRule', () => {
   it('excludes manuallyDisabled users via prisma where clause', async () => {
     const prisma = makePrisma([]);
 
-    await reEngagementRule('project-1', prisma as never);
+    await reEngagementRule({
+      projectId: 'project-1',
+      predicate: defaultPredicate,
+      prisma: prisma as never,
+    });
 
     const [firstCallArgs] = prisma.trackedUser.findMany.mock.calls as [
       [{ where: { manuallyDisabled: boolean } }],

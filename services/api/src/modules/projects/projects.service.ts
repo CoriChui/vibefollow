@@ -1,20 +1,30 @@
 import { Injectable, NotFoundException } from '@nestjs/common';
-import { Project } from '@prisma/client';
+import { Project, Prisma } from '@prisma/client';
 import { PrismaService } from '../../database/prisma.service.js';
 import { CreateProjectDto } from './dto/create-project.dto.js';
+import {
+  STANDARD_RULE_PRIORITY_ORDER,
+  defaultPredicateFor,
+} from '../ai-engine/trigger-engine/rules/index.js';
+import { TriggerRuleKind } from '@ai-revenue-manager/shared';
 
 @Injectable()
 export class ProjectsService {
   constructor(private readonly prisma: PrismaService) {}
 
   async create(founderId: string, dto: CreateProjectDto): Promise<Project> {
-    return this.prisma.project.create({
+    const project = await this.prisma.project.create({
       data: {
         founderId,
         name: dto.name,
         timezone: dto.timezone,
       },
     });
+
+    // Seed 8 default TriggerRuleConfig rows for the new project.
+    await this.seedDefaultRuleConfigs(project.id);
+
+    return project;
   }
 
   async listForFounder(
@@ -44,4 +54,58 @@ export class ProjectsService {
 
     return project;
   }
+
+  /**
+   * Seeds one TriggerRuleConfig row per standard kind for the given project.
+   * Idempotent — checks for existing rows before inserting; does NOT overwrite
+   * predicateJson if a row already exists (preserves founder customisations).
+   *
+   * Exported so the backfill script can call it per-project without going through NestJS DI.
+   */
+  async seedDefaultRuleConfigs(projectId: string): Promise<void> {
+    await seedDefaultRuleConfigsForProject(projectId, this.prisma);
+  }
+}
+
+/**
+ * Pure helper — seeds 8 default TriggerRuleConfig rows for a project.
+ * Accepts a raw PrismaService so it can be called from the backfill script as well.
+ * Idempotent: existing rows are left untouched (predicateJson preserved).
+ */
+export async function seedDefaultRuleConfigsForProject(
+  projectId: string,
+  prisma: PrismaService,
+): Promise<Array<{ kind: TriggerRuleKind; action: 'created' | 'skipped' }>> {
+  const results: Array<{ kind: TriggerRuleKind; action: 'created' | 'skipped' }> = [];
+
+  for (let i = 0; i < STANDARD_RULE_PRIORITY_ORDER.length; i++) {
+    const kind = STANDARD_RULE_PRIORITY_ORDER[i] as TriggerRuleKind;
+    const priority = i + 1;
+
+    const existing = await prisma.triggerRuleConfig.findFirst({
+      where: { projectId, kind },
+      select: { id: true },
+    });
+
+    if (existing) {
+      results.push({ kind, action: 'skipped' });
+      continue;
+    }
+
+    const predicate = defaultPredicateFor(kind as Exclude<TriggerRuleKind, 'custom_segment'>);
+
+    await prisma.triggerRuleConfig.create({
+      data: {
+        projectId,
+        kind,
+        enabled: true,
+        priority,
+        predicateJson: predicate as unknown as Prisma.InputJsonValue,
+      },
+    });
+
+    results.push({ kind, action: 'created' });
+  }
+
+  return results;
 }

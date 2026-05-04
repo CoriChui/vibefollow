@@ -4,6 +4,7 @@
  */
 
 import { welcomeRule } from './welcome.rule.js';
+import { defaultPredicateFor } from './predicate-types.js';
 
 function makePrisma(users: Array<{ id: string }>) {
   return {
@@ -13,13 +14,19 @@ function makePrisma(users: Array<{ id: string }>) {
   };
 }
 
+const defaultPredicate = defaultPredicateFor('welcome');
+
 describe('welcomeRule', () => {
   beforeEach(() => jest.clearAllMocks());
 
   it('returns matching users with signed_up stage and no welcome draft', async () => {
     const prisma = makePrisma([{ id: 'user-1' }, { id: 'user-2' }]);
 
-    const result = await welcomeRule('project-1', prisma as never);
+    const result = await welcomeRule({
+      projectId: 'project-1',
+      predicate: defaultPredicate,
+      prisma: prisma as never,
+    });
 
     // Inspect the where clause directly to avoid unsafe 'any' assignments from jest matchers.
     const [firstCallArgs] = prisma.trackedUser.findMany.mock.calls as [
@@ -47,7 +54,11 @@ describe('welcomeRule', () => {
   it('returns empty array when no matching users exist', async () => {
     const prisma = makePrisma([]);
 
-    const result = await welcomeRule('project-1', prisma as never);
+    const result = await welcomeRule({
+      projectId: 'project-1',
+      predicate: defaultPredicate,
+      prisma: prisma as never,
+    });
 
     expect(result).toHaveLength(0);
   });
@@ -55,7 +66,11 @@ describe('welcomeRule', () => {
   it('excludes manuallyDisabled users via prisma where clause', async () => {
     const prisma = makePrisma([{ id: 'user-1' }]);
 
-    await welcomeRule('project-1', prisma as never);
+    await welcomeRule({
+      projectId: 'project-1',
+      predicate: defaultPredicate,
+      prisma: prisma as never,
+    });
 
     const [firstCallArgs] = prisma.trackedUser.findMany.mock.calls as [
       [{ where: { manuallyDisabled: boolean } }],

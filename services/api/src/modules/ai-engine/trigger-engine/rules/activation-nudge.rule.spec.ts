@@ -4,6 +4,7 @@
  */
 
 import { activationNudgeRule } from './activation-nudge.rule.js';
+import { defaultPredicateFor } from './predicate-types.js';
 
 const FIXED_NOW = new Date('2024-06-05T10:00:00.000Z');
 
@@ -21,6 +22,8 @@ function makePrisma(
   };
 }
 
+const defaultPredicate = defaultPredicateFor('activation_nudge');
+
 describe('activationNudgeRule', () => {
   beforeEach(() => {
     jest.useFakeTimers();
@@ -37,7 +40,11 @@ describe('activationNudgeRule', () => {
     ];
     const prisma = makePrisma(users, 3);
 
-    const result = await activationNudgeRule('project-1', prisma as never);
+    const result = await activationNudgeRule({
+      projectId: 'project-1',
+      predicate: defaultPredicate,
+      prisma: prisma as never,
+    });
 
     expect(result).toHaveLength(2);
     expect(result.every((r) => r.ruleName === 'activation_nudge')).toBe(true);
@@ -46,7 +53,11 @@ describe('activationNudgeRule', () => {
   it('excludes users with key_actions_done = 0 (not started yet)', async () => {
     const prisma = makePrisma([{ id: 'user-not-started', traits: { key_actions_done: 0 } }], 3);
 
-    const result = await activationNudgeRule('project-1', prisma as never);
+    const result = await activationNudgeRule({
+      projectId: 'project-1',
+      predicate: defaultPredicate,
+      prisma: prisma as never,
+    });
 
     expect(result).toHaveLength(0);
   });
@@ -54,7 +65,11 @@ describe('activationNudgeRule', () => {
   it('excludes users who completed all key actions', async () => {
     const prisma = makePrisma([{ id: 'user-done', traits: { key_actions_done: 3 } }], 3);
 
-    const result = await activationNudgeRule('project-1', prisma as never);
+    const result = await activationNudgeRule({
+      projectId: 'project-1',
+      predicate: defaultPredicate,
+      prisma: prisma as never,
+    });
 
     expect(result).toHaveLength(0);
   });
@@ -62,7 +77,11 @@ describe('activationNudgeRule', () => {
   it('returns empty array when project has no key actions configured', async () => {
     const prisma = makePrisma([{ id: 'user-1', traits: { key_actions_done: 1 } }], 0);
 
-    const result = await activationNudgeRule('project-1', prisma as never);
+    const result = await activationNudgeRule({
+      projectId: 'project-1',
+      predicate: defaultPredicate,
+      prisma: prisma as never,
+    });
 
     expect(result).toHaveLength(0);
   });
@@ -70,7 +89,11 @@ describe('activationNudgeRule', () => {
   it('queries prisma with lifecycle=onboarding and 3-day inactivity cutoff', async () => {
     const prisma = makePrisma([], 3);
 
-    await activationNudgeRule('project-1', prisma as never);
+    await activationNudgeRule({
+      projectId: 'project-1',
+      predicate: defaultPredicate,
+      prisma: prisma as never,
+    });
 
     const [firstCallArgs] = prisma.trackedUser.findMany.mock.calls as [
       [{ where: { lifecycleStage: string; lastEventAt: unknown } }],
