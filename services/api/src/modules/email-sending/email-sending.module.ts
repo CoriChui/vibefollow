@@ -23,6 +23,7 @@ import { Module } from '@nestjs/common';
 import { SuppressionModule } from './suppression/suppression.module.js';
 import { UnsubscribeModule } from './unsubscribe/unsubscribe.module.js';
 import { EmailDomainsModule } from '../email-domains/email-domains.module.js';
+import { TemplatesModule } from '../templates/templates.module.js';
 import { PostmarkApiClient } from '../email-domains/clients/postmark-api.client.js';
 import { PostmarkEmailSender } from './postmark-email-sender.js';
 import { EMAIL_SENDER } from './email-sender.port.js';
@@ -32,7 +33,7 @@ import { SendOrchestrator } from './send-orchestrator.service.js';
 import { TestEmailController } from './test-email.controller.js';
 
 @Module({
-  imports: [SuppressionModule, UnsubscribeModule, EmailDomainsModule],
+  imports: [SuppressionModule, UnsubscribeModule, EmailDomainsModule, TemplatesModule],
   providers: [
     PostmarkApiClient,
     PostmarkEmailSender,

@@ -194,4 +194,32 @@ describe('EmailRendererService', () => {
       expect(() => renderer.render(input)).toThrow(EmailRendererError);
     });
   });
+
+  // ── Case 5: compiledHtml takes precedence over draft.bodyHtml ─────────────
+
+  describe('compiledHtml/compiledText precedence', () => {
+    it('uses compiledHtml instead of draft.bodyHtml when compiledHtml is provided', () => {
+      const compiledHtml = '<p>This is the MJML-compiled HTML body</p>';
+      const input = { ...makeInput(), compiledHtml };
+
+      const result = renderer.render(input);
+
+      // The compiled HTML should be in the output (with footer appended).
+      expect(result.message.html).toContain('MJML-compiled HTML body');
+      // The original draft body should NOT be in the html.
+      expect(result.message.html).not.toContain('Hello, welcome!');
+    });
+
+    it('uses compiledText instead of draft.bodyText when compiledText is provided', () => {
+      const compiledText = 'This is the plain-text from MJML compilation.';
+      const input = { ...makeInput(), compiledText };
+
+      const result = renderer.render(input);
+
+      // The compiled text should be in the output (with footer appended).
+      expect(result.message.text).toContain('MJML compilation');
+      // The original draft body should NOT be in the text.
+      expect(result.message.text).not.toContain('Hello, welcome!');
+    });
+  });
 });

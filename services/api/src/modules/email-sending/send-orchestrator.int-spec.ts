@@ -19,6 +19,7 @@ import { EmailSendLogRepository } from './hallucination-log/email-send-log.repos
 import { EmailDomainService } from '../email-domains/email-domain.service.js';
 import { ConfigService } from '@nestjs/config';
 import { UnsubscribeTokenService } from './unsubscribe/unsubscribe-token.service.js';
+import { TemplateRendererService } from '../templates/template-renderer.service.js';
 
 // ---------------------------------------------------------------------------
 // In-memory store types
@@ -301,6 +302,11 @@ describe('SendOrchestrator (integration)', () => {
           useValue: { get: jest.fn().mockReturnValue('send.aifollowups.com') },
         },
         { provide: EMAIL_SENDER, useValue: senderMock },
+        // TemplateRendererService: default returns null (flag off) so legacy path used.
+        {
+          provide: TemplateRendererService,
+          useValue: { compileDraft: jest.fn().mockResolvedValue(null) },
+        },
       ],
     }).compile();
 

@@ -8,7 +8,11 @@
 
 export class TemplateCompileError extends Error {
   constructor(
-    public readonly code: 'skeleton_not_found' | 'mjml_validation_failed',
+    public readonly code:
+      | 'skeleton_not_found'
+      | 'mjml_validation_failed'
+      | 'skeleton_name_unparseable'
+      | 'no_default_template',
     public readonly detail?: unknown,
   ) {
     super(`Template compile error: ${code}`);

@@ -17,6 +17,8 @@ import { EMAIL_SENDER } from './email-sender.port.js';
 import { EmailSendLogRepository } from './hallucination-log/email-send-log.repository.js';
 import { EmailDomainService } from '../email-domains/email-domain.service.js';
 import { ConfigService } from '@nestjs/config';
+import { TemplateRendererService } from '../templates/template-renderer.service.js';
+import { TemplateCompileError } from '../templates/template-compile-error.js';
 
 // ---------------------------------------------------------------------------
 // Helpers
@@ -196,6 +198,11 @@ function makeConfigServiceMock() {
   };
 }
 
+function makeTemplateRendererMock() {
+  // Default: compileDraft returns null (flag off / no default template).
+  return { compileDraft: jest.fn().mockResolvedValue(null) };
+}
+
 // ---------------------------------------------------------------------------
 // Tests
 // ---------------------------------------------------------------------------
@@ -209,6 +216,7 @@ describe('SendOrchestrator', () => {
   let sender: ReturnType<typeof makeSenderMock>;
   let emailDomainService: ReturnType<typeof makeEmailDomainServiceMock>;
   let configService: ReturnType<typeof makeConfigServiceMock>;
+  let templateRenderer: ReturnType<typeof makeTemplateRendererMock>;
 
   beforeEach(async () => {
     prisma = makePrismaMock();
@@ -218,6 +226,7 @@ describe('SendOrchestrator', () => {
     sender = makeSenderMock();
     emailDomainService = makeEmailDomainServiceMock();
     configService = makeConfigServiceMock();
+    templateRenderer = makeTemplateRendererMock();
 
     const module: TestingModule = await Test.createTestingModule({
       providers: [
@@ -229,6 +238,7 @@ describe('SendOrchestrator', () => {
         { provide: EmailDomainService, useValue: emailDomainService },
         { provide: ConfigService, useValue: configService },
         { provide: EMAIL_SENDER, useValue: sender },
+        { provide: TemplateRendererService, useValue: templateRenderer },
       ],
     }).compile();
 
@@ -376,6 +386,70 @@ describe('SendOrchestrator', () => {
           fromAddress: 'hello+test-project@send.aifollowups.kaonstudio.uk',
         }),
       );
+    });
+  });
+
+  // ── Case 7: TemplateRenderer — flag off (returns null) → legacy path ──────
+
+  describe('template renderer integration — flag off', () => {
+    it('passes undefined compiledHtml/compiledText to renderer when templateRenderer returns null', async () => {
+      const draft = makeDraft();
+      logRepo.findByDraftId.mockResolvedValueOnce(null);
+      prisma.draft.findUnique.mockResolvedValueOnce(draft);
+      templateRenderer.compileDraft.mockResolvedValueOnce(null);
+
+      await orchestrator.sendDraft('draft-uuid-1');
+
+      // renderer.render should have been called without compiledHtml/compiledText set.
+      expect(renderer.render).toHaveBeenCalledWith(
+        expect.objectContaining({
+          compiledHtml: undefined,
+          compiledText: undefined,
+        }),
+      );
+    });
+  });
+
+  // ── Case 8: TemplateRenderer — flag on (returns compiled) → compiled path ──
+
+  describe('template renderer integration — compiled output', () => {
+    it('passes compiledHtml and compiledText to renderer when templateRenderer returns content', async () => {
+      const draft = makeDraft();
+      logRepo.findByDraftId.mockResolvedValueOnce(null);
+      prisma.draft.findUnique.mockResolvedValueOnce(draft);
+      templateRenderer.compileDraft.mockResolvedValueOnce({
+        html: '<html>compiled</html>',
+        text: 'compiled plain text',
+      });
+
+      await orchestrator.sendDraft('draft-uuid-1');
+
+      expect(renderer.render).toHaveBeenCalledWith(
+        expect.objectContaining({
+          compiledHtml: '<html>compiled</html>',
+          compiledText: 'compiled plain text',
+        }),
+      );
+    });
+  });
+
+  // ── Case 9: TemplateRenderer throws TemplateCompileError → surfaced before tx ──
+
+  describe('template renderer integration — TemplateCompileError', () => {
+    it('throws TemplateCompileError before opening any DB transaction', async () => {
+      const draft = makeDraft();
+      logRepo.findByDraftId.mockResolvedValueOnce(null);
+      prisma.draft.findUnique.mockResolvedValueOnce(draft);
+      templateRenderer.compileDraft.mockRejectedValueOnce(
+        new TemplateCompileError('no_default_template', { projectId: 'project-uuid-1' }),
+      );
+
+      await expect(orchestrator.sendDraft('draft-uuid-1')).rejects.toMatchObject({
+        code: 'no_default_template',
+      });
+
+      expect(prisma.$transaction).not.toHaveBeenCalled();
+      expect(sender.send).not.toHaveBeenCalled();
     });
   });
 });
