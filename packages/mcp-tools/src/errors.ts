@@ -57,3 +57,27 @@ export class InvalidResourceUriError extends RegistryError {
     );
   }
 }
+
+export class DuplicatePromptError extends RegistryError {
+  constructor(promptName: string) {
+    super('DUPLICATE_PROMPT', `Prompt "${promptName}" is already registered`);
+  }
+}
+
+export class UnknownPromptError extends RegistryError {
+  constructor(promptName: string) {
+    super('UNKNOWN_PROMPT', `No prompt registered with name "${promptName}".`);
+  }
+}
+
+export class MissingPromptArgError extends RegistryError {
+  constructor(
+    promptName: string,
+    public readonly missingArgs: readonly string[],
+  ) {
+    super(
+      'MISSING_PROMPT_ARG',
+      `Prompt "${promptName}" is missing required arguments: ${missingArgs.join(', ')}`,
+    );
+  }
+}
