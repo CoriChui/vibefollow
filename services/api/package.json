@@ -15,8 +15,8 @@
     "db:migrate": "prisma migrate dev --schema prisma/schema.prisma",
     "db:migrate:deploy": "prisma migrate deploy --schema prisma/schema.prisma",
     "db:seed": "prisma db seed",
-    "backfill:brand-profiles": "tsx scripts/backfill-brand-profiles.ts",
-    "backfill:default-templates": "tsx scripts/backfill-default-templates.ts"
+    "backfill:brand-profiles": "pnpm build && node scripts/backfill-brand-profiles.cjs",
+    "backfill:default-templates": "pnpm build && node scripts/backfill-default-templates.cjs"
   },
   "prisma": {
     "schema": "prisma/schema.prisma",
