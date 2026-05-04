@@ -7,6 +7,8 @@ import { Pill } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { SectionHead } from '@/components/ui/section-head';
 import { EmptyCard } from '@/components/ui/empty-card';
+import { AudienceChip } from '@/components/audience-chip';
+import { listAudiences, type Audience } from '@/lib/api/audiences';
 
 const ACTIVE_PROJECT_KEY = 'arm.activeProjectId';
 const PAGE_SIZE = 20;
@@ -53,6 +55,8 @@ export function Users() {
   const [total, setTotal] = useState(0);
   const [offset, setOffset] = useState(0);
   const [stageFilter, setStageFilter] = useState<LifecycleStage | undefined>(undefined);
+  const [audienceFilter, setAudienceFilter] = useState<string | undefined>(undefined);
+  const [audiences, setAudiences] = useState<Audience[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [, setChatContext] = useChatContext();
@@ -62,11 +66,27 @@ export function Users() {
     return () => setChatContext({ kind: 'none' });
   }, [stageFilter, setChatContext]);
 
-  async function fetchUsers(id: string, stage: LifecycleStage | undefined, off: number) {
+  // Load audiences for the chip strip
+  useEffect(() => {
+    if (!projectId) return;
+    void listAudiences(projectId)
+      .then(setAudiences)
+      .catch(() => {
+        // Audiences are additive; silently ignore load failures
+      });
+  }, [projectId]);
+
+  async function fetchUsers(
+    id: string,
+    stage: LifecycleStage | undefined,
+    audience: string | undefined,
+    off: number,
+  ) {
     setLoading(true);
     try {
       const result = await listTrackedUsers(id, {
         lifecycleStage: stage,
+        audienceId: audience,
         offset: off,
         limit: PAGE_SIZE,
       });
@@ -86,12 +106,25 @@ export function Users() {
       setError('No active project selected. Go to Projects and select one.');
       return;
     }
-    void fetchUsers(projectId, stageFilter, offset);
-  }, [projectId, stageFilter, offset]);
+    void fetchUsers(projectId, stageFilter, audienceFilter, offset);
+  }, [projectId, stageFilter, audienceFilter, offset]);
 
   function handleStageToggle(stage: LifecycleStage) {
     setOffset(0);
     setStageFilter((prev) => (prev === stage ? undefined : stage));
+  }
+
+  function handleAudienceSelect(id: string) {
+    setOffset(0);
+    setAudienceFilter((prev) => (prev === id ? undefined : id));
+  }
+
+  function handleAudienceDeleted(id: string) {
+    setAudiences((prev) => prev.filter((a) => a.id !== id));
+    if (audienceFilter === id) {
+      setAudienceFilter(undefined);
+      setOffset(0);
+    }
   }
 
   function handleLoadMore() {
@@ -119,6 +152,46 @@ export function Users() {
         }
         sub="All users tracked in this project, filterable by lifecycle stage."
       />
+
+      {/* Audience chip strip */}
+      {projectId && (
+        <div className="space-y-1.5">
+          <p className="text-[10px] font-mono uppercase tracking-[0.14em] text-charcoal-soft">
+            Saved audiences
+          </p>
+          {audiences.length === 0 ? (
+            <p className="text-[12px] text-charcoal-soft italic">
+              Save a segment from chat or via the predicate editor.
+            </p>
+          ) : (
+            <div className="flex flex-wrap gap-2" aria-label="Audience filter">
+              {audiences.map((audience) => (
+                <AudienceChip
+                  key={audience.id}
+                  audience={audience}
+                  projectId={projectId}
+                  onSelect={handleAudienceSelect}
+                  selected={audienceFilter === audience.id}
+                  onDeleted={handleAudienceDeleted}
+                />
+              ))}
+              {audienceFilter !== undefined && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    setAudienceFilter(undefined);
+                    setOffset(0);
+                  }}
+                  className="inline-flex items-center px-3 py-1.5 rounded-pill border-[1.5px] border-line-strong text-[11px] font-medium uppercase tracking-[0.08em] text-charcoal-soft bg-cream hover:border-charcoal transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-orange"
+                  aria-label="Clear audience filter"
+                >
+                  Clear
+                </button>
+              )}
+            </div>
+          )}
+        </div>
+      )}
 
       {/* Stage filter chips */}
       <div className="flex flex-wrap gap-2" aria-label="Lifecycle stage filter">

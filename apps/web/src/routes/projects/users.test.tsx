@@ -37,13 +37,35 @@ vi.mock('@/lib/users-client', () => ({
   listTrackedUsers: vi.fn(),
 }));
 
+// Mock audiences API
+vi.mock('@/lib/api/audiences', () => ({
+  listAudiences: vi.fn(),
+  deleteAudience: vi.fn(),
+}));
+
 // Mock env
 vi.mock('@/lib/env', () => ({
   parseWebEnv: () => ({ VITE_API_URL: 'http://localhost:4730/api' }),
 }));
 
 const usersClientMock = await import('@/lib/users-client');
+const audiencesMock = await import('@/lib/api/audiences');
 const { Users } = await import('./users');
+
+import type { Audience } from '@/lib/api/audiences';
+
+function makeAudience(id: string, name: string, count: number): Audience {
+  return {
+    id,
+    projectId: 'proj-1',
+    name,
+    predicateJson: {},
+    cachedCount: count,
+    cachedAt: '2025-01-01T00:00:00Z',
+    createdAt: '2025-01-01T00:00:00Z',
+    updatedAt: '2025-01-01T00:00:00Z',
+  };
+}
 
 function makeUser(
   id: string,
@@ -77,6 +99,8 @@ describe('Users route', () => {
     vi.clearAllMocks();
     _localStorageMock.clear();
     _localStorageMock.setItem('arm.activeProjectId', 'proj-1');
+    // Default: no audiences
+    vi.mocked(audiencesMock.listAudiences).mockResolvedValue([]);
   });
 
   afterEach(() => {
@@ -222,6 +246,101 @@ describe('Users route', () => {
 
       await waitFor(() => {
         expect(screen.getByText(/no active project selected/i)).toBeInTheDocument();
+      });
+    });
+  });
+
+  describe('audience chip strip', () => {
+    it('shows empty state copy when no audiences exist', async () => {
+      vi.mocked(usersClientMock.listTrackedUsers).mockResolvedValue(makeListResponse([]));
+      vi.mocked(audiencesMock.listAudiences).mockResolvedValue([]);
+
+      render(
+        <MemoryRouter>
+          <Users />
+        </MemoryRouter>,
+      );
+
+      await waitFor(() => {
+        expect(
+          screen.getByText(/save a segment from chat or via the predicate editor/i),
+        ).toBeInTheDocument();
+      });
+    });
+
+    it('renders chips for each audience with cachedCount', async () => {
+      vi.mocked(usersClientMock.listTrackedUsers).mockResolvedValue(makeListResponse([]));
+      vi.mocked(audiencesMock.listAudiences).mockResolvedValue([
+        makeAudience('aud-1', 'Power users', 77),
+        makeAudience('aud-2', 'Trial users', 34),
+      ]);
+
+      render(
+        <MemoryRouter>
+          <Users />
+        </MemoryRouter>,
+      );
+
+      await waitFor(() => {
+        expect(screen.getByText('Power users')).toBeInTheDocument();
+        expect(screen.getByText('77')).toBeInTheDocument();
+        expect(screen.getByText('Trial users')).toBeInTheDocument();
+        expect(screen.getByText('34')).toBeInTheDocument();
+      });
+    });
+
+    it('clicking an audience chip sends audienceId filter to the users client', async () => {
+      const user = userEvent.setup();
+      vi.mocked(usersClientMock.listTrackedUsers).mockResolvedValue(makeListResponse([]));
+      vi.mocked(audiencesMock.listAudiences).mockResolvedValue([
+        makeAudience('aud-99', 'VIP segment', 12),
+      ]);
+
+      render(
+        <MemoryRouter>
+          <Users />
+        </MemoryRouter>,
+      );
+
+      await waitFor(() => {
+        expect(screen.getByText('VIP segment')).toBeInTheDocument();
+      });
+
+      await user.click(screen.getByText('VIP segment'));
+
+      await waitFor(() => {
+        expect(usersClientMock.listTrackedUsers).toHaveBeenCalledWith(
+          'proj-1',
+          expect.objectContaining({ audienceId: 'aud-99' }),
+        );
+      });
+    });
+
+    it('clicking the same audience chip again clears the audienceId filter', async () => {
+      const user = userEvent.setup();
+      vi.mocked(usersClientMock.listTrackedUsers).mockResolvedValue(makeListResponse([]));
+      vi.mocked(audiencesMock.listAudiences).mockResolvedValue([
+        makeAudience('aud-5', 'Beta testers', 8),
+      ]);
+
+      render(
+        <MemoryRouter>
+          <Users />
+        </MemoryRouter>,
+      );
+
+      await waitFor(() => {
+        expect(screen.getByText('Beta testers')).toBeInTheDocument();
+      });
+
+      const chip = screen.getByText('Beta testers');
+      await user.click(chip); // set filter
+      await user.click(chip); // clear filter
+
+      await waitFor(() => {
+        const calls = vi.mocked(usersClientMock.listTrackedUsers).mock.calls;
+        const lastCall = calls[calls.length - 1];
+        expect(lastCall[1]?.audienceId).toBeUndefined();
       });
     });
   });
