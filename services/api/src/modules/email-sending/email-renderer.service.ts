@@ -1,5 +1,13 @@
 /**
- * EmailRendererService — assembles the final outbound email from a Draft.
+ * EmailRendererService takes a Draft and produces a fully-formed HTML/text email
+ * with unsubscribe footer and RFC 8058 List-Unsubscribe headers.
+ *
+ * As of feature 07, the input may include precompiled `compiledHtml`/`compiledText`
+ * (produced upstream by TemplateRendererService.compileDraft when the
+ * EMAIL_RENDERER_USE_TEMPLATES flag is on AND the project has a default Template).
+ * When present, these override the legacy `draft.bodyHtml`/`draft.bodyText` path.
+ * The renderer's FAIL-CLOSED contract is unchanged — it throws EmailRendererError
+ * BEFORE any DB transaction if the unsubscribe URL builder fails.
  *
  * Responsibilities:
  *  1. Builds List-Unsubscribe + List-Unsubscribe-Post (RFC 8058) headers.
