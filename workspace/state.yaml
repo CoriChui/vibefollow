@@ -1,7 +1,7 @@
-updated_at: '2026-05-04T12:54:05Z'
+updated_at: '2026-05-04T12:59:19Z'
 focus:
   release: '2026-05-03-agentic-control-plane'
-  feature: null
+  feature: '06'
 releases:
   - id: '2026-04-24-foundations'
     slug: 'foundations'
@@ -36,5 +36,5 @@ releases:
 session:
   run_active: true
   run_started_at: '2026-05-04T12:54:05Z'
-  last_action: 'Starting release run 2026-05-03-agentic-control-plane (resumed; stale lock force-cleared)'
-  resume: 'Release run in progress. Next: 06-brand-profile-capture.'
+  last_action: 'Feature 06 entering plan phase (release research.md reused, no agent re-spawn)'
+  resume: 'Release run in progress. Plan agent spawning for 06-brand-profile-capture.'
