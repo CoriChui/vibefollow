@@ -4,6 +4,7 @@ export enum QueueName {
   DraftsDeadline = 'drafts-deadline',
   Lifecycle = 'lifecycle',
   MonthlyUsage = 'monthly-usage',
+  BrandCapture = 'brand-capture',
 }
 
 export const ALL_QUEUES = Object.values(QueueName);

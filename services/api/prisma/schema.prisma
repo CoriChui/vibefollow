@@ -129,7 +129,7 @@ model Project {
   suppressions       Suppression[]
   replies            Reply[]
   monthlyUsages      MonthlyUsage[]
-  brandProfile       BrandProfile?
+  brandProfiles      BrandProfile[]
   templates          Template[]
   triggerRuleConfigs TriggerRuleConfig[]
   audiences          Audience[]
@@ -700,22 +700,39 @@ model Reply {
 // Control Plane models (feature 01)
 // ---------------------------------------------------------------------------
 
-/// Brand profile snapshot for a project — 1:1 with Project.
+/// Vibe taxonomy for a captured brand profile.
+enum BrandVibe {
+  minimal
+  branded_card
+  editorial
+  plain
+
+  @@map("brand_vibe")
+}
+
+/// Brand profile snapshot for a project — one row per capture (versioned).
+/// Active version = ORDER BY capturedVersion DESC LIMIT 1.
+/// Composite unique index (project_id, captured_version) is enforced via raw SQL in the migration.
 model BrandProfile {
   id              String    @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
-  projectId       String    @unique @map("project_id") @db.Uuid
+  projectId       String    @map("project_id") @db.Uuid
+  capturedVersion Int       @default(1) @map("captured_version")
   palette         Json      @db.JsonB
   typography      Json      @db.JsonB
   voiceTokens     Json      @map("voice_tokens") @db.JsonB
+  vibe            BrandVibe @default(plain)
+  imageHints      Json      @default("{}") @map("image_hints") @db.JsonB
   rawSnapshot     Json?     @map("raw_snapshot") @db.JsonB
   capturedFromUrl String?   @map("captured_from_url")
   capturedAt      DateTime? @map("captured_at") @db.Timestamptz
+  triggeredBy     String    @default("auto") @map("triggered_by")
   createdAt       DateTime  @default(now()) @map("created_at") @db.Timestamptz
   updatedAt       DateTime  @updatedAt @map("updated_at") @db.Timestamptz
 
   project   Project    @relation(fields: [projectId], references: [id], onDelete: Cascade)
   templates Template[]
 
+  @@index([projectId])
   @@map("brand_profiles")
 }
 
