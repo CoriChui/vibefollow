@@ -2,12 +2,32 @@
 import { useEffect, useRef, useState } from 'react';
 import { Link } from 'react-router';
 import { DateTime } from 'luxon';
-import { listReplies, type Reply } from '@/lib/replies-client';
+import { listReplies, type Reply, type ReplyIntent } from '@/lib/replies-client';
 import { SectionHead } from '@/components/ui/section-head';
 import { EmptyCard } from '@/components/ui/empty-card';
+import { IntentChip, INTENT_LABELS } from '@/components/intent-chip';
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from '@/components/ui/select';
 
 const ACTIVE_PROJECT_KEY = 'arm.activeProjectId';
 const POLL_INTERVAL_MS = 10_000;
+
+const INTENT_OPTIONS: Array<{ value: ReplyIntent | 'all'; label: string }> = [
+  { value: 'all', label: 'All intents' },
+  { value: 'interested', label: INTENT_LABELS.interested },
+  { value: 'objection', label: INTENT_LABELS.objection },
+  { value: 'question', label: INTENT_LABELS.question },
+  { value: 'meeting_request', label: INTENT_LABELS.meeting_request },
+  { value: 'unsubscribe_intent', label: INTENT_LABELS.unsubscribe_intent },
+  { value: 'support_issue', label: INTENT_LABELS.support_issue },
+  { value: 'out_of_office', label: INTENT_LABELS.out_of_office },
+  { value: 'other', label: INTENT_LABELS.other },
+];
 
 type ReplyTone = NonNullable<Reply['tone']>;
 
@@ -57,7 +77,7 @@ function ReplyRow({ reply }: { reply: Reply }) {
       >
         <div
           className="grid gap-4 px-5 py-4 items-center border-b-[1.5px] border-line last:border-b-0 hover:bg-cream-warm transition-colors cursor-pointer"
-          style={{ gridTemplateColumns: '44px 1fr auto auto' }}
+          style={{ gridTemplateColumns: '44px 1fr auto auto auto' }}
         >
           {/* Avatar */}
           <div
@@ -82,6 +102,9 @@ function ReplyRow({ reply }: { reply: Reply }) {
             <span />
           )}
 
+          {/* Intent chip */}
+          <IntentChip intent={reply.intent ?? null} />
+
           {/* Time */}
           <span className="font-mono text-[12px] text-charcoal-soft whitespace-nowrap">
             {formatReceivedAt(reply.receivedAt)}
@@ -98,11 +121,14 @@ export function Replies() {
   const [total, setTotal] = useState(0);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
+  const [intentFilter, setIntentFilter] = useState<ReplyIntent | 'all'>('all');
   const pollingRef = useRef<ReturnType<typeof setInterval> | null>(null);
 
-  async function fetchReplies(id: string) {
+  async function fetchReplies(id: string, intent: ReplyIntent | 'all') {
     try {
-      const result = await listReplies(id, { limit: 50 });
+      const opts: { limit: number; intent?: string } = { limit: 50 };
+      if (intent !== 'all') opts.intent = intent;
+      const result = await listReplies(id, opts);
       setReplyList(result.data);
       setTotal(result.meta.pagination.total);
       setError(null);
@@ -120,16 +146,16 @@ export function Replies() {
       return;
     }
 
-    void fetchReplies(projectId);
+    void fetchReplies(projectId, intentFilter);
 
     pollingRef.current = setInterval(() => {
-      void fetchReplies(projectId);
+      void fetchReplies(projectId, intentFilter);
     }, POLL_INTERVAL_MS);
 
     return () => {
       if (pollingRef.current !== null) clearInterval(pollingRef.current);
     };
-  }, [projectId]);
+  }, [projectId, intentFilter]);
 
   if (loading) {
     return (
@@ -159,6 +185,30 @@ export function Replies() {
         sub="Inbound replies are tone-classified before they touch your inbox. The AI never replies for you — it just lights the path."
       />
 
+      {/* Intent filter */}
+      <div className="flex items-center gap-3">
+        <span className="font-mono text-[10px] uppercase tracking-[0.14em] text-charcoal-soft">
+          Filter by intent
+        </span>
+        <div className="w-48">
+          <Select
+            value={intentFilter}
+            onValueChange={(v) => setIntentFilter(v as ReplyIntent | 'all')}
+          >
+            <SelectTrigger aria-label="Filter by intent">
+              <SelectValue />
+            </SelectTrigger>
+            <SelectContent>
+              {INTENT_OPTIONS.map((opt) => (
+                <SelectItem key={opt.value} value={opt.value}>
+                  {opt.label}
+                </SelectItem>
+              ))}
+            </SelectContent>
+          </Select>
+        </div>
+      </div>
+
       {error && (
         <p className="text-sm text-rust" role="alert">
           {error}
@@ -177,11 +227,12 @@ export function Replies() {
           {/* Column headers */}
           <div
             className="grid px-5 py-2.5 bg-cream-warm border-b-[1.5px] border-charcoal text-[10px] font-mono uppercase tracking-[0.14em] text-charcoal-soft"
-            style={{ gridTemplateColumns: '44px 1fr auto auto' }}
+            style={{ gridTemplateColumns: '44px 1fr auto auto auto' }}
           >
             <span />
             <span>From / Subject</span>
             <span>Tone</span>
+            <span>Intent</span>
             <span>Received</span>
           </div>
 

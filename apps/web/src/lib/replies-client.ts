@@ -12,6 +12,35 @@ function getApiUrl(): string {
 const API_URL = getApiUrl();
 const TOKEN_KEY = 'arm.token';
 
+export type ReplyIntent =
+  | 'interested'
+  | 'objection'
+  | 'question'
+  | 'meeting_request'
+  | 'unsubscribe_intent'
+  | 'support_issue'
+  | 'out_of_office'
+  | 'other';
+
+export type ReplyDraftStatus = 'pending' | 'approved' | 'skipped' | 'superseded';
+
+export interface ReplyDraftSummary {
+  id: string;
+  bodyText: string;
+  bodyHtml: string | null;
+  status: ReplyDraftStatus;
+  generatedAt: string;
+  approvedAt: string | null;
+  providerMessageId: string | null;
+}
+
+export interface ExtractedData {
+  meetingProposals?: string[];
+  requestedFeatures?: string[];
+  blockers?: string[];
+  competitorMentions?: string[];
+}
+
 /** Local Reply type — mirrors the API shape without importing api types. */
 export interface Reply {
   id: string;
@@ -29,6 +58,9 @@ export interface Reply {
   state: 'received' | 'analysed' | 'failed';
   tone: 'positive' | 'neutral' | 'negative' | null;
   toneReasoning: string | null;
+  intent: ReplyIntent | null;
+  extractedData: ExtractedData | null;
+  latestReplyDraft: ReplyDraftSummary | null;
   analysedAt: string | null;
   receivedAt: string;
   createdAt: string;
@@ -55,6 +87,7 @@ export interface RepliesListResponse {
 export interface ReplyDetailResponse {
   reply: Reply;
   draftExcerpt: DraftExcerpt | null;
+  latestReplyDraft: ReplyDraftSummary | null;
 }
 
 interface ApiErrors {
@@ -101,10 +134,11 @@ async function handleResponse<T>(res: Response): Promise<T> {
 
 export async function listReplies(
   projectId: string,
-  opts: { tone?: string; offset?: number; limit?: number } = {},
+  opts: { tone?: string; intent?: string; offset?: number; limit?: number } = {},
 ): Promise<RepliesListResponse> {
   const params = new URLSearchParams();
   if (opts.tone !== undefined) params.set('tone', opts.tone);
+  if (opts.intent !== undefined) params.set('intent', opts.intent);
   if (opts.offset !== undefined) params.set('offset', String(opts.offset));
   if (opts.limit !== undefined) params.set('limit', String(opts.limit));
 

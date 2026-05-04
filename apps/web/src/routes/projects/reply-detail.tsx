@@ -4,16 +4,30 @@ import { useParams, Link } from 'react-router';
 import { useChatContext } from '@/lib/chat-context';
 import { DateTime } from 'luxon';
 import { getReply, type Reply, type DraftExcerpt } from '@/lib/replies-client';
+import {
+  approveReplyDraft,
+  skipReplyDraft,
+  editReplyDraft,
+  regenerateReplyDraft,
+} from '@/lib/api-replies';
 import { Card } from '@/components/ui/card';
 import { ToneCard } from '@/components/ui/tone-card';
-import { Button } from '@/components/ui/button';
 import { toneVariant } from './replies';
 import { Pill } from '@/components/ui/badge';
+import { IntentChip } from '@/components/intent-chip';
+import { ExtractedDataCard } from '@/components/extracted-data-card';
+import { ReplyDraftPreview } from '@/components/reply-draft-preview';
+import type { ReplyDraft } from '@/lib/api-replies';
 
 const ACTIVE_PROJECT_KEY = 'arm.activeProjectId';
 
 function formatDate(iso: string): string {
   return DateTime.fromISO(iso, { zone: 'UTC' }).toFormat('d MMM yyyy · HH:mm');
+}
+
+function formatRelative(iso: string): string {
+  const dt = DateTime.fromISO(iso, { zone: 'UTC' });
+  return dt.toRelative({ base: DateTime.utc() }) ?? formatDate(iso);
 }
 
 /** Derive initials from email */
@@ -61,6 +75,20 @@ function toneHeadline(tone: Reply['tone']): React.ReactNode {
   );
 }
 
+/** Convert ReplyDraftSummary from replies-client to ReplyDraft from api-replies */
+function toReplyDraft(src: Reply['latestReplyDraft']): ReplyDraft | null {
+  if (!src) return null;
+  return {
+    id: src.id,
+    bodyText: src.bodyText,
+    bodyHtml: src.bodyHtml,
+    status: src.status,
+    generatedAt: src.generatedAt,
+    approvedAt: src.approvedAt,
+    providerMessageId: src.providerMessageId,
+  };
+}
+
 export function ReplyDetail() {
   const { id } = useParams<{ id: string }>();
   const projectId = localStorage.getItem(ACTIVE_PROJECT_KEY);
@@ -68,8 +96,10 @@ export function ReplyDetail() {
 
   const [reply, setReply] = useState<Reply | null>(null);
   const [draftExcerpt, setDraftExcerpt] = useState<DraftExcerpt | null>(null);
+  const [latestReplyDraft, setLatestReplyDraft] = useState<ReplyDraft | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
+  const [successToast, setSuccessToast] = useState<string | null>(null);
 
   useEffect(() => {
     if (id) {
@@ -78,6 +108,20 @@ export function ReplyDetail() {
     return () => setChatContext({ kind: 'none' });
   }, [id, setChatContext]);
 
+  async function loadReply() {
+    if (!projectId || !id) return;
+    try {
+      const result = await getReply(projectId, id);
+      setReply(result.reply);
+      setDraftExcerpt(result.draftExcerpt);
+      setLatestReplyDraft(toReplyDraft(result.latestReplyDraft ?? result.reply.latestReplyDraft));
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Failed to load reply');
+    } finally {
+      setLoading(false);
+    }
+  }
+
   useEffect(() => {
     if (!projectId || !id) {
       setLoading(false);
@@ -85,18 +129,13 @@ export function ReplyDetail() {
       return;
     }
 
-    void (async () => {
-      try {
-        const result = await getReply(projectId, id);
-        setReply(result.reply);
-        setDraftExcerpt(result.draftExcerpt);
-      } catch (err) {
-        setError(err instanceof Error ? err.message : 'Failed to load reply');
-      } finally {
-        setLoading(false);
-      }
-    })();
+    void loadReply();
   }, [projectId, id]);
+
+  function toast(msg: string) {
+    setSuccessToast(msg);
+    setTimeout(() => setSuccessToast(null), 3000);
+  }
 
   if (loading) {
     return (
@@ -134,6 +173,16 @@ export function ReplyDetail() {
         ← Replies
       </Link>
 
+      {/* Success toast */}
+      {successToast && (
+        <div
+          className="rounded-[10px] bg-teal/10 border-[1.5px] border-teal px-4 py-2.5"
+          role="status"
+        >
+          <p className="text-[13px] text-teal-deep">{successToast}</p>
+        </div>
+      )}
+
       {/* Two-column grid */}
       <div
         className="grid gap-6 items-start"
@@ -152,18 +201,21 @@ export function ReplyDetail() {
             <div className="flex-1 min-w-0">
               <div className="font-medium text-charcoal text-[14px]">{reply.fromEmail}</div>
               <div className="font-mono text-[11px] text-charcoal-soft mt-0.5">
-                {formatDate(reply.receivedAt)}
+                {formatRelative(reply.receivedAt)} · {formatDate(reply.receivedAt)}
               </div>
             </div>
-            {reply.tone !== null && (
-              <Pill variant={toneVariant(reply.tone)}>
-                {reply.tone === 'positive'
-                  ? 'Warm'
-                  : reply.tone === 'negative'
-                    ? 'Cool'
-                    : 'Neutral'}
-              </Pill>
-            )}
+            <div className="flex items-center gap-2">
+              {reply.tone !== null && (
+                <Pill variant={toneVariant(reply.tone)}>
+                  {reply.tone === 'positive'
+                    ? 'Warm'
+                    : reply.tone === 'negative'
+                      ? 'Cool'
+                      : 'Neutral'}
+                </Pill>
+              )}
+              <IntentChip intent={reply.intent ?? null} />
+            </div>
           </div>
 
           {/* Subject */}
@@ -214,9 +266,48 @@ export function ReplyDetail() {
               No linked draft found for this reply.
             </p>
           )}
+
+          {/* Extracted data card */}
+          {(reply.extractedData !== null || reply.intent !== null) && (
+            <div className="mx-6 mb-6">
+              <ExtractedDataCard extractedData={reply.extractedData ?? null} />
+            </div>
+          )}
+
+          {/* Reply draft preview */}
+          <div className="mx-6 mb-6">
+            <ReplyDraftPreview
+              draft={latestReplyDraft}
+              intent={reply.intent ?? null}
+              onApprove={async () => {
+                if (!projectId || !latestReplyDraft) return;
+                await approveReplyDraft(projectId, reply.id, latestReplyDraft.id);
+                toast('Reply approved and sent.');
+                await loadReply();
+              }}
+              onSkip={async () => {
+                if (!projectId || !latestReplyDraft) return;
+                await skipReplyDraft(projectId, reply.id, latestReplyDraft.id);
+                toast('Draft skipped.');
+                await loadReply();
+              }}
+              onEdit={async (newBodyText: string) => {
+                if (!projectId || !latestReplyDraft) return;
+                await editReplyDraft(projectId, reply.id, latestReplyDraft.id, newBodyText);
+                toast('Draft updated.');
+                await loadReply();
+              }}
+              onRegenerate={async () => {
+                if (!projectId) return;
+                await regenerateReplyDraft(projectId, reply.id);
+                toast('Draft regenerated.');
+                await loadReply();
+              }}
+            />
+          </div>
         </Card>
 
-        {/* Right: Tone card + action card */}
+        {/* Right: Tone card */}
         <div className="space-y-4">
           <ToneCard
             confidence={confidence}
@@ -227,38 +318,6 @@ export function ReplyDetail() {
               'Tone classification is based on sentiment analysis of the reply body.'
             }
           />
-
-          {/* Action card */}
-          <Card variant="warm" className="p-5 space-y-3">
-            <p className="font-mono text-[10px] uppercase tracking-[0.18em] text-rust">
-              Suggested next move
-            </p>
-            <p className="font-serif font-bold text-[18px] text-charcoal [font-variation-settings:'opsz'_18,'SOFT'_50]">
-              {reply.tone === 'positive'
-                ? 'Follow up while momentum is high.'
-                : reply.tone === 'negative'
-                  ? 'Pause outreach, address concern first.'
-                  : 'Continue sequence as planned.'}
-            </p>
-            <p className="text-[13px] text-charcoal-soft leading-[1.55]">
-              {reply.tone === 'positive'
-                ? 'Send a short, direct reply confirming next steps.'
-                : reply.tone === 'negative'
-                  ? 'Reach out directly before the next automated email fires.'
-                  : 'No action required — the sequence will continue per schedule.'}
-            </p>
-            <div className="flex flex-wrap gap-2 pt-1">
-              <Button variant="primary" size="sm">
-                Open compose
-              </Button>
-              <Button variant="default" size="sm">
-                Mark handled
-              </Button>
-              <Button variant="default" size="sm">
-                Pause sequence
-              </Button>
-            </div>
-          </Card>
         </div>
       </div>
     </div>

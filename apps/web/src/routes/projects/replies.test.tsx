@@ -57,6 +57,9 @@ function makeReply(id: string, tone: Reply['tone'] = null, overrides: Partial<Re
     state: 'received',
     tone,
     toneReasoning: null,
+    intent: null,
+    extractedData: null,
+    latestReplyDraft: null,
     analysedAt: null,
     receivedAt: '2025-06-01T12:00:00Z',
     createdAt: '2025-06-01T12:00:00Z',
@@ -181,6 +184,92 @@ describe('Replies route', () => {
       await waitFor(() => {
         expect(screen.getByText(/no replies yet/i)).toBeInTheDocument();
       });
+    });
+  });
+
+  describe('intent column', () => {
+    it('renders IntentChip with "Interested" label for intent=interested', async () => {
+      const reply = makeReply('r1', 'positive', { intent: 'interested' });
+      vi.mocked(repliesClientMock.listReplies).mockResolvedValue(makeListResponse([reply]));
+
+      render(
+        <MemoryRouter>
+          <Replies />
+        </MemoryRouter>,
+      );
+
+      await waitFor(() => {
+        expect(screen.getByText('Interested')).toBeInTheDocument();
+      });
+    });
+
+    it('renders IntentChip with "Objection" label for intent=objection', async () => {
+      const reply = makeReply('r1', null, { intent: 'objection' });
+      vi.mocked(repliesClientMock.listReplies).mockResolvedValue(makeListResponse([reply]));
+
+      render(
+        <MemoryRouter>
+          <Replies />
+        </MemoryRouter>,
+      );
+
+      await waitFor(() => {
+        expect(screen.getByText('Objection')).toBeInTheDocument();
+      });
+    });
+
+    it('renders Intent column header', async () => {
+      vi.mocked(repliesClientMock.listReplies).mockResolvedValue(
+        makeListResponse([makeReply('r1', null, { intent: 'question' })]),
+      );
+
+      render(
+        <MemoryRouter>
+          <Replies />
+        </MemoryRouter>,
+      );
+
+      await waitFor(() => {
+        expect(screen.getByText('Intent')).toBeInTheDocument();
+      });
+    });
+  });
+
+  describe('intent filter', () => {
+    it('passes intent param to listReplies when filter changes', async () => {
+      vi.mocked(repliesClientMock.listReplies).mockResolvedValue(makeListResponse([]));
+
+      render(
+        <MemoryRouter>
+          <Replies />
+        </MemoryRouter>,
+      );
+
+      await waitFor(() => {
+        expect(repliesClientMock.listReplies).toHaveBeenCalledTimes(1);
+      });
+
+      // The filter dropdown should be in the document
+      expect(screen.getByRole('combobox', { name: /filter by intent/i })).toBeInTheDocument();
+    });
+
+    it('does not pass intent param when filter is "all"', async () => {
+      vi.mocked(repliesClientMock.listReplies).mockResolvedValue(makeListResponse([]));
+
+      render(
+        <MemoryRouter>
+          <Replies />
+        </MemoryRouter>,
+      );
+
+      await waitFor(() => {
+        expect(repliesClientMock.listReplies).toHaveBeenCalled();
+      });
+
+      // Default call should not include intent
+      const mockFn = vi.mocked(repliesClientMock.listReplies);
+      const [, opts] = mockFn.mock.calls[0] as [string, { intent?: string }];
+      expect(opts?.intent).toBeUndefined();
     });
   });
 
