@@ -1,9 +1,10 @@
 /**
- * ChatToolRegistry — registers all 24 chat tools (6 read + 18 write) at module init.
+ * ChatToolRegistry — registers all 31 chat tools (7 read + 24 write) at module init.
  * Read tools: af_get_metrics, af_get_user_profile, af_list_users, af_search_kb,
  *             af_propose_template_patch (non-destructive preview),
- *             af_summarize_replies (read-only reply analytics).
- * Write tools: 18 destructive tools requiring confirmation.
+ *             af_summarize_replies (read-only reply analytics),
+ *             af_list_audiences (read-only audience list).
+ * Write tools: 24 destructive tools requiring confirmation.
  *
  * Creates a local ToolRegistry instance and registers the tools.
  * The orchestrator calls registry.execute() to dispatch tool calls.
@@ -35,6 +36,13 @@ import { afComposeReplyDraftTool } from './tools/af-compose-reply-draft.tool.js'
 import { afDeleteTriggerRuleTool } from './tools/af-delete-trigger-rule.tool.js';
 import { afSummarizeRepliesTool } from './tools/af-summarize-replies.tool.js';
 import { afToggleTriggerRuleTool } from './tools/af-toggle-trigger-rule.tool.js';
+import { afSaveAudienceTool } from './tools/af-save-audience.tool.js';
+import { afListAudiencesTool } from './tools/af-list-audiences.tool.js';
+import { afPauseAudienceTool } from './tools/af-pause-audience.tool.js';
+import { afCreateSequenceTool } from './tools/af-create-sequence.tool.js';
+import { afEnrollUserInSequenceTool } from './tools/af-enroll-user-in-sequence.tool.js';
+import { afPauseSequenceTool } from './tools/af-pause-sequence.tool.js';
+import { afResumeSequenceTool } from './tools/af-resume-sequence.tool.js';
 
 @Injectable()
 export class ChatToolRegistry implements OnModuleInit {
@@ -42,9 +50,10 @@ export class ChatToolRegistry implements OnModuleInit {
   private readonly registry = new ToolRegistry();
 
   onModuleInit(): void {
-    // 5 read / non-destructive tools
+    // 6 read / non-destructive tools
     this.registry.register(afGetMetricsTool);
     this.registry.register(afGetUserProfileTool);
+    this.registry.register(afListAudiencesTool);
     this.registry.register(afListUsersTool);
     this.registry.register(afProposeTemplatePatchTool);
     this.registry.register(afSearchKbTool);
@@ -71,7 +80,15 @@ export class ChatToolRegistry implements OnModuleInit {
     this.registry.register(afSummarizeRepliesTool);
     // 1 reply-copilot write tool
     this.registry.register(afComposeReplyDraftTool);
-    this.logger.log('Chat tool registry initialized with 24 tools (6 read + 18 write)');
+    // 3 audience tools (1 read + 2 write)
+    this.registry.register(afSaveAudienceTool);
+    this.registry.register(afPauseAudienceTool);
+    // 4 sequence tools (write)
+    this.registry.register(afCreateSequenceTool);
+    this.registry.register(afEnrollUserInSequenceTool);
+    this.registry.register(afPauseSequenceTool);
+    this.registry.register(afResumeSequenceTool);
+    this.logger.log('Chat tool registry initialized with 31 tools (7 read + 24 write)');
   }
 
   async execute<O>(

@@ -17,6 +17,8 @@ export interface DraftOrchestrator {
     trackedUserId: string;
     triggerRule: string;
     templateId?: string;
+    sequenceEnrollmentId?: string;
+    sequenceStepId?: string;
   }): Promise<{
     action: 'persisted' | 'skipped' | 'rejected';
   }>;
@@ -29,6 +31,8 @@ class NoOpDraftOrchestrator implements DraftOrchestrator {
     trackedUserId: string;
     triggerRule: string;
     templateId?: string;
+    sequenceEnrollmentId?: string;
+    sequenceStepId?: string;
   }): Promise<{
     action: 'persisted' | 'skipped' | 'rejected';
   }> {

@@ -42,6 +42,9 @@ import { ProjectsService } from '../projects/projects.service.js';
 import { TemplatePatchService } from '../templates/template-patch.service.js';
 import { DryRunCountService } from '../trigger-rules/dry-run-count.service.js';
 import { ReplyDraftService } from '../reply-handling/reply-draft.service.js';
+import { AudiencesService } from '../audiences/audiences.service.js';
+import { SequencesService } from '../sequences/sequences.service.js';
+import { SequenceEnrollmentService } from '../sequences/sequence-enrollment.service.js';
 import { AgentActionWriter } from './agent-action-writer.service.js';
 import { ChatSessionService } from './chat.session.service.js';
 import { ChatToolRegistry } from './chat.tool-registry.js';
@@ -88,6 +91,9 @@ export class ChatOrchestrator {
     private readonly dryRunCount: DryRunCountService,
     private readonly agentActionWriter: AgentActionWriter,
     private readonly replyDraftService: ReplyDraftService,
+    private readonly audiencesService: AudiencesService,
+    private readonly sequencesService: SequencesService,
+    private readonly sequenceEnrollmentService: SequenceEnrollmentService,
   ) {}
 
   async run(input: ChatOrchestratorInput): Promise<ChatOrchestratorResult> {
@@ -154,6 +160,9 @@ export class ChatOrchestrator {
       dryRunCount: this.dryRunCount,
       agentActionWriter: this.agentActionWriter,
       replyDraftService: this.replyDraftService,
+      audiencesService: this.audiencesService,
+      sequencesService: this.sequencesService,
+      sequenceEnrollmentService: this.sequenceEnrollmentService,
     };
 
     let hops = 0;

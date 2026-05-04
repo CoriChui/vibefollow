@@ -33,6 +33,9 @@ import { TemplatePatchService } from '../templates/template-patch.service.js';
 import { DryRunCountService } from '../trigger-rules/dry-run-count.service.js';
 import { AgentActionWriter } from './agent-action-writer.service.js';
 import { ReplyDraftService } from '../reply-handling/reply-draft.service.js';
+import { AudiencesService } from '../audiences/audiences.service.js';
+import { SequencesService } from '../sequences/sequences.service.js';
+import { SequenceEnrollmentService } from '../sequences/sequence-enrollment.service.js';
 import { CostTracker } from './cost-tracker.js';
 import { createAnthropicRecorder } from '../../test/anthropic-recorder.test-util.js';
 import type { ChatOrchestratorInput } from './chat.types.js';
@@ -170,6 +173,9 @@ async function buildOrchestrator(
       { provide: DryRunCountService, useValue: {} },
       { provide: AgentActionWriter, useValue: {} },
       { provide: ReplyDraftService, useValue: {} },
+      { provide: AudiencesService, useValue: {} },
+      { provide: SequencesService, useValue: {} },
+      { provide: SequenceEnrollmentService, useValue: {} },
     ],
   }).compile();
 

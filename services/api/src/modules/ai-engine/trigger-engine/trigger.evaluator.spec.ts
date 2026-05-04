@@ -24,6 +24,13 @@ jest.mock('./rules/index.js', () => ({
   TRIGGER_RULES: [],
 }));
 
+// Mock compilePredicate so we can control its output in audienceId tests.
+jest.mock('../../trigger-rules/dsl/compile-predicate.js', () => ({
+  compilePredicate: jest
+    .fn()
+    .mockReturnValue({ where: { AND: [] }, indexedFields: [], warnings: [] }),
+}));
+
 // Mock gates to avoid env dependency and real prisma calls.
 jest.mock('./do-not-send.gate.js', () => ({
   doNotSendGate: jest.fn().mockResolvedValue({ pass: true }),
@@ -36,18 +43,29 @@ jest.mock('./frequency-preset.gate.js', () => ({
 import { STANDARD_RULE_MATCHERS } from './rules/index.js';
 import { doNotSendGate } from './do-not-send.gate.js';
 import { frequencyPresetGate } from './frequency-preset.gate.js';
+import { compilePredicate } from '../../trigger-rules/dsl/compile-predicate.js';
 
 /** Minimal TriggerRuleConfig rows returned by the mock prisma. */
 function makeRuleConfigs(
-  overrides: Array<{ kind: string; enabled?: boolean; priority?: number }> = [],
+  overrides: Array<{
+    kind: string;
+    enabled?: boolean;
+    priority?: number;
+    audienceId?: string | null;
+    templateId?: string | null;
+  }> = [],
 ) {
-  return overrides.map(({ kind, enabled = true, priority = 1 }, i) => ({
-    id: `config-${i}`,
-    kind,
-    enabled,
-    priority,
-    predicateJson: {},
-  }));
+  return overrides.map(
+    ({ kind, enabled = true, priority = 1, audienceId = null, templateId = null }, i) => ({
+      id: `config-${i}`,
+      kind,
+      enabled,
+      priority,
+      predicateJson: {},
+      audienceId,
+      templateId,
+    }),
+  );
 }
 
 function makePrisma(
@@ -57,6 +75,8 @@ function makePrisma(
     enabled: boolean;
     priority: number;
     predicateJson: object;
+    audienceId?: string | null;
+    templateId?: string | null;
   }> = [],
 ) {
   return {
@@ -66,6 +86,9 @@ function makePrisma(
     triggerRuleConfig: {
       findMany: jest.fn().mockResolvedValue(ruleConfigs),
     },
+    audience: {
+      findUnique: jest.fn().mockResolvedValue(null),
+    },
     trackedUser: {
       findUnique: jest.fn().mockResolvedValue({
         id: 'user-1',
@@ -73,7 +96,9 @@ function makePrisma(
         traits: {},
         lastEventAt: new Date('2024-06-01T00:00:00.000Z'),
         manuallyDisabled: false,
+        negativelyRepliedAt: null,
       }),
+      count: jest.fn().mockResolvedValue(1),
     },
   };
 }
@@ -263,5 +288,62 @@ describe('TriggerEvaluator', () => {
     // Verify DNS and frequency gates were invoked for each survivor.
     expect(doNotSendGate).toHaveBeenCalledTimes(9);
     expect(frequencyPresetGate).toHaveBeenCalledTimes(9);
+  });
+
+  it('composes audienceId where with rule predicateJson via AND when audienceId is set', async () => {
+    const audienceId = 'audience-uuid-1';
+    const audiencePredicate = { lifecycleStage: { eq: 'trial' } };
+
+    prisma = makePrisma(makeRuleConfigs([{ kind: 'custom_segment', priority: 1, audienceId }]));
+
+    // Audience exists with a predicate
+    prisma.audience.findUnique.mockResolvedValue({
+      id: audienceId,
+      predicateJson: audiencePredicate,
+    });
+
+    // compilePredicate returns AND conditions for the audience
+    (compilePredicate as jest.Mock).mockReturnValue({
+      where: { AND: [{ lifecycleStage: 'trial' }] },
+      indexedFields: ['lifecycleStage'],
+      warnings: [],
+    });
+
+    // Matcher returns two users
+    (STANDARD_RULE_MATCHERS.custom_segment as jest.Mock).mockResolvedValue([
+      { trackedUserId: 'user-in-audience', ruleName: 'custom_segment' },
+      { trackedUserId: 'user-not-in-audience', ruleName: 'custom_segment' },
+    ]);
+
+    // trackedUser.count: 'user-in-audience' matches, 'user-not-in-audience' does not
+    prisma.trackedUser.count.mockImplementation((args: { where: { id: string } }) =>
+      Promise.resolve(args.where.id === 'user-in-audience' ? 1 : 0),
+    );
+
+    prisma.trackedUser.findUnique.mockImplementation((args: { where: { id: string } }) =>
+      Promise.resolve({
+        id: args.where.id,
+        email: `${args.where.id}@test.com`,
+        lifecycleStage: 'trial',
+        traits: {},
+        lastEventAt: new Date('2024-06-01T00:00:00.000Z'),
+        manuallyDisabled: false,
+        negativelyRepliedAt: null,
+      }),
+    );
+
+    const module = await Test.createTestingModule({
+      providers: [TriggerEvaluator, { provide: PrismaService, useValue: prisma }],
+    }).compile();
+    const ev = module.get<TriggerEvaluator>(TriggerEvaluator);
+
+    const survivors = await ev.evaluateProject('project-audience-test');
+
+    // Only user-in-audience should pass the audience filter
+    expect(survivors).toHaveLength(1);
+    expect(survivors[0].trackedUserId).toBe('user-in-audience');
+
+    // compilePredicate should have been called with the audience predicateJson
+    expect(compilePredicate).toHaveBeenCalledWith(audiencePredicate);
   });
 });

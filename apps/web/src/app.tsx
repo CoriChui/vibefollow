@@ -16,6 +16,7 @@ import { ReplyDetail } from './routes/projects/reply-detail';
 import { Users } from './routes/projects/users';
 import { Settings } from './routes/projects/settings';
 import { Analytics } from './routes/projects/analytics';
+import { Sequences } from './routes/projects/sequences';
 import { Unsubscribe } from './routes/unsubscribe';
 import { WizardShell } from './routes/onboarding/_wizard-shell';
 import { Step1Project } from './routes/onboarding/step-1-project';
@@ -122,6 +123,10 @@ const router = createBrowserRouter([
           {
             path: 'analytics',
             element: <Analytics />,
+          },
+          {
+            path: 'sequences',
+            element: <Sequences />,
           },
         ],
       },

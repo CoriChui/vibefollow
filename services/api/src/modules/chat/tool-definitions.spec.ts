@@ -9,8 +9,8 @@ import { TOOL_DEFINITIONS } from './tool-definitions.js';
 import { CHAT_SYSTEM_PROMPT } from './system-prompt.js';
 
 describe('TOOL_DEFINITIONS', () => {
-  it('contains exactly 24 tools (6 read + 18 write)', () => {
-    expect(TOOL_DEFINITIONS).toHaveLength(24);
+  it('contains exactly 31 tools (7 read + 24 write)', () => {
+    expect(TOOL_DEFINITIONS).toHaveLength(31);
   });
 
   it('is sorted alphabetically by tool name', () => {
@@ -19,7 +19,7 @@ describe('TOOL_DEFINITIONS', () => {
     expect(names).toEqual(sorted);
   });
 
-  it('sorted order matches the expected 24-tool list', () => {
+  it('sorted order matches the expected 31-tool list', () => {
     const names = TOOL_DEFINITIONS.map((t) => t.name);
     expect(names).toEqual([
       'af_apply_template_patch',
@@ -28,19 +28,26 @@ describe('TOOL_DEFINITIONS', () => {
       'af_clone_trigger_rule',
       'af_compose_reply_draft',
       'af_compose_trigger_rule',
+      'af_create_sequence',
       'af_delete_trigger_rule',
       'af_edit_draft',
+      'af_enroll_user_in_sequence',
       'af_get_metrics',
       'af_get_user_profile',
+      'af_list_audiences',
       'af_list_users',
+      'af_pause_audience',
       'af_pause_project',
+      'af_pause_sequence',
       'af_pause_user',
       'af_postpone_draft',
       'af_propose_template_patch',
       'af_resume_project',
+      'af_resume_sequence',
       'af_resume_user',
       'af_revert_template_to_version',
       'af_revoke_api_key',
+      'af_save_audience',
       'af_search_kb',
       'af_send_test_email',
       'af_skip_draft',
@@ -54,12 +61,13 @@ describe('TOOL_DEFINITIONS', () => {
       [
         'af_get_metrics',
         'af_get_user_profile',
+        'af_list_audiences',
         'af_list_users',
         'af_search_kb',
         'af_summarize_replies',
       ].includes(t.name),
     );
-    expect(readTools).toHaveLength(5);
+    expect(readTools).toHaveLength(6);
     for (const tool of readTools) {
       expect(tool.destructive).toBe(false);
       expect(tool.confirmationRequired).toBe(false);
@@ -73,9 +81,9 @@ describe('TOOL_DEFINITIONS', () => {
     expect(tool?.confirmationRequired).toBe(false);
   });
 
-  it('destructive write tools require confirmation (18 total)', () => {
+  it('destructive write tools require confirmation (24 total)', () => {
     const writeTools = TOOL_DEFINITIONS.filter((t) => t.destructive);
-    expect(writeTools.length).toBe(18);
+    expect(writeTools.length).toBe(24);
     for (const tool of writeTools) {
       expect(tool.confirmationRequired).toBe(true);
     }

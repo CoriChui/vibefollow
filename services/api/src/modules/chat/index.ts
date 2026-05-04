@@ -16,3 +16,10 @@ export { afComposeTriggerRuleTool } from './tools/af-compose-trigger-rule.tool.j
 export { afDeleteTriggerRuleTool } from './tools/af-delete-trigger-rule.tool.js';
 export { afSummarizeRepliesTool } from './tools/af-summarize-replies.tool.js';
 export { afToggleTriggerRuleTool } from './tools/af-toggle-trigger-rule.tool.js';
+export { afSaveAudienceTool } from './tools/af-save-audience.tool.js';
+export { afListAudiencesTool } from './tools/af-list-audiences.tool.js';
+export { afPauseAudienceTool } from './tools/af-pause-audience.tool.js';
+export { afCreateSequenceTool } from './tools/af-create-sequence.tool.js';
+export { afEnrollUserInSequenceTool } from './tools/af-enroll-user-in-sequence.tool.js';
+export { afPauseSequenceTool } from './tools/af-pause-sequence.tool.js';
+export { afResumeSequenceTool } from './tools/af-resume-sequence.tool.js';

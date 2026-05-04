@@ -59,10 +59,17 @@ function makeHeaders(): HeadersInit {
 
 export async function listTrackedUsers(
   projectId: string,
-  opts: { lifecycleStage?: LifecycleStage; offset?: number; limit?: number; search?: string } = {},
+  opts: {
+    lifecycleStage?: LifecycleStage;
+    audienceId?: string;
+    offset?: number;
+    limit?: number;
+    search?: string;
+  } = {},
 ): Promise<TrackedUsersListResponse> {
   const params = new URLSearchParams();
   if (opts.lifecycleStage !== undefined) params.set('lifecycleStage', opts.lifecycleStage);
+  if (opts.audienceId !== undefined) params.set('audienceId', opts.audienceId);
   if (opts.offset !== undefined) params.set('offset', String(opts.offset));
   if (opts.limit !== undefined) params.set('limit', String(opts.limit));
   if (opts.search !== undefined) params.set('search', opts.search);

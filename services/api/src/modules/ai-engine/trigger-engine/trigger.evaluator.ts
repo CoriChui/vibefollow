@@ -15,10 +15,12 @@
 
 import { Injectable, Logger } from '@nestjs/common';
 import { TriggerRule, TriggerRuleKind } from '@ai-revenue-manager/shared';
+import type { Prisma } from '@prisma/client';
 import { PrismaService } from '../../../database/prisma.service.js';
 import { STANDARD_RULE_MATCHERS } from './rules/index.js';
 import { doNotSendGate, TrackedUserSnapshot } from './do-not-send.gate.js';
 import { frequencyPresetGate } from './frequency-preset.gate.js';
+import { compilePredicate } from '../../trigger-rules/dsl/compile-predicate.js';
 
 export interface EvaluatorSurvivor {
   trackedUserId: string;
@@ -72,6 +74,45 @@ export class TriggerEvaluator {
       } catch (err) {
         this.logger.warn({ projectId, kind, err }, 'rule matcher threw — skipping rule');
         continue;
+      }
+
+      // If the config references an Audience, compose the audience's compiled where
+      // with the rule's own predicate to filter matched users (SC-11-06).
+      const audienceId = (config as Record<string, unknown>).audienceId as
+        | string
+        | null
+        | undefined;
+      if (audienceId) {
+        try {
+          const audience = await this.prisma.audience.findUnique({ where: { id: audienceId } });
+          if (audience) {
+            const compiled = compilePredicate(audience.predicateJson);
+            const audienceAnds = (compiled.where.AND as Prisma.TrackedUserWhereInput[]) ?? [];
+            // Filter matched users against the audience's where clause via a COUNT query
+            const audienceUserIds: string[] = [];
+            for (const match of matches) {
+              const inAudience = await this.prisma.trackedUser.count({
+                where: {
+                  id: match.trackedUserId,
+                  projectId,
+                  AND: audienceAnds,
+                },
+              });
+              if (inAudience > 0) audienceUserIds.push(match.trackedUserId);
+            }
+            const audienceSize = audienceUserIds.length;
+            this.logger.debug(
+              { projectId, kind, audienceId, audienceSize },
+              'audienceId filter applied',
+            );
+            matches = matches.filter((m) => audienceUserIds.includes(m.trackedUserId));
+          }
+        } catch (err) {
+          this.logger.warn(
+            { projectId, kind, audienceId, err },
+            'audienceId composition failed — skipping audience filter',
+          );
+        }
       }
 
       for (const { trackedUserId } of matches) {

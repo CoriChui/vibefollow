@@ -14,6 +14,10 @@
 //   CREATE UNIQUE INDEX agent_actions_idempotency_per_founder
 //     ON agent_actions (founder_id, idempotency_key)
 //     WHERE idempotency_key IS NOT NULL;
+//
+//   CREATE UNIQUE INDEX one_active_enrollment_per_user_per_project
+//     ON sequence_enrollments (project_id, tracked_user_id)
+//     WHERE exited_at IS NULL;
 // ---------------------------------------------------------------------------
 
 generator client {
@@ -135,10 +139,11 @@ model Project {
   brandProfiles      BrandProfile[]
   templates          Template[]
   triggerRuleConfigs TriggerRuleConfig[]
-  audiences          Audience[]
-  sequences          Sequence[]
-  agentActions       AgentAction[]
-  chatSessions       ChatSession[]
+  audiences           Audience[]
+  sequences           Sequence[]
+  sequenceEnrollments SequenceEnrollment[]
+  agentActions        AgentAction[]
+  chatSessions        ChatSession[]
 
   @@index([founderId])
   @@map("projects")
@@ -901,6 +906,7 @@ model Audience {
   sequences          Sequence[]
 
   @@unique([projectId, name])
+  @@index([projectId, cachedAt])
   @@map("audiences")
 }
 
@@ -1089,6 +1095,7 @@ model SequenceEnrollment {
   id            String    @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
   sequenceId    String    @map("sequence_id") @db.Uuid
   trackedUserId String    @map("tracked_user_id") @db.Uuid
+  projectId     String    @map("project_id") @db.Uuid
   currentStep   Int       @default(0) @map("current_step")
   nextSendAt    DateTime? @map("next_send_at") @db.Timestamptz
   enrolledAt    DateTime  @default(now()) @map("enrolled_at") @db.Timestamptz
@@ -1099,9 +1106,11 @@ model SequenceEnrollment {
 
   sequence    Sequence    @relation(fields: [sequenceId], references: [id], onDelete: Cascade)
   trackedUser TrackedUser @relation(fields: [trackedUserId], references: [id], onDelete: Cascade)
+  project     Project     @relation(fields: [projectId], references: [id], onDelete: Cascade)
   drafts      Draft[]
 
   @@unique([sequenceId, trackedUserId])
   @@index([nextSendAt, exitedAt])
+  @@index([projectId, exitedAt])
   @@map("sequence_enrollments")
 }

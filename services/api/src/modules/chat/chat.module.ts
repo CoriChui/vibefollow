@@ -20,6 +20,8 @@
  *   - TemplatesModule: TemplatePatchService (exported)
  *   - TriggerRulesModule: DryRunCountService (exported)
  *   - ReplyHandlingModule: ReplyDraftService (exported) — reply-copilot tools
+ *   - AudiencesModule: AudiencesService (exported) — audience tools
+ *   - SequencesModule: SequencesService + SequenceEnrollmentService (exported) — sequence tools
  *   - ChatSummarizerModule: registers chat-summarizer queue + processor
  */
 
@@ -35,6 +37,8 @@ import { ProjectsModule } from '../projects/projects.module.js';
 import { TemplatesModule } from '../templates/templates.module.js';
 import { TriggerRulesModule } from '../trigger-rules/trigger-rules.module.js';
 import { ReplyHandlingModule } from '../reply-handling/reply-handling.module.js';
+import { AudiencesModule } from '../audiences/audiences.module.js';
+import { SequencesModule } from '../sequences/sequences.module.js';
 import { ChatOrchestrator } from './chat.orchestrator.js';
 import { ChatSessionService } from './chat.session.service.js';
 import { ChatToolRegistry } from './chat.tool-registry.js';
@@ -58,6 +62,8 @@ import { AgentActionWriter } from './agent-action-writer.service.js';
     TemplatesModule,
     TriggerRulesModule,
     ReplyHandlingModule,
+    AudiencesModule,
+    SequencesModule,
     ChatSummarizerModule,
     ConfirmationModule,
   ],
