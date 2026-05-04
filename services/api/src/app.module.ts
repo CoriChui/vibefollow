@@ -36,6 +36,7 @@ import { BrandProfileModule } from './modules/brand-profile/brand-profile.module
 import { TemplatesModule } from './modules/templates/templates.module.js';
 import { TriggerRulesModule } from './modules/trigger-rules/trigger-rules.module.js';
 import { AudiencesModule } from './modules/audiences/index.js';
+import { SequencesModule } from './modules/sequences/index.js';
 
 @Module({
   imports: [
@@ -55,6 +56,7 @@ import { AudiencesModule } from './modules/audiences/index.js';
     ApiKeysModule,
     AudiencesModule,
     AuthModule,
+    SequencesModule,
     BrandProfileModule,
     ChatModule,
     TemplatesModule,

@@ -57,6 +57,10 @@ export interface DraftOrchestratorInput {
   triggerRule: string;
   /** Optional template override — forwarded from TriggerRuleConfig.templateId for custom_segment rules. */
   templateId?: string;
+  /** Optional sequence enrollment ID — set by SequenceTickProcessor when routing a step through the orchestrator. */
+  sequenceEnrollmentId?: string;
+  /** Optional sequence step ID — set by SequenceTickProcessor alongside sequenceEnrollmentId. */
+  sequenceStepId?: string;
 }
 
 @Injectable()
@@ -80,7 +84,7 @@ export class DraftOrchestrator implements DraftOrchestratorContract {
    * Callers that need the full result (e.g. tests) can cast the return value.
    */
   async _run(input: DraftOrchestratorInput): Promise<DraftOrchestratorResult> {
-    const { projectId, trackedUserId, triggerRule } = input;
+    const { projectId, trackedUserId, triggerRule, sequenceEnrollmentId, sequenceStepId } = input;
     const env = parseEnv(process.env);
 
     // ── Step 1: Load TrackedUser + Project + Setting + ProductFacts ───────────
@@ -258,6 +262,9 @@ export class DraftOrchestrator implements DraftOrchestratorContract {
           escalateToHuman: parsed.escalate_to_human,
           escalationReason: escalation.reason,
           deadlineAt,
+          ...(sequenceEnrollmentId != null ? { sequenceEnrollmentId } : {}),
+          ...(sequenceStepId != null ? { sequenceStepId } : {}),
+          ...(input.templateId != null ? { templateId: input.templateId } : {}),
         },
       });
     });
