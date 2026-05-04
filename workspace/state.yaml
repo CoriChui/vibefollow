@@ -1,4 +1,4 @@
-updated_at: '2026-05-04T13:30:00Z'
+updated_at: '2026-05-04T13:55:00Z'
 focus:
   release: '2026-05-03-agentic-control-plane'
   feature: '06'
@@ -36,5 +36,5 @@ releases:
 session:
   run_active: true
   run_started_at: '2026-05-04T12:54:05Z'
-  last_action: 'Feature 06 task 1/4 done (brand-profile-module-and-dom-extract @ b5d2232)'
-  resume: 'Feature 06 task 2/4: vision-and-voice-passes-and-orchestrator (depends on task 1).'
+  last_action: 'Feature 06 task 2/4 done (vision-and-voice-passes-and-orchestrator @ 84aca3c)'
+  resume: 'Feature 06 tasks 3 + 4 of 4 dispatching in parallel (both depend only on task 2).'
