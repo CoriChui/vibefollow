@@ -5,8 +5,10 @@
 
 import { Test, TestingModule } from '@nestjs/testing';
 import { UnprocessableEntityException } from '@nestjs/common';
+import { getQueueToken } from '@nestjs/bullmq';
 import { ChatSessionService } from './chat.session.service.js';
 import { PrismaService } from '../../database/prisma.service.js';
+import { CHAT_SUMMARIZER_QUEUE_NAME } from './chat.summarizer.processor.js';
 
 // ── Mock factory ───────────────────────────────────────────────────────────────
 
@@ -20,7 +22,15 @@ function makePrismaMock() {
     },
     chatMessage: {
       create: jest.fn(),
+      count: jest.fn(),
+      findUnique: jest.fn(),
     },
+  };
+}
+
+function makeQueueMock() {
+  return {
+    add: jest.fn().mockResolvedValue(undefined),
   };
 }
 
@@ -29,13 +39,19 @@ function makePrismaMock() {
 describe('ChatSessionService', () => {
   let service: ChatSessionService;
   let prismaMock: ReturnType<typeof makePrismaMock>;
+  let queueMock: ReturnType<typeof makeQueueMock>;
 
   beforeEach(async () => {
     prismaMock = makePrismaMock();
+    queueMock = makeQueueMock();
     jest.clearAllMocks();
 
     const module: TestingModule = await Test.createTestingModule({
-      providers: [ChatSessionService, { provide: PrismaService, useValue: prismaMock }],
+      providers: [
+        ChatSessionService,
+        { provide: PrismaService, useValue: prismaMock },
+        { provide: getQueueToken(CHAT_SUMMARIZER_QUEUE_NAME), useValue: queueMock },
+      ],
     }).compile();
 
     service = module.get<ChatSessionService>(ChatSessionService);
@@ -202,6 +218,9 @@ describe('ChatSessionService', () => {
     it('creates a message and touches lastActiveAt', async () => {
       prismaMock.chatMessage.create.mockResolvedValue({ id: 'msg-1' });
       prismaMock.chatSession.update.mockResolvedValue({});
+      // maybeEnqueueSummarization: 5 messages → below threshold, no enqueue
+      prismaMock.chatMessage.count.mockResolvedValue(5);
+      prismaMock.chatSession.findUniqueOrThrow.mockResolvedValue({ summaryUpToMsgId: null });
 
       const msgId = await service.appendMessage({
         sessionId: 'session-1',
@@ -215,6 +234,17 @@ describe('ChatSessionService', () => {
         // eslint-disable-next-line @typescript-eslint/no-unsafe-assignment
         data: expect.objectContaining({ lastActiveAt: expect.any(Date) }),
       });
+    });
+
+    it('does not enqueue when messageCount is at or below 30', async () => {
+      prismaMock.chatMessage.create.mockResolvedValue({ id: 'msg-1' });
+      prismaMock.chatSession.update.mockResolvedValue({});
+      prismaMock.chatMessage.count.mockResolvedValue(30);
+      prismaMock.chatSession.findUniqueOrThrow.mockResolvedValue({ summaryUpToMsgId: null });
+
+      await service.appendMessage({ sessionId: 'session-1', role: 'user', content: 'Hello' });
+
+      expect(queueMock.add).not.toHaveBeenCalled();
     });
   });
 });
