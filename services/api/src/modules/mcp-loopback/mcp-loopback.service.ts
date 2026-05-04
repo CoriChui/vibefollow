@@ -3,11 +3,22 @@
  *
  * Core dispatcher for MCP loopback endpoints. Handles tool invocations and resource reads,
  * applying PII masking, enforcing project scope, and writing agent_actions audit rows.
+ *
+ * Write tools (confirmationRequired: true) follow a two-call flow:
+ *   1. First call (no confirmationToken): creates a ConfirmationToken and returns
+ *      { ok: false, code: 'confirmation_required', token, message }.
+ *   2. Second call (with confirmationToken): consumes the token (single-use, 60s TTL),
+ *      verifies toolName matches, then dispatches the tool handler.
  */
 
-import { ForbiddenException, Injectable, Logger, NotFoundException } from '@nestjs/common';
+import { ForbiddenException, Inject, Injectable, Logger, NotFoundException } from '@nestjs/common';
 import { ChatSurface } from '@prisma/client';
 import { ToolRegistry, UnknownToolError } from '@ai-revenue-manager/mcp-tools';
+import type {
+  ConfirmationStore,
+  ConfirmationToken,
+  PendingAction,
+} from '@ai-revenue-manager/mcp-tools';
 import type { ToolHandlerCtx } from '@ai-revenue-manager/mcp-tools';
 import type { ResourceContents } from '@ai-revenue-manager/mcp-tools';
 import { PrismaService } from '../../database/prisma.service.js';
@@ -20,6 +31,7 @@ import { afListUsersTool } from '../chat/tools/af-list-users.tool.js';
 import { afSearchKbTool } from '../chat/tools/af-search-kb.tool.js';
 import { applyPiiMaskToUser, applyPiiMaskToUserList } from './pii-mask.js';
 import { McpResourcesRegistry, ForbiddenUriScopeError } from './mcp-resources.registry.js';
+import { CONFIRMATION_STORE } from '../chat/confirmation/confirmation.module.js';
 import type { ChatToolServices } from '../chat/chat.types.js';
 
 export interface McpCallCtx {
@@ -29,6 +41,7 @@ export interface McpCallCtx {
   scopes: string[];
   ipAddress: string;
   idempotencyKey?: string;
+  confirmationToken?: string;
 }
 
 export interface InvokeToolResult {
@@ -73,6 +86,7 @@ export class McpLoopbackService {
     private readonly rag: KnowledgeRagService,
     private readonly embedding: EmbeddingAdapter,
     private readonly resourcesRegistry: McpResourcesRegistry,
+    @Inject(CONFIRMATION_STORE) private readonly confirmationStore: ConfirmationStore,
   ) {
     this.toolRegistry.register(afGetMetricsTool);
     this.toolRegistry.register(afGetUserProfileTool);
@@ -82,8 +96,71 @@ export class McpLoopbackService {
 
   /**
    * Dispatch a tool call by name, apply PII masking, and write an audit row.
+   *
+   * For write tools (confirmationRequired: true):
+   *   - No token → returns confirmation_required envelope with a fresh token.
+   *   - With token → consumes the token, verifies toolName, then dispatches.
    */
   async invokeTool(toolName: string, args: unknown, ctx: McpCallCtx): Promise<InvokeToolResult> {
+    const tool = this.toolRegistry.get(toolName);
+
+    if (!tool) {
+      await this.writeAgentAction(toolName, args, ctx, 'failed', `Unknown tool: ${toolName}`);
+      throw new NotFoundException({
+        errors: [{ code: 'unknown_tool', message: `Tool '${toolName}' is not registered.` }],
+      });
+    }
+
+    // ── Confirmation gate for destructive tools ────────────────────────────────
+    if (tool.confirmationRequired) {
+      if (!ctx.confirmationToken) {
+        // First call: mint a confirmation token and return early
+        const pendingAction: PendingAction = {
+          toolName,
+          args: args as Record<string, unknown>,
+          founderId: ctx.founderId,
+          projectId: ctx.projectId,
+          createdAt: new Date(),
+          expiresAt: new Date(Date.now() + 60_000),
+        };
+        const token: ConfirmationToken = await this.confirmationStore.create(pendingAction);
+        return {
+          result: {
+            ok: false,
+            code: 'confirmation_required',
+            token,
+            message: 'This action requires confirmation. Re-call with confirmationToken in body.',
+          },
+          rowCount: undefined,
+        };
+      }
+
+      // Second call: consume and verify the token
+      const action = await this.confirmationStore.consume(ctx.confirmationToken);
+      if (!action) {
+        return {
+          result: {
+            ok: false,
+            code: 'invalid_token',
+            message: 'Confirmation token invalid or expired.',
+          },
+          rowCount: undefined,
+        };
+      }
+
+      if (action.toolName !== toolName) {
+        return {
+          result: {
+            ok: false,
+            code: 'token_tool_mismatch',
+            message: `Token was issued for '${action.toolName}', not '${toolName}'.`,
+          },
+          rowCount: undefined,
+        };
+      }
+    }
+
+    // ── Dispatch ────────────────────────────────────────────────────────────────
     const services: ChatToolServices = {
       trackedUsers: this.trackedUsers,
       rag: this.rag,
