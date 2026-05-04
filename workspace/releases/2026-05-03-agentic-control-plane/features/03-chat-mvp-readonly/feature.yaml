@@ -49,7 +49,6 @@ goal: |
       cacheable tools array — sorted-by-key for stable cache hits.
 
   Reference: `~/.claude/reports/2026-05-03-chatbot-architecture-plan.md`.
-
 success_criteria:
   - 'Cmd+K from any dashboard page opens the chat slide-over. Page-context auto-injection works on /queue, /users/:id, /replies/:id, /analytics, /settings.'
   - 'Founder can stream a response from Claude that calls one of the 4 read tools and renders the result inline as a collapsible tool-call card.'
@@ -59,7 +58,6 @@ success_criteria:
   - 'Conversation summarizer (background worker) compresses messages older than the live N=20 window into ChatSession.summarySoFar, keeping prompt size bounded.'
   - 'Anthropic SDK usage is wired with prompt caching: the cacheable prefix yields ≥30% cache-read tokens after the second turn in a session.'
   - 'Unit tests on tool registry, SSE event-shape, cost-tracker math; e2e on session lifecycle.'
-
 scope:
   directories:
     - 'services/api/src/modules/chat/'

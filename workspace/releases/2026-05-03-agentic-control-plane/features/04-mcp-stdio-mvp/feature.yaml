@@ -54,7 +54,6 @@ goal: |
       result, durationMs, ip).
 
   Reference: `~/.claude/reports/2026-05-03-mcp-server-design.md`.
-
 success_criteria:
   - 'A founder can paste an MCP key into Claude Desktop config, restart Claude Desktop, and have af_list_users / af_get_metrics / af://project/{id} available without any other setup.'
   - 'Each MCP key is scoped to ONE project. Founders with multiple projects register multiple servers under distinct names (af-followups-acme, af-followups-betacorp).'
@@ -64,7 +63,6 @@ success_criteria:
   - 'Read-only tools work end-to-end against a real local Claude Desktop install (manual smoke test documented).'
   - 'Tool definitions are imported from packages/mcp-tools — zero duplicated tool schemas vs. the in-app chatbot.'
   - 'CI publishes `@ai-followups/mcp` to npm on tag (deferred from this feature — build pipeline only; no auto-publish).'
-
 scope:
   directories:
     - 'services/mcp/'

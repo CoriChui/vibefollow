@@ -59,7 +59,6 @@ goal: |
 
   Reference §3 (reply-co-pilot drafting) of
   `~/.claude/reports/2026-05-03-ux-bottleneck-audit.md`.
-
 success_criteria:
   - 'Every inbound reply gets tone, intent, and extractedData populated on persistence.'
   - 'A ReplyDraft is auto-generated within 30s of inbound webhook receipt for replies whose intent is one of: interested, objection, question, meeting_request, support_issue.'
@@ -69,7 +68,6 @@ success_criteria:
   - 'AI does NOT auto-send any reply at any point. The send-orchestrator rejects ReplyDraft → outbound transitions without an explicit founder-approval AgentAction.'
   - 'Cost per reply: ≤ $0.02 (one Claude Haiku call for classify + extract + draft, all in one prompt).'
   - 'AgentAction logs every approve/skip with beforeState (reply received), afterState (replied / skipped).'
-
 scope:
   directories:
     - 'services/api/src/modules/reply-handling/'

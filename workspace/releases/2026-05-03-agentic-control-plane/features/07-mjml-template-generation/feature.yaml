@@ -54,7 +54,6 @@ goal: |
   among the pre-generated variants but cannot yet say "make it warmer".
 
   Reference: `~/.claude/reports/2026-05-03-template-generation-strategy.md`.
-
 success_criteria:
   - '4 MJML skeletons exist, each compiles to valid HTML and renders correctly in Litmus tests across Outlook 2016/2019/365, Apple Mail (light + dark), Gmail web, and iOS Mail.'
   - 'TemplateGeneratorService picks 2–3 skeletons per BrandProfile.vibe and pre-generates Templates on first project activation.'
@@ -64,7 +63,6 @@ success_criteria:
   - 'Cost per project: ≤ $0.10 for the 2–3 variant pre-generation (one Claude call per variant for slot content, MJML + tokens are local).'
   - "CI golden-snapshot tests fail the build if a skeleton's compiled HTML diverges from snapshot in a way that affects Outlook rendering."
   - 'AgentAction emitted on Template creation and on default-Template change.'
-
 scope:
   directories:
     - 'services/api/src/modules/templates/'

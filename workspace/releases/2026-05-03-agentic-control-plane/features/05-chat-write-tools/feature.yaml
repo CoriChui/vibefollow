@@ -57,7 +57,6 @@ goal: |
 
   Reference sections 3, 4, 6 of `~/.claude/reports/2026-05-03-chatbot-architecture-plan.md`
   and the destructive-action protocol in `~/.claude/reports/2026-05-03-mcp-server-design.md`.
-
 success_criteria:
   - 'Founder can ask "pause user_42 for 7 days because of negative reply" and the chat surfaces a confirmation banner; on Confirm the user is paused and an AgentAction row records action=pause_user, args, beforeState, afterState, confirmedBy=founderId.'
   - 'Cohort writes (e.g. "pause all past_due users") refuse if estimated impact > 200 users with code cohort_too_large.'
@@ -67,7 +66,6 @@ success_criteria:
   - '"Claude activity" timeline component on /projects/settings lists the last 50 AgentAction rows with status, timestamp, founder-friendly summary, and a "View details" expansion.'
   - 'MCP server (feature 04) gains the same write tools via the shared registry. Same confirmation-token protocol applies — MCP clients call once, get confirmation_required, ask the user (Claude Desktop UI), then re-call.'
   - 'E2E test: complete a pause_user round-trip via SSE chat (pose request → confirm → assert DB state + AgentAction row).'
-
 scope:
   directories:
     - 'services/api/src/modules/chat/'

@@ -54,7 +54,6 @@ goal: |
 
   The founder can re-trigger capture from settings ("Re-scan brand from
   yourproduct.com").
-
 success_criteria:
   - 'A new BrandProfile row is written for every existing project (backfill via service call) and for every new project created after this feature ships.'
   - 'The DOM-extract path uses the existing markitdown crawler — no new browser dependency.'
@@ -64,7 +63,6 @@ success_criteria:
   - 'Settings page shows BrandProfile at-a-glance (color swatches, sample text in display + body fonts) with a "Re-scan" button.'
   - 'AgentAction is emitted on re-capture so chat-driven re-scans appear in the timeline.'
   - 'Cost per capture: ≤ $0.02. Budgeted on a separate counter from ChatBudget so brand work does not eat into chat allowance.'
-
 scope:
   directories:
     - 'services/api/src/modules/brand-profile/'

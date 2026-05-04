@@ -61,7 +61,6 @@ goal: |
 
   Reference §3 (chat refinement loop) of
   `~/.claude/reports/2026-05-03-template-generation-strategy.md`.
-
 success_criteria:
   - 'Founder types "make the welcome template feel warmer and shorter" → chat returns a side-by-side before/after preview iframe + a confirmation banner. Apply writes a new TemplateVersion row.'
   - 'Vibe-to-token translation table is hand-tuned, NOT free-form LLM CSS. Unit tests pin every supported phrase to its expected token mutation.'
@@ -71,7 +70,6 @@ success_criteria:
   - 'Cost per refinement turn: ≤ $0.03 (one slot-fill Claude call when content changes; zero when only tokens change).'
   - 'Round-trip latency for token-only patches: < 500ms (no Claude call). Slot-fill patches: < 3s.'
   - 'MCP clients (Claude Desktop) can call af_propose_template_patch and af_apply_template_patch with confirmation tokens.'
-
 scope:
   directories:
     - 'services/api/src/modules/templates/'

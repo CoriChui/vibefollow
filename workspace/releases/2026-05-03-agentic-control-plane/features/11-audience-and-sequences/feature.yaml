@@ -62,7 +62,6 @@ goal: |
 
   Reference §5 of `~/.claude/reports/2026-05-03-data-model-capability-gaps.md`
   and §6 of `~/.claude/reports/2026-05-03-ux-bottleneck-audit.md`.
-
 success_criteria:
   - 'Audience model has predicate DSL (compile to Prisma where), name, estimatedSize (cached, recomputed every 15min via cron).'
   - 'Founder can save an Audience via chat, see it on /users as a chip, and reference it by name in subsequent chat ("pause yearly past_due").'
@@ -72,7 +71,6 @@ success_criteria:
   - 'TriggerRuleConfig (feature 09) can target an Audience by audienceId — replacing inline predicates for re-usable cohorts.'
   - 'AgentAction logs every Audience create/edit/delete and every Sequence start/pause/resume with beforeState + afterState (sequence step + enrollment counts).'
   - 'MCP clients can author Audiences and Sequences via the shared registry.'
-
 scope:
   directories:
     - 'services/api/src/modules/audiences/'
@@ -84,16 +82,7 @@ scope:
   patterns: []
 depends_on: ['01', '02', '05', '07', '09']
 services_touched: ['services/api', 'apps/web', 'packages/mcp-tools']
-domain_entities:
-  [
-    'Audience',
-    'Sequence',
-    'SequenceStep',
-    'SequenceEnrollment',
-    'TriggerRuleConfig',
-    'Template',
-    'AgentAction',
-  ]
+domain_entities: ['Audience', 'Sequence', 'SequenceStep', 'SequenceEnrollment', 'TriggerRuleConfig', 'Template', 'AgentAction']
 business_rules:
   - rule: 'A TrackedUser is enrolled in at most one active Sequence per project. Attempting a second enrollment returns already_enrolled. The founder can manually re-enroll with confirmation, which terminates the prior enrollment.'
     enforcement: 'app_layer_service'
