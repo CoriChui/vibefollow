@@ -137,6 +137,9 @@ const baseSchema = z.object({
   // MCP loopback rate limiting
   MCP_RATE_LIMIT_TOOL_PER_MIN: z.coerce.number().int().positive().default(60),
   MCP_RATE_LIMIT_KEY_PER_HOUR: z.coerce.number().int().positive().default(600),
+
+  // Email renderer cutover — flip to true after backfill seeds default Templates per project
+  EMAIL_RENDERER_USE_TEMPLATES: z.coerce.boolean().default(false),
 });
 
 const envSchema = baseSchema.superRefine((val, ctx) => {

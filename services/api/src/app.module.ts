@@ -33,6 +33,7 @@ import { ChatModule } from './modules/chat/index.js';
 import { McpLoopbackModule } from './modules/mcp-loopback/mcp-loopback.module.js';
 import { AgentActionsModule } from './modules/agent-actions/agent-actions.module.js';
 import { BrandProfileModule } from './modules/brand-profile/brand-profile.module.js';
+import { TemplatesModule } from './modules/templates/templates.module.js';
 
 @Module({
   imports: [
@@ -53,6 +54,7 @@ import { BrandProfileModule } from './modules/brand-profile/brand-profile.module
     AuthModule,
     BrandProfileModule,
     ChatModule,
+    TemplatesModule,
     DraftsModule,
     EmailDomainsModule,
     EmailSendingModule,

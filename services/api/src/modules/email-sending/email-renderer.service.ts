@@ -1,5 +1,13 @@
 /**
- * EmailRendererService — assembles the final outbound email from a Draft.
+ * EmailRendererService takes a Draft and produces a fully-formed HTML/text email
+ * with unsubscribe footer and RFC 8058 List-Unsubscribe headers.
+ *
+ * As of feature 07, the input may include precompiled `compiledHtml`/`compiledText`
+ * (produced upstream by TemplateRendererService.compileDraft when the
+ * EMAIL_RENDERER_USE_TEMPLATES flag is on AND the project has a default Template).
+ * When present, these override the legacy `draft.bodyHtml`/`draft.bodyText` path.
+ * The renderer's FAIL-CLOSED contract is unchanged — it throws EmailRendererError
+ * BEFORE any DB transaction if the unsubscribe URL builder fails.
  *
  * Responsibilities:
  *  1. Builds List-Unsubscribe + List-Unsubscribe-Post (RFC 8058) headers.
@@ -66,6 +74,17 @@ export interface RenderInput {
    * Must be non-empty; renderer will throw EmailRendererError if empty.
    */
   fromAddress: string;
+  /**
+   * Pre-compiled HTML body produced by TemplateRendererService.
+   * When provided, takes precedence over draft.bodyHtml / draft.bodyText.
+   * All other behaviour (unsubscribe footer, RFC 8058 headers, etc.) is unchanged.
+   */
+  compiledHtml?: string;
+  /**
+   * Pre-compiled plain-text body produced by TemplateRendererService.
+   * When provided alongside compiledHtml, takes precedence over draft.bodyText.
+   */
+  compiledText?: string;
 }
 
 // ---------------------------------------------------------------------------
@@ -112,7 +131,16 @@ export class EmailRendererService {
   constructor(private readonly unsubscribeTokenService: UnsubscribeTokenService) {}
 
   render(input: RenderInput): RenderedEmail {
-    const { draft, trackedUser, project, setting, hallucinationContext, fromAddress } = input;
+    const {
+      draft,
+      trackedUser,
+      project,
+      setting,
+      hallucinationContext,
+      fromAddress,
+      compiledHtml,
+      compiledText,
+    } = input;
 
     // ── subject ────────────────────────────────────────────────────────────
     if (!draft.subject) {
@@ -143,8 +171,9 @@ export class EmailRendererService {
     }
 
     // ── body (html + text) ─────────────────────────────────────────────────
-    const rawHtml = draft.bodyHtml ?? `<p>${escapeHtml(draft.bodyText ?? '')}</p>`;
-    const rawText = draft.bodyText ?? stripHtml(draft.bodyHtml ?? '');
+    // compiledHtml/compiledText (from TemplateRendererService) take precedence when present.
+    const rawHtml = compiledHtml ?? draft.bodyHtml ?? `<p>${escapeHtml(draft.bodyText ?? '')}</p>`;
+    const rawText = compiledText ?? draft.bodyText ?? stripHtml(draft.bodyHtml ?? '');
 
     // Footer
     const htmlFooter = `<p style="color:#888;font-size:12px;margin-top:24px">Don't want these? <a href="${unsubscribeUrl}">Unsubscribe</a></p>`;

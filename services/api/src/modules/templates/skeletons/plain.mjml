@@ -1,0 +1,67 @@
+<mjml>
+  <mj-head>
+    <mj-title>{{subject}}</mj-title>
+    <mj-preview>{{preheader}}</mj-preview>
+
+    <!--[if mso]>
+    <xml><o:OfficeDocumentSettings><o:PixelsPerInch>96</o:PixelsPerInch></o:OfficeDocumentSettings></xml>
+    <![endif]-->
+
+    <mj-attributes>
+      <mj-all font-family="{{brand.font_body}}, system-ui, -apple-system, BlinkMacSystemFont, sans-serif" />
+      <mj-text color="{{brand.text}}" font-size="16px" line-height="1.6" />
+    </mj-attributes>
+
+    <mj-style>
+      a { color: {{brand.primary}}; }
+      a:hover { opacity: 0.85; }
+    </mj-style>
+  </mj-head>
+
+  <mj-body background-color="{{brand.bg}}">
+
+    <!-- Greeting -->
+    <mj-section padding="40px 32px 8px 32px" background-color="{{brand.bg}}">
+      <mj-column>
+        <mj-text font-size="16px" font-weight="600" color="{{brand.text}}">
+          Hi {{greeting}},
+        </mj-text>
+      </mj-column>
+    </mj-section>
+
+    <!-- Body paragraphs -->
+    {{#body_paragraphs}}
+    <mj-section padding="4px 32px" background-color="{{brand.bg}}">
+      <mj-column>
+        <mj-text>{{.}}</mj-text>
+      </mj-column>
+    </mj-section>
+    {{/body_paragraphs}}
+
+    <!-- CTA — mono-typography -->
+    <mj-section padding="24px 32px 8px 32px" background-color="{{brand.bg}}">
+      <mj-column>
+        <mj-button
+          href="{{cta_url}}"
+          background-color="{{brand.primary}}"
+          color="#FFFFFF"
+          font-family="{{brand.font_mono}}, ui-monospace, Menlo, monospace"
+          font-size="14px"
+          font-weight="600"
+          border-radius="3px"
+          inner-padding="12px 24px"
+        >
+          {{cta_text}}
+        </mj-button>
+      </mj-column>
+    </mj-section>
+
+    <!-- Signature -->
+    <mj-section padding="24px 32px 40px 32px" background-color="{{brand.bg}}">
+      <mj-column>
+        <mj-text color="{{brand.text}}">{{signature}}</mj-text>
+      </mj-column>
+    </mj-section>
+
+  </mj-body>
+</mjml>

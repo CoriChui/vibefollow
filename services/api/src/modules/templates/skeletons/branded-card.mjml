@@ -1,0 +1,77 @@
+<mjml>
+  <mj-head>
+    <mj-title>{{subject}}</mj-title>
+    <mj-preview>{{preheader}}</mj-preview>
+
+    <!--[if mso]>
+    <xml><o:OfficeDocumentSettings><o:PixelsPerInch>96</o:PixelsPerInch></o:OfficeDocumentSettings></xml>
+    <![endif]-->
+
+    <mj-attributes>
+      <mj-all font-family="{{brand.font_body}}, system-ui, -apple-system, sans-serif" />
+      <mj-text color="{{brand.text}}" font-size="16px" line-height="1.6" />
+      <mj-button background-color="{{brand.primary}}" color="#FFFFFF" font-weight="600" border-radius="4px" />
+    </mj-attributes>
+
+    <mj-style>
+      a { color: {{brand.primary}}; }
+      a:hover { opacity: 0.85; }
+      @media (prefers-color-scheme: dark) {
+        .card-section { background-color: #1F2937 !important; }
+        .card-text { color: #F9FAFB !important; }
+      }
+    </mj-style>
+  </mj-head>
+
+  <mj-body background-color="#F3F4F6">
+
+    <!-- Top brand band with logo -->
+    <mj-section background-color="{{brand.primary}}" padding="24px 32px">
+      <mj-column>
+        {{#logo_url}}
+        <mj-image src="{{logo_url}}" width="120px" alt="Logo" align="left" />
+        {{/logo_url}}
+        {{^logo_url}}
+        <mj-text color="#FFFFFF" font-size="20px" font-weight="700" font-family="{{brand.font_heading}}, system-ui, serif">
+          &nbsp;
+        </mj-text>
+        {{/logo_url}}
+      </mj-column>
+    </mj-section>
+
+    <!-- Card body -->
+    <mj-section background-color="#FFFFFF" padding="32px 32px 24px 32px" css-class="card-section">
+      <mj-column>
+
+        <!-- Greeting -->
+        <mj-text font-size="18px" font-weight="600" color="{{brand.text}}" css-class="card-text">
+          Hi {{greeting}},
+        </mj-text>
+
+        <!-- Body paragraphs -->
+        {{#body_paragraphs}}
+        <mj-text color="{{brand.text}}" css-class="card-text">{{.}}</mj-text>
+        {{/body_paragraphs}}
+
+        <!-- CTA -->
+        <mj-button href="{{cta_url}}" align="left" font-family="{{brand.font_body}}, system-ui, -apple-system, sans-serif" inner-padding="14px 28px">
+          {{cta_text}}
+        </mj-button>
+
+        <!-- Signature -->
+        <mj-text color="{{brand.text}}" css-class="card-text" padding-top="24px">{{signature}}</mj-text>
+
+      </mj-column>
+    </mj-section>
+
+    <!-- Footer spacer -->
+    <mj-section background-color="#F3F4F6" padding="16px 32px">
+      <mj-column>
+        <mj-text font-size="12px" color="#9CA3AF" align="center">
+          &nbsp;
+        </mj-text>
+      </mj-column>
+    </mj-section>
+
+  </mj-body>
+</mjml>

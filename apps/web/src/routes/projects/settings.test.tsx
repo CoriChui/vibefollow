@@ -70,6 +70,18 @@ vi.mock('@/lib/api', () => ({
   listAgentActions: vi.fn().mockResolvedValue({ actions: [] }),
 }));
 
+vi.mock('@/lib/brand-profile-client', () => ({
+  getBrandProfile: vi.fn().mockResolvedValue({ active: null, history: [] }),
+  recaptureBrandProfile: vi.fn(),
+  updateBrandProfile: vi.fn(),
+}));
+
+vi.mock('@/lib/api/templates', () => ({
+  listTemplates: vi.fn().mockResolvedValue({ data: [] }),
+  setDefaultTemplate: vi.fn(),
+  regenerateTemplates: vi.fn(),
+}));
+
 const settingsClientMock = await import('@/lib/settings-client');
 const emailDomainClientMock = await import('@/lib/email-domain-client');
 const kbUploadClientMock = await import('@/lib/kb-upload-client');
@@ -430,6 +442,55 @@ describe('Settings route', () => {
       await waitFor(() => {
         expect(screen.getByText('manual.pdf')).toBeInTheDocument();
         expect(screen.getByText(/1 chunks/)).toBeInTheDocument();
+      });
+    });
+  });
+
+  describe('Templates section', () => {
+    it('renders the "Email templates" section heading', async () => {
+      vi.mocked(settingsClientMock.getSettings).mockResolvedValue(makeSettings());
+
+      render(
+        <MemoryRouter>
+          <Settings />
+        </MemoryRouter>,
+      );
+
+      await waitFor(() => {
+        expect(screen.getByText('Email templates')).toBeInTheDocument();
+      });
+    });
+
+    it('renders the TemplatesGrid with empty state when templates list is empty', async () => {
+      vi.mocked(settingsClientMock.getSettings).mockResolvedValue(makeSettings());
+      // listTemplates already mocked to return { data: [] } globally
+
+      render(
+        <MemoryRouter>
+          <Settings />
+        </MemoryRouter>,
+      );
+
+      await waitFor(() => {
+        expect(
+          screen.getByText(/No templates yet — they appear after your brand profile is captured/i),
+        ).toBeInTheDocument();
+      });
+    });
+
+    it('renders the #brand-profile anchor wrapping the Templates section', async () => {
+      vi.mocked(settingsClientMock.getSettings).mockResolvedValue(makeSettings());
+
+      render(
+        <MemoryRouter>
+          <Settings />
+        </MemoryRouter>,
+      );
+
+      await waitFor(() => {
+        // The section element with id="brand-profile" wraps the Templates section
+        const section = document.getElementById('brand-profile');
+        expect(section).toBeInTheDocument();
       });
     });
   });

@@ -6,6 +6,7 @@
     "dev": "nest start --watch",
     "build": "nest build",
     "test": "jest --config jest.config.cjs",
+    "test:ci": "jest --config jest.config.cjs --ci --no-update-snapshot",
     "test:e2e": "jest --config jest-e2e.config.cjs",
     "test:int": "jest --config jest-int.config.cjs",
     "lint": "eslint \"src/**/*.ts\"",
@@ -14,7 +15,8 @@
     "db:migrate": "prisma migrate dev --schema prisma/schema.prisma",
     "db:migrate:deploy": "prisma migrate deploy --schema prisma/schema.prisma",
     "db:seed": "prisma db seed",
-    "backfill:brand-profiles": "tsx scripts/backfill-brand-profiles.ts"
+    "backfill:brand-profiles": "tsx scripts/backfill-brand-profiles.ts",
+    "backfill:default-templates": "tsx scripts/backfill-default-templates.ts"
   },
   "prisma": {
     "schema": "prisma/schema.prisma",
@@ -51,7 +53,8 @@
     "zod": "^3.24.1",
     "@anthropic-ai/sdk": "^0.39.0",
     "nodemailer": "^6.9.0",
-    "postmark": "^4.0.7"
+    "postmark": "^4.0.7",
+    "mjml": "^4.18.0"
   },
   "devDependencies": {
     "@types/nodemailer": "^6.4.0",

@@ -1,0 +1,83 @@
+<mjml>
+  <mj-head>
+    <mj-title>{{subject}}</mj-title>
+    <mj-preview>{{preheader}}</mj-preview>
+
+    <!--[if mso]>
+    <xml><o:OfficeDocumentSettings><o:PixelsPerInch>96</o:PixelsPerInch></o:OfficeDocumentSettings></xml>
+    <![endif]-->
+
+    <mj-attributes>
+      <mj-all font-family="{{brand.font_body}}, Georgia, serif" />
+      <mj-text color="{{brand.text}}" font-size="17px" line-height="1.75" />
+      <mj-button background-color="{{brand.primary}}" color="#FFFFFF" font-weight="600" border-radius="2px" />
+    </mj-attributes>
+
+    <mj-style>
+      a { color: {{brand.primary}}; text-decoration: underline; }
+      a:hover { opacity: 0.85; }
+      .masthead-heading {
+        font-family: {{brand.font_heading}}, Georgia, 'Times New Roman', serif;
+        font-size: 28px;
+        line-height: 1.3;
+        letter-spacing: -0.02em;
+      }
+      @media (prefers-color-scheme: dark) {
+        .editorial-body { background-color: #111827 !important; }
+        .editorial-text { color: #F9FAFB !important; }
+        .editorial-heading { color: #F9FAFB !important; }
+      }
+    </mj-style>
+  </mj-head>
+
+  <mj-body background-color="{{brand.bg}}" css-class="editorial-body">
+
+    <!-- Masthead -->
+    <mj-section background-color="{{brand.bg}}" padding="40px 40px 16px 40px" border-bottom="3px solid {{brand.primary}}" css-class="editorial-body">
+      <mj-column>
+        {{#logo_url}}
+        <mj-image src="{{logo_url}}" width="120px" alt="Logo" align="left" padding-bottom="16px" />
+        {{/logo_url}}
+        <mj-text css-class="masthead-heading editorial-heading" color="{{brand.text}}" font-family="{{brand.font_heading}}, Georgia, serif" font-size="28px" font-weight="700" line-height="1.3">
+          {{subject}}
+        </mj-text>
+      </mj-column>
+    </mj-section>
+
+    <!-- Greeting -->
+    <mj-section background-color="{{brand.bg}}" padding="32px 40px 0 40px" css-class="editorial-body">
+      <mj-column>
+        <mj-text font-size="17px" font-weight="600" color="{{brand.text}}" css-class="editorial-text">
+          Hi {{greeting}},
+        </mj-text>
+      </mj-column>
+    </mj-section>
+
+    <!-- Body paragraphs — generous spacing -->
+    {{#body_paragraphs}}
+    <mj-section background-color="{{brand.bg}}" padding="8px 40px" css-class="editorial-body">
+      <mj-column>
+        <mj-text color="{{brand.text}}" css-class="editorial-text" line-height="1.8">{{.}}</mj-text>
+      </mj-column>
+    </mj-section>
+    {{/body_paragraphs}}
+
+    <!-- CTA -->
+    <mj-section background-color="{{brand.bg}}" padding="24px 40px 8px 40px" css-class="editorial-body">
+      <mj-column>
+        <mj-button href="{{cta_url}}" align="left" font-family="{{brand.font_body}}, Georgia, serif" inner-padding="12px 24px">
+          {{cta_text}}
+        </mj-button>
+      </mj-column>
+    </mj-section>
+
+    <!-- Signature + footer -->
+    <mj-section background-color="{{brand.bg}}" padding="32px 40px 40px 40px" css-class="editorial-body">
+      <mj-column>
+        <mj-text color="{{brand.text}}" css-class="editorial-text">{{signature}}</mj-text>
+        <mj-divider border-color="#E5E7EB" border-width="1px" padding-top="24px" />
+      </mj-column>
+    </mj-section>
+
+  </mj-body>
+</mjml>

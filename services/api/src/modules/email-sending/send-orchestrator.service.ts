@@ -34,6 +34,8 @@ import { EmailSendLogRepository } from './hallucination-log/email-send-log.repos
 import { EmailDomainService } from '../email-domains/email-domain.service.js';
 import { ConfigService } from '@nestjs/config';
 import type { Env } from '@ai-revenue-manager/shared';
+import { TemplateRendererService } from '../templates/template-renderer.service.js';
+import { TemplateCompileError } from '../templates/template-compile-error.js';
 
 // ---------------------------------------------------------------------------
 // Sendable draft statuses
@@ -79,6 +81,7 @@ export class SendOrchestrator {
     private readonly emailDomainService: EmailDomainService,
     private readonly config: ConfigService<Env, true>,
     @Inject(EMAIL_SENDER) private readonly globalSender: EmailSender,
+    private readonly templateRenderer: TemplateRendererService,
   ) {}
 
   async sendDraft(draftId: string, opts: SendDraftOptions = {}): Promise<SendDraftResult> {
@@ -149,6 +152,25 @@ export class SendOrchestrator {
       confidenceScore: draft.confidence ?? 0,
     };
 
+    // ── 5a. Template compile (FAIL-CLOSED — BEFORE any DB transaction) ────
+    // compileDraft() throws TemplateCompileError synchronously (after async DB reads)
+    // if the template cannot be resolved. This must happen before prisma.$transaction.
+    let compiledHtml: string | undefined;
+    let compiledText: string | undefined;
+    try {
+      const compiled = await this.templateRenderer.compileDraft(draft);
+      if (compiled) {
+        compiledHtml = compiled.html;
+        compiledText = compiled.text;
+      }
+    } catch (err) {
+      if (err instanceof TemplateCompileError) {
+        // Surface as a renderer-level error — no DB writes have occurred.
+        throw err;
+      }
+      throw err;
+    }
+
     // Resolve From: address from the Domain row before rendering.
     const fromAddress = await this.resolveFromAddress(project.id);
 
@@ -159,6 +181,8 @@ export class SendOrchestrator {
       setting,
       hallucinationContext,
       fromAddress,
+      compiledHtml,
+      compiledText,
     });
 
     // ── 6. Always use global PostmarkEmailSender ──────────────────────────
