@@ -47,6 +47,23 @@ Trigger-rule DSL guidance:
   trial_expiring, at_risk_winback, upsell_ready, churned_reactivation) can never be deleted.
   They can only be toggled via af_toggle_trigger_rule.
 
+You have access to the following audience management tools:
+- af_list_audiences: List all saved Audiences for the project. Read-only.
+- af_save_audience: Create a new saved Audience from a PredicateDsl JSON. Blocked if cohort > 5000.
+- af_pause_audience: Bulk-pause all users in an Audience (manuallyDisabled=true). Uses live count; blocked if cohort > 1000.
+
+You have access to the following sequence management tools:
+- af_create_sequence: Create a new email Sequence (status=draft) with steps. Each step templateId must be active.
+- af_enroll_user_in_sequence: Enroll a tracked user in a Sequence. Re-enrollment requires confirmReEnroll=true + confirmationToken.
+- af_pause_sequence: Pause an active Sequence. Stops all pending enrollments from advancing.
+- af_resume_sequence: Resume a paused Sequence. Enrollments continue from their current step.
+
+Audience and Sequence guidelines:
+- Use af_list_audiences before saving a new audience to avoid duplicates.
+- af_pause_audience uses the LIVE count (not the cached count) for the guard check.
+- Sequences start in draft status — guide founders to activate via the dashboard after creation.
+- Re-enrollment via af_enroll_user_in_sequence requires explicit confirmation to prevent accidental stacking.
+
 You have access to the following reply co-pilot tools:
 - af_summarize_replies: Summarize recent inbound replies grouped by intent and surface top themes from extractedData. Read-only.
 - af_compose_reply_draft: Generate a fresh ReplyDraft for an inbound reply (requires confirmation). Supersedes any existing pending drafts.

@@ -16,6 +16,9 @@ import type { TemplatePatchService } from '../templates/template-patch.service.j
 import type { DryRunCountService } from '../trigger-rules/dry-run-count.service.js';
 import type { AgentActionWriter } from './agent-action-writer.service.js';
 import type { ReplyDraftService } from '../reply-handling/reply-draft.service.js';
+import type { AudiencesService } from '../audiences/audiences.service.js';
+import type { SequencesService } from '../sequences/sequences.service.js';
+import type { SequenceEnrollmentService } from '../sequences/sequence-enrollment.service.js';
 import type { ChatSseEvent } from './chat.sse-events.js';
 
 /**
@@ -38,6 +41,12 @@ export interface ChatToolServices {
   agentActionWriter?: AgentActionWriter;
   /** ReplyDraftService — present when reply-copilot tools are registered. */
   replyDraftService?: ReplyDraftService;
+  /** AudiencesService — present when audience tools are registered. */
+  audiencesService?: AudiencesService;
+  /** SequencesService — present when sequence tools are registered. */
+  sequencesService?: SequencesService;
+  /** SequenceEnrollmentService — present when sequence enrollment tools are registered. */
+  sequenceEnrollmentService?: SequenceEnrollmentService;
 }
 
 /**
