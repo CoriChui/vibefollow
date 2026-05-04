@@ -1,7 +1,7 @@
-updated_at: '2026-05-04T18:35:00Z'
+updated_at: '2026-05-04T18:36:00Z'
 focus:
   release: '2026-05-03-agentic-control-plane'
-  feature: null
+  feature: '08'
 releases:
   - id: '2026-04-24-foundations'
     slug: 'foundations'
@@ -36,5 +36,5 @@ releases:
 session:
   run_active: true
   run_started_at: '2026-05-04T18:35:00Z'
-  last_action: 'Resuming release run from feature 08 (--from 08; --yes mode)'
-  resume: 'Release run in progress. Order: 08 → 09 → 10 → 11.'
+  last_action: 'Feature 08 entering plan phase'
+  resume: 'Plan agent spawning for 08-chat-template-refinement.'
