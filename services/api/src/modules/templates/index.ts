@@ -20,3 +20,11 @@ export {
   TEMPLATE_PREGENERATE_JOB_NAME,
 } from './template-pregenerate.processor.js';
 export type { TemplatePregenerateJobPayload } from './template-pregenerate.processor.js';
+export { translateVibe } from './vibe-translator.js';
+export type { TemplatePatch, TranslationResult, SlotMutation } from './vibe-translator.js';
+export { TemplatePatchService } from './template-patch.service.js';
+export type {
+  ProposeResult,
+  NeedsClarificationResult,
+  ApplyResult,
+} from './template-patch.service.js';

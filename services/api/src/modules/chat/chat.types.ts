@@ -12,6 +12,7 @@ import type { DraftActionsService } from '../drafts/drafts.service.js';
 import type { SettingsService } from '../settings/settings.service.js';
 import type { ApiKeyService } from '../api-keys/api-key.service.js';
 import type { ProjectsService } from '../projects/projects.service.js';
+import type { TemplatePatchService } from '../templates/template-patch.service.js';
 import type { AgentActionWriter } from './agent-action-writer.service.js';
 import type { ChatSseEvent } from './chat.sse-events.js';
 
@@ -29,6 +30,7 @@ export interface ChatToolServices {
   settings?: SettingsService;
   apiKeys?: ApiKeyService;
   projects?: ProjectsService;
+  templatePatch?: TemplatePatchService;
   agentActionWriter?: AgentActionWriter;
 }
 

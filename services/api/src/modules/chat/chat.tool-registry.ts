@@ -1,5 +1,8 @@
 /**
- * ChatToolRegistry — registers all 15 chat tools (4 read + 11 write) at module init.
+ * ChatToolRegistry — registers all 18 chat tools (5 read + 13 write) at module init.
+ * Read tools: af_get_metrics, af_get_user_profile, af_list_users, af_search_kb,
+ *             af_propose_template_patch (non-destructive preview).
+ * Write tools: 13 destructive tools requiring confirmation.
  *
  * Creates a local ToolRegistry instance and registers the tools.
  * The orchestrator calls registry.execute() to dispatch tool calls.
@@ -8,6 +11,7 @@
 import { Injectable, OnModuleInit, Logger } from '@nestjs/common';
 import { ToolRegistry } from '@ai-revenue-manager/mcp-tools';
 import { afApproveDraftTool } from './tools/af-approve-draft.tool.js';
+import { afApplyTemplatePatchTool } from './tools/af-apply-template-patch.tool.js';
 import { afChangeSettingsTool } from './tools/af-change-settings.tool.js';
 import { afEditDraftTool } from './tools/af-edit-draft.tool.js';
 import { afGetMetricsTool } from './tools/af-get-metrics.tool.js';
@@ -16,8 +20,10 @@ import { afListUsersTool } from './tools/af-list-users.tool.js';
 import { afPauseProjectTool } from './tools/af-pause-project.tool.js';
 import { afPauseUserTool } from './tools/af-pause-user.tool.js';
 import { afPostponeDraftTool } from './tools/af-postpone-draft.tool.js';
+import { afProposeTemplatePatchTool } from './tools/af-propose-template-patch.tool.js';
 import { afResumeProjectTool } from './tools/af-resume-project.tool.js';
 import { afResumeUserTool } from './tools/af-resume-user.tool.js';
+import { afRevertTemplateToVersionTool } from './tools/af-revert-template-to-version.tool.js';
 import { afRevokeApiKeyTool } from './tools/af-revoke-api-key.tool.js';
 import { afSearchKbTool } from './tools/af-search-kb.tool.js';
 import { afSendTestEmailTool } from './tools/af-send-test-email.tool.js';
@@ -29,13 +35,15 @@ export class ChatToolRegistry implements OnModuleInit {
   private readonly registry = new ToolRegistry();
 
   onModuleInit(): void {
-    // 4 read tools
+    // 5 read / non-destructive tools
     this.registry.register(afGetMetricsTool);
     this.registry.register(afGetUserProfileTool);
     this.registry.register(afListUsersTool);
+    this.registry.register(afProposeTemplatePatchTool);
     this.registry.register(afSearchKbTool);
-    // 11 write tools
+    // 13 write / destructive tools (require confirmation)
     this.registry.register(afApproveDraftTool);
+    this.registry.register(afApplyTemplatePatchTool);
     this.registry.register(afChangeSettingsTool);
     this.registry.register(afEditDraftTool);
     this.registry.register(afPauseProjectTool);
@@ -43,10 +51,11 @@ export class ChatToolRegistry implements OnModuleInit {
     this.registry.register(afPostponeDraftTool);
     this.registry.register(afResumeProjectTool);
     this.registry.register(afResumeUserTool);
+    this.registry.register(afRevertTemplateToVersionTool);
     this.registry.register(afRevokeApiKeyTool);
     this.registry.register(afSendTestEmailTool);
     this.registry.register(afSkipDraftTool);
-    this.logger.log('Chat tool registry initialized with 15 tools (4 read + 11 write)');
+    this.logger.log('Chat tool registry initialized with 18 tools (5 read + 13 write)');
   }
 
   async execute<O>(

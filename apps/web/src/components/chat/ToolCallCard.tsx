@@ -1,7 +1,9 @@
 import { useState } from 'react';
+import type { ReactNode } from 'react';
 import { Link } from 'react-router';
 import { cn } from '@/lib/utils';
 import type { ToolCall } from '@/hooks/useChatStream';
+import { TemplatePatchPreview, type PatchKind } from '@/components/templates/TemplatePatchPreview';
 
 interface ToolCallCardProps {
   toolCall: ToolCall;
@@ -28,6 +30,63 @@ function extractCitationLink(toolCall: ToolCall): string | null {
   if (typeof r.userId === 'string') return `/projects/users`;
   if (typeof r.replyId === 'string') return `/projects/replies/${r.replyId}`;
   return null;
+}
+
+// ── af_propose_template_patch result shapes ────────────────────────────────────
+
+interface ProposePreviewResult {
+  status: 'preview';
+  beforeHtml: string;
+  afterHtml: string;
+  patchKind: PatchKind;
+  slotFillUsed: boolean;
+  phrase: string;
+}
+
+interface ProposeNeedsClarificationResult {
+  status: 'needs_clarification';
+  phrase: string;
+}
+
+type ProposeResult = ProposePreviewResult | ProposeNeedsClarificationResult;
+
+function isProposeResult(v: unknown): v is ProposeResult {
+  if (!v || typeof v !== 'object') return false;
+  const r = v as Record<string, unknown>;
+  return r.status === 'preview' || r.status === 'needs_clarification';
+}
+
+/**
+ * Render the result body for af_propose_template_patch tool calls.
+ * Returns null if the result doesn't match the expected shape.
+ */
+function renderProposePatchResult(result: unknown): ReactNode {
+  if (!isProposeResult(result)) return null;
+
+  if (result.status === 'needs_clarification') {
+    return (
+      <div
+        className="rounded-[8px] bg-mustard/10 border border-mustard/30 px-3 py-2 text-[12px] text-charcoal"
+        data-testid="needs-clarification-notice"
+        role="status"
+      >
+        I&apos;m not sure how to apply &lsquo;
+        <em>{result.phrase}</em>&rsquo; — try a phrase like &lsquo;warmer&rsquo;, &lsquo;more
+        minimal&rsquo;, or &lsquo;shorter copy&rsquo;.
+      </div>
+    );
+  }
+
+  // status === 'preview'
+  return (
+    <TemplatePatchPreview
+      beforeHtml={result.beforeHtml}
+      afterHtml={result.afterHtml}
+      phrase={result.phrase}
+      patchKind={result.patchKind}
+      slotFillUsed={result.slotFillUsed}
+    />
+  );
 }
 
 export function ToolCallCard({ toolCall }: ToolCallCardProps) {
@@ -97,11 +156,17 @@ export function ToolCallCard({ toolCall }: ToolCallCardProps) {
               <p className="font-mono text-[10px] uppercase tracking-[0.1em] text-charcoal-soft pt-1 pb-1">
                 Result
               </p>
-              <pre className="text-[11px] text-charcoal font-mono bg-cream rounded p-2 overflow-x-auto whitespace-pre-wrap break-words">
-                {typeof toolCall.result === 'string'
-                  ? toolCall.result
-                  : JSON.stringify(toolCall.result, null, 2)}
-              </pre>
+              {/* af_propose_template_patch: render rich preview or clarification notice */}
+              {toolCall.name === 'af_propose_template_patch' &&
+              renderProposePatchResult(toolCall.result) !== null ? (
+                <div className="pt-1">{renderProposePatchResult(toolCall.result)}</div>
+              ) : (
+                <pre className="text-[11px] text-charcoal font-mono bg-cream rounded p-2 overflow-x-auto whitespace-pre-wrap break-words">
+                  {typeof toolCall.result === 'string'
+                    ? toolCall.result
+                    : JSON.stringify(toolCall.result, null, 2)}
+                </pre>
+              )}
             </div>
           )}
 

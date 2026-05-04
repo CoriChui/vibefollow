@@ -5,6 +5,7 @@
  *   MjmlCompilerService          — synchronous MJML compile (no DB, no network).
  *   SlotFillerService            — Haiku-driven slot generation with cost tracking.
  *   TemplateGeneratorService     — orchestrates per-project pre-generation.
+ *   TemplatePatchService         — propose/apply/revert template patches.
  *   TemplatePregenerateProcessor — BullMQ worker for the Template-Pregenerate queue.
  *   TemplatesController          — CRUD endpoints (list, preview, regenerate).
  *   TemplateRendererService      — compiles Draft → { html, text } from Template hierarchy.
@@ -26,6 +27,7 @@ import { TemplatesController } from './templates.controller.js';
 import { TemplateRendererService } from './template-renderer.service.js';
 import { TemplatesService } from './templates.service.js';
 import { TemplateBackfillService } from './backfill.js';
+import { TemplatePatchService } from './template-patch.service.js';
 
 @Module({
   imports: [
@@ -38,6 +40,7 @@ import { TemplateBackfillService } from './backfill.js';
     MjmlCompilerService,
     SlotFillerService,
     TemplateGeneratorService,
+    TemplatePatchService,
     TemplatePregenerateProcessor,
     TemplateRendererService,
     TemplatesService,
@@ -47,6 +50,7 @@ import { TemplateBackfillService } from './backfill.js';
   exports: [
     MjmlCompilerService,
     TemplateGeneratorService,
+    TemplatePatchService,
     TemplateRendererService,
     TemplatesService,
     TemplateBackfillService,
