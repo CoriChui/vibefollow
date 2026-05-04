@@ -1,4 +1,4 @@
-updated_at: '2026-05-04T08:05:00Z'
+updated_at: '2026-05-04T12:54:05Z'
 focus:
   release: '2026-05-03-agentic-control-plane'
   feature: null
@@ -35,6 +35,6 @@ releases:
       percentage: 45.45454545454545
 session:
   run_active: true
-  run_started_at: "2026-05-04T03:08:00Z"
-  last_action: 'Feature 05 done. 5/11. Continuing with 06.'
-  resume: 'Continuing release run. Next: 06-brand-profile-capture.'
+  run_started_at: '2026-05-04T12:54:05Z'
+  last_action: 'Starting release run 2026-05-03-agentic-control-plane (resumed; stale lock force-cleared)'
+  resume: 'Release run in progress. Next: 06-brand-profile-capture.'
