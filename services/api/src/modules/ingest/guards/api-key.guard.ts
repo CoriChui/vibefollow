@@ -6,6 +6,7 @@ import {
   UnauthorizedException,
 } from '@nestjs/common';
 import type { ApiKey, Project } from '@prisma/client';
+import { ApiKeyType } from '@prisma/client';
 import type { Request } from 'express';
 import { ApiKeyService } from '../../api-keys/api-key.service.js';
 
@@ -34,6 +35,18 @@ export class ApiKeyGuard implements CanActivate {
     if (!resolved) {
       throw new UnauthorizedException({
         errors: [{ code: 'unauthorized', message: 'API key not found or revoked.' }],
+      });
+    }
+
+    // MCP keys cannot be used for event ingestion endpoints.
+    if (resolved.apiKey.keyType !== ApiKeyType.ingest) {
+      throw new ForbiddenException({
+        errors: [
+          {
+            code: 'forbidden_key_type',
+            message: 'MCP keys cannot be used for event ingestion. Use an ingest key (sk_...).',
+          },
+        ],
       });
     }
 

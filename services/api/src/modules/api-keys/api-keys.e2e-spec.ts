@@ -77,6 +77,9 @@ interface ApiKeyRow {
   keyHash: string;
   last4: string;
   status: ApiKeyStatus;
+  keyType: string;
+  scopes: string[];
+  lastUsedAt: Date | null;
   createdAt: Date;
   revokedAt: Date | null;
 }
@@ -173,6 +176,8 @@ function createApiKey(data: {
   name: string;
   keyHash: string;
   last4: string;
+  keyType?: string;
+  scopes?: string[];
 }): Promise<ApiKeyRow> {
   const row: ApiKeyRow = {
     id: nextId(),
@@ -181,6 +186,9 @@ function createApiKey(data: {
     keyHash: data.keyHash,
     last4: data.last4,
     status: ApiKeyStatus.active,
+    keyType: data.keyType ?? 'ingest',
+    scopes: data.scopes ?? ['ingest:write'],
+    lastUsedAt: null,
     createdAt: new Date(),
     revokedAt: null,
   };
@@ -189,13 +197,16 @@ function createApiKey(data: {
 }
 
 function findManyApiKeys(opts: {
-  where: { projectId: string };
+  where: { projectId: string; keyType?: string };
   orderBy?: { createdAt: 'asc' | 'desc' };
   select?: Record<string, boolean>;
 }): Promise<Partial<ApiKeyRow>[]> {
-  const results = Array.from(apiKeyStore.values()).filter(
+  let results = Array.from(apiKeyStore.values()).filter(
     (k) => k.projectId === opts.where.projectId,
   );
+  if (opts.where.keyType !== undefined) {
+    results = results.filter((k) => k.keyType === opts.where.keyType);
+  }
   if (opts.orderBy?.createdAt === 'desc') {
     results.sort((a, b) => b.createdAt.getTime() - a.createdAt.getTime());
   }
@@ -217,16 +228,26 @@ function findManyApiKeys(opts: {
 }
 
 function updateManyApiKeys(opts: {
-  where: { id: string; projectId: string };
+  where: { id?: string; projectId?: string; OR?: unknown[] };
   data: Partial<ApiKeyRow>;
 }): Promise<{ count: number }> {
-  const row = apiKeyStore.get(opts.where.id);
-  if (!row || row.projectId !== opts.where.projectId) {
-    return Promise.resolve({ count: 0 });
+  if (opts.where.id !== undefined && opts.where.projectId !== undefined) {
+    const row = apiKeyStore.get(opts.where.id);
+    if (!row || row.projectId !== opts.where.projectId) {
+      return Promise.resolve({ count: 0 });
+    }
+    const updated: ApiKeyRow = { ...row, ...opts.data };
+    apiKeyStore.set(updated.id, updated);
+    return Promise.resolve({ count: 1 });
   }
-  const updated: ApiKeyRow = { ...row, ...opts.data };
-  apiKeyStore.set(updated.id, updated);
-  return Promise.resolve({ count: 1 });
+  if (opts.where.id !== undefined) {
+    const row = apiKeyStore.get(opts.where.id);
+    if (!row) return Promise.resolve({ count: 0 });
+    const updated: ApiKeyRow = { ...row, ...opts.data };
+    apiKeyStore.set(updated.id, updated);
+    return Promise.resolve({ count: 1 });
+  }
+  return Promise.resolve({ count: 0 });
 }
 
 // ── Mock Prisma factory ───────────────────────────────────────────────────────
@@ -294,20 +315,32 @@ function makeMockPrisma() {
     },
     apiKey: {
       create: jest.fn(
-        ({ data }: { data: { projectId: string; name: string; keyHash: string; last4: string } }) =>
-          createApiKey(data),
+        ({
+          data,
+        }: {
+          data: {
+            projectId: string;
+            name: string;
+            keyHash: string;
+            last4: string;
+            keyType?: string;
+            scopes?: string[];
+          };
+        }) => createApiKey(data),
       ),
       findMany: jest.fn(
         (opts: {
-          where: { projectId: string };
+          where: { projectId: string; keyType?: string };
           orderBy?: { createdAt: 'asc' | 'desc' };
           select?: Record<string, boolean>;
         }) => findManyApiKeys(opts),
       ),
       findUnique: jest.fn(),
       updateMany: jest.fn(
-        (opts: { where: { id: string; projectId: string }; data: Partial<ApiKeyRow> }) =>
-          updateManyApiKeys(opts),
+        (opts: {
+          where: { id?: string; projectId?: string; OR?: unknown[] };
+          data: Partial<ApiKeyRow>;
+        }) => updateManyApiKeys(opts),
       ),
     },
     onModuleInit: jest.fn().mockResolvedValue(undefined),
@@ -440,19 +473,31 @@ describe('ApiKeys (e2e)', () => {
       (opts: { where: { id: string; founderId: string } }) => findFirstProject(opts),
     );
     mockPrisma.apiKey.create.mockImplementation(
-      ({ data }: { data: { projectId: string; name: string; keyHash: string; last4: string } }) =>
-        createApiKey(data),
+      ({
+        data,
+      }: {
+        data: {
+          projectId: string;
+          name: string;
+          keyHash: string;
+          last4: string;
+          keyType?: string;
+          scopes?: string[];
+        };
+      }) => createApiKey(data),
     );
     mockPrisma.apiKey.findMany.mockImplementation(
       (opts: {
-        where: { projectId: string };
+        where: { projectId: string; keyType?: string };
         orderBy?: { createdAt: 'asc' | 'desc' };
         select?: Record<string, boolean>;
       }) => findManyApiKeys(opts),
     );
     mockPrisma.apiKey.updateMany.mockImplementation(
-      (opts: { where: { id: string; projectId: string }; data: Partial<ApiKeyRow> }) =>
-        updateManyApiKeys(opts),
+      (opts: {
+        where: { id?: string; projectId?: string; OR?: unknown[] };
+        data: Partial<ApiKeyRow>;
+      }) => updateManyApiKeys(opts),
     );
   });
 
