@@ -1,7 +1,7 @@
-updated_at: '2026-05-04T15:05:00Z'
+updated_at: '2026-05-04T16:10:00Z'
 focus:
   release: '2026-05-03-agentic-control-plane'
-  feature: '07'
+  feature: null
 releases:
   - id: '2026-04-24-foundations'
     slug: 'foundations'
@@ -31,10 +31,10 @@ releases:
       locked: false
     progress:
       features_total: 11
-      features_completed: 6
-      percentage: 54.54545454545454
+      features_completed: 7
+      percentage: 63.63636363636363
 session:
-  run_active: true
-  run_started_at: '2026-05-04T12:54:05Z'
-  last_action: 'Plan approved for feature 07 (5 tasks, test_coverage 0.92)'
-  resume: 'Awaiting checkpoint confirmation before execute phase. Worktree at ../.ai-followups-worktrees/07-mjml-template-generation.'
+  run_active: false
+  run_started_at: null
+  last_action: 'Release run paused after feature 07 merge (per user request). 7/11 features done.'
+  resume: 'Resume with /yolo:release run --from 08, or /yolo:feature start 08 directly. Apply feature 06 + 07 migrations and run their backfills before flipping EMAIL_RENDERER_USE_TEMPLATES=true.'

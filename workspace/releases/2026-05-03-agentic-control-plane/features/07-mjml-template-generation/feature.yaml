@@ -3,10 +3,10 @@ name: mjml-template-generation
 title: 'MJML template generation — skeletons, slot-fill, 2-3 pre-generated variants'
 release: '2026-05-03-agentic-control-plane'
 created_at: 2026-05-03T18:00:00Z
-updated_at: '2026-05-04T15:05:00Z'
-status: in_progress
+updated_at: '2026-05-04T16:10:00Z'
+status: completed
 started_at: '2026-05-04T14:55:00Z'
-completed_at: null
+completed_at: '2026-05-04T16:10:00Z'
 bypass_reason: null
 bypass_from_status: null
 run_failure_count: 0
@@ -24,8 +24,13 @@ test_commands:
   - 'pnpm --filter ./apps/web test'
 tasks:
   total: 5
-  completed: 0
-  completed_ids: []
+  completed: 5
+  completed_ids:
+    - 'skeletons-and-compiler@51b8d4a6812af46618f05cd1bab6e8cba33c43d8'
+    - 'pre-generation-service@da9e83ad8bddb957acc3699abc7f04db73acfc6b'
+    - 'renderer-cutover-and-backfill@ab9c9d0fc6698aa714a9eb5f197a1451e94cef0b'
+    - 'settings-tab-template-picker@a3ba1c64d6cf6819eb24c78c9acde84e6a191eae'
+    - 'ci-snapshot-guard-and-docs@5117691'
   current: null
 goal: |
   Generate 2–3 brand-aware HTML email templates per project using hand-authored MJML
