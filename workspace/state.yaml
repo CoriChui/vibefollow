@@ -1,7 +1,7 @@
-updated_at: '2026-05-04T01:38:00Z'
+updated_at: '2026-05-04T01:50:00Z'
 focus:
   release: '2026-05-03-agentic-control-plane'
-  feature: 01-control-plane-schema
+  feature: null
 releases:
   - id: '2026-04-24-foundations'
     slug: 'foundations'
@@ -31,10 +31,10 @@ releases:
       locked: false
     progress:
       features_total: 11
-      features_completed: 0
-      percentage: 0.0
+      features_completed: 1
+      percentage: 9.090909090909092
 session:
   run_active: false
   run_started_at: null
-  last_action: 'Hook gate passed for 01-control-plane-schema. All 4 worktree commits validated by pre-commit (lint+check-types) and commit-msg (commitlint). Phase 5 (verify) starting.'
-  resume: 'Verifying success criteria for 01-control-plane-schema.'
+  last_action: 'Feature 01-control-plane-schema completed and merged to main. Worktree + branch removed.'
+  resume: 'Feature 01 done (1/11). Next: /yolo:feature start 02-shared-tool-registry, OR /yolo:release run to batch the rest.'
