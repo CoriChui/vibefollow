@@ -31,10 +31,10 @@ releases:
       locked: false
     progress:
       features_total: 11
-      features_completed: 7
-      percentage: 63.63636363636363
+      features_completed: 8
+      percentage: 72.72727272727273
 session:
   run_active: true
   run_started_at: '2026-05-04T18:35:00Z'
-  last_action: 'Feature 08 entering plan phase'
-  resume: 'Plan agent spawning for 08-chat-template-refinement.'
+  last_action: 'Feature 08 completed and merged. 8/11 features done.'
+  resume: 'Continuing release run. Next: 09-trigger-rules-as-data.'

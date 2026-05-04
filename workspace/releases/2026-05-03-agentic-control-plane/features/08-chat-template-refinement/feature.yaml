@@ -3,10 +3,10 @@ name: chat-template-refinement
 title: 'Chat template refinement — design-token patches via vibe-to-token translation'
 release: '2026-05-03-agentic-control-plane'
 created_at: 2026-05-03T18:00:00Z
-updated_at: '2026-05-04T18:42:00Z'
-status: in_progress
+updated_at: '2026-05-04T19:30:00Z'
+status: completed
 started_at: '2026-05-04T18:36:00Z'
-completed_at: null
+completed_at: '2026-05-04T19:30:00Z'
 bypass_reason: null
 bypass_from_status: null
 run_failure_count: 0
@@ -24,8 +24,13 @@ test_commands:
   - 'pnpm --filter ./apps/web test'
 tasks:
   total: 5
-  completed: 0
-  completed_ids: []
+  completed: 5
+  completed_ids:
+    - 'schema-template-edits-and-parent-version@02a406f83bfd72070ef45ebfe419b00b0b4488c2'
+    - 'vibe-token-translator@66ddd28b54767b7ee7ed922e86970707112a3fcc'
+    - 'patch-applier-service@56ba8b978a7991f4dfc6a8dafa55226a634ab01b'
+    - 'chat-and-mcp-tool-registration@0e27605cdd02ec48e7e856f897820cd9571e07db'
+    - 'web-side-by-side-preview-and-banner@15a9ec5'
   current: null
 goal: |
   Founders refine templates via chat — never by editing HTML or even MJML. Three
