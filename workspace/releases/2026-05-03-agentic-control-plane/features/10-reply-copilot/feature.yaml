@@ -3,9 +3,9 @@ name: reply-copilot
 title: 'Reply co-pilot — intent classification + drafted reply for founder approval'
 release: '2026-05-03-agentic-control-plane'
 created_at: 2026-05-03T18:00:00Z
-updated_at: 2026-05-03T18:00:00Z
-status: pending
-started_at: null
+updated_at: '2026-05-04T20:42:00Z'
+status: in_progress
+started_at: '2026-05-04T20:35:00Z'
 completed_at: null
 bypass_reason: null
 bypass_from_status: null
@@ -14,7 +14,7 @@ research_retry_count: 0
 verify_retry_count: 0
 hook_gate_bypass_count: 0
 research_skipped: false
-branch_point: null
+branch_point: 'c09f7061b6f35082f6edfe04b28cdbc47ffce51c'
 previous_failure: null
 lint_commands:
   - 'pnpm lint'
@@ -23,7 +23,7 @@ test_commands:
   - 'pnpm --filter ./services/api test'
   - 'pnpm --filter ./apps/web test'
 tasks:
-  total: 0
+  total: 5
   completed: 0
   completed_ids: []
   current: null
