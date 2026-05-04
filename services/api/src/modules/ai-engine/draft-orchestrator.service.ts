@@ -55,6 +55,8 @@ export interface DraftOrchestratorInput {
   projectId: string;
   trackedUserId: string;
   triggerRule: string;
+  /** Optional template override — forwarded from TriggerRuleConfig.templateId for custom_segment rules. */
+  templateId?: string;
 }
 
 @Injectable()

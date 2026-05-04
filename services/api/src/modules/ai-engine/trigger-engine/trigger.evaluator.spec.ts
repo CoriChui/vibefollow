@@ -18,6 +18,7 @@ jest.mock('./rules/index.js', () => ({
     at_risk_winback: jest.fn().mockResolvedValue([]),
     upsell_ready: jest.fn().mockResolvedValue([]),
     churned_reactivation: jest.fn().mockResolvedValue([]),
+    custom_segment: jest.fn().mockResolvedValue([]),
   },
   // Keep TRIGGER_RULES as a legacy export so any accidental reference doesn't break.
   TRIGGER_RULES: [],
@@ -182,5 +183,85 @@ describe('TriggerEvaluator', () => {
     const survivors = await evaluator.evaluateProject('project-1');
 
     expect(survivors).toHaveLength(0);
+  });
+
+  it('evaluates 8 standard + 1 custom_segment rule in priority order', async () => {
+    // Re-create the evaluator with a full 9-rule project.
+    const fullRuleConfigs = [
+      { kind: 'welcome', priority: 1 },
+      { kind: 'onboarding_stall', priority: 2 },
+      { kind: 'activation_nudge', priority: 3 },
+      { kind: 'feature_highlight', priority: 4 },
+      { kind: 'trial_expiring', priority: 5 },
+      { kind: 'at_risk_winback', priority: 6 },
+      { kind: 'upsell_ready', priority: 7 },
+      { kind: 'churned_reactivation', priority: 8 },
+      { kind: 'custom_segment', priority: 9, templateId: 'tmpl-1' },
+    ].map(({ kind, priority, ...rest }, i) => ({
+      id: `config-${i}`,
+      kind,
+      enabled: true,
+      priority,
+      predicateJson: {},
+      templateId: (rest as Record<string, unknown>).templateId ?? null,
+    }));
+
+    prisma.triggerRuleConfig.findMany.mockResolvedValue(fullRuleConfigs);
+
+    // Return one unique match per rule so no deduplication occurs.
+    (STANDARD_RULE_MATCHERS.welcome as jest.Mock).mockResolvedValue([
+      { trackedUserId: 'u-welcome', ruleName: 'welcome' },
+    ]);
+    (STANDARD_RULE_MATCHERS.onboarding_stall as jest.Mock).mockResolvedValue([
+      { trackedUserId: 'u-onboarding', ruleName: 'onboarding_stall' },
+    ]);
+    (STANDARD_RULE_MATCHERS.activation_nudge as jest.Mock).mockResolvedValue([
+      { trackedUserId: 'u-activation', ruleName: 'activation_nudge' },
+    ]);
+    (STANDARD_RULE_MATCHERS.feature_highlight as jest.Mock).mockResolvedValue([
+      { trackedUserId: 'u-feature', ruleName: 'feature_highlight' },
+    ]);
+    (STANDARD_RULE_MATCHERS.trial_expiring as jest.Mock).mockResolvedValue([
+      { trackedUserId: 'u-trial', ruleName: 'trial_expiring' },
+    ]);
+    (STANDARD_RULE_MATCHERS.at_risk_winback as jest.Mock).mockResolvedValue([
+      { trackedUserId: 'u-atrisk', ruleName: 'at_risk_winback' },
+    ]);
+    (STANDARD_RULE_MATCHERS.upsell_ready as jest.Mock).mockResolvedValue([
+      { trackedUserId: 'u-upsell', ruleName: 'upsell_ready' },
+    ]);
+    (STANDARD_RULE_MATCHERS.churned_reactivation as jest.Mock).mockResolvedValue([
+      { trackedUserId: 'u-churned', ruleName: 'churned_reactivation' },
+    ]);
+    (STANDARD_RULE_MATCHERS.custom_segment as jest.Mock).mockResolvedValue([
+      { trackedUserId: 'u-custom', ruleName: 'custom_segment' },
+    ]);
+
+    // findUnique returns a valid user for each id
+    prisma.trackedUser.findUnique.mockImplementation((args: { where: { id: string } }) =>
+      Promise.resolve({
+        id: args.where.id,
+        email: `${args.where.id}@test.com`,
+        lifecycleStage: 'trial',
+        traits: {},
+        lastEventAt: new Date('2024-06-01T00:00:00.000Z'),
+        manuallyDisabled: false,
+        negativelyRepliedAt: null,
+      }),
+    );
+
+    const survivors = await evaluator.evaluateProject('project-all-rules');
+
+    // All 9 rules should produce 9 survivors (all pass both gates via global mock).
+    expect(survivors).toHaveLength(9);
+
+    // Verify custom_segment survivor carries the templateId from the config.
+    const customSurvivor = survivors.find((s) => s.rule === 'custom_segment');
+    expect(customSurvivor).toBeDefined();
+    expect(customSurvivor?.templateId).toBe('tmpl-1');
+
+    // Verify DNS and frequency gates were invoked for each survivor.
+    expect(doNotSendGate).toHaveBeenCalledTimes(9);
+    expect(frequencyPresetGate).toHaveBeenCalledTimes(9);
   });
 });

@@ -161,5 +161,37 @@ describe('TriggerRulesProcessor', () => {
       expect(prisma.project.findMany).not.toHaveBeenCalled();
       expect(result.projectsProcessed).toBe(0);
     });
+
+    it('forwards templateId to DraftOrchestrator.run when survivor has templateId set', async () => {
+      prisma.project.findMany.mockResolvedValue([{ id: 'project-custom' }]);
+      evaluator.evaluateProject.mockResolvedValue([
+        { trackedUserId: 'user-custom', rule: 'custom_segment', templateId: 'tmpl-abc' },
+      ]);
+      (orchestrator.run as jest.Mock).mockResolvedValue({ action: 'persisted' });
+
+      await processor.process(makeJob('trigger-rules-hourly'));
+
+      expect(orchestrator.run).toHaveBeenCalledTimes(1);
+      expect(orchestrator.run).toHaveBeenCalledWith({
+        projectId: 'project-custom',
+        trackedUserId: 'user-custom',
+        triggerRule: 'custom_segment',
+        templateId: 'tmpl-abc',
+      });
+    });
+
+    it('omits templateId from DraftOrchestrator.run when survivor has no templateId', async () => {
+      prisma.project.findMany.mockResolvedValue([{ id: 'project-1' }]);
+      evaluator.evaluateProject.mockResolvedValue([
+        { trackedUserId: 'user-1', rule: 'welcome' },
+      ]);
+      (orchestrator.run as jest.Mock).mockResolvedValue({ action: 'persisted' });
+
+      await processor.process(makeJob('trigger-rules-hourly'));
+
+      expect(orchestrator.run).toHaveBeenCalledTimes(1);
+      const callArg = (orchestrator.run as jest.Mock).mock.calls[0][0] as Record<string, unknown>;
+      expect(callArg.templateId).toBeUndefined();
+    });
   });
 });

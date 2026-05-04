@@ -10,10 +10,11 @@ describe('TriggerRule', () => {
     'churned_reactivation',
     'trial_expiring',
     'upsell_ready',
+    'custom_segment',
   ] as const;
 
-  it('has exactly 8 values', () => {
-    expect(TriggerRule.options).toHaveLength(8);
+  it('has exactly 9 values', () => {
+    expect(TriggerRule.options).toHaveLength(9);
   });
 
   it('contains all expected trigger rule values', () => {

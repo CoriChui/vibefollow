@@ -50,6 +50,7 @@ export { trialUrgencyRule } from './trial-urgency.rule.js';
 export { reEngagementRule } from './re-engagement.rule.js';
 export { paymentFailedRule } from './payment-failed.rule.js';
 export { winBackRule } from './win-back.rule.js';
+export { customSegmentMatcher } from './custom-segment.rule.js';
 
 import { welcomeRule } from './welcome.rule.js';
 import { stuckOnboardingRule } from './stuck-onboarding.rule.js';
@@ -59,15 +60,13 @@ import { trialUrgencyRule } from './trial-urgency.rule.js';
 import { reEngagementRule } from './re-engagement.rule.js';
 import { paymentFailedRule } from './payment-failed.rule.js';
 import { winBackRule } from './win-back.rule.js';
+import { customSegmentMatcher } from './custom-segment.rule.js';
 
 // ---------------------------------------------------------------------------
-// STANDARD_RULE_MATCHERS — keyed by TriggerRuleKind, excluding custom_segment
+// STANDARD_RULE_MATCHERS — keyed by TriggerRuleKind, includes custom_segment
 // ---------------------------------------------------------------------------
 
-export const STANDARD_RULE_MATCHERS: Record<
-  Exclude<TriggerRuleKind, 'custom_segment'>,
-  StandardMatcher
-> = {
+export const STANDARD_RULE_MATCHERS: Record<TriggerRuleKind, StandardMatcher> = {
   welcome: (ctx) =>
     welcomeRule({
       projectId: ctx.projectId,
@@ -116,6 +115,7 @@ export const STANDARD_RULE_MATCHERS: Record<
       predicate: ctx.predicate as never,
       prisma: ctx.prisma,
     }),
+  custom_segment: (ctx) => customSegmentMatcher(ctx),
 };
 
 /** Priority order for seeding — index 0 = priority 1 (highest). */

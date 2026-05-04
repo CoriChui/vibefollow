@@ -12,14 +12,24 @@ import {
 
 /** Minimal interface satisfied by the real DraftOrchestrator (ai-engine-module-and-orchestrator task). */
 export interface DraftOrchestrator {
-  run(input: { projectId: string; trackedUserId: string; triggerRule: string }): Promise<{
+  run(input: {
+    projectId: string;
+    trackedUserId: string;
+    triggerRule: string;
+    templateId?: string;
+  }): Promise<{
     action: 'persisted' | 'skipped' | 'rejected';
   }>;
 }
 
 /** No-op default — replaced when DraftOrchestrator is provided by the orchestrator task. */
 class NoOpDraftOrchestrator implements DraftOrchestrator {
-  run(_input: { projectId: string; trackedUserId: string; triggerRule: string }): Promise<{
+  run(_input: {
+    projectId: string;
+    trackedUserId: string;
+    triggerRule: string;
+    templateId?: string;
+  }): Promise<{
     action: 'persisted' | 'skipped' | 'rejected';
   }> {
     return Promise.resolve({ action: 'skipped' });
@@ -78,12 +88,13 @@ export class TriggerRulesProcessor extends WorkerHost {
       try {
         const survivors = await this.evaluator.evaluateProject(projectId);
 
-        for (const { trackedUserId, rule } of survivors) {
+        for (const { trackedUserId, rule, templateId } of survivors) {
           try {
             const result = await this.orchestrator.run({
               projectId,
               trackedUserId,
               triggerRule: rule,
+              ...(templateId != null ? { templateId } : {}),
             });
             if (result.action === 'persisted') {
               draftsEmitted++;

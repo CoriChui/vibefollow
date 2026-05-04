@@ -3,8 +3,8 @@
  *
  * Orchestrates rule matchers by reading enabled TriggerRuleConfig rows for a project,
  * ordered by priority ASC. Each config's predicateJson is deserialized and passed to the
- * appropriate standard matcher from STANDARD_RULE_MATCHERS. custom_segment rules are
- * rejected with UnsupportedRuleKindError until Stage B wires them up.
+ * appropriate standard matcher from STANDARD_RULE_MATCHERS. All rule kinds — including
+ * custom_segment — are dispatched via STANDARD_RULE_MATCHERS.
  *
  * After matching, applies do-not-send gate and frequency-preset gate per matched user.
  * Returns the list of survivors that are eligible for draft generation.
@@ -23,14 +23,8 @@ import { frequencyPresetGate } from './frequency-preset.gate.js';
 export interface EvaluatorSurvivor {
   trackedUserId: string;
   rule: TriggerRule;
-}
-
-/** Thrown when a rule kind is not yet handled by this evaluator (e.g. custom_segment in Stage A). */
-export class UnsupportedRuleKindError extends Error {
-  constructor(public readonly kind: TriggerRuleKind) {
-    super(`Unsupported rule kind: ${kind}. Stage B handler not yet registered.`);
-    this.name = 'UnsupportedRuleKindError';
-  }
+  /** Optional templateId from TriggerRuleConfig — forwarded to DraftOrchestrator for custom rules. */
+  templateId?: string;
 }
 
 @Injectable()
@@ -62,11 +56,6 @@ export class TriggerEvaluator {
 
     for (const config of ruleConfigs) {
       const kind: TriggerRuleKind = config.kind;
-
-      if (kind === 'custom_segment') {
-        // Stage B handles custom_segment. Throw so the processor can log and skip.
-        throw new UnsupportedRuleKindError(kind);
-      }
 
       const matcher = STANDARD_RULE_MATCHERS[kind];
       if (!matcher) {
@@ -140,7 +129,11 @@ export class TriggerEvaluator {
         }
 
         matchedUserIds.add(trackedUserId);
-        survivors.push({ trackedUserId, rule: kind });
+        survivors.push({
+          trackedUserId,
+          rule: kind as TriggerRule,
+          ...(config.templateId != null ? { templateId: config.templateId } : {}),
+        });
       }
     }
 
