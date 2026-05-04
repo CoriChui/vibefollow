@@ -41,6 +41,11 @@ function makeDraft(): Draft {
     skippedAt: null,
     createdAt: new Date(),
     updatedAt: new Date(),
+    // control-plane extensions (feature 01)
+    templateId: null,
+    templateSlots: null,
+    sequenceEnrollmentId: null,
+    sequenceStepId: null,
   };
 }
 
