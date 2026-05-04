@@ -13,7 +13,8 @@
     "db:generate": "prisma generate --schema prisma/schema.prisma",
     "db:migrate": "prisma migrate dev --schema prisma/schema.prisma",
     "db:migrate:deploy": "prisma migrate deploy --schema prisma/schema.prisma",
-    "db:seed": "prisma db seed"
+    "db:seed": "prisma db seed",
+    "backfill:brand-profiles": "tsx scripts/backfill-brand-profiles.ts"
   },
   "prisma": {
     "schema": "prisma/schema.prisma",

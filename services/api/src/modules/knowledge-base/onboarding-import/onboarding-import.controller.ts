@@ -26,7 +26,7 @@ export class OnboardingImportController {
     @Body() dto: AutoImportDto,
   ) {
     await this.projects.getOwned(founder.id, projectId);
-    const result = await this.service.autoImport(projectId, dto.homepageUrl);
+    const result = await this.service.autoImport(projectId, dto.homepageUrl, founder.id);
     return {
       data: result.extraction,
       meta: {

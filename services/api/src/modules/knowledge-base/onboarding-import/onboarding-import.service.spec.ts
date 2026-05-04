@@ -18,11 +18,13 @@ import type { HomepagePricingFetcher } from './homepage-pricing.fetcher.js';
 import type { ClaudeExtractionClient } from './claude-extraction.client.js';
 import type { KnowledgeBaseService } from '../knowledge-base.service.js';
 import type { PrismaService } from '../../../database/prisma.service.js';
+import type { BrandProfileService } from '../../brand-profile/brand-profile.service.js';
 import type { OnboardingImportExtraction } from '@ai-revenue-manager/shared';
 
 // ── Fixture data ──────────────────────────────────────────────────────────────
 
 const PROJECT_ID = '00000000-0000-4000-8000-000000000001';
+const FOUNDER_ID = '00000000-0000-4000-8000-000000000099';
 const HOMEPAGE_URL = 'https://acme.example.com';
 
 const VALID_EXTRACTION: OnboardingImportExtraction = {
@@ -108,14 +110,10 @@ describe('OnboardingImportService', () => {
   let mockExtractor: jest.Mocked<ClaudeExtractionClient>;
   let mockKb: jest.Mocked<KnowledgeBaseService>;
   let mockPrisma: ReturnType<typeof makeMockPrisma>;
+  let mockBrandProfile: jest.Mocked<Pick<BrandProfileService, 'enqueueCaptureIfNeeded'>> | null;
 
-  beforeEach(async () => {
-    mockFetcher = makeMockFetcher();
-    mockExtractor = makeMockExtractor();
-    mockKb = makeMockKb();
-    mockPrisma = makeMockPrisma();
-
-    const module: TestingModule = await Test.createTestingModule({
+  function buildService(brandProfile: typeof mockBrandProfile = null) {
+    return Test.createTestingModule({
       providers: [
         OnboardingImportService,
         { provide: 'HomepagePricingFetcher', useValue: mockFetcher },
@@ -132,10 +130,20 @@ describe('OnboardingImportService', () => {
             mockFetcher,
             mockExtractor,
             mockKb,
+            brandProfile as unknown as BrandProfileService,
           ),
       })
       .compile();
+  }
 
+  beforeEach(async () => {
+    mockFetcher = makeMockFetcher();
+    mockExtractor = makeMockExtractor();
+    mockKb = makeMockKb();
+    mockPrisma = makeMockPrisma();
+    mockBrandProfile = null;
+
+    const module: TestingModule = await buildService(null);
     service = module.get(OnboardingImportService);
   });
 
@@ -205,6 +213,69 @@ describe('OnboardingImportService', () => {
       );
 
       await expect(service.autoImport(PROJECT_ID, HOMEPAGE_URL)).rejects.toThrow();
+    });
+  });
+
+  // ── brand capture hook ──────────────────────────────────────────────────────
+
+  describe('first-activation brand capture hook', () => {
+    it('does NOT call enqueueCaptureIfNeeded when no BrandProfileService is injected', async () => {
+      // service built with brandProfile=null in beforeEach — no BrandProfileService
+      // This verifies that bare create() (no brand service) does not throw
+      const result = await service.autoImport(PROJECT_ID, HOMEPAGE_URL, FOUNDER_ID);
+      expect(result.extraction).toEqual(VALID_EXTRACTION);
+    });
+
+    it('calls enqueueCaptureIfNeeded when BrandProfileService is injected and founderId is provided', async () => {
+      mockBrandProfile = {
+        enqueueCaptureIfNeeded: jest.fn().mockResolvedValue(true),
+      };
+
+      const module = await buildService(mockBrandProfile);
+      const svc = module.get(OnboardingImportService);
+
+      await svc.autoImport(PROJECT_ID, HOMEPAGE_URL, FOUNDER_ID);
+
+      // Fire-and-forget — give microtasks a chance to settle
+      await Promise.resolve();
+
+      expect(mockBrandProfile.enqueueCaptureIfNeeded).toHaveBeenCalledWith(
+        PROJECT_ID,
+        HOMEPAGE_URL,
+        FOUNDER_ID,
+      );
+    });
+
+    it('does NOT call enqueueCaptureIfNeeded when founderId is omitted', async () => {
+      mockBrandProfile = {
+        enqueueCaptureIfNeeded: jest.fn().mockResolvedValue(true),
+      };
+
+      const module = await buildService(mockBrandProfile);
+      const svc = module.get(OnboardingImportService);
+
+      await svc.autoImport(PROJECT_ID, HOMEPAGE_URL); // no founderId
+
+      await Promise.resolve();
+
+      expect(mockBrandProfile.enqueueCaptureIfNeeded).not.toHaveBeenCalled();
+    });
+
+    it('does not re-enqueue when enqueueCaptureIfNeeded returns false (idempotent)', async () => {
+      mockBrandProfile = {
+        enqueueCaptureIfNeeded: jest.fn().mockResolvedValue(false), // already has profile
+      };
+
+      const module = await buildService(mockBrandProfile);
+      const svc = module.get(OnboardingImportService);
+
+      await svc.autoImport(PROJECT_ID, HOMEPAGE_URL, FOUNDER_ID);
+      await svc.autoImport(PROJECT_ID, HOMEPAGE_URL, FOUNDER_ID);
+
+      await Promise.resolve();
+
+      // Called twice (each autoImport tries), but returns false each time (no second enqueue)
+      expect(mockBrandProfile.enqueueCaptureIfNeeded).toHaveBeenCalledTimes(2);
     });
   });
 

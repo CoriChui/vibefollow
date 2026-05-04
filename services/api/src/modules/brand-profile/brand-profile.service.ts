@@ -11,6 +11,8 @@
  */
 
 import { BadRequestException, Injectable, Logger } from '@nestjs/common';
+import { InjectQueue } from '@nestjs/bullmq';
+import { Queue } from 'bullmq';
 import { lookup } from 'dns/promises';
 import { DateTime } from 'luxon';
 import type { BrandProfile } from '@prisma/client';
@@ -18,10 +20,12 @@ import { ChatSurface } from '@prisma/client';
 import { PrismaService } from '../../database/prisma.service.js';
 import { AnthropicProvider } from '../ai-engine/anthropic.provider.js';
 import { isPrivateIp } from '../../common/geoip/private-ip.js';
+import { QueueName } from '../../queues/queue-names.js';
 import { extractDomTokens } from './dom-extractor.js';
 import { runVisionPass } from './vision-pass.js';
 import { runVoicePass } from './voice-pass.js';
 import { CostTracker, BrandCaptureBudgetExceeded } from './cost-tracker.js';
+import { BRAND_CAPTURE_JOB_NAME, type BrandCaptureJobPayload } from './brand-capture.processor.js';
 
 // ── Constants ──────────────────────────────────────────────────────────────────
 
@@ -202,6 +206,7 @@ export class BrandProfileService {
   constructor(
     private readonly prisma: PrismaService,
     private readonly anthropic: AnthropicProvider,
+    @InjectQueue(QueueName.BrandCapture) private readonly brandCaptureQueue: Queue,
   ) {}
 
   /**
@@ -379,12 +384,139 @@ export class BrandProfileService {
   }
 
   /**
-   * Idempotently enqueues Brand-Capture jobs for all projects that have no
-   * existing BrandProfile row. Rate-limited to 1 enqueue/sec.
-   *
-   * Task 3 implements the backfill logic.
+   * Enqueues a first-activation Brand-Capture job for the given project if no
+   * BrandProfile already exists (idempotent). Used by the onboarding hook.
    */
-  backfillAll(): Promise<never> {
-    return Promise.reject(new Error('not implemented'));
+  async enqueueCaptureIfNeeded(
+    projectId: string,
+    url: string,
+    founderId: string,
+  ): Promise<boolean> {
+    const existing = await this.findActive(projectId);
+    if (existing) {
+      return false;
+    }
+
+    const payload: BrandCaptureJobPayload = {
+      projectId,
+      url,
+      triggeredBy: 'auto',
+      founderId,
+    };
+
+    await this.brandCaptureQueue.add(BRAND_CAPTURE_JOB_NAME, payload, {
+      removeOnComplete: 100,
+      removeOnFail: 100,
+    });
+
+    this.logger.log({ projectId, url }, 'first-activation brand capture enqueued');
+    return true;
   }
+
+  /**
+   * Idempotently enqueues Brand-Capture jobs for all active projects that
+   * have no existing BrandProfile row.
+   *
+   * URL resolution order:
+   *   1. project.landingUrl (if the column exists in the future)
+   *   2. ProductFacts.facts.homepageUrl / homepage / landingUrl (JSON blob)
+   *   3. First auto_imported KnowledgeSource URL for the project
+   *   4. Skip (no determinable URL)
+   *
+   * Rate-limited to 1 enqueue/sec to avoid Anthropic burst spend.
+   *
+   * @returns { enqueued, skipped } counts
+   */
+  async backfillAll(): Promise<{ enqueued: number; skipped: number }> {
+    let enqueued = 0;
+    let skipped = 0;
+
+    const projects = await this.prisma.project.findMany({
+      where: { status: 'active' },
+      select: {
+        id: true,
+        founderId: true,
+        productFacts: { select: { facts: true } },
+        knowledgeSources: {
+          where: { status: 'auto_imported', type: 'url', url: { not: null } },
+          select: { url: true },
+          orderBy: { createdAt: 'asc' },
+          take: 1,
+        },
+      },
+    });
+
+    for (const project of projects) {
+      // Idempotency: skip if any BrandProfile exists
+      const count = await this.prisma.brandProfile.count({ where: { projectId: project.id } });
+      if (count > 0) {
+        skipped++;
+        continue;
+      }
+
+      // Resolve URL from available sources
+      const url = resolveProjectUrl(project);
+      if (!url) {
+        this.logger.warn({ projectId: project.id }, 'backfill: no URL determinable — skipping');
+        skipped++;
+        continue;
+      }
+
+      const payload: BrandCaptureJobPayload = {
+        projectId: project.id,
+        url,
+        triggeredBy: 'auto',
+        founderId: project.founderId,
+      };
+
+      await this.brandCaptureQueue.add(BRAND_CAPTURE_JOB_NAME, payload, {
+        removeOnComplete: 100,
+        removeOnFail: 100,
+      });
+      enqueued++;
+
+      this.logger.log({ projectId: project.id, url }, 'backfill: enqueued Brand-Capture job');
+
+      // Rate-limit: 1 enqueue/sec
+      await new Promise<void>((resolve) => setTimeout(resolve, 1000));
+    }
+
+    this.logger.log({ enqueued, skipped }, 'brand profile backfill complete');
+    return { enqueued, skipped };
+  }
+}
+
+// ── Helpers ───────────────────────────────────────────────────────────────────
+
+type ProjectForBackfill = {
+  id: string;
+  founderId: string;
+  productFacts: { facts: unknown } | null;
+  knowledgeSources: { url: string | null }[];
+};
+
+/**
+ * Resolves the best available URL for a project from the stored data.
+ * Checks ProductFacts JSON blob first, then falls back to auto-imported KnowledgeSources.
+ */
+function resolveProjectUrl(project: ProjectForBackfill): string | null {
+  // 1. Check ProductFacts JSON blob for homepage URL keys
+  if (project.productFacts?.facts) {
+    const facts = project.productFacts.facts as Record<string, unknown>;
+    const url =
+      (facts['homepageUrl'] as string | undefined) ??
+      (facts['homepage'] as string | undefined) ??
+      (facts['landingUrl'] as string | undefined);
+    if (url && typeof url === 'string' && url.startsWith('http')) {
+      return url;
+    }
+  }
+
+  // 2. First auto_imported KnowledgeSource URL
+  const sourceUrl = project.knowledgeSources[0]?.url;
+  if (sourceUrl) {
+    return sourceUrl;
+  }
+
+  return null;
 }

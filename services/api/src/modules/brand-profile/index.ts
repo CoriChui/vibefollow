@@ -10,3 +10,4 @@ export type { DomExtractorResult } from './dom-extractor.js';
 export type { VisionResult } from './vision-pass.js';
 export type { VoiceResult } from './voice-pass.js';
 export { CostTracker, BrandCaptureBudgetExceeded } from './cost-tracker.js';
+export type { BackfillResult } from './backfill.js';

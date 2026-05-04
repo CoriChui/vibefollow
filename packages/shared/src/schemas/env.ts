@@ -97,6 +97,9 @@ const baseSchema = z.object({
   // Docker Compose postgres password (optional at runtime)
   POSTGRES_PASSWORD: z.string().optional(),
 
+  // Brand profile capture
+  BRAND_PROFILE_BACKFILL_ON_BOOT: z.coerce.boolean().default(false),
+
   // Lifecycle
   LIFECYCLE_ACTIVATION_THRESHOLD: z.coerce.number().int().min(1).default(1),
 

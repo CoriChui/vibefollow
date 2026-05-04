@@ -10,6 +10,8 @@ import { BrandProfileService } from './brand-profile.service.js';
 import { PrismaService } from '../../database/prisma.service.js';
 import { AnthropicProvider } from '../ai-engine/anthropic.provider.js';
 import { BrandCaptureBudgetExceeded } from './cost-tracker.js';
+import { getQueueToken } from '@nestjs/bullmq';
+import { QueueName } from '../../queues/queue-names.js';
 
 // ── Fixtures ──────────────────────────────────────────────────────────────────
 
@@ -259,6 +261,10 @@ describe('BrandProfileService', () => {
         BrandProfileService,
         { provide: PrismaService, useValue: prisma },
         { provide: AnthropicProvider, useValue: anthropicMock },
+        {
+          provide: getQueueToken(QueueName.BrandCapture),
+          useValue: { add: jest.fn().mockResolvedValue({ id: 'job-id' }) },
+        },
       ],
     }).compile();
 
@@ -379,10 +385,17 @@ describe('BrandProfileService', () => {
   });
 
   describe('backfillAll()', () => {
-    it('throws Error("not implemented") — placeholder until task 3', async () => {
+    it('returns { enqueued: 0, skipped: 0 } when no active projects exist', async () => {
       setupMocks();
       await buildService();
-      await expect(service.backfillAll()).rejects.toThrow('not implemented');
+
+      // Patch prisma.project.findMany to return empty
+      (prisma as unknown as { project: { findMany: jest.Mock } }).project = {
+        findMany: jest.fn().mockResolvedValue([]),
+      };
+
+      const result = await service.backfillAll();
+      expect(result).toEqual({ enqueued: 0, skipped: 0 });
     });
   });
 });

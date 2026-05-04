@@ -1,4 +1,4 @@
-import { Injectable, Logger } from '@nestjs/common';
+import { Injectable, Logger, Optional } from '@nestjs/common';
 import { DateTime } from 'luxon';
 import { Prisma } from '@prisma/client';
 import { PrismaService } from '../../../database/prisma.service.js';
@@ -7,6 +7,7 @@ import { HomepagePricingFetcher } from './homepage-pricing.fetcher.js';
 import { ClaudeExtractionClient } from './claude-extraction.client.js';
 import type { OnboardingImportExtraction } from '@ai-revenue-manager/shared';
 import type { UpdateProductFactsDto } from './dto/update-product-facts.dto.js';
+import { BrandProfileService } from '../../brand-profile/brand-profile.service.js';
 
 export interface AutoImportResult {
   extraction: OnboardingImportExtraction;
@@ -23,6 +24,7 @@ export class OnboardingImportService {
     private readonly fetcher: HomepagePricingFetcher,
     private readonly extractor: ClaudeExtractionClient,
     private readonly kb: KnowledgeBaseService,
+    @Optional() private readonly brandProfile: BrandProfileService | null,
   ) {}
 
   /**
@@ -32,8 +34,13 @@ export class OnboardingImportService {
    *  3. Persist ProductFacts.
    *  4. Seed KnowledgeSources (status=auto_imported) for each fetched page.
    *  5. Kick off chunk+embed via KnowledgeBaseService.
+   *  6. Enqueue Brand-Capture job if no BrandProfile exists yet (first activation).
    */
-  async autoImport(projectId: string, homepageUrl: string): Promise<AutoImportResult> {
+  async autoImport(
+    projectId: string,
+    homepageUrl: string,
+    founderId?: string,
+  ): Promise<AutoImportResult> {
     this.logger.log({ projectId, homepageUrl }, 'Starting onboarding auto-import');
 
     // 1. Fetch pages
@@ -72,6 +79,24 @@ export class OnboardingImportService {
       const pricingUrl = buildPricingUrl(homepageUrl);
       const pricingSource = await this.seedAutoImportedSource(projectId, pricingUrl, pricingText);
       sourceIds.push(pricingSource);
+    }
+
+    // 5. First-activation brand capture: enqueue if no BrandProfile exists yet.
+    //    Idempotent — enqueueCaptureIfNeeded guards on findActive(projectId) === null.
+    if (this.brandProfile && founderId) {
+      this.brandProfile
+        .enqueueCaptureIfNeeded(projectId, homepageUrl, founderId)
+        .then((enqueued) => {
+          if (enqueued) {
+            this.logger.log({ projectId }, 'first-activation brand capture job enqueued');
+          }
+        })
+        .catch((err: unknown) => {
+          this.logger.error(
+            { projectId, err: String(err) },
+            'Failed to enqueue first-activation brand capture',
+          );
+        });
     }
 
     return { extraction, productFactsId: productFacts.id, sourceIds };
