@@ -6,21 +6,46 @@
  */
 
 import type { ToolDefinitionSpec } from '@ai-revenue-manager/mcp-tools';
+import { afApproveDraftTool } from './tools/af-approve-draft.tool.js';
+import { afChangeSettingsTool } from './tools/af-change-settings.tool.js';
+import { afEditDraftTool } from './tools/af-edit-draft.tool.js';
 import { afGetMetricsTool } from './tools/af-get-metrics.tool.js';
 import { afGetUserProfileTool } from './tools/af-get-user-profile.tool.js';
 import { afListUsersTool } from './tools/af-list-users.tool.js';
+import { afPauseProjectTool } from './tools/af-pause-project.tool.js';
+import { afPauseUserTool } from './tools/af-pause-user.tool.js';
+import { afPostponeDraftTool } from './tools/af-postpone-draft.tool.js';
+import { afResumeProjectTool } from './tools/af-resume-project.tool.js';
+import { afResumeUserTool } from './tools/af-resume-user.tool.js';
+import { afRevokeApiKeyTool } from './tools/af-revoke-api-key.tool.js';
 import { afSearchKbTool } from './tools/af-search-kb.tool.js';
+import { afSendTestEmailTool } from './tools/af-send-test-email.tool.js';
+import { afSkipDraftTool } from './tools/af-skip-draft.tool.js';
 
 /**
- * All 4 read tools sorted alphabetically by name.
- * Order: af_get_metrics, af_get_user_profile, af_list_users, af_search_kb
+ * All 15 tools sorted alphabetically by name.
+ * Order: af_approve_draft, af_change_settings, af_edit_draft, af_get_metrics,
+ *        af_get_user_profile, af_list_users, af_pause_project, af_pause_user,
+ *        af_postpone_draft, af_resume_project, af_resume_user, af_revoke_api_key,
+ *        af_search_kb, af_send_test_email, af_skip_draft
  */
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 export const TOOL_DEFINITIONS: readonly ToolDefinitionSpec<any, any>[] = Object.freeze([
+  afApproveDraftTool,
+  afChangeSettingsTool,
+  afEditDraftTool,
   afGetMetricsTool,
   afGetUserProfileTool,
   afListUsersTool,
+  afPauseProjectTool,
+  afPauseUserTool,
+  afPostponeDraftTool,
+  afResumeProjectTool,
+  afResumeUserTool,
+  afRevokeApiKeyTool,
   afSearchKbTool,
+  afSendTestEmailTool,
+  afSkipDraftTool,
 ]);
 
 /**

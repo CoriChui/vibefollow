@@ -9,8 +9,8 @@ import { TOOL_DEFINITIONS } from './tool-definitions.js';
 import { CHAT_SYSTEM_PROMPT } from './system-prompt.js';
 
 describe('TOOL_DEFINITIONS', () => {
-  it('contains exactly 4 tools', () => {
-    expect(TOOL_DEFINITIONS).toHaveLength(4);
+  it('contains exactly 15 tools (4 read + 11 write)', () => {
+    expect(TOOL_DEFINITIONS).toHaveLength(15);
   });
 
   it('is sorted alphabetically by tool name', () => {
@@ -19,25 +19,49 @@ describe('TOOL_DEFINITIONS', () => {
     expect(names).toEqual(sorted);
   });
 
-  it('sorted order: af_get_metrics, af_get_user_profile, af_list_users, af_search_kb', () => {
+  it('sorted order matches the expected 15-tool list', () => {
     const names = TOOL_DEFINITIONS.map((t) => t.name);
     expect(names).toEqual([
+      'af_approve_draft',
+      'af_change_settings',
+      'af_edit_draft',
       'af_get_metrics',
       'af_get_user_profile',
       'af_list_users',
+      'af_pause_project',
+      'af_pause_user',
+      'af_postpone_draft',
+      'af_resume_project',
+      'af_resume_user',
+      'af_revoke_api_key',
       'af_search_kb',
+      'af_send_test_email',
+      'af_skip_draft',
     ]);
   });
 
-  it('all tools are read-only (destructive: false, confirmationRequired: false)', () => {
-    for (const tool of TOOL_DEFINITIONS) {
+  it('read tools are non-destructive (destructive: false)', () => {
+    const readTools = TOOL_DEFINITIONS.filter((t) =>
+      ['af_get_metrics', 'af_get_user_profile', 'af_list_users', 'af_search_kb'].includes(t.name),
+    );
+    expect(readTools).toHaveLength(4);
+    for (const tool of readTools) {
       expect(tool.destructive).toBe(false);
       expect(tool.confirmationRequired).toBe(false);
     }
   });
 
-  it('all tools have scopes containing read:*', () => {
-    for (const tool of TOOL_DEFINITIONS) {
+  it('write tools are destructive and require confirmation', () => {
+    const writeTools = TOOL_DEFINITIONS.filter((t) => t.destructive);
+    expect(writeTools.length).toBe(11);
+    for (const tool of writeTools) {
+      expect(tool.confirmationRequired).toBe(true);
+    }
+  });
+
+  it('read tools have scopes containing read:*', () => {
+    const readTools = TOOL_DEFINITIONS.filter((t) => !t.destructive);
+    for (const tool of readTools) {
       expect(tool.scopes).toContain('read:*');
     }
   });
