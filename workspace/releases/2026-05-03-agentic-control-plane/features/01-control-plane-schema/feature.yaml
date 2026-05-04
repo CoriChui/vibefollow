@@ -3,8 +3,8 @@ name: control-plane-schema
 title: 'Control-plane schema — five new models that unblock chat, MCP, templates, custom rules'
 release: '2026-05-03-agentic-control-plane'
 created_at: 2026-05-03T18:00:00Z
-updated_at: '2026-05-04T00:18:00Z'
-status: in_progress
+updated_at: '2026-05-04T01:38:00Z'
+status: verifying
 started_at: '2026-05-04T00:10:00Z'
 completed_at: null
 bypass_reason: null
@@ -23,8 +23,13 @@ test_commands:
   - 'pnpm --filter ./services/api test'
 tasks:
   total: 5
-  completed: 0
-  completed_ids: []
+  completed: 5
+  completed_ids:
+    - decision-doc-control-plane@99277463a61eb674197ee1ddb48e6d48bf1c64c4
+    - schema-migration-control-plane@f822c959e8329174ae30866a11246c336db4eda4
+    - shared-types-and-enums@1fe8fc43438e7314f0e797cb1e587c880a201bd7
+    - seed-existing-projects@80a55613d55c4dc47d1cd2a00caf8e6bbaada66a
+    - regression-test-baseline@no-op
   current: null
 goal: |
   Add the five missing data models that block every other feature in this release:
