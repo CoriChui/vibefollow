@@ -103,6 +103,7 @@ export const afCloneTriggerRuleTool = defineTool({
             templateId: source.templateId ?? null,
             priority: newPriority,
             enabled: false, // start disabled; founder enables explicitly
+            cloneOfRuleId: source.id,
           },
         });
 

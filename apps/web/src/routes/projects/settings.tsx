@@ -33,6 +33,7 @@ import { McpKeysSection } from '@/components/mcp-keys-section';
 import { ClaudeActivityTimeline } from '@/components/claude-activity-timeline';
 import { BrandProfileSection } from '@/components/brand-profile/brand-profile-section';
 import { TemplatesGrid } from '@/components/templates/TemplatesGrid';
+import { TriggerRulesSection } from '@/components/trigger-rules-section';
 
 // Mirror of EVENT_NAME_REGEX in services/api
 const EVENT_NAME_REGEX = /^[a-z][a-z0-9_]{1,79}$/;
@@ -815,6 +816,19 @@ export function Settings() {
               description="Brand-aware MJML templates generated from your profile. Preview each layout and set one as the default for outgoing emails."
             >
               <TemplatesGrid projectId={projectId} />
+            </SettingsSection>
+          </section>
+        )}
+
+        {/* Trigger rules */}
+        {projectId && (
+          <section id="trigger-rules">
+            <SettingsSection
+              eyebrow="Trigger rules"
+              title="Trigger rules"
+              description="Standard and custom rules that determine when follow-up emails are generated. Standard rules can only be toggled; custom rules can be deleted or refreshed."
+            >
+              <TriggerRulesSection projectId={projectId} />
             </SettingsSection>
           </section>
         )}

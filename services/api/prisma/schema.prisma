@@ -860,14 +860,21 @@ model TriggerRuleConfig {
   audienceSize      Int?            @map("audience_size")
   lastDryRunAt      DateTime?       @map("last_dry_run_at") @db.Timestamptz
   lastDryRunCount   Int?            @map("last_dry_run_count")
+  /// Self-FK: points to the TriggerRuleConfig this row was cloned from (if any).
+  cloneOfRuleId     String?         @map("clone_of_rule_id") @db.Uuid
   createdAt         DateTime        @default(now()) @map("created_at") @db.Timestamptz
   updatedAt         DateTime        @updatedAt @map("updated_at") @db.Timestamptz
 
-  project   Project    @relation(fields: [projectId], references: [id], onDelete: Cascade)
-  template  Template?  @relation(fields: [templateId], references: [id], onDelete: SetNull)
-  audience  Audience?  @relation(fields: [audienceId], references: [id], onDelete: SetNull)
-  sequences Sequence[]
+  project     Project    @relation(fields: [projectId], references: [id], onDelete: Cascade)
+  template    Template?  @relation(fields: [templateId], references: [id], onDelete: SetNull)
+  audience    Audience?  @relation(fields: [audienceId], references: [id], onDelete: SetNull)
+  sequences   Sequence[]
 
+  /// Self-relation for clone lineage: clonedFrom is the source; clones are all rows derived from this one.
+  clonedFrom  TriggerRuleConfig?  @relation("TriggerRuleCloneLineage", fields: [cloneOfRuleId], references: [id], onDelete: SetNull)
+  clones      TriggerRuleConfig[] @relation("TriggerRuleCloneLineage")
+
+  @@index([cloneOfRuleId])
   @@map("trigger_rule_configs")
 }
 

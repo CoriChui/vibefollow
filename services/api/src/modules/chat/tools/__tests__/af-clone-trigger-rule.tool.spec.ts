@@ -213,6 +213,61 @@ describe('af_clone_trigger_rule handler', () => {
     expect((result as { error: { code: string } }).error.code).toBe('not_found');
   });
 
+  it('sets cloneOfRuleId on the cloned row (source.id)', async () => {
+    const txCapture = {
+      createArgs: null as unknown,
+    };
+    const txMock = {
+      triggerRuleConfig: {
+        aggregate: jest.fn().mockResolvedValue({ _max: { priority: 8 } }),
+        create: jest.fn().mockImplementation((args: unknown) => {
+          txCapture.createArgs = args;
+          return Promise.resolve({
+            id: 'rule-clone-id',
+            name: 'Clone with lineage',
+            kind: 'custom_segment',
+            priority: 9,
+            enabled: false,
+          });
+        }),
+      },
+      agentAction: { create: jest.fn().mockResolvedValue({ id: 'action-lineage' }) },
+    };
+    const prismaMock = {
+      triggerRuleConfig: {
+        findFirst: jest.fn().mockResolvedValue({
+          id: 'source-rule-id',
+          kind: 'welcome',
+          name: 'Welcome',
+          predicateJson: { lifecycleStage: { eq: 'signed_up' } },
+          templateId: null,
+          priority: 1,
+        }),
+      },
+      $transaction: jest
+        .fn()
+        .mockImplementation(async (cb: (tx: unknown) => Promise<unknown>) => cb(txMock)),
+    };
+    const services: ChatToolServices = {
+      trackedUsers: {} as ChatToolServices['trackedUsers'],
+      rag: {} as ChatToolServices['rag'],
+      embedding: {} as ChatToolServices['embedding'],
+      prisma: prismaMock as never,
+      agentActionWriter: new AgentActionWriter(prismaMock as never),
+    };
+    const ctx = makeCtx(services);
+
+    await afCloneTriggerRuleTool.handler(
+      { ruleId: 'source-rule-id', newName: 'Clone with lineage' },
+      ctx,
+    );
+
+    // The create call must set cloneOfRuleId to the source rule's id.
+    expect((txCapture.createArgs as { data: { cloneOfRuleId: string } })?.data?.cloneOfRuleId).toBe(
+      'source-rule-id',
+    );
+  });
+
   it('throws if agentActionWriter is not wired', async () => {
     const prismaMock = {
       triggerRuleConfig: {

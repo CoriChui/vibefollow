@@ -1,0 +1,376 @@
+/**
+ * TriggerRulesSection
+ *
+ * Settings section listing all TriggerRuleConfig rows for the active project.
+ *
+ * Columns per row:
+ *   kind | name | enabled toggle | priority | predicate preview | audienceSize | templateId | updatedAt
+ *
+ * Actions:
+ *   - Standard rules: toggle only (no delete).
+ *   - Custom rules: toggle + delete + "Refresh audience" (POST dry-run).
+ *
+ * Clone history:
+ *   Each row with cloneHistory shows a sub-list of derived rules.
+ *
+ * Date rendering uses Luxon (never new Date(string)).
+ */
+
+import { useEffect, useState } from 'react';
+import { DateTime } from 'luxon';
+import {
+  listTriggerRules,
+  patchTriggerRule,
+  deleteTriggerRule,
+  dryRunTriggerRule,
+  type TriggerRule,
+} from '@/lib/trigger-rules-client';
+
+// ── Helpers ───────────────────────────────────────────────────────────────────
+
+function formatIso(iso: string | null): string {
+  if (!iso) return '—';
+  return DateTime.fromISO(iso, { zone: 'utc' }).toFormat('yyyy-MM-dd HH:mm') + ' UTC';
+}
+
+function kindLabel(kind: string): string {
+  return kind.replace(/_/g, ' ');
+}
+
+// ── Sub-components ────────────────────────────────────────────────────────────
+
+interface CloneHistoryRowProps {
+  id: string;
+  name: string;
+  kind: string;
+  enabled: boolean;
+  priority: number;
+  createdAt: string;
+}
+
+function CloneHistoryRow({ id, name, kind, enabled, priority, createdAt }: CloneHistoryRowProps) {
+  return (
+    <div
+      key={id}
+      className="flex items-center gap-4 px-4 py-2 text-[12px] font-mono bg-cream-warm/60 border-t border-line"
+    >
+      <span className="text-charcoal-soft">↳</span>
+      <span className="text-charcoal truncate max-w-[180px]" title={name}>
+        {name}
+      </span>
+      <span className="text-charcoal-soft">{kindLabel(kind)}</span>
+      <span className={enabled ? 'text-teal-deep' : 'text-charcoal-soft'}>
+        {enabled ? 'enabled' : 'disabled'}
+      </span>
+      <span className="text-charcoal-soft">p={priority}</span>
+      <span className="text-charcoal-soft">{formatIso(createdAt)}</span>
+    </div>
+  );
+}
+
+interface TriggerRuleRowProps {
+  rule: TriggerRule;
+  projectId: string;
+  onUpdate: (updated: TriggerRule) => void;
+  onDelete: (id: string) => void;
+}
+
+function TriggerRuleRow({ rule, projectId, onUpdate, onDelete }: TriggerRuleRowProps) {
+  const [toggling, setToggling] = useState(false);
+  const [deleting, setDeleting] = useState(false);
+  const [refreshing, setRefreshing] = useState(false);
+  const [predicateOpen, setPredicateOpen] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+
+  const isCustom = rule.kind === 'custom_segment';
+
+  async function handleToggle() {
+    setError(null);
+    setToggling(true);
+    try {
+      const updated = await patchTriggerRule(projectId, rule.id, { enabled: !rule.enabled });
+      onUpdate(updated);
+    } catch (e) {
+      setError(e instanceof Error ? e.message : 'Failed to toggle rule');
+    } finally {
+      setToggling(false);
+    }
+  }
+
+  async function handleDelete() {
+    if (!window.confirm(`Delete rule "${rule.name}"? This cannot be undone.`)) return;
+    setError(null);
+    setDeleting(true);
+    try {
+      await deleteTriggerRule(projectId, rule.id);
+      onDelete(rule.id);
+    } catch (e) {
+      setError(e instanceof Error ? e.message : 'Failed to delete rule');
+      setDeleting(false);
+    }
+  }
+
+  async function handleRefresh() {
+    setError(null);
+    setRefreshing(true);
+    try {
+      const result = await dryRunTriggerRule(projectId, rule.id);
+      // Optimistically update audienceSize and lastDryRunAt
+      onUpdate({
+        ...rule,
+        audienceSize: result.audienceSize,
+        lastDryRunAt: new Date().toISOString(),
+        lastDryRunCount: result.audienceSize,
+      });
+    } catch (e) {
+      setError(e instanceof Error ? e.message : 'Failed to refresh audience');
+    } finally {
+      setRefreshing(false);
+    }
+  }
+
+  const predicatePreview =
+    Object.keys(rule.predicateJson).length === 0
+      ? '(no predicate)'
+      : JSON.stringify(rule.predicateJson, null, 2);
+
+  return (
+    <div className="border-b-[1.5px] border-line last:border-b-0">
+      <div className="grid grid-cols-12 items-center gap-2 px-5 py-3 hover:bg-cream">
+        {/* Kind */}
+        <div className="col-span-2">
+          <span className="font-mono text-[11px] uppercase tracking-[0.1em] text-charcoal-soft">
+            {kindLabel(rule.kind)}
+          </span>
+        </div>
+
+        {/* Name */}
+        <div className="col-span-2 min-w-0">
+          <p className="font-medium text-[13px] text-charcoal truncate" title={rule.name}>
+            {rule.name || <span className="italic text-charcoal-soft">(unnamed)</span>}
+          </p>
+        </div>
+
+        {/* Enabled toggle */}
+        <div className="col-span-1">
+          <button
+            type="button"
+            role="switch"
+            aria-checked={rule.enabled}
+            aria-label={`${rule.enabled ? 'Disable' : 'Enable'} ${rule.name}`}
+            onClick={() => {
+              void handleToggle();
+            }}
+            disabled={toggling}
+            className={`
+              relative inline-flex h-5 w-9 items-center rounded-full transition-colors focus-visible:outline
+              disabled:opacity-50 cursor-pointer
+              ${rule.enabled ? 'bg-teal-deep' : 'bg-charcoal/20'}
+            `}
+          >
+            <span
+              className={`
+                inline-block h-3 w-3 transform rounded-full bg-white transition-transform
+                ${rule.enabled ? 'translate-x-5' : 'translate-x-1'}
+              `}
+            />
+          </button>
+        </div>
+
+        {/* Priority */}
+        <div className="col-span-1">
+          <span className="font-mono text-[12px] text-charcoal-soft">{rule.priority}</span>
+        </div>
+
+        {/* Predicate preview */}
+        <div className="col-span-2">
+          <button
+            type="button"
+            onClick={() => setPredicateOpen((o) => !o)}
+            className="font-mono text-[11px] text-charcoal-soft hover:text-charcoal truncate max-w-full"
+            aria-expanded={predicateOpen}
+            aria-label="Toggle predicate preview"
+          >
+            {predicateOpen ? '▾' : '▸'}{' '}
+            {Object.keys(rule.predicateJson).length > 0
+              ? `{${Object.keys(rule.predicateJson).join(', ')}}`
+              : '(empty)'}
+          </button>
+        </div>
+
+        {/* Audience size */}
+        <div className="col-span-1">
+          <span
+            className="font-mono text-[12px] text-charcoal"
+            title={rule.lastDryRunAt ? `Last run: ${formatIso(rule.lastDryRunAt)}` : undefined}
+          >
+            {rule.audienceSize != null ? rule.audienceSize.toLocaleString() : '—'}
+          </span>
+        </div>
+
+        {/* Template */}
+        <div className="col-span-1">
+          <span className="font-mono text-[11px] text-charcoal-soft">
+            {rule.templateId ? rule.templateId.slice(0, 8) + '…' : '—'}
+          </span>
+        </div>
+
+        {/* Updated at */}
+        <div className="col-span-1">
+          <span className="font-mono text-[11px] text-charcoal-soft">
+            {formatIso(rule.updatedAt)}
+          </span>
+        </div>
+
+        {/* Actions */}
+        <div className="col-span-1 flex items-center justify-end gap-2">
+          {isCustom && (
+            <>
+              <button
+                type="button"
+                onClick={() => {
+                  void handleRefresh();
+                }}
+                disabled={refreshing}
+                className="font-mono text-[11px] text-teal-deep hover:opacity-70 disabled:opacity-50"
+                aria-label={`Refresh audience for ${rule.name}`}
+              >
+                {refreshing ? '…' : '↻'}
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  void handleDelete();
+                }}
+                disabled={deleting}
+                className="font-mono text-[11px] text-rust hover:opacity-70 disabled:opacity-50"
+                aria-label={`Delete ${rule.name}`}
+              >
+                {deleting ? 'Deleting…' : 'Delete'}
+              </button>
+            </>
+          )}
+        </div>
+      </div>
+
+      {/* Predicate expanded view */}
+      {predicateOpen && (
+        <div className="px-5 pb-3">
+          <pre className="font-mono text-[11px] text-charcoal-soft bg-cream-warm rounded p-3 overflow-x-auto whitespace-pre-wrap break-all">
+            {predicatePreview}
+          </pre>
+        </div>
+      )}
+
+      {/* Clone history */}
+      {rule.cloneHistory.length > 0 && (
+        <div>
+          {rule.cloneHistory.map((clone) => (
+            <CloneHistoryRow key={clone.id} {...clone} />
+          ))}
+        </div>
+      )}
+
+      {/* Error */}
+      {error && (
+        <div className="px-5 pb-2">
+          <p className="text-xs text-rust" role="alert">
+            {error}
+          </p>
+        </div>
+      )}
+    </div>
+  );
+}
+
+// ── Main component ────────────────────────────────────────────────────────────
+
+interface Props {
+  projectId: string;
+}
+
+export function TriggerRulesSection({ projectId }: Props) {
+  const [rules, setRules] = useState<TriggerRule[]>([]);
+  const [loading, setLoading] = useState(true);
+  const [loadError, setLoadError] = useState<string | null>(null);
+
+  useEffect(() => {
+    let cancelled = false;
+    void listTriggerRules(projectId)
+      .then((rows) => {
+        if (!cancelled) setRules(rows);
+      })
+      .catch((err) => {
+        if (!cancelled)
+          setLoadError(err instanceof Error ? err.message : 'Failed to load trigger rules');
+      })
+      .finally(() => {
+        if (!cancelled) setLoading(false);
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [projectId]);
+
+  function handleUpdate(updated: TriggerRule) {
+    setRules((prev) => prev.map((r) => (r.id === updated.id ? updated : r)));
+  }
+
+  function handleDelete(id: string) {
+    setRules((prev) => prev.filter((r) => r.id !== id));
+  }
+
+  const standardCount = rules.filter((r) => r.kind !== 'custom_segment').length;
+  const customCount = rules.filter((r) => r.kind === 'custom_segment').length;
+
+  return (
+    <div className="space-y-4">
+      {/* Stats */}
+      {!loading && !loadError && (
+        <p className="text-[11px] font-mono text-charcoal-soft">
+          {standardCount} standard rule{standardCount !== 1 ? 's' : ''} · {customCount} custom rule
+          {customCount !== 1 ? 's' : ''}. Standard rules cannot be deleted — only
+          toggled&nbsp;on/off.
+        </p>
+      )}
+
+      {loading && <p className="text-sm text-charcoal-soft font-mono">Loading trigger rules…</p>}
+      {loadError && (
+        <p className="text-sm text-rust" role="alert">
+          {loadError}
+        </p>
+      )}
+
+      {!loading && !loadError && (
+        <div className="border-[1.5px] border-line rounded-card overflow-hidden">
+          {/* Column headers */}
+          <div className="grid grid-cols-12 gap-2 px-5 py-2.5 bg-cream-warm border-b-[1.5px] border-line text-[10px] font-mono uppercase tracking-[0.14em] text-charcoal-soft">
+            <div className="col-span-2">Kind</div>
+            <div className="col-span-2">Name</div>
+            <div className="col-span-1">On</div>
+            <div className="col-span-1">Pri</div>
+            <div className="col-span-2">Predicate</div>
+            <div className="col-span-1">Audience</div>
+            <div className="col-span-1">Template</div>
+            <div className="col-span-1">Updated</div>
+            <div className="col-span-1" />
+          </div>
+
+          {rules.length === 0 ? (
+            <p className="px-5 py-4 text-sm text-charcoal-soft font-mono">No trigger rules yet.</p>
+          ) : (
+            rules.map((rule) => (
+              <TriggerRuleRow
+                key={rule.id}
+                rule={rule}
+                projectId={projectId}
+                onUpdate={handleUpdate}
+                onDelete={handleDelete}
+              />
+            ))
+          )}
+        </div>
+      )}
+    </div>
+  );
+}
