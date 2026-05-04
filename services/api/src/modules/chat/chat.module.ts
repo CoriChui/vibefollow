@@ -26,6 +26,8 @@ import { ChatToolRegistry } from './chat.tool-registry.js';
 import { ChatController } from './chat.controller.js';
 import { ChatBudgetService } from './chat.budget.service.js';
 import { ChatSummarizerModule } from './chat.summarizer.module.js';
+import { ConfirmationModule } from './confirmation/confirmation.module.js';
+import { ChatModelRouterService } from './model-router/chat-model-router.service.js';
 
 @Module({
   imports: [
@@ -34,9 +36,16 @@ import { ChatSummarizerModule } from './chat.summarizer.module.js';
     KnowledgeBaseModule,
     TrackedUsersModule,
     ChatSummarizerModule,
+    ConfirmationModule,
   ],
   controllers: [ChatController],
-  providers: [ChatOrchestrator, ChatSessionService, ChatToolRegistry, ChatBudgetService],
+  providers: [
+    ChatOrchestrator,
+    ChatSessionService,
+    ChatToolRegistry,
+    ChatBudgetService,
+    ChatModelRouterService,
+  ],
   exports: [ChatOrchestrator, ChatSessionService],
 })
 export class ChatModule {}
