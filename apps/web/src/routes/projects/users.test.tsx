@@ -27,6 +27,11 @@ Object.defineProperty(globalThis, 'localStorage', {
 });
 // ─────────────────────────────────────────────────────────────────────────────
 
+// Mock chat-context so Users renders without ChatContextProvider
+vi.mock('@/lib/chat-context', () => ({
+  useChatContext: () => [{ kind: 'none' }, vi.fn()],
+}));
+
 // Mock users-client
 vi.mock('@/lib/users-client', () => ({
   listTrackedUsers: vi.fn(),

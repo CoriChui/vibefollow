@@ -1,5 +1,6 @@
 // Users route — mid-century redesign. Data hooks, filters, and columns unchanged.
 import { useEffect, useState } from 'react';
+import { useChatContext } from '@/lib/chat-context';
 import { listTrackedUsers, type TrackedUser } from '@/lib/users-client';
 import type { LifecycleStage } from '@ai-revenue-manager/shared';
 import { Pill } from '@/components/ui/badge';
@@ -54,6 +55,12 @@ export function Users() {
   const [stageFilter, setStageFilter] = useState<LifecycleStage | undefined>(undefined);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
+  const [, setChatContext] = useChatContext();
+
+  useEffect(() => {
+    setChatContext({ kind: 'queue', filter: { lifecycleStage: stageFilter } });
+    return () => setChatContext({ kind: 'none' });
+  }, [stageFilter, setChatContext]);
 
   async function fetchUsers(id: string, stage: LifecycleStage | undefined, off: number) {
     setLoading(true);

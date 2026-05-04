@@ -26,6 +26,11 @@ Object.defineProperty(globalThis, 'localStorage', {
 });
 // ─────────────────────────────────────────────────────────────────────────────
 
+// Mock chat-context so ReplyDetail renders without ChatContextProvider
+vi.mock('@/lib/chat-context', () => ({
+  useChatContext: () => [{ kind: 'none' }, vi.fn()],
+}));
+
 // Mock replies-client before importing the component
 vi.mock('@/lib/replies-client', () => ({
   listReplies: vi.fn(),

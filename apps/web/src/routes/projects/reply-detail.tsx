@@ -1,6 +1,7 @@
 // ReplyDetail route — mid-century redesign. Data hooks unchanged.
 import { useEffect, useState } from 'react';
 import { useParams, Link } from 'react-router';
+import { useChatContext } from '@/lib/chat-context';
 import { DateTime } from 'luxon';
 import { getReply, type Reply, type DraftExcerpt } from '@/lib/replies-client';
 import { Card } from '@/components/ui/card';
@@ -63,11 +64,19 @@ function toneHeadline(tone: Reply['tone']): React.ReactNode {
 export function ReplyDetail() {
   const { id } = useParams<{ id: string }>();
   const projectId = localStorage.getItem(ACTIVE_PROJECT_KEY);
+  const [, setChatContext] = useChatContext();
 
   const [reply, setReply] = useState<Reply | null>(null);
   const [draftExcerpt, setDraftExcerpt] = useState<DraftExcerpt | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
+
+  useEffect(() => {
+    if (id) {
+      setChatContext({ kind: 'reply_detail', replyId: id });
+    }
+    return () => setChatContext({ kind: 'none' });
+  }, [id, setChatContext]);
 
   useEffect(() => {
     if (!projectId || !id) {

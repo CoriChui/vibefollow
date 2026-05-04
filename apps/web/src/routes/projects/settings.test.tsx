@@ -33,6 +33,11 @@ Object.defineProperty(globalThis, 'navigator', {
 });
 // ─────────────────────────────────────────────────────────────────────────────
 
+// Mock chat-context so Settings renders without ChatContextProvider
+vi.mock('@/lib/chat-context', () => ({
+  useChatContext: () => [{ kind: 'none' }, vi.fn()],
+}));
+
 vi.mock('@/lib/settings-client', () => ({
   getSettings: vi.fn(),
   updateSettings: vi.fn(),
