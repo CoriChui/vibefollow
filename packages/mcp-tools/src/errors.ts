@@ -42,3 +42,18 @@ export class UnknownToolError extends RegistryError {
     super('UNKNOWN_TOOL', `No tool registered with name "${toolName}".`);
   }
 }
+
+export class DuplicateResourceError extends RegistryError {
+  constructor(uriPattern: string) {
+    super('DUPLICATE_RESOURCE', `Resource template "${uriPattern}" is already registered`);
+  }
+}
+
+export class InvalidResourceUriError extends RegistryError {
+  constructor(uri: unknown) {
+    super(
+      'INVALID_RESOURCE_URI',
+      `Resource URI must use scheme "af://" (got: ${JSON.stringify(uri)}).`,
+    );
+  }
+}
