@@ -32,6 +32,7 @@ import { SettingsModule } from './modules/settings/settings.module.js';
 import { ChatModule } from './modules/chat/index.js';
 import { McpLoopbackModule } from './modules/mcp-loopback/mcp-loopback.module.js';
 import { AgentActionsModule } from './modules/agent-actions/agent-actions.module.js';
+import { BrandProfileModule } from './modules/brand-profile/brand-profile.module.js';
 
 @Module({
   imports: [
@@ -47,24 +48,25 @@ import { AgentActionsModule } from './modules/agent-actions/agent-actions.module
     RateLimitModule,
     IdempotencyModule,
     AiEngineModule,
-    DraftsModule,
-    AuthModule,
-    HealthModule,
+    AgentActionsModule,
     ApiKeysModule,
+    AuthModule,
+    BrandProfileModule,
+    ChatModule,
+    DraftsModule,
+    EmailDomainsModule,
+    EmailSendingModule,
+    HealthModule,
     IngestModule,
     KeyActionsModule,
     KnowledgeBaseModule,
+    McpLoopbackModule,
+    MeteringModule,
     OnboardingImportModule,
     ProjectsModule,
-    TrackedUsersModule,
-    EmailDomainsModule,
-    EmailSendingModule,
     ReplyHandlingModule,
-    MeteringModule,
     SettingsModule,
-    ChatModule,
-    McpLoopbackModule,
-    AgentActionsModule,
+    TrackedUsersModule,
   ],
   providers: [
     EnvelopeInterceptor,
