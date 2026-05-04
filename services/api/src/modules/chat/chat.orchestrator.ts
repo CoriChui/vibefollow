@@ -35,6 +35,13 @@ import { KnowledgeRagService } from '../knowledge-base/index.js';
 import { EmbeddingAdapter } from '../ai-engine/embedding.adapter.js';
 import { TrackedUsersService } from '../tracked-users/tracked-users.service.js';
 import { PrismaService } from '../../database/prisma.service.js';
+import { DraftActionsService } from '../drafts/drafts.service.js';
+import { SettingsService } from '../settings/settings.service.js';
+import { ApiKeyService } from '../api-keys/api-key.service.js';
+import { ProjectsService } from '../projects/projects.service.js';
+import { TemplatePatchService } from '../templates/template-patch.service.js';
+import { DryRunCountService } from '../trigger-rules/dry-run-count.service.js';
+import { AgentActionWriter } from './agent-action-writer.service.js';
 import { ChatSessionService } from './chat.session.service.js';
 import { ChatToolRegistry } from './chat.tool-registry.js';
 import { ChatModelRouterService } from './model-router/chat-model-router.service.js';
@@ -71,6 +78,14 @@ export class ChatOrchestrator {
     private readonly trackedUsers: TrackedUsersService,
     private readonly prisma: PrismaService,
     private readonly config: ConfigService<Env, true>,
+    // Write-tool services — optional in tests but required in production
+    private readonly drafts: DraftActionsService,
+    private readonly settings: SettingsService,
+    private readonly apiKeys: ApiKeyService,
+    private readonly projects: ProjectsService,
+    private readonly templatePatch: TemplatePatchService,
+    private readonly dryRunCount: DryRunCountService,
+    private readonly agentActionWriter: AgentActionWriter,
   ) {}
 
   async run(input: ChatOrchestratorInput): Promise<ChatOrchestratorResult> {
@@ -128,6 +143,14 @@ export class ChatOrchestrator {
       rag: this.rag,
       embedding: this.embedding,
       prisma: this.prisma,
+      // Write-tool services
+      drafts: this.drafts,
+      settings: this.settings,
+      apiKeys: this.apiKeys,
+      projects: this.projects,
+      templatePatch: this.templatePatch,
+      dryRunCount: this.dryRunCount,
+      agentActionWriter: this.agentActionWriter,
     };
 
     let hops = 0;

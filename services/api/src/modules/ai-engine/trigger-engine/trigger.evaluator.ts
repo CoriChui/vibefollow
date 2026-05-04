@@ -1,24 +1,30 @@
 /**
  * TriggerEvaluator service.
  *
- * Orchestrates all 8 rule matchers, then applies do-not-send gate and
- * frequency-preset gate per matched user. Returns the list of survivors
- * that are eligible for draft generation.
+ * Orchestrates rule matchers by reading enabled TriggerRuleConfig rows for a project,
+ * ordered by priority ASC. Each config's predicateJson is deserialized and passed to the
+ * appropriate standard matcher from STANDARD_RULE_MATCHERS. All rule kinds — including
+ * custom_segment — are dispatched via STANDARD_RULE_MATCHERS.
+ *
+ * After matching, applies do-not-send gate and frequency-preset gate per matched user.
+ * Returns the list of survivors that are eligible for draft generation.
  *
  * Seam note: this evaluator RETURNS survivors; the processor's job loop
  * calls DraftOrchestrator.run() per survivor (see trigger-rules.processor.ts).
  */
 
 import { Injectable, Logger } from '@nestjs/common';
-import { TriggerRule } from '@ai-revenue-manager/shared';
+import { TriggerRule, TriggerRuleKind } from '@ai-revenue-manager/shared';
 import { PrismaService } from '../../../database/prisma.service.js';
-import { TRIGGER_RULES } from './rules/index.js';
+import { STANDARD_RULE_MATCHERS } from './rules/index.js';
 import { doNotSendGate, TrackedUserSnapshot } from './do-not-send.gate.js';
 import { frequencyPresetGate } from './frequency-preset.gate.js';
 
 export interface EvaluatorSurvivor {
   trackedUserId: string;
   rule: TriggerRule;
+  /** Optional templateId from TriggerRuleConfig — forwarded to DraftOrchestrator for custom rules. */
+  templateId?: string;
 }
 
 @Injectable()
@@ -37,18 +43,34 @@ export class TriggerEvaluator {
       setting?.frequencyPreset ?? 'balanced';
     const settingSnapshot = { frequencyPreset };
 
+    // Load enabled TriggerRuleConfig rows ordered by priority ASC.
+    const ruleConfigs = await this.prisma.triggerRuleConfig.findMany({
+      where: { projectId, enabled: true },
+      orderBy: { priority: 'asc' },
+    });
+
     // Track which users have already been matched by a higher-priority rule
     // to avoid duplicate drafts in a single tick.
     const matchedUserIds = new Set<string>();
     const survivors: EvaluatorSurvivor[] = [];
 
-    for (const { name: ruleName, matcher } of TRIGGER_RULES) {
-      let matches: Array<{ trackedUserId: string; ruleName: TriggerRule }>;
+    for (const config of ruleConfigs) {
+      const kind: TriggerRuleKind = config.kind;
+
+      const matcher = STANDARD_RULE_MATCHERS[kind];
+      if (!matcher) {
+        this.logger.warn({ projectId, kind }, 'no matcher registered for rule kind — skipping');
+        continue;
+      }
+
+      const predicate = config.predicateJson as Record<string, unknown>;
+
+      let matches: Array<{ trackedUserId: string; ruleName: string }>;
 
       try {
-        matches = await matcher(projectId, this.prisma);
+        matches = await matcher({ projectId, predicate: predicate as never, prisma: this.prisma });
       } catch (err) {
-        this.logger.warn({ projectId, ruleName, err }, 'rule matcher threw — skipping rule');
+        this.logger.warn({ projectId, kind, err }, 'rule matcher threw — skipping rule');
         continue;
       }
 
@@ -87,7 +109,7 @@ export class TriggerEvaluator {
         const dnsResult = await doNotSendGate(snapshot, settingSnapshot, this.prisma);
         if (!dnsResult.pass) {
           this.logger.debug(
-            { projectId, trackedUserId, ruleName, reason: dnsResult.reason },
+            { projectId, trackedUserId, kind, reason: dnsResult.reason },
             'do-not-send gate blocked user',
           );
           continue;
@@ -100,14 +122,18 @@ export class TriggerEvaluator {
         );
         if (!freqResult.pass) {
           this.logger.debug(
-            { projectId, trackedUserId, ruleName, reason: freqResult.reason },
+            { projectId, trackedUserId, kind, reason: freqResult.reason },
             'frequency-preset gate blocked user',
           );
           continue;
         }
 
         matchedUserIds.add(trackedUserId);
-        survivors.push({ trackedUserId, rule: ruleName });
+        survivors.push({
+          trackedUserId,
+          rule: kind,
+          ...(config.templateId != null ? { templateId: config.templateId } : {}),
+        });
       }
     }
 

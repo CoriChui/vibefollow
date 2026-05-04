@@ -18,6 +18,7 @@
  *   - ApiKeysModule: ApiKeyService (exported)
  *   - ProjectsModule: ProjectsService (exported)
  *   - TemplatesModule: TemplatePatchService (exported)
+ *   - TriggerRulesModule: DryRunCountService (exported)
  *   - ChatSummarizerModule: registers chat-summarizer queue + processor
  */
 
@@ -31,6 +32,7 @@ import { SettingsModule } from '../settings/settings.module.js';
 import { ApiKeysModule } from '../api-keys/api-keys.module.js';
 import { ProjectsModule } from '../projects/projects.module.js';
 import { TemplatesModule } from '../templates/templates.module.js';
+import { TriggerRulesModule } from '../trigger-rules/trigger-rules.module.js';
 import { ChatOrchestrator } from './chat.orchestrator.js';
 import { ChatSessionService } from './chat.session.service.js';
 import { ChatToolRegistry } from './chat.tool-registry.js';
@@ -52,6 +54,7 @@ import { AgentActionWriter } from './agent-action-writer.service.js';
     ApiKeysModule,
     ProjectsModule,
     TemplatesModule,
+    TriggerRulesModule,
     ChatSummarizerModule,
     ConfirmationModule,
   ],

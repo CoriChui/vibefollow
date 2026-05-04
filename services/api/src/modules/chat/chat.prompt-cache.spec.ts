@@ -25,6 +25,13 @@ import { KnowledgeRagService } from '../knowledge-base/index.js';
 import { EmbeddingAdapter } from '../ai-engine/embedding.adapter.js';
 import { TrackedUsersService } from '../tracked-users/tracked-users.service.js';
 import { PrismaService } from '../../database/prisma.service.js';
+import { DraftActionsService } from '../drafts/drafts.service.js';
+import { SettingsService } from '../settings/settings.service.js';
+import { ApiKeyService } from '../api-keys/api-key.service.js';
+import { ProjectsService } from '../projects/projects.service.js';
+import { TemplatePatchService } from '../templates/template-patch.service.js';
+import { DryRunCountService } from '../trigger-rules/dry-run-count.service.js';
+import { AgentActionWriter } from './agent-action-writer.service.js';
 import { CostTracker } from './cost-tracker.js';
 import { createAnthropicRecorder } from '../../test/anthropic-recorder.test-util.js';
 import type { ChatOrchestratorInput } from './chat.types.js';
@@ -154,6 +161,13 @@ async function buildOrchestrator(
       { provide: EmbeddingAdapter, useValue: makeEmbeddingAdapterMock() },
       { provide: TrackedUsersService, useValue: makeTrackedUsersServiceMock() },
       { provide: PrismaService, useValue: makePrismaServiceMock() },
+      { provide: DraftActionsService, useValue: {} },
+      { provide: SettingsService, useValue: {} },
+      { provide: ApiKeyService, useValue: {} },
+      { provide: ProjectsService, useValue: {} },
+      { provide: TemplatePatchService, useValue: {} },
+      { provide: DryRunCountService, useValue: {} },
+      { provide: AgentActionWriter, useValue: {} },
     ],
   }).compile();
 

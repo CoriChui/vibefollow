@@ -4,7 +4,7 @@
  * Matches TrackedUsers who:
  *   - lifecycle_stage = 'activated'
  *   - on a trial (traits.is_on_trial === true)
- *   - between days 5 and 10 of trial (traits.trial_started_at is used to compute trial day)
+ *   - between trialDayMin and trialDayMax of trial (traits.trial_started_at is used to compute trial day)
  *
  * v0 stand-in: trial_started_at and is_on_trial read from TrackedUser.traits (jsonb).
  * A future feature may derive trial state from Event projections.
@@ -17,19 +17,23 @@
 import { DateTime } from 'luxon';
 import { PrismaService } from '../../../../database/prisma.service.js';
 import { TriggerRule } from '@ai-revenue-manager/shared';
+import { FeatureHighlightPredicate } from './predicate-types.js';
 
 export interface RuleMatch {
   trackedUserId: string;
   ruleName: TriggerRule;
 }
 
-const TRIAL_DAY_MIN = 5;
-const TRIAL_DAY_MAX = 10;
+export interface ConversionPushMatcherCtx {
+  projectId: string;
+  predicate: FeatureHighlightPredicate;
+  prisma: PrismaService;
+}
 
-export async function conversionPushRule(
-  projectId: string,
-  prisma: PrismaService,
-): Promise<RuleMatch[]> {
+export async function conversionPushRule(ctx: ConversionPushMatcherCtx): Promise<RuleMatch[]> {
+  const { projectId, predicate, prisma } = ctx;
+  const { trialDayMin, trialDayMax } = predicate;
+
   const users = await prisma.trackedUser.findMany({
     where: {
       projectId,
@@ -54,7 +58,7 @@ export async function conversionPushRule(
       if (!trialStartedAt || !trialStartedAt.isValid) return false;
 
       const trialDay = Math.floor(now.diff(trialStartedAt, 'days').days) + 1;
-      return trialDay >= TRIAL_DAY_MIN && trialDay <= TRIAL_DAY_MAX;
+      return trialDay >= trialDayMin && trialDay <= trialDayMax;
     })
     .map((u) => ({ trackedUserId: u.id, ruleName: 'feature_highlight' satisfies TriggerRule }));
 }

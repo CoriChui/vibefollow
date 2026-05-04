@@ -3,8 +3,8 @@
  *
  * Matches TrackedUsers who:
  *   - lifecycle_stage = 'onboarding'
- *   - signed up >= 48h ago (createdAt <= now - 48h)
- *   - key_actions_done < 2 (v0: read from traits.key_actions_done; defaults to 0 if absent)
+ *   - signed up >= minStallHours ago (createdAt <= now - minStallHours)
+ *   - key_actions_done < maxKeyActions (v0: read from traits.key_actions_done; defaults to 0 if absent)
  *
  * v0 stand-in: `key_actions_done` is expected in `TrackedUser.traits` as a numeric field.
  * A future feature may derive this from the Event + KeyAction tables directly.
@@ -13,20 +13,24 @@
 import { DateTime } from 'luxon';
 import { PrismaService } from '../../../../database/prisma.service.js';
 import { TriggerRule } from '@ai-revenue-manager/shared';
+import { OnboardingStallPredicate } from './predicate-types.js';
 
 export interface RuleMatch {
   trackedUserId: string;
   ruleName: TriggerRule;
 }
 
-const MIN_STALL_HOURS = 48;
-const KEY_ACTIONS_THRESHOLD = 2;
+export interface StuckOnboardingMatcherCtx {
+  projectId: string;
+  predicate: OnboardingStallPredicate;
+  prisma: PrismaService;
+}
 
-export async function stuckOnboardingRule(
-  projectId: string,
-  prisma: PrismaService,
-): Promise<RuleMatch[]> {
-  const cutoff = DateTime.utc().minus({ hours: MIN_STALL_HOURS }).toJSDate();
+export async function stuckOnboardingRule(ctx: StuckOnboardingMatcherCtx): Promise<RuleMatch[]> {
+  const { projectId, predicate, prisma } = ctx;
+  const { minStallHours, maxKeyActions } = predicate;
+
+  const cutoff = DateTime.utc().minus({ hours: minStallHours }).toJSDate();
 
   const users = await prisma.trackedUser.findMany({
     where: {
@@ -43,7 +47,7 @@ export async function stuckOnboardingRule(
       const traits = u.traits as Record<string, unknown>;
       const keyActionsDone =
         typeof traits.key_actions_done === 'number' ? traits.key_actions_done : 0;
-      return keyActionsDone < KEY_ACTIONS_THRESHOLD;
+      return keyActionsDone < maxKeyActions;
     })
     .map((u) => ({ trackedUserId: u.id, ruleName: 'onboarding_stall' satisfies TriggerRule }));
 }

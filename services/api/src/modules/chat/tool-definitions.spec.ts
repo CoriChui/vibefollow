@@ -9,8 +9,8 @@ import { TOOL_DEFINITIONS } from './tool-definitions.js';
 import { CHAT_SYSTEM_PROMPT } from './system-prompt.js';
 
 describe('TOOL_DEFINITIONS', () => {
-  it('contains exactly 18 tools (4 read + 14 write)', () => {
-    expect(TOOL_DEFINITIONS).toHaveLength(18);
+  it('contains exactly 22 tools (5 read + 17 write)', () => {
+    expect(TOOL_DEFINITIONS).toHaveLength(22);
   });
 
   it('is sorted alphabetically by tool name', () => {
@@ -19,12 +19,15 @@ describe('TOOL_DEFINITIONS', () => {
     expect(names).toEqual(sorted);
   });
 
-  it('sorted order matches the expected 18-tool list', () => {
+  it('sorted order matches the expected 22-tool list', () => {
     const names = TOOL_DEFINITIONS.map((t) => t.name);
     expect(names).toEqual([
       'af_apply_template_patch',
       'af_approve_draft',
       'af_change_settings',
+      'af_clone_trigger_rule',
+      'af_compose_trigger_rule',
+      'af_delete_trigger_rule',
       'af_edit_draft',
       'af_get_metrics',
       'af_get_user_profile',
@@ -40,6 +43,7 @@ describe('TOOL_DEFINITIONS', () => {
       'af_search_kb',
       'af_send_test_email',
       'af_skip_draft',
+      'af_toggle_trigger_rule',
     ]);
   });
 
@@ -61,9 +65,9 @@ describe('TOOL_DEFINITIONS', () => {
     expect(tool?.confirmationRequired).toBe(false);
   });
 
-  it('destructive write tools require confirmation (13 total)', () => {
+  it('destructive write tools require confirmation (17 total)', () => {
     const writeTools = TOOL_DEFINITIONS.filter((t) => t.destructive);
-    expect(writeTools.length).toBe(13);
+    expect(writeTools.length).toBe(17);
     for (const tool of writeTools) {
       expect(tool.confirmationRequired).toBe(true);
     }

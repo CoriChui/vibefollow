@@ -22,6 +22,10 @@ describe('ProjectsService', () => {
       count: jest.Mock;
       findFirst: jest.Mock;
     };
+    triggerRuleConfig: {
+      findFirst: jest.Mock;
+      create: jest.Mock;
+    };
   };
 
   beforeEach(async () => {
@@ -31,6 +35,11 @@ describe('ProjectsService', () => {
         findMany: jest.fn(),
         count: jest.fn(),
         findFirst: jest.fn(),
+      },
+      // Seed-related mocks: no existing rule configs, so create is called for each kind.
+      triggerRuleConfig: {
+        findFirst: jest.fn().mockResolvedValue(null),
+        create: jest.fn().mockResolvedValue({}),
       },
     };
 

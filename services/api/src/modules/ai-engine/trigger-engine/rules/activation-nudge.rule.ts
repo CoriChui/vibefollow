@@ -4,7 +4,7 @@
  * Matches TrackedUsers who:
  *   - lifecycle_stage = 'onboarding'
  *   - missing one or more configured key actions (v0: key_actions_done >= 1 but < total key actions)
- *   - last_event_at <= now - 3d (3+ days since last activity)
+ *   - last_event_at <= now - inactiveDays (inactiveDays+ days since last activity)
  *
  * v0 stand-in: `key_actions_done` from traits. A future feature derives this from
  * the Event + KeyAction tables. `total_key_actions` is read from traits.total_key_actions;
@@ -14,19 +14,24 @@
 import { DateTime } from 'luxon';
 import { PrismaService } from '../../../../database/prisma.service.js';
 import { TriggerRule } from '@ai-revenue-manager/shared';
+import { ActivationNudgePredicate } from './predicate-types.js';
 
 export interface RuleMatch {
   trackedUserId: string;
   ruleName: TriggerRule;
 }
 
-const MIN_INACTIVE_DAYS = 3;
+export interface ActivationNudgeMatcherCtx {
+  projectId: string;
+  predicate: ActivationNudgePredicate;
+  prisma: PrismaService;
+}
 
-export async function activationNudgeRule(
-  projectId: string,
-  prisma: PrismaService,
-): Promise<RuleMatch[]> {
-  const inactivityCutoff = DateTime.utc().minus({ days: MIN_INACTIVE_DAYS }).toJSDate();
+export async function activationNudgeRule(ctx: ActivationNudgeMatcherCtx): Promise<RuleMatch[]> {
+  const { projectId, predicate, prisma } = ctx;
+  const { inactiveDays } = predicate;
+
+  const inactivityCutoff = DateTime.utc().minus({ days: inactiveDays }).toJSDate();
 
   // Fetch total key actions for the project to compute "missing one".
   const totalKeyActions = await prisma.keyAction.count({ where: { projectId } });

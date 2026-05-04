@@ -34,6 +34,7 @@ export const TriggerRule = z.enum([
   'churned_reactivation',
   'trial_expiring',
   'upsell_ready',
+  'custom_segment',
 ]);
 
 export type TriggerRule = z.infer<typeof TriggerRule>;

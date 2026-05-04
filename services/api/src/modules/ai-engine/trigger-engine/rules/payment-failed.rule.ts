@@ -2,8 +2,8 @@
  * PaymentFailedRule (upsell_ready) matcher.
  *
  * Matches TrackedUsers who:
- *   - have a `payment_failed` event in the last 24 hours
- *   - have NOT yet received a payment_failed draft (no upsell_ready draft in the last 24h)
+ *   - have a `payment_failed` event in the last eventWindowHours
+ *   - have NOT yet received a payment_failed draft (no upsell_ready draft in the last eventWindowHours)
  *
  * NOTE: This rule maps to the `upsell_ready` TriggerRule enum value (the schema
  * does not have a dedicated payment_failed value; upsell_ready is the closest).
@@ -13,21 +13,26 @@
 import { DateTime } from 'luxon';
 import { PrismaService } from '../../../../database/prisma.service.js';
 import { TriggerRule } from '@ai-revenue-manager/shared';
+import { UpsellReadyPredicate } from './predicate-types.js';
 
 export interface RuleMatch {
   trackedUserId: string;
   ruleName: TriggerRule;
 }
 
-const EVENT_WINDOW_HOURS = 24;
+export interface PaymentFailedMatcherCtx {
+  projectId: string;
+  predicate: UpsellReadyPredicate;
+  prisma: PrismaService;
+}
 
-export async function paymentFailedRule(
-  projectId: string,
-  prisma: PrismaService,
-): Promise<RuleMatch[]> {
-  const cutoff = DateTime.utc().minus({ hours: EVENT_WINDOW_HOURS }).toJSDate();
+export async function paymentFailedRule(ctx: PaymentFailedMatcherCtx): Promise<RuleMatch[]> {
+  const { projectId, predicate, prisma } = ctx;
+  const { eventWindowHours } = predicate;
 
-  // Find users with a payment_failed event in the last 24h.
+  const cutoff = DateTime.utc().minus({ hours: eventWindowHours }).toJSDate();
+
+  // Find users with a payment_failed event in the last eventWindowHours.
   const recentPaymentFailedEvents = await prisma.event.findMany({
     where: {
       projectId,
@@ -42,7 +47,7 @@ export async function paymentFailedRule(
 
   const userIds = recentPaymentFailedEvents.map((e) => e.trackedUserId);
 
-  // Exclude users who already have an upsell_ready draft in the last 24h.
+  // Exclude users who already have an upsell_ready draft in the last eventWindowHours.
   const alreadyDrafted = await prisma.draft.findMany({
     where: {
       trackedUserId: { in: userIds },

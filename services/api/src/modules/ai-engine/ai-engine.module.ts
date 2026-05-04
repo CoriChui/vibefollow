@@ -35,6 +35,9 @@ import { TriggerEvaluator } from './trigger-engine/trigger.evaluator.js';
 import { DraftOrchestrator } from './draft-orchestrator.service.js';
 import { AI_ENGINE_DRAFT_ORCHESTRATOR } from './trigger-engine/trigger-engine.constants.js';
 
+// Trigger-rules DSL module (Stage B)
+import { TriggerRulesModule } from '../trigger-rules/trigger-rules.module.js';
+
 @Module({
   imports: [
     PrismaModule,
@@ -44,6 +47,8 @@ import { AI_ENGINE_DRAFT_ORCHESTRATOR } from './trigger-engine/trigger-engine.co
     // the specific queue here ensures the @InjectQueue and @Processor decorators
     // inside this module can resolve correctly.
     BullModule.registerQueue({ name: QueueName.TriggerRules }),
+    // DSL compiler + DryRunCountService (Stage B — custom_segment support).
+    TriggerRulesModule,
   ],
   providers: [
     // Anthropic / LLM

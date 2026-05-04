@@ -4,6 +4,7 @@
  */
 
 import { paymentFailedRule } from './payment-failed.rule.js';
+import { defaultPredicateFor } from './predicate-types.js';
 
 const FIXED_NOW = new Date('2024-06-10T12:00:00.000Z');
 
@@ -25,6 +26,8 @@ function makePrisma(opts: {
   };
 }
 
+const defaultPredicate = defaultPredicateFor('upsell_ready');
+
 describe('paymentFailedRule', () => {
   beforeEach(() => {
     jest.useFakeTimers();
@@ -41,7 +44,11 @@ describe('paymentFailedRule', () => {
       users: [{ id: 'user-1' }],
     });
 
-    const result = await paymentFailedRule('project-1', prisma as never);
+    const result = await paymentFailedRule({
+      projectId: 'project-1',
+      predicate: defaultPredicate,
+      prisma: prisma as never,
+    });
 
     expect(result).toHaveLength(1);
     expect(result[0]).toEqual({ trackedUserId: 'user-1', ruleName: 'upsell_ready' });
@@ -54,7 +61,11 @@ describe('paymentFailedRule', () => {
       users: [],
     });
 
-    const result = await paymentFailedRule('project-1', prisma as never);
+    const result = await paymentFailedRule({
+      projectId: 'project-1',
+      predicate: defaultPredicate,
+      prisma: prisma as never,
+    });
 
     expect(result).toHaveLength(0);
   });
@@ -62,7 +73,11 @@ describe('paymentFailedRule', () => {
   it('returns empty array when no payment_failed events in last 24h', async () => {
     const prisma = makePrisma({ events: [] });
 
-    const result = await paymentFailedRule('project-1', prisma as never);
+    const result = await paymentFailedRule({
+      projectId: 'project-1',
+      predicate: defaultPredicate,
+      prisma: prisma as never,
+    });
 
     expect(result).toHaveLength(0);
     // Should not query drafts or users when no events found.
@@ -72,7 +87,11 @@ describe('paymentFailedRule', () => {
   it('queries event table for payment_failed event name', async () => {
     const prisma = makePrisma({ events: [] });
 
-    await paymentFailedRule('project-1', prisma as never);
+    await paymentFailedRule({
+      projectId: 'project-1',
+      predicate: defaultPredicate,
+      prisma: prisma as never,
+    });
 
     const [firstCallArgs] = prisma.event.findMany.mock.calls as [
       [{ where: { name: string; projectId: string } }],

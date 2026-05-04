@@ -5,6 +5,7 @@
 
 import { DateTime } from 'luxon';
 import { trialUrgencyRule } from './trial-urgency.rule.js';
+import { defaultPredicateFor } from './predicate-types.js';
 
 const FIXED_NOW = new Date('2024-06-10T12:00:00.000Z');
 
@@ -15,6 +16,8 @@ function makePrisma(users: Array<{ id: string; traits: Record<string, unknown> }
     },
   };
 }
+
+const defaultPredicate = defaultPredicateFor('trial_expiring');
 
 describe('trialUrgencyRule', () => {
   beforeEach(() => {
@@ -30,7 +33,11 @@ describe('trialUrgencyRule', () => {
     const trialEndsAt = DateTime.fromJSDate(FIXED_NOW).plus({ hours: 24 }).toISO();
     const prisma = makePrisma([{ id: 'user-expiring', traits: { trial_ends_at: trialEndsAt } }]);
 
-    const result = await trialUrgencyRule('project-1', prisma as never);
+    const result = await trialUrgencyRule({
+      projectId: 'project-1',
+      predicate: defaultPredicate,
+      prisma: prisma as never,
+    });
 
     expect(result).toHaveLength(1);
     expect(result[0]).toEqual({ trackedUserId: 'user-expiring', ruleName: 'trial_expiring' });
@@ -41,7 +48,11 @@ describe('trialUrgencyRule', () => {
     const trialEndsAt = DateTime.fromJSDate(FIXED_NOW).minus({ hours: 1 }).toISO();
     const prisma = makePrisma([{ id: 'user-expired', traits: { trial_ends_at: trialEndsAt } }]);
 
-    const result = await trialUrgencyRule('project-1', prisma as never);
+    const result = await trialUrgencyRule({
+      projectId: 'project-1',
+      predicate: defaultPredicate,
+      prisma: prisma as never,
+    });
 
     expect(result).toHaveLength(0);
   });
@@ -51,7 +62,11 @@ describe('trialUrgencyRule', () => {
     const trialEndsAt = DateTime.fromJSDate(FIXED_NOW).plus({ hours: 72 }).toISO();
     const prisma = makePrisma([{ id: 'user-far', traits: { trial_ends_at: trialEndsAt } }]);
 
-    const result = await trialUrgencyRule('project-1', prisma as never);
+    const result = await trialUrgencyRule({
+      projectId: 'project-1',
+      predicate: defaultPredicate,
+      prisma: prisma as never,
+    });
 
     expect(result).toHaveLength(0);
   });
@@ -62,7 +77,11 @@ describe('trialUrgencyRule', () => {
       { id: 'user-bad-date', traits: { trial_ends_at: 42 } },
     ]);
 
-    const result = await trialUrgencyRule('project-1', prisma as never);
+    const result = await trialUrgencyRule({
+      projectId: 'project-1',
+      predicate: defaultPredicate,
+      prisma: prisma as never,
+    });
 
     expect(result).toHaveLength(0);
   });
@@ -70,7 +89,11 @@ describe('trialUrgencyRule', () => {
   it('excludes terminal/post-trial stages via prisma where clause', async () => {
     const prisma = makePrisma([]);
 
-    await trialUrgencyRule('project-1', prisma as never);
+    await trialUrgencyRule({
+      projectId: 'project-1',
+      predicate: defaultPredicate,
+      prisma: prisma as never,
+    });
 
     const [firstCallArgs] = prisma.trackedUser.findMany.mock.calls as [
       [{ where: { lifecycleStage: unknown } }],
