@@ -12,7 +12,7 @@
  *   POST /api/projects/:projectId/templates/regenerate
  *     — Idempotent re-generation: clears non-default templates, enqueues queue job.
  *   POST /api/projects/:projectId/templates/:templateId/default
- *     — TODO: wired in task 3 (renderer-cutover-and-backfill).
+ *     — Set the given template as the project default via TemplatesService.setDefault.
  */
 
 import {
@@ -42,6 +42,7 @@ import type { TemplatePreviewDto } from './dto/template-preview.dto.js';
 import type { SkeletonName } from './skeletons/skeleton-registry.js';
 import type { DesignTokens } from './vibe-translations.js';
 import type { Slots } from './slot-filler.service.js';
+import { TemplatesService } from './templates.service.js';
 
 @Controller('projects/:projectId/templates')
 export class TemplatesController {
@@ -49,6 +50,7 @@ export class TemplatesController {
     private readonly projectsService: ProjectsService,
     private readonly prisma: PrismaService,
     private readonly mjmlCompiler: MjmlCompilerService,
+    private readonly templatesService: TemplatesService,
     @InjectQueue(QueueName.TemplatePregenerate) private readonly pregenerateQueue: Queue,
   ) {}
 
@@ -212,11 +214,63 @@ export class TemplatesController {
   /**
    * POST /api/projects/:projectId/templates/:templateId/default
    *
-   * TODO: wired in task 3 (renderer-cutover-and-backfill).
-   * TemplatesService.setDefault(projectId, templateId, founderId) owns the swap logic.
+   * Atomically demotes the current default and promotes the given template.
+   * Returns the updated TemplateListItem so the frontend can update state immediately.
    */
-  // @Post(':templateId/default')
-  // async setDefault(...): Promise<...> { ... }
+  @Post(':templateId/default')
+  @HttpCode(200)
+  async setDefault(
+    @CurrentFounder() founder: FounderWithoutPassword,
+    @Param('projectId', ParseUUIDPipe) projectId: string,
+    @Param('templateId', ParseUUIDPipe) templateId: string,
+  ): Promise<{ data: TemplateListItemDto }> {
+    await this.projectsService.getOwned(founder.id, projectId);
+
+    // Delegate the atomic swap + AgentAction emission to TemplatesService.
+    await this.templatesService.setDefault(projectId, templateId, founder.id);
+
+    // Re-fetch the updated template to return its current shape.
+    const template = await this.prisma.template.findUnique({ where: { id: templateId } });
+    if (!template) {
+      throw new NotFoundException({ code: 'template_not_found', message: 'Template not found' });
+    }
+
+    const tokens = template.brandSnapshot as unknown as DesignTokens;
+    const slots = template.slotDefaults as unknown as Slots;
+
+    const slotMap = {
+      subject: slots.subjectSamples?.[0] ?? '',
+      preheader: slots.preheader ?? '',
+      greeting: slots.greeting ?? '',
+      body_paragraphs: slots.bodyParagraphs ?? [],
+      cta_text: slots.ctaText ?? '',
+      cta_url: '',
+      signature: '',
+      logo_url: tokens.logo_url ?? '',
+    };
+
+    let latestVersion = { html: '', text: '' };
+    try {
+      latestVersion = this.mjmlCompiler.compile(
+        this.deriveSkeletonName(template.name, template.mjmlSkeleton),
+        slotMap,
+        tokens,
+      );
+    } catch {
+      // Compile failures return empty preview — template record still returned
+    }
+
+    const item: TemplateListItemDto = {
+      id: template.id,
+      name: template.name,
+      isDefault: template.isDefault,
+      brandSnapshot: template.brandSnapshot as Record<string, unknown>,
+      slotDefaults: template.slotDefaults as Record<string, unknown>,
+      latestVersion,
+    };
+
+    return { data: item };
+  }
 
   // ── Private helpers ──────────────────────────────────────────────────────────
 

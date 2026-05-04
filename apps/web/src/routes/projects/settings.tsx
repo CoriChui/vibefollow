@@ -32,6 +32,7 @@ import type { ExtractionResult, CommitResult } from '@/lib/kb-upload-client';
 import { McpKeysSection } from '@/components/mcp-keys-section';
 import { ClaudeActivityTimeline } from '@/components/claude-activity-timeline';
 import { BrandProfileSection } from '@/components/brand-profile/brand-profile-section';
+import { TemplatesGrid } from '@/components/templates/TemplatesGrid';
 
 // Mirror of EVENT_NAME_REGEX in services/api
 const EVENT_NAME_REGEX = /^[a-z][a-z0-9_]{1,79}$/;
@@ -803,6 +804,19 @@ export function Settings() {
           >
             <BrandProfileSection projectId={projectId} />
           </SettingsSection>
+        )}
+
+        {/* Templates */}
+        {projectId && (
+          <section id="brand-profile">
+            <SettingsSection
+              eyebrow="Templates"
+              title="Email templates"
+              description="Brand-aware MJML templates generated from your profile. Preview each layout and set one as the default for outgoing emails."
+            >
+              <TemplatesGrid projectId={projectId} />
+            </SettingsSection>
+          </section>
         )}
 
         {/* MCP keys */}
