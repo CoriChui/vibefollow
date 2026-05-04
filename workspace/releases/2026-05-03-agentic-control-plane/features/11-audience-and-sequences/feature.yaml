@@ -3,10 +3,10 @@ name: audience-and-sequences
 title: 'Audience + Sequence — saved segments and multi-step cadences'
 release: '2026-05-03-agentic-control-plane'
 created_at: 2026-05-03T18:00:00Z
-updated_at: '2026-05-04T21:42:00Z'
-status: in_progress
+updated_at: '2026-05-04T22:30:00Z'
+status: completed
 started_at: '2026-05-04T21:35:00Z'
-completed_at: null
+completed_at: '2026-05-04T22:30:00Z'
 bypass_reason: null
 bypass_from_status: null
 run_failure_count: 0
@@ -24,8 +24,13 @@ test_commands:
   - 'pnpm --filter ./apps/web test'
 tasks:
   total: 5
-  completed: 0
-  completed_ids: []
+  completed: 5
+  completed_ids:
+    - 'schema-runtime-extensions@4b29d36f624c8c8268234da6047e57b9216557b0'
+    - 'audiences-module@bf55dbb9285939da0de9fe212fe0593a14b7f58c'
+    - 'sequences-module@aa6681968acc924f011f28951286bbb1685a462c'
+    - 'chat-tools-7@9271dd3cd5da3e974144b8fa13c0aa9fa5dbfed2'
+    - 'web-audience-chips-and-sequences-route@fb00aec'
   current: null
 goal: |
   Today TrackedUser filtering is ad-hoc — exposed once on the /users page as a stage
