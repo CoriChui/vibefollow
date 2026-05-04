@@ -172,7 +172,12 @@ export class ChatController {
   ): Observable<{ data: string }> {
     const subject = new Subject<{ data: string }>();
 
-    // Run async logic in a detached promise; emit events via subject
+    // Run async logic in a detached promise; emit events via subject.
+    // NOTE on @Sse + errors: NestJS @Sse handlers wrap the route in an Observable, so
+    // synchronous exceptions thrown by parameter pipes (or by the handler body) and
+    // asynchronous errors from `subject.error(...)` BOTH surface to the client as SSE
+    // `event: error` frames over HTTP 201, NOT as conventional HTTP error statuses.
+    // Tests assert on the SSE error frame body rather than on res.status.
     void this.runStream(founder, sessionId, dto, subject);
 
     return subject.asObservable();
