@@ -1,7 +1,7 @@
-updated_at: '2026-05-04T00:05:00Z'
+updated_at: '2026-05-04T00:18:00Z'
 focus:
   release: '2026-05-03-agentic-control-plane'
-  feature: null
+  feature: 01-control-plane-schema
 releases:
   - id: '2026-04-24-foundations'
     slug: 'foundations'
@@ -36,5 +36,5 @@ releases:
 session:
   run_active: false
   run_started_at: null
-  last_action: 'Release 2026-05-03-agentic-control-plane activated. Research saved to research.md + research-output.yaml (5 open_questions auto-resolved with default_assumption — all non-blocking). Feature-breakdown skipped (11 features were pre-scaffolded out-of-band). Ready to begin /yolo:feature start 01.'
-  resume: 'Release 2026-05-03-agentic-control-plane is ACTIVE (0/11 features). Run /yolo:feature start 01 to begin with the control-plane schema migration.'
+  last_action: 'Plan approved for 01-control-plane-schema (5 tasks). Phase 3 (execute) starting.'
+  resume: 'Executing 5 tasks in worktree ../.ai-followups-worktrees/01-control-plane-schema/.'
