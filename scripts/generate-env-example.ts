@@ -49,6 +49,7 @@ const envShape = {
   VITE_API_URL: z.string().url().default('http://localhost:54676/api'),
   VITE_GOOGLE_CLIENT_ID: z.string().optional(),
   POSTGRES_PASSWORD: z.string().optional(),
+  BRAND_PROFILE_BACKFILL_ON_BOOT: z.coerce.boolean().default(false),
   LIFECYCLE_ACTIVATION_THRESHOLD: z.coerce.number().int().min(1).default(1),
   MARKITDOWN_URL: z.string().url().default('http://localhost:51080'),
   MARKITDOWN_TIMEOUT_MS: z.coerce.number().int().min(1).default(30000),
@@ -121,6 +122,8 @@ const descriptions: Record<string, string> = {
   VITE_API_URL: 'API base URL for the frontend (Vite)',
   VITE_GOOGLE_CLIENT_ID: 'Google OAuth client ID for the frontend (optional)',
   POSTGRES_PASSWORD: 'Postgres password for Docker Compose (optional)',
+  BRAND_PROFILE_BACKFILL_ON_BOOT:
+    'Set to true to run brand profile backfill once on bootstrap (idempotent per project)',
   LIFECYCLE_ACTIVATION_THRESHOLD: 'Number of satisfied KeyActions required for activation',
   EMBEDDING_MODEL: 'OpenAI embedding model name (default: text-embedding-ada-002)',
   KB_CHUNK_MIN_TOKENS: 'Minimum token count per knowledge-base chunk',
