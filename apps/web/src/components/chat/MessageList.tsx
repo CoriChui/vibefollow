@@ -86,13 +86,26 @@ export function MessageList({ messages }: MessageListProps) {
 
   return (
     <div className="flex-1 overflow-y-auto px-5 py-4 space-y-4">
-      {messages.map((message) =>
-        message.role === 'user' ? (
+      {messages.map((message) => {
+        if (message.role === 'model_switched') {
+          return (
+            <div
+              key={message.id}
+              className="flex justify-center"
+              aria-label={`Model switched to ${message.modelSwitchedTo ?? message.text}`}
+            >
+              <span className="text-[11px] italic text-charcoal-soft font-mono">
+                Model switched to {message.modelSwitchedTo ?? message.text}
+              </span>
+            </div>
+          );
+        }
+        return message.role === 'user' ? (
           <UserBubble key={message.id} message={message} />
         ) : (
           <AssistantBubble key={message.id} message={message} />
-        ),
-      )}
+        );
+      })}
       <div ref={bottomRef} />
     </div>
   );

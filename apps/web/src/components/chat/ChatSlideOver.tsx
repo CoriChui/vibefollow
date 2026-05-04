@@ -2,10 +2,11 @@ import { useEffect, useState } from 'react';
 import { Sheet, SheetContent, SheetHeader, SheetTitle, SheetClose } from '@/components/ui/sheet';
 import { useChatContext } from '@/lib/chat-context';
 import { useChatStream } from '@/hooks/useChatStream';
-import { createSession, getActiveSession } from '@/lib/chat-client';
+import { createSession, getActiveSession, postConfirmation } from '@/lib/chat-client';
 import { MessageList } from './MessageList';
 import { MessageInput } from './MessageInput';
 import { UsageMeter } from './UsageMeter';
+import { ConfirmationBanner } from './ConfirmationBanner';
 
 const ACTIVE_PROJECT_KEY = 'arm.activeProjectId';
 
@@ -16,7 +17,15 @@ interface ChatSlideOverProps {
 
 export function ChatSlideOver({ open, onOpenChange }: ChatSlideOverProps) {
   const [pageContext] = useChatContext();
-  const { messages, isStreaming, error, send, clearMessages } = useChatStream();
+  const {
+    messages,
+    isStreaming,
+    error,
+    pendingConfirmation,
+    send,
+    clearMessages,
+    clearConfirmation,
+  } = useChatStream();
   const [sessionId, setSessionId] = useState<string | null>(null);
   const [projectName] = useState<string>('Project');
 
@@ -56,6 +65,20 @@ export function ChatSlideOver({ open, onOpenChange }: ChatSlideOverProps) {
       clearMessages();
     } catch {
       // Silently handled
+    }
+  }
+
+  async function handleConfirm() {
+    if (!sessionId || !pendingConfirmation) return;
+    await postConfirmation(sessionId, pendingConfirmation.token);
+    clearConfirmation();
+    await send(sessionId, 'Yes, please proceed with the action.', pageContext);
+  }
+
+  function handleDismiss() {
+    clearConfirmation();
+    if (sessionId) {
+      void send(sessionId, 'Cancel that action.', pageContext);
     }
   }
 
@@ -123,6 +146,18 @@ export function ChatSlideOver({ open, onOpenChange }: ChatSlideOverProps) {
         <div className="flex-1 flex flex-col min-h-0 overflow-hidden">
           <MessageList messages={messages} />
         </div>
+
+        {/* Confirmation banner */}
+        {pendingConfirmation && (
+          <ConfirmationBanner
+            toolUseId={pendingConfirmation.toolUseId}
+            toolName={pendingConfirmation.toolName}
+            args={pendingConfirmation.args}
+            token={pendingConfirmation.token}
+            onConfirm={handleConfirm}
+            onDismiss={handleDismiss}
+          />
+        )}
 
         {/* Input */}
         <MessageInput

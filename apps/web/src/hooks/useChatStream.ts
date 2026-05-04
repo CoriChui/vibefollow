@@ -18,7 +18,7 @@ export interface ToolCall {
   error?: string;
 }
 
-export type MessageRole = 'user' | 'assistant';
+export type MessageRole = 'user' | 'assistant' | 'model_switched';
 
 export interface ChatMessage {
   id: string;
@@ -33,6 +33,15 @@ export interface ChatMessage {
     cacheWriteTokens?: number;
     costMicroUsd: number;
   };
+  /** Set on model_switched messages */
+  modelSwitchedTo?: string;
+}
+
+export interface PendingConfirmation {
+  toolUseId: string;
+  toolName: string;
+  args: Record<string, unknown>;
+  token: string;
 }
 
 // ─── Reducer ──────────────────────────────────────────────────────────────────
@@ -62,10 +71,14 @@ type StreamAction =
       cacheWriteTokens?: number;
       costMicroUsd: number;
     }
+  | { type: 'MODEL_SWITCHED'; id: string; from: string; to: string }
+  | { type: 'CONFIRMATION_REQUIRED'; confirmation: PendingConfirmation }
+  | { type: 'CONFIRMATION_CLEAR' }
   | { type: 'CLEAR' };
 
 interface StreamState {
   messages: ChatMessage[];
+  pendingConfirmation: PendingConfirmation | null;
 }
 
 function reducer(state: StreamState, action: StreamAction): StreamState {
@@ -193,8 +206,35 @@ function reducer(state: StreamState, action: StreamAction): StreamState {
         ),
       };
 
+    case 'MODEL_SWITCHED':
+      return {
+        ...state,
+        messages: [
+          ...state.messages,
+          {
+            id: action.id,
+            role: 'model_switched',
+            text: action.to,
+            toolCalls: [],
+            modelSwitchedTo: action.to,
+          },
+        ],
+      };
+
+    case 'CONFIRMATION_REQUIRED':
+      return {
+        ...state,
+        pendingConfirmation: action.confirmation,
+      };
+
+    case 'CONFIRMATION_CLEAR':
+      return {
+        ...state,
+        pendingConfirmation: null,
+      };
+
     case 'CLEAR':
-      return { messages: [] };
+      return { messages: [], pendingConfirmation: null };
 
     default:
       return state;
@@ -235,8 +275,10 @@ export interface UseChatStreamResult {
   messages: ChatMessage[];
   isStreaming: boolean;
   error: ChatStreamError | null;
+  pendingConfirmation: PendingConfirmation | null;
   send: (sessionId: string, text: string, pageContext: ChatPageContext) => Promise<void>;
   clearMessages: () => void;
+  clearConfirmation: () => void;
 }
 
 let msgCounter = 0;
@@ -245,7 +287,7 @@ function nextId(): string {
 }
 
 export function useChatStream(): UseChatStreamResult {
-  const [state, dispatch] = useReducer(reducer, { messages: [] });
+  const [state, dispatch] = useReducer(reducer, { messages: [], pendingConfirmation: null });
   const isStreamingRef = useRef(false);
   const [isStreaming, setIsStreaming] = useStateRef(false);
   const [error, setError] = useStateRef<ChatStreamError | null>(null);
@@ -375,10 +417,27 @@ export function useChatStream(): UseChatStreamResult {
                 setError({ code: event.code, message: event.message });
                 break;
               case 'model_switched':
+                dispatch({
+                  type: 'MODEL_SWITCHED',
+                  id: nextId(),
+                  from: event.from,
+                  to: event.to,
+                });
+                break;
               case 'confirmation_required':
+                dispatch({
+                  type: 'CONFIRMATION_REQUIRED',
+                  confirmation: {
+                    toolUseId: event.toolUseId,
+                    toolName: event.toolName,
+                    args: event.args,
+                    token: event.token,
+                  },
+                });
+                break;
               case 'heartbeat':
               case 'done':
-                // no-op for MVP
+                // no-op
                 break;
             }
           }
@@ -400,12 +459,18 @@ export function useChatStream(): UseChatStreamResult {
     dispatch({ type: 'CLEAR' });
   }, []);
 
+  const clearConfirmation = useCallback(() => {
+    dispatch({ type: 'CONFIRMATION_CLEAR' });
+  }, []);
+
   return {
     messages: state.messages,
     isStreaming,
     error,
+    pendingConfirmation: state.pendingConfirmation,
     send,
     clearMessages,
+    clearConfirmation,
   };
 }
 

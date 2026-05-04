@@ -261,6 +261,7 @@ describe('useChatStream', () => {
         toolUseId: 'tu-1',
         toolName: 'send_email',
         args: { to: 'user@example.com' },
+        token: 'test-token.test-hmac',
       },
       { type: 'done' },
     ];

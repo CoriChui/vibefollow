@@ -76,6 +76,19 @@ export async function createSession(
 }
 
 /**
+ * Post a confirmation token to approve a pending action.
+ */
+export async function postConfirmation(sessionId: string, token: string): Promise<void> {
+  await request<{ confirmed: true; tokenSignedAt: string }>(
+    `/chat/sessions/${encodeURIComponent(sessionId)}/confirmations`,
+    {
+      method: 'POST',
+      body: JSON.stringify({ token }),
+    },
+  );
+}
+
+/**
  * Get the most recent active session for the given project.
  * Returns null if none exists.
  */
