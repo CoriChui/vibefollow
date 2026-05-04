@@ -1,7 +1,7 @@
-updated_at: '2026-05-04T14:35:00Z'
+updated_at: '2026-05-04T14:50:00Z'
 focus:
   release: '2026-05-03-agentic-control-plane'
-  feature: '06'
+  feature: null
 releases:
   - id: '2026-04-24-foundations'
     slug: 'foundations'
@@ -31,10 +31,10 @@ releases:
       locked: false
     progress:
       features_total: 11
-      features_completed: 5
-      percentage: 45.45454545454545
+      features_completed: 6
+      percentage: 54.54545454545454
 session:
   run_active: true
   run_started_at: '2026-05-04T12:54:05Z'
-  last_action: 'Hook gate passed for feature 06 — entering Phase 5 verify'
-  resume: 'Feature 06 verify agent spawning. 4/4 tasks complete; turbo lint + check-types green.'
+  last_action: 'Feature 06 completed and merged to main. 6/11 features done.'
+  resume: 'Release run mid-flight. Next eligible feature: 07-mjml-template-generation.'
