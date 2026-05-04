@@ -99,6 +99,7 @@ model Founder {
   chatBudget       ChatBudget?
   agentActions     AgentAction[]
   templateVersions TemplateVersion[]
+  templateEdits    TemplateEdit[]
 
   @@map("users")
 }
@@ -757,6 +758,7 @@ model Template {
   sequenceSteps      SequenceStep[]
   drafts             Draft[]
   triggerRuleConfigs TriggerRuleConfig[]
+  edits              TemplateEdit[]
 
   @@index([projectId, status])
   @@map("templates")
@@ -764,18 +766,60 @@ model Template {
 
 /// Immutable snapshot of a Template at a point in time — append-only.
 model TemplateVersion {
-  id          String   @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
-  templateId  String   @map("template_id") @db.Uuid
-  version     Int
-  snapshot    Json     @db.JsonB
-  createdById String?  @map("created_by_id") @db.Uuid
-  createdAt   DateTime @default(now()) @map("created_at") @db.Timestamptz
+  id              String   @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  templateId      String   @map("template_id") @db.Uuid
+  version         Int
+  snapshot        Json     @db.JsonB
+  createdById     String?  @map("created_by_id") @db.Uuid
+  parentVersionId String?  @map("parent_version_id") @db.Uuid
+  createdAt       DateTime @default(now()) @map("created_at") @db.Timestamptz
 
   template  Template @relation(fields: [templateId], references: [id], onDelete: Cascade)
   createdBy Founder? @relation(fields: [createdById], references: [id], onDelete: SetNull)
 
+  parent   TemplateVersion?  @relation("TemplateVersionLineage", fields: [parentVersionId], references: [id], onDelete: SetNull)
+  children TemplateVersion[] @relation("TemplateVersionLineage")
+
+  edits       TemplateEdit[] @relation("EditAppliedToVersion")
+  parentEdits TemplateEdit[] @relation("EditAppliedFromVersion")
+
   @@unique([templateId, version])
+  @@index([templateId, parentVersionId])
   @@map("template_versions")
+}
+
+/// Kind of edit applied to a TemplateVersion.
+enum TemplateEditKind {
+  brand_patch
+  slot_patch
+  skeleton_swap
+  revert
+
+  @@map("template_edit_kind")
+}
+
+/// Append-only log of every edit applied to a template via the chat/MCP patch tools.
+model TemplateEdit {
+  id              String           @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  templateId      String           @map("template_id") @db.Uuid
+  versionId       String           @map("version_id") @db.Uuid
+  parentVersionId String?          @map("parent_version_id") @db.Uuid
+  founderId       String           @map("founder_id") @db.Uuid
+  kind            TemplateEditKind
+  patchJson       Json             @map("patch_json") @db.JsonB
+  rationale       String?
+  agentActionId   String?          @map("agent_action_id") @db.Uuid
+  createdAt       DateTime         @default(now()) @map("created_at") @db.Timestamptz
+
+  template    TemplateVersion  @relation("EditAppliedToVersion", fields: [versionId], references: [id], onDelete: Cascade)
+  parent      TemplateVersion? @relation("EditAppliedFromVersion", fields: [parentVersionId], references: [id], onDelete: SetNull)
+  templateRow Template         @relation(fields: [templateId], references: [id], onDelete: Cascade)
+  founder     Founder          @relation(fields: [founderId], references: [id], onDelete: Cascade)
+  agentAction AgentAction?     @relation(fields: [agentActionId], references: [id], onDelete: SetNull)
+
+  @@index([templateId, createdAt(sort: Desc)])
+  @@index([founderId, createdAt(sort: Desc)])
+  @@map("template_edits")
 }
 
 /// Saved audience definition based on a predicate over TrackedUser traits.
@@ -909,11 +953,12 @@ model AgentAction {
   costMicroUsd     BigInt?           @map("cost_micro_usd")
   createdAt        DateTime          @default(now()) @map("created_at") @db.Timestamptz
 
-  founder Founder      @relation(fields: [founderId], references: [id], onDelete: Cascade)
-  project Project?     @relation(fields: [projectId], references: [id], onDelete: SetNull)
-  session ChatSession? @relation(fields: [sessionId], references: [id], onDelete: SetNull)
-  message ChatMessage? @relation(fields: [messageId], references: [id], onDelete: SetNull)
-  apiKey  ApiKey?      @relation(fields: [apiKeyId], references: [id], onDelete: SetNull)
+  founder       Founder      @relation(fields: [founderId], references: [id], onDelete: Cascade)
+  project       Project?     @relation(fields: [projectId], references: [id], onDelete: SetNull)
+  session       ChatSession? @relation(fields: [sessionId], references: [id], onDelete: SetNull)
+  message       ChatMessage? @relation(fields: [messageId], references: [id], onDelete: SetNull)
+  apiKey        ApiKey?      @relation(fields: [apiKeyId], references: [id], onDelete: SetNull)
+  templateEdits TemplateEdit[]
 
   @@index([projectId, createdAt(sort: Desc)])
   @@index([founderId, createdAt(sort: Desc)])
