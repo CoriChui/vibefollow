@@ -1,7 +1,7 @@
-updated_at: '2026-05-04T18:36:00Z'
+updated_at: '2026-05-04T19:35:00Z'
 focus:
   release: '2026-05-03-agentic-control-plane'
-  feature: '08'
+  feature: null
 releases:
   - id: '2026-04-24-foundations'
     slug: 'foundations'
