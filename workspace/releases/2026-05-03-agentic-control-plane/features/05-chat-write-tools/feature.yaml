@@ -3,8 +3,8 @@ name: chat-write-tools
 title: 'Chat write tools — confirmation tokens, Sonnet routing, AgentAction audit log'
 release: '2026-05-03-agentic-control-plane'
 created_at: 2026-05-03T18:00:00Z
-updated_at: "2026-05-04T06:42:00Z"
-status: in_progress
+updated_at: "2026-05-04T07:55:00Z"
+status: verifying
 started_at: "2026-05-04T06:38:00Z"
 completed_at: null
 bypass_reason: null
@@ -24,8 +24,13 @@ test_commands:
   - 'pnpm --filter ./apps/web test'
 tasks:
   total: 5
-  completed: 0
-  completed_ids: []
+  completed: 5
+  completed_ids:
+    - confirmation-store-and-model-router@37417c0730cbcc2b5f3e3b4f11d84165cbc29e36
+    - write-tools@aee1552
+    - chat-confirmation-flow@0469389dcbce385821232c52b6d06e9b0a512cf5
+    - mcp-write-tool-surface@4fb591dccfa7607429017391490ccc3cbdb392d7
+    - frontend-confirmation-banner-and-e2e@8d79a3b1befd97645811350bfe12f53a8c650b0f
   current: null
 goal: |
   Add destructive write tools to the chat + MCP surfaces, gated by a one-shot
