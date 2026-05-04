@@ -3,10 +3,10 @@ name: reply-copilot
 title: 'Reply co-pilot — intent classification + drafted reply for founder approval'
 release: '2026-05-03-agentic-control-plane'
 created_at: 2026-05-03T18:00:00Z
-updated_at: '2026-05-04T20:42:00Z'
-status: in_progress
+updated_at: '2026-05-04T21:30:00Z'
+status: completed
 started_at: '2026-05-04T20:35:00Z'
-completed_at: null
+completed_at: '2026-05-04T21:30:00Z'
 bypass_reason: null
 bypass_from_status: null
 run_failure_count: 0
@@ -24,8 +24,13 @@ test_commands:
   - 'pnpm --filter ./apps/web test'
 tasks:
   total: 5
-  completed: 0
-  completed_ids: []
+  completed: 5
+  completed_ids:
+    - 'schema-replydraft-and-intent@aa6d9b52cc4d07501d3d460c64f8020e96d4614e'
+    - 'copilot-analyser-and-suppression@78357d1ce7eaaa8f3ee52a841c5e0556a0e077fa'
+    - 'replydraft-approve-skip-with-orchestrator-guard@499bd09d3d24976d05decf3bfb21d699b97502a4'
+    - 'chat-tools-summarize-and-compose@d77cdf6e3f6f3cfa6d5f2c4c220527480b7ed714'
+    - 'frontend-reply-detail-actions@e3caf1e'
   current: null
 goal: |
   Today inbound replies get tone-classified (positive / neutral / negative) and routed

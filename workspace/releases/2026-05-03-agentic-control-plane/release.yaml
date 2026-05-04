@@ -56,7 +56,7 @@ intake:
   locked: false
 features:
   total: 11
-  completed: 9
+  completed: 10
   bypassed: 0
   list:
     - id: '01'
@@ -85,6 +85,9 @@ features:
       status: completed
     - id: '09'
       name: trigger-rules-as-data
+      status: completed
+    - id: '10'
+      name: reply-copilot
       status: completed
     - id: '09'
       name: trigger-rules-as-data
