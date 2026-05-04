@@ -93,13 +93,14 @@ model Founder {
   createdAt    DateTime      @default(now()) @map("created_at") @db.Timestamptz
   updatedAt    DateTime      @updatedAt @map("updated_at") @db.Timestamptz
 
-  projects         Project[]
-  editAudits       DraftEditAudit[]
-  chatSessions     ChatSession[]
-  chatBudget       ChatBudget?
-  agentActions     AgentAction[]
-  templateVersions TemplateVersion[]
-  templateEdits    TemplateEdit[]
+  projects             Project[]
+  editAudits           DraftEditAudit[]
+  chatSessions         ChatSession[]
+  chatBudget           ChatBudget?
+  agentActions         AgentAction[]
+  templateVersions     TemplateVersion[]
+  templateEdits        TemplateEdit[]
+  replyDraftApprovals  ReplyDraft[]      @relation("ReplyDraftApprovals")
 
   @@map("users")
 }
@@ -129,6 +130,7 @@ model Project {
   emailSendLogs      EmailSendLog[]
   suppressions       Suppression[]
   replies            Reply[]
+  replyDrafts        ReplyDraft[]
   monthlyUsages      MonthlyUsage[]
   brandProfiles      BrandProfile[]
   templates          Template[]
@@ -333,6 +335,7 @@ enum SuppressionStatus {
   hard_bounce
   complaint
   manual
+  user_request_inbound
 
   @@map("suppression_status")
 }
@@ -586,10 +589,12 @@ model TriggerRuleRun {
 // ---------------------------------------------------------------------------
 
 /// Full audit of every outbound email: prompt, KB retrievals, reasoning, confidence.
+/// draftId XOR replyDraftId must be set — enforced by CHECK constraint in migration SQL.
 model EmailSendLog {
   id                String             @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
   projectId         String             @map("project_id") @db.Uuid
-  draftId           String             @unique @map("draft_id") @db.Uuid
+  draftId           String?            @unique @map("draft_id") @db.Uuid
+  replyDraftId      String?            @unique @map("reply_draft_id") @db.Uuid
   trackedUserId     String             @map("tracked_user_id") @db.Uuid
   toEmail           String             @map("to_email")
   status            EmailSendLogStatus @default(sent)
@@ -601,7 +606,8 @@ model EmailSendLog {
   sentAt            DateTime           @map("sent_at") @db.Timestamptz
   createdAt         DateTime           @default(now()) @map("created_at") @db.Timestamptz
 
-  draft       Draft       @relation(fields: [draftId], references: [id], onDelete: Cascade)
+  draft       Draft?      @relation(fields: [draftId], references: [id], onDelete: Cascade)
+  replyDraft  ReplyDraft? @relation(fields: [replyDraftId], references: [id], onDelete: SetNull)
   project     Project     @relation(fields: [projectId], references: [id], onDelete: Cascade)
   trackedUser TrackedUser @relation(fields: [trackedUserId], references: [id], onDelete: Cascade)
 
@@ -650,8 +656,30 @@ model MonthlyUsage {
 }
 
 // ---------------------------------------------------------------------------
-// Reply Handling (feature 09)
+// Reply Handling (feature 09 + 10)
 // ---------------------------------------------------------------------------
+
+enum ReplyIntent {
+  interested
+  objection
+  question
+  meeting_request
+  unsubscribe_intent
+  support_issue
+  out_of_office
+  other
+
+  @@map("reply_intent")
+}
+
+enum ReplyDraftStatus {
+  pending
+  approved
+  skipped
+  superseded
+
+  @@map("reply_draft_status")
+}
 
 enum ReplyState {
   received
@@ -683,22 +711,53 @@ model Reply {
   bodyText          String     @map("body_text") @db.Text
   bodyHtml          String?    @map("body_html") @db.Text
   headersRaw        Json       @map("headers_raw") @db.JsonB
-  state             ReplyState @default(received)
+  state             ReplyState  @default(received)
   tone              ReplyTone?
-  toneReasoning     String?    @map("tone_reasoning") @db.Text
-  analysedAt        DateTime?  @map("analysed_at") @db.Timestamptz
-  receivedAt        DateTime   @map("received_at") @db.Timestamptz
-  createdAt         DateTime   @default(now()) @map("created_at") @db.Timestamptz
-  updatedAt         DateTime   @updatedAt @map("updated_at") @db.Timestamptz
+  toneReasoning     String?     @map("tone_reasoning") @db.Text
+  analysedAt        DateTime?   @map("analysed_at") @db.Timestamptz
+  intent            ReplyIntent? @map("intent")
+  extractedData     Json?       @map("extracted_data") @db.JsonB
+  dismissedDraftAt  DateTime?   @map("dismissed_draft_at") @db.Timestamptz
+  receivedAt        DateTime    @map("received_at") @db.Timestamptz
+  createdAt         DateTime    @default(now()) @map("created_at") @db.Timestamptz
+  updatedAt         DateTime    @updatedAt @map("updated_at") @db.Timestamptz
 
   project     Project     @relation(fields: [projectId], references: [id], onDelete: Cascade)
   trackedUser TrackedUser @relation(fields: [trackedUserId], references: [id], onDelete: Cascade)
   draft       Draft?      @relation(fields: [draftId], references: [id], onDelete: SetNull)
+  replyDrafts ReplyDraft[]
 
   @@index([projectId, receivedAt(sort: Desc)])
   @@index([trackedUserId, receivedAt(sort: Desc)])
   @@index([providerMessageId])
   @@map("replies")
+}
+
+/// AI-generated reply draft awaiting founder approval (feature 10).
+model ReplyDraft {
+  id                  String           @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  replyId             String           @map("reply_id") @db.Uuid
+  projectId           String           @map("project_id") @db.Uuid
+  bodyText            String           @map("body_text") @db.Text
+  bodyHtml            String?          @map("body_html") @db.Text
+  status              ReplyDraftStatus @default(pending)
+  generatedAt         DateTime         @default(now()) @map("generated_at") @db.Timestamptz
+  approvedAt          DateTime?        @map("approved_at") @db.Timestamptz
+  approvedByFounderId String?          @map("approved_by_founder_id") @db.Uuid
+  agentActionId       String?          @map("agent_action_id") @db.Uuid
+  providerMessageId   String?          @map("provider_message_id")
+  createdAt           DateTime         @default(now()) @map("created_at") @db.Timestamptz
+  updatedAt           DateTime         @updatedAt @map("updated_at") @db.Timestamptz
+
+  reply             Reply            @relation(fields: [replyId], references: [id], onDelete: Cascade)
+  project           Project          @relation(fields: [projectId], references: [id], onDelete: Cascade)
+  approvedByFounder Founder?         @relation("ReplyDraftApprovals", fields: [approvedByFounderId], references: [id], onDelete: SetNull)
+  agentAction       AgentAction?     @relation(fields: [agentActionId], references: [id], onDelete: SetNull)
+  emailSendLog      EmailSendLog?
+
+  @@index([replyId, generatedAt(sort: Desc)])
+  @@index([projectId, status, generatedAt(sort: Desc)])
+  @@map("reply_drafts")
 }
 
 // ---------------------------------------------------------------------------
@@ -968,12 +1027,13 @@ model AgentAction {
   costMicroUsd     BigInt?           @map("cost_micro_usd")
   createdAt        DateTime          @default(now()) @map("created_at") @db.Timestamptz
 
-  founder       Founder      @relation(fields: [founderId], references: [id], onDelete: Cascade)
-  project       Project?     @relation(fields: [projectId], references: [id], onDelete: SetNull)
-  session       ChatSession? @relation(fields: [sessionId], references: [id], onDelete: SetNull)
-  message       ChatMessage? @relation(fields: [messageId], references: [id], onDelete: SetNull)
-  apiKey        ApiKey?      @relation(fields: [apiKeyId], references: [id], onDelete: SetNull)
+  founder       Founder        @relation(fields: [founderId], references: [id], onDelete: Cascade)
+  project       Project?       @relation(fields: [projectId], references: [id], onDelete: SetNull)
+  session       ChatSession?   @relation(fields: [sessionId], references: [id], onDelete: SetNull)
+  message       ChatMessage?   @relation(fields: [messageId], references: [id], onDelete: SetNull)
+  apiKey        ApiKey?        @relation(fields: [apiKeyId], references: [id], onDelete: SetNull)
   templateEdits TemplateEdit[]
+  replyDrafts   ReplyDraft[]
 
   @@index([projectId, createdAt(sort: Desc)])
   @@index([founderId, createdAt(sort: Desc)])
