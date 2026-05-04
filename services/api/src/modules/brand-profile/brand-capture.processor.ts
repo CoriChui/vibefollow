@@ -8,9 +8,9 @@
  * Task 2's synchronous recapture endpoint calls BrandProfileService.capture() directly.
  */
 
-import { Logger } from '@nestjs/common';
-import { Processor, WorkerHost } from '@nestjs/bullmq';
-import { Job } from 'bullmq';
+import { Inject, Logger } from '@nestjs/common';
+import { Processor, WorkerHost, InjectQueue } from '@nestjs/bullmq';
+import { Job, Queue } from 'bullmq';
 import { QueueName } from '../../queues/queue-names.js';
 import { BrandProfileService } from './brand-profile.service.js';
 
@@ -27,7 +27,10 @@ export interface BrandCaptureJobPayload {
 export class BrandCaptureProcessor extends WorkerHost {
   private readonly logger = new Logger(BrandCaptureProcessor.name);
 
-  constructor(private readonly brandProfileService: BrandProfileService) {
+  constructor(
+    @Inject(BrandProfileService) private readonly brandProfileService: BrandProfileService,
+    @InjectQueue(QueueName.TemplatePregenerate) private readonly pregenerateQueue: Queue,
+  ) {
     super();
   }
 
@@ -36,8 +39,35 @@ export class BrandCaptureProcessor extends WorkerHost {
 
     this.logger.log({ projectId, url, triggeredBy }, 'brand-capture job started');
 
-    await this.brandProfileService.capture(projectId, url, { triggeredBy, founderId });
+    const brandProfile = await this.brandProfileService.capture(projectId, url, {
+      triggeredBy,
+      founderId,
+    });
 
     this.logger.log({ projectId }, 'brand-capture job completed');
+
+    // Enqueue Template-Pregenerate ONLY on first activation (capturedVersion === 1).
+    // Re-captures do not trigger template regeneration unless explicitly requested via
+    // the POST /api/projects/:projectId/templates/regenerate endpoint.
+    if (brandProfile.capturedVersion === 1) {
+      await this.pregenerateQueue.add(
+        'template-pregenerate',
+        {
+          projectId,
+          brandProfileId: brandProfile.id,
+          triggeredBy: 'first_activation',
+        },
+        {
+          attempts: 3,
+          backoff: { type: 'exponential', delay: 5000 },
+          removeOnComplete: 100,
+          removeOnFail: 100,
+        },
+      );
+      this.logger.log(
+        { projectId, brandProfileId: brandProfile.id },
+        'template-pregenerate enqueued',
+      );
+    }
   }
 }

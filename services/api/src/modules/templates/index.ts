@@ -11,3 +11,12 @@ export { tokensFromBrandProfile } from './vibe-translations.js';
 export type { DesignTokens } from './vibe-translations.js';
 export { SKELETON_SOURCES, VIBE_TO_SKELETONS } from './skeletons/skeleton-registry.js';
 export type { SkeletonName } from './skeletons/skeleton-registry.js';
+export { TemplateGeneratorService } from './template-generator.service.js';
+export { SlotFillerService } from './slot-filler.service.js';
+export type { Slots } from './slot-filler.service.js';
+export { TemplateBudgetExceeded } from './template-budget-exceeded.js';
+export {
+  TemplatePregenerateProcessor,
+  TEMPLATE_PREGENERATE_JOB_NAME,
+} from './template-pregenerate.processor.js';
+export type { TemplatePregenerateJobPayload } from './template-pregenerate.processor.js';
