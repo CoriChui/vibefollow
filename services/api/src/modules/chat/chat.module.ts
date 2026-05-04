@@ -21,10 +21,13 @@ import { TrackedUsersModule } from '../tracked-users/tracked-users.module.js';
 import { ChatOrchestrator } from './chat.orchestrator.js';
 import { ChatSessionService } from './chat.session.service.js';
 import { ChatToolRegistry } from './chat.tool-registry.js';
+import { ChatController } from './chat.controller.js';
+import { ChatBudgetService } from './chat.budget.service.js';
 
 @Module({
   imports: [PrismaModule, AiEngineModule, KnowledgeBaseModule, TrackedUsersModule],
-  providers: [ChatOrchestrator, ChatSessionService, ChatToolRegistry],
+  controllers: [ChatController],
+  providers: [ChatOrchestrator, ChatSessionService, ChatToolRegistry, ChatBudgetService],
   exports: [ChatOrchestrator, ChatSessionService],
 })
 export class ChatModule {}
