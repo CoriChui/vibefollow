@@ -9,6 +9,8 @@ import type Anthropic from '@anthropic-ai/sdk';
 import { ChatOrchestrator } from './chat.orchestrator.js';
 import { ChatSessionService } from './chat.session.service.js';
 import { ChatToolRegistry } from './chat.tool-registry.js';
+import { ChatModelRouterService } from './model-router/chat-model-router.service.js';
+import { CONFIRMATION_STORE } from './confirmation/confirmation.module.js';
 import { AnthropicProvider } from '../ai-engine/anthropic.provider.js';
 import { KnowledgeRagService } from '../knowledge-base/index.js';
 import { EmbeddingAdapter } from '../ai-engine/embedding.adapter.js';
@@ -63,9 +65,12 @@ function makeToolUseResponse(toolName: string, toolInput: unknown): Anthropic.Me
   } as unknown as Anthropic.Message;
 }
 
+const SONNET_MODEL_ID = 'claude-sonnet-4-7-20250929';
+
 function makeConfigServiceMock() {
   const env: Record<string, unknown> = {
     ANTHROPIC_CHAT_MODEL: MODEL_ID,
+    ANTHROPIC_CHAT_MODEL_SONNET: SONNET_MODEL_ID,
     CHAT_TOOL_HOP_LIMIT: 8,
     ANTHROPIC_API_KEY: 'test-key',
     OPENAI_API_KEY: 'test-openai-key',
@@ -73,7 +78,31 @@ function makeConfigServiceMock() {
     JWT_SECRET: 'test-secret-that-is-at-least-32-chars!!',
     ENCRYPTION_KEY: 'a'.repeat(64),
   };
-  return { get: jest.fn((key: string) => env[key]) };
+  return {
+    get: jest.fn((key: string) => env[key]),
+    getOrThrow: jest.fn((key: string) => {
+      const val = env[key];
+      if (val === undefined) throw new Error(`Missing env: ${key}`);
+      return val;
+    }),
+  };
+}
+
+function makeModelRouterMock() {
+  return {
+    resolveModel: jest.fn().mockReturnValue({ model: MODEL_ID, switched: false }),
+    isPromoted: jest.fn().mockReturnValue(false),
+    haikuModel: MODEL_ID,
+    sonnetModel: SONNET_MODEL_ID,
+  };
+}
+
+function makeConfirmationStoreMock() {
+  return {
+    create: jest.fn().mockResolvedValue('test-token.hmac'),
+    consume: jest.fn().mockResolvedValue(null),
+    revoke: jest.fn().mockResolvedValue(undefined),
+  };
 }
 
 function makeSessionServiceMock() {
@@ -150,6 +179,8 @@ describe('ChatOrchestrator', () => {
         { provide: ConfigService, useValue: makeConfigServiceMock() },
         { provide: ChatSessionService, useValue: sessionMock },
         { provide: ChatToolRegistry, useValue: makeToolRegistryMock() },
+        { provide: ChatModelRouterService, useValue: makeModelRouterMock() },
+        { provide: CONFIRMATION_STORE, useValue: makeConfirmationStoreMock() },
         { provide: AnthropicProvider, useValue: makeAnthropicProviderMock(createFn) },
         { provide: KnowledgeRagService, useValue: makeRagMock() },
         { provide: EmbeddingAdapter, useValue: makeEmbeddingAdapterMock() },
@@ -259,6 +290,255 @@ describe('ChatOrchestrator', () => {
 
       // Should stop at hop limit (8) + 1 initial call = at most 9 calls
       expect(alwaysToolUse.mock.calls.length).toBeLessThanOrEqual(10);
+    });
+  });
+
+  describe('confirmation flow', () => {
+    it('emits confirmation_required event for a tool with confirmationRequired: true', async () => {
+      // af_pause_project has confirmationRequired: true
+      const toolUseResponse = makeToolUseResponse('af_pause_project', { reason: 'test' });
+      const endTurnResponse = makeEndTurnResponse('Waiting for your confirmation.');
+
+      await buildModule(
+        jest.fn().mockResolvedValueOnce(toolUseResponse).mockResolvedValueOnce(endTurnResponse),
+      );
+
+      const emittedEvents: unknown[] = [];
+      await orchestrator.run({
+        ...BASE_INPUT,
+        emitEvent: (event) => emittedEvents.push(event),
+      });
+
+      const confirmationEvent = emittedEvents.find(
+        (e) => (e as { type: string }).type === 'confirmation_required',
+      );
+      expect(confirmationEvent).toBeDefined();
+      const typedEvent = confirmationEvent as {
+        type: string;
+        toolName: string;
+        token: string;
+        args: Record<string, unknown>;
+      };
+      expect(typedEvent.toolName).toBe('af_pause_project');
+      expect(typeof typedEvent.token).toBe('string');
+    });
+
+    it('does NOT emit confirmation_required for a read-only tool', async () => {
+      const toolUseResponse = makeToolUseResponse('af_list_users', { limit: 5 });
+      const endTurnResponse = makeEndTurnResponse('You have 0 users.');
+
+      await buildModule(
+        jest.fn().mockResolvedValueOnce(toolUseResponse).mockResolvedValueOnce(endTurnResponse),
+      );
+
+      const emittedEvents: unknown[] = [];
+      await orchestrator.run({
+        ...BASE_INPUT,
+        emitEvent: (event) => emittedEvents.push(event),
+      });
+
+      const confirmationEvent = emittedEvents.find(
+        (e) => (e as { type: string }).type === 'confirmation_required',
+      );
+      expect(confirmationEvent).toBeUndefined();
+    });
+
+    it('consumes token and executes tool when confirmationToken is present in args', async () => {
+      const pendingAction = {
+        toolName: 'af_pause_project',
+        args: { reason: 'test' },
+        founderId: 'founder-1',
+        projectId: 'proj-1',
+        createdAt: new Date(),
+        expiresAt: new Date(Date.now() + 60_000),
+      };
+
+      // First call: tool_use with confirmationToken already present (simulating second invocation)
+      const toolUseResponse = makeToolUseResponse('af_pause_project', {
+        reason: 'test',
+        confirmationToken: 'valid-token.hmac',
+      });
+      const endTurnResponse = makeEndTurnResponse('Project paused.');
+
+      const consumeMock = jest.fn().mockResolvedValue(pendingAction);
+      const registryExecuteMock = jest
+        .fn()
+        .mockResolvedValue({ projectId: 'proj-1', status: 'paused_manual' });
+
+      const module: TestingModule = await Test.createTestingModule({
+        providers: [
+          ChatOrchestrator,
+          { provide: ConfigService, useValue: makeConfigServiceMock() },
+          { provide: ChatSessionService, useValue: makeSessionServiceMock() },
+          {
+            provide: ChatToolRegistry,
+            useValue: { execute: registryExecuteMock, onModuleInit: jest.fn() },
+          },
+          { provide: ChatModelRouterService, useValue: makeModelRouterMock() },
+          {
+            provide: CONFIRMATION_STORE,
+            useValue: {
+              create: jest.fn().mockResolvedValue('token.hmac'),
+              consume: consumeMock,
+              revoke: jest.fn(),
+            },
+          },
+          {
+            provide: AnthropicProvider,
+            useValue: makeAnthropicProviderMock(
+              jest
+                .fn()
+                .mockResolvedValueOnce(toolUseResponse)
+                .mockResolvedValueOnce(endTurnResponse),
+            ),
+          },
+          { provide: KnowledgeRagService, useValue: makeRagMock() },
+          { provide: EmbeddingAdapter, useValue: makeEmbeddingAdapterMock() },
+          { provide: TrackedUsersService, useValue: makeTrackedUsersServiceMock() },
+          { provide: PrismaService, useValue: makePrismaServiceMock() },
+        ],
+      }).compile();
+
+      const orch = module.get<ChatOrchestrator>(ChatOrchestrator);
+      await orch.run(BASE_INPUT);
+
+      expect(consumeMock).toHaveBeenCalledWith('valid-token.hmac');
+      expect(registryExecuteMock).toHaveBeenCalledWith(
+        'af_pause_project',
+        { reason: 'test' },
+        expect.objectContaining({ idempotencyKey: 'valid-token.hmac' }),
+      );
+    });
+
+    it('returns invalid_token error when consume returns null', async () => {
+      const toolUseResponse = makeToolUseResponse('af_pause_project', {
+        reason: 'test',
+        confirmationToken: 'expired-token.hmac',
+      });
+      const endTurnResponse = makeEndTurnResponse('I could not execute the action.');
+
+      const consumeMock = jest.fn().mockResolvedValue(null); // expired
+
+      const module: TestingModule = await Test.createTestingModule({
+        providers: [
+          ChatOrchestrator,
+          { provide: ConfigService, useValue: makeConfigServiceMock() },
+          { provide: ChatSessionService, useValue: makeSessionServiceMock() },
+          { provide: ChatToolRegistry, useValue: makeToolRegistryMock() },
+          { provide: ChatModelRouterService, useValue: makeModelRouterMock() },
+          {
+            provide: CONFIRMATION_STORE,
+            useValue: {
+              create: jest.fn(),
+              consume: consumeMock,
+              revoke: jest.fn(),
+            },
+          },
+          {
+            provide: AnthropicProvider,
+            useValue: makeAnthropicProviderMock(
+              jest
+                .fn()
+                .mockResolvedValueOnce(toolUseResponse)
+                .mockResolvedValueOnce(endTurnResponse),
+            ),
+          },
+          { provide: KnowledgeRagService, useValue: makeRagMock() },
+          { provide: EmbeddingAdapter, useValue: makeEmbeddingAdapterMock() },
+          { provide: TrackedUsersService, useValue: makeTrackedUsersServiceMock() },
+          { provide: PrismaService, useValue: makePrismaServiceMock() },
+        ],
+      }).compile();
+
+      const orch = module.get<ChatOrchestrator>(ChatOrchestrator);
+      // Should not throw — the orchestrator handles the null gracefully
+      await expect(orch.run(BASE_INPUT)).resolves.toBeDefined();
+      expect(consumeMock).toHaveBeenCalledWith('expired-token.hmac');
+    });
+  });
+
+  describe('model routing', () => {
+    it('emits model_switched event when router returns switched: true', async () => {
+      // Override: make the model router report a switch
+      const switchingRouter = {
+        resolveModel: jest.fn().mockReturnValue({
+          model: SONNET_MODEL_ID,
+          switched: true,
+          from: MODEL_ID,
+        }),
+        isPromoted: jest.fn().mockReturnValue(true),
+        haikuModel: MODEL_ID,
+        sonnetModel: SONNET_MODEL_ID,
+      };
+
+      const module: TestingModule = await Test.createTestingModule({
+        providers: [
+          ChatOrchestrator,
+          { provide: ConfigService, useValue: makeConfigServiceMock() },
+          { provide: ChatSessionService, useValue: makeSessionServiceMock() },
+          { provide: ChatToolRegistry, useValue: makeToolRegistryMock() },
+          { provide: ChatModelRouterService, useValue: switchingRouter },
+          { provide: CONFIRMATION_STORE, useValue: makeConfirmationStoreMock() },
+          {
+            provide: AnthropicProvider,
+            useValue: makeAnthropicProviderMock(jest.fn().mockResolvedValue(makeEndTurnResponse())),
+          },
+          { provide: KnowledgeRagService, useValue: makeRagMock() },
+          { provide: EmbeddingAdapter, useValue: makeEmbeddingAdapterMock() },
+          { provide: TrackedUsersService, useValue: makeTrackedUsersServiceMock() },
+          { provide: PrismaService, useValue: makePrismaServiceMock() },
+        ],
+      }).compile();
+
+      const orch = module.get<ChatOrchestrator>(ChatOrchestrator);
+
+      const emittedEvents: unknown[] = [];
+      await orch.run({ ...BASE_INPUT, emitEvent: (e) => emittedEvents.push(e) });
+
+      const switchedEvent = emittedEvents.find(
+        (e) => (e as { type: string }).type === 'model_switched',
+      );
+      expect(switchedEvent).toBeDefined();
+      const typedEvent = switchedEvent as { from: string; to: string };
+      expect(typedEvent.from).toBe(MODEL_ID);
+      expect(typedEvent.to).toBe(SONNET_MODEL_ID);
+    });
+
+    it('uses the model resolved by ChatModelRouterService in the Anthropic API call', async () => {
+      const switchingRouter = {
+        resolveModel: jest.fn().mockReturnValue({
+          model: SONNET_MODEL_ID,
+          switched: true,
+          from: MODEL_ID,
+        }),
+        isPromoted: jest.fn(),
+        haikuModel: MODEL_ID,
+        sonnetModel: SONNET_MODEL_ID,
+      };
+
+      const apiCreateFn = jest.fn().mockResolvedValue(makeEndTurnResponse());
+
+      const module: TestingModule = await Test.createTestingModule({
+        providers: [
+          ChatOrchestrator,
+          { provide: ConfigService, useValue: makeConfigServiceMock() },
+          { provide: ChatSessionService, useValue: makeSessionServiceMock() },
+          { provide: ChatToolRegistry, useValue: makeToolRegistryMock() },
+          { provide: ChatModelRouterService, useValue: switchingRouter },
+          { provide: CONFIRMATION_STORE, useValue: makeConfirmationStoreMock() },
+          { provide: AnthropicProvider, useValue: makeAnthropicProviderMock(apiCreateFn) },
+          { provide: KnowledgeRagService, useValue: makeRagMock() },
+          { provide: EmbeddingAdapter, useValue: makeEmbeddingAdapterMock() },
+          { provide: TrackedUsersService, useValue: makeTrackedUsersServiceMock() },
+          { provide: PrismaService, useValue: makePrismaServiceMock() },
+        ],
+      }).compile();
+
+      const orch = module.get<ChatOrchestrator>(ChatOrchestrator);
+      await orch.run(BASE_INPUT);
+
+      const [callArgs] = apiCreateFn.mock.calls[0] as [Anthropic.MessageCreateParamsNonStreaming];
+      expect(callArgs.model).toBe(SONNET_MODEL_ID);
     });
   });
 });

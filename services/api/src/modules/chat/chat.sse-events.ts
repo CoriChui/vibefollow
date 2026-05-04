@@ -35,12 +35,13 @@ export type ChatSseEvent =
       cacheWriteTokens?: number;
       costMicroUsd: number;
     }
-  // Reserved: emitted in feature 05 (confirmation flow)
+  // Emitted in feature 05 (confirmation flow)
   | {
       type: 'confirmation_required';
       toolUseId: string;
       toolName: string;
       args: Record<string, unknown>;
+      token: string;
     }
   | { type: 'error'; code: string; message: string }
   | { type: 'done' }

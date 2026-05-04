@@ -8,6 +8,12 @@ import type { TrackedUsersService } from '../tracked-users/tracked-users.service
 import type { KnowledgeRagService } from '../knowledge-base/index.js';
 import type { EmbeddingAdapter } from '../ai-engine/embedding.adapter.js';
 import type { PrismaService } from '../../database/prisma.service.js';
+import type { DraftActionsService } from '../drafts/drafts.service.js';
+import type { SettingsService } from '../settings/settings.service.js';
+import type { ApiKeyService } from '../api-keys/api-key.service.js';
+import type { ProjectsService } from '../projects/projects.service.js';
+import type { AgentActionWriter } from './agent-action-writer.service.js';
+import type { ChatSseEvent } from './chat.sse-events.js';
 
 /**
  * Context passed to every in-process tool handler.
@@ -18,6 +24,12 @@ export interface ChatToolServices {
   rag: KnowledgeRagService;
   embedding: EmbeddingAdapter;
   prisma: PrismaService;
+  /** Write-tool services (present when write tools are registered). */
+  drafts?: DraftActionsService;
+  settings?: SettingsService;
+  apiKeys?: ApiKeyService;
+  projects?: ProjectsService;
+  agentActionWriter?: AgentActionWriter;
 }
 
 /**
@@ -29,6 +41,8 @@ export interface ChatOrchestratorInput {
   founderId: string;
   userMessage: string;
   pageContext?: string;
+  /** Optional event emitter for streaming SSE events mid-run (e.g. confirmation_required, model_switched). */
+  emitEvent?: (event: ChatSseEvent) => void;
 }
 
 /**

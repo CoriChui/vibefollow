@@ -9,12 +9,27 @@
  *   1: project KB excerpt        { type:'text', cache_control:{type:'ephemeral'} }
  *   2: TOOL_CATALOG_VERSION_MARKER { type:'text' }
  *   3: dynamicSessionContext     { type:'text' } — page context + summary
+ *
+ * Confirmation flow (feature 05):
+ *   When the LLM calls a tool with confirmationRequired: true:
+ *   1. A ConfirmationToken is created via RedisConfirmationStore.create()
+ *   2. A `confirmation_required` SSE event is emitted with the token
+ *   3. A `tool_result` "pending" block is returned to the LLM, and the loop continues
+ *   4. On the next user turn that includes the token in args (`confirmationToken` field),
+ *      the orchestrator calls ConfirmationStore.consume(token) and invokes the real handler
+ *
+ * Model routing:
+ *   - Default model: Haiku (fast, cheap)
+ *   - Promoted model: Sonnet (used when write tools are detected in the conversation)
+ *   - ChatModelRouterService is consulted at the start of every turn
+ *   - A `model_switched` SSE event is emitted when the model changes
  */
 
-import { Injectable, Logger } from '@nestjs/common';
+import { Injectable, Inject, Logger } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import type Anthropic from '@anthropic-ai/sdk';
 import type { Env } from '@ai-revenue-manager/shared';
+import type { ConfirmationStore, PendingAction } from '@ai-revenue-manager/mcp-tools';
 import { AnthropicProvider } from '../ai-engine/anthropic.provider.js';
 import { KnowledgeRagService } from '../knowledge-base/index.js';
 import { EmbeddingAdapter } from '../ai-engine/embedding.adapter.js';
@@ -22,8 +37,10 @@ import { TrackedUsersService } from '../tracked-users/tracked-users.service.js';
 import { PrismaService } from '../../database/prisma.service.js';
 import { ChatSessionService } from './chat.session.service.js';
 import { ChatToolRegistry } from './chat.tool-registry.js';
+import { ChatModelRouterService } from './model-router/chat-model-router.service.js';
+import { CONFIRMATION_STORE } from './confirmation/confirmation.module.js';
 import { CHAT_SYSTEM_PROMPT } from './system-prompt.js';
-import { ANTHROPIC_TOOL_PARAMS } from './tool-definitions.js';
+import { ANTHROPIC_TOOL_PARAMS, TOOL_DEFINITIONS } from './tool-definitions.js';
 import { CostTracker } from './cost-tracker.js';
 import type {
   ChatOrchestratorInput,
@@ -35,6 +52,9 @@ import type {
 const TOOL_CATALOG_VERSION_MARKER = 'TOOLS@v1';
 const MAX_TOKENS = 4096;
 
+/** Field name in LLM args carrying the confirmation token on a retry call. */
+const CONFIRMATION_TOKEN_FIELD = 'confirmationToken';
+
 @Injectable()
 export class ChatOrchestrator {
   private readonly logger = new Logger(ChatOrchestrator.name);
@@ -44,6 +64,8 @@ export class ChatOrchestrator {
     private readonly anthropicProvider: AnthropicProvider,
     private readonly sessionService: ChatSessionService,
     private readonly toolRegistry: ChatToolRegistry,
+    private readonly modelRouter: ChatModelRouterService,
+    @Inject(CONFIRMATION_STORE) private readonly confirmationStore: ConfirmationStore,
     private readonly rag: KnowledgeRagService,
     private readonly embedding: EmbeddingAdapter,
     private readonly trackedUsers: TrackedUsersService,
@@ -52,8 +74,7 @@ export class ChatOrchestrator {
   ) {}
 
   async run(input: ChatOrchestratorInput): Promise<ChatOrchestratorResult> {
-    const { sessionId, projectId, founderId, userMessage, pageContext } = input;
-    const model = this.config.get('ANTHROPIC_CHAT_MODEL', { infer: true });
+    const { sessionId, projectId, founderId, userMessage, pageContext, emitEvent } = input;
     const hopLimit = this.config.get('CHAT_TOOL_HOP_LIMIT', { infer: true });
 
     // 1. Load session window
@@ -112,11 +133,30 @@ export class ChatOrchestrator {
     let hops = 0;
     let finalMessages: Anthropic.Messages.MessageParam[] = [];
 
+    // Track the active model for this run (starts at Haiku by default)
+    let currentModel = this.modelRouter.haikuModel;
+
     while (hops <= hopLimit) {
+      // ── Model routing: detect if write tools are needed for this turn ──
+      const willInvokeWriteTools = this.detectWriteToolNeed(allMessages);
+      const resolution = this.modelRouter.resolveModel({
+        willInvokeWriteTools,
+        currentModel,
+      });
+
+      if (resolution.switched && emitEvent) {
+        emitEvent({
+          type: 'model_switched',
+          from: resolution.from ?? currentModel,
+          to: resolution.model,
+        });
+      }
+      currentModel = resolution.model;
+
       let response: Anthropic.Message;
       try {
         response = await client.messages.create({
-          model,
+          model: currentModel,
           max_tokens: MAX_TOKENS,
           system,
           tools: ANTHROPIC_TOOL_PARAMS as Anthropic.Messages.Tool[],
@@ -155,28 +195,125 @@ export class ChatOrchestrator {
         for (const block of response.content) {
           if (block.type !== 'tool_use') continue;
 
-          let toolResult: unknown;
-          let isError = false;
+          const toolName = block.name;
+          const toolArgs = block.input as Record<string, unknown>;
+          const toolUseId = block.id;
 
-          try {
-            toolResult = await this.toolRegistry.execute(block.name, block.input, {
-              projectId,
-              founderId,
-              executorKind: 'in-process',
-              services: toolServices,
+          // Look up the tool definition to check confirmationRequired
+          const toolDef = TOOL_DEFINITIONS.find((t) => t.name === toolName);
+
+          if (toolDef?.confirmationRequired) {
+            const suppliedToken = toolArgs[CONFIRMATION_TOKEN_FIELD];
+
+            if (suppliedToken && typeof suppliedToken === 'string') {
+              // Second call: token present — attempt to consume it
+              const pendingAction = await this.confirmationStore.consume(suppliedToken);
+
+              if (!pendingAction) {
+                // Token invalid, expired, or already consumed
+                this.logger.warn(
+                  { tool: toolName, toolUseId },
+                  'Confirmation token invalid or expired',
+                );
+                toolResultBlocks.push({
+                  type: 'tool_result',
+                  tool_use_id: toolUseId,
+                  content: JSON.stringify({
+                    ok: false,
+                    code: 'invalid_token',
+                    message: 'Confirmation token is invalid or expired.',
+                  }),
+                  is_error: true,
+                });
+              } else {
+                // Token valid — invoke the tool handler with original args + idempotency key
+                const originalArgs = { ...pendingAction.args };
+                let toolResult: unknown;
+                let isError = false;
+
+                try {
+                  toolResult = await this.toolRegistry.execute(toolName, originalArgs, {
+                    projectId,
+                    founderId,
+                    executorKind: 'in-process',
+                    services: toolServices,
+                    idempotencyKey: suppliedToken,
+                  });
+                } catch (err) {
+                  this.logger.warn(
+                    { tool: toolName, error: String(err) },
+                    'Tool execution failed after confirmation',
+                  );
+                  toolResult = { error: String(err) };
+                  isError = true;
+                }
+
+                toolResultBlocks.push({
+                  type: 'tool_result',
+                  tool_use_id: toolUseId,
+                  content: JSON.stringify(toolResult),
+                  is_error: isError,
+                });
+              }
+            } else {
+              // First call: no token — create pending action and emit SSE
+              const pendingAction: PendingAction = {
+                toolName,
+                args: toolArgs,
+                founderId,
+                projectId,
+                createdAt: new Date(),
+                expiresAt: new Date(Date.now() + 60_000),
+              };
+
+              const token = await this.confirmationStore.create(pendingAction);
+
+              if (emitEvent) {
+                emitEvent({
+                  type: 'confirmation_required',
+                  toolUseId,
+                  toolName,
+                  args: toolArgs,
+                  token,
+                });
+              }
+
+              // Return a "pending" tool result so the LLM can continue the conversation
+              toolResultBlocks.push({
+                type: 'tool_result',
+                tool_use_id: toolUseId,
+                content:
+                  `Confirmation required. The action has been queued with token. ` +
+                  `POST /api/chat/sessions/:id/confirmations with the token, then resend your message ` +
+                  `including the confirmationToken field to execute this action.`,
+                is_error: false,
+              });
+            }
+          } else {
+            // No confirmation required — invoke directly
+            let toolResult: unknown;
+            let isError = false;
+
+            try {
+              toolResult = await this.toolRegistry.execute(toolName, toolArgs, {
+                projectId,
+                founderId,
+                executorKind: 'in-process',
+                services: toolServices,
+              });
+            } catch (err) {
+              this.logger.warn({ tool: toolName, error: String(err) }, 'Tool execution failed');
+              toolResult = { error: String(err) };
+              isError = true;
+            }
+
+            toolResultBlocks.push({
+              type: 'tool_result',
+              tool_use_id: toolUseId,
+              content: JSON.stringify(toolResult),
+              is_error: isError,
             });
-          } catch (err) {
-            this.logger.warn({ tool: block.name, error: String(err) }, 'Tool execution failed');
-            toolResult = { error: String(err) };
-            isError = true;
           }
-
-          toolResultBlocks.push({
-            type: 'tool_result',
-            tool_use_id: block.id,
-            content: JSON.stringify(toolResult),
-            is_error: isError,
-          });
         }
 
         // Append tool results
@@ -217,6 +354,35 @@ export class ChatOrchestrator {
       messages: finalMessages,
       usage: aggregatedUsage,
     };
+  }
+
+  /**
+   * Detect if the current message history contains any write tool invocations
+   * (i.e. tool_use blocks whose tool has confirmationRequired: true or destructive: true).
+   * Used to decide whether to promote to Sonnet for the next turn.
+   */
+  private detectWriteToolNeed(messages: Anthropic.Messages.MessageParam[]): boolean {
+    const writeToolNames = new Set(
+      TOOL_DEFINITIONS.filter((t) => t.destructive || t.confirmationRequired).map((t) => t.name),
+    );
+
+    for (const msg of messages) {
+      if (msg.role !== 'assistant') continue;
+      const content = msg.content;
+      if (!Array.isArray(content)) continue;
+      for (const block of content) {
+        const typedBlock = block as { type: string; name?: string };
+        if (
+          typedBlock.type === 'tool_use' &&
+          typedBlock.name &&
+          writeToolNames.has(typedBlock.name)
+        ) {
+          return true;
+        }
+      }
+    }
+
+    return false;
   }
 
   /**

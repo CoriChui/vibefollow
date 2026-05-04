@@ -18,6 +18,7 @@ import { ApiKeysModule } from '../api-keys/api-keys.module.js';
 import { AiEngineModule } from '../ai-engine/index.js';
 import { KnowledgeBaseModule } from '../knowledge-base/index.js';
 import { TrackedUsersModule } from '../tracked-users/tracked-users.module.js';
+import { ConfirmationModule } from '../chat/confirmation/confirmation.module.js';
 import { McpKeyAuthGuard } from './mcp-key-auth.guard.js';
 import { McpLoopbackService } from './mcp-loopback.service.js';
 import { McpLoopbackController } from './mcp-loopback.controller.js';
@@ -26,7 +27,14 @@ import { McpRateLimitService } from './mcp-rate-limit.service.js';
 import { McpRateLimitGuard } from './mcp-rate-limit.guard.js';
 
 @Module({
-  imports: [PrismaModule, ApiKeysModule, AiEngineModule, KnowledgeBaseModule, TrackedUsersModule],
+  imports: [
+    PrismaModule,
+    ApiKeysModule,
+    AiEngineModule,
+    KnowledgeBaseModule,
+    TrackedUsersModule,
+    ConfirmationModule,
+  ],
   controllers: [McpLoopbackController],
   providers: [
     McpKeyAuthGuard,

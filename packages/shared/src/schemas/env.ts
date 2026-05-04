@@ -125,7 +125,11 @@ const baseSchema = z.object({
 
   // Chat — in-app AI assistant
   ANTHROPIC_CHAT_MODEL: z.string().default('claude-haiku-4-5-20251022'),
+  ANTHROPIC_CHAT_MODEL_SONNET: z.string().default('claude-sonnet-4-7-20250929'),
   CHAT_TOOL_HOP_LIMIT: z.coerce.number().int().positive().default(8),
+
+  // Confirmation store — HMAC secret for single-use write-tool confirmation tokens
+  CONFIRMATION_HMAC_SECRET: z.string().min(32, 'must be at least 32 chars'),
 
   // MCP loopback rate limiting
   MCP_RATE_LIMIT_TOOL_PER_MIN: z.coerce.number().int().positive().default(60),

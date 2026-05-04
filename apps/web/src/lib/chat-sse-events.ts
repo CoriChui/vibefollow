@@ -29,6 +29,7 @@ export type ChatSseEvent =
       toolUseId: string;
       toolName: string;
       args: Record<string, unknown>;
+      token: string;
     }
   | { type: 'error'; code: string; message: string }
   | { type: 'done' }

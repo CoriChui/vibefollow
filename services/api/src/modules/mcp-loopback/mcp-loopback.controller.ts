@@ -52,6 +52,7 @@ export class McpLoopbackController {
       scopes: req.scopes,
       ipAddress: req.ipAddress,
       idempotencyKey: body.idempotencyKey,
+      confirmationToken: body.confirmationToken,
     });
     return { data: result };
   }

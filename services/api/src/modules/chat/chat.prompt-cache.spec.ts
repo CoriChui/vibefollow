@@ -18,6 +18,8 @@ import type Anthropic from '@anthropic-ai/sdk';
 import { ChatOrchestrator } from './chat.orchestrator.js';
 import { ChatSessionService } from './chat.session.service.js';
 import { ChatToolRegistry } from './chat.tool-registry.js';
+import { ChatModelRouterService } from './model-router/chat-model-router.service.js';
+import { CONFIRMATION_STORE } from './confirmation/confirmation.module.js';
 import { AnthropicProvider } from '../ai-engine/anthropic.provider.js';
 import { KnowledgeRagService } from '../knowledge-base/index.js';
 import { EmbeddingAdapter } from '../ai-engine/embedding.adapter.js';
@@ -33,9 +35,12 @@ const PROJECT_KB_EXCERPT = 'Product overview: AI Revenue Manager helps SaaS foun
 
 // ── Mock factories ─────────────────────────────────────────────────────────────
 
+const SONNET_MODEL_ID = 'claude-sonnet-4-7-20250929';
+
 function makeConfigServiceMock() {
   const env: Record<string, unknown> = {
     ANTHROPIC_CHAT_MODEL: MODEL_ID,
+    ANTHROPIC_CHAT_MODEL_SONNET: SONNET_MODEL_ID,
     CHAT_TOOL_HOP_LIMIT: 8,
     ANTHROPIC_API_KEY: 'sk-ant-test',
     OPENAI_API_KEY: 'sk-openai-test',
@@ -43,7 +48,31 @@ function makeConfigServiceMock() {
     JWT_SECRET: 'a'.repeat(40),
     ENCRYPTION_KEY: 'a'.repeat(64),
   };
-  return { get: jest.fn((key: string) => env[key]) };
+  return {
+    get: jest.fn((key: string) => env[key]),
+    getOrThrow: jest.fn((key: string) => {
+      const val = env[key];
+      if (val === undefined) throw new Error(`Missing env: ${key}`);
+      return val;
+    }),
+  };
+}
+
+function makeModelRouterMock() {
+  return {
+    resolveModel: jest.fn().mockReturnValue({ model: MODEL_ID, switched: false }),
+    isPromoted: jest.fn().mockReturnValue(false),
+    haikuModel: MODEL_ID,
+    sonnetModel: SONNET_MODEL_ID,
+  };
+}
+
+function makeConfirmationStoreMock() {
+  return {
+    create: jest.fn().mockResolvedValue('test-token.hmac'),
+    consume: jest.fn().mockResolvedValue(null),
+    revoke: jest.fn().mockResolvedValue(undefined),
+  };
 }
 
 function makeSessionServiceMock(kbExcerpt = PROJECT_KB_EXCERPT) {
@@ -113,6 +142,8 @@ async function buildOrchestrator(
       { provide: ConfigService, useValue: makeConfigServiceMock() },
       { provide: ChatSessionService, useValue: sessionMock ?? makeSessionServiceMock() },
       { provide: ChatToolRegistry, useValue: makeToolRegistryMock() },
+      { provide: ChatModelRouterService, useValue: makeModelRouterMock() },
+      { provide: CONFIRMATION_STORE, useValue: makeConfirmationStoreMock() },
       {
         provide: AnthropicProvider,
         useValue: {
