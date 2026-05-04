@@ -30,6 +30,8 @@ import { ReplyHandlingModule } from './modules/reply-handling/reply-handling.mod
 import { MeteringModule } from './modules/metering/metering.module.js';
 import { SettingsModule } from './modules/settings/settings.module.js';
 import { ChatModule } from './modules/chat/index.js';
+import { McpLoopbackModule } from './modules/mcp-loopback/mcp-loopback.module.js';
+import { AgentActionsModule } from './modules/agent-actions/agent-actions.module.js';
 
 @Module({
   imports: [
@@ -61,6 +63,8 @@ import { ChatModule } from './modules/chat/index.js';
     MeteringModule,
     SettingsModule,
     ChatModule,
+    McpLoopbackModule,
+    AgentActionsModule,
   ],
   providers: [
     EnvelopeInterceptor,

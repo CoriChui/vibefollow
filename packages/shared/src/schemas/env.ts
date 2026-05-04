@@ -126,6 +126,10 @@ const baseSchema = z.object({
   // Chat — in-app AI assistant
   ANTHROPIC_CHAT_MODEL: z.string().default('claude-haiku-4-5-20251022'),
   CHAT_TOOL_HOP_LIMIT: z.coerce.number().int().positive().default(8),
+
+  // MCP loopback rate limiting
+  MCP_RATE_LIMIT_TOOL_PER_MIN: z.coerce.number().int().positive().default(60),
+  MCP_RATE_LIMIT_KEY_PER_HOUR: z.coerce.number().int().positive().default(600),
 });
 
 const envSchema = baseSchema.superRefine((val, ctx) => {

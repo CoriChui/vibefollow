@@ -63,6 +63,13 @@ vi.mock('@/lib/kb-upload-client', () => ({
   commitExtraction: vi.fn(),
 }));
 
+vi.mock('@/lib/api', () => ({
+  listMcpKeys: vi.fn().mockResolvedValue({ keys: [] }),
+  issueMcpKey: vi.fn(),
+  revokeMcpKey: vi.fn(),
+  listAgentActions: vi.fn().mockResolvedValue({ actions: [] }),
+}));
+
 const settingsClientMock = await import('@/lib/settings-client');
 const emailDomainClientMock = await import('@/lib/email-domain-client');
 const kbUploadClientMock = await import('@/lib/kb-upload-client');
@@ -293,6 +300,51 @@ describe('Settings route', () => {
 
       await waitFor(() => {
         expect(screen.getByRole('alert')).toHaveTextContent(/Validation failed/);
+      });
+    });
+  });
+
+  describe('MCP keys section', () => {
+    it('renders MCP keys section heading', async () => {
+      vi.mocked(settingsClientMock.getSettings).mockResolvedValue(makeSettings());
+
+      render(
+        <MemoryRouter>
+          <Settings />
+        </MemoryRouter>,
+      );
+
+      await waitFor(() => {
+        expect(screen.getByText('MCP keys (Claude Desktop)')).toBeInTheDocument();
+      });
+    });
+
+    it('renders Claude activity timeline heading', async () => {
+      vi.mocked(settingsClientMock.getSettings).mockResolvedValue(makeSettings());
+
+      render(
+        <MemoryRouter>
+          <Settings />
+        </MemoryRouter>,
+      );
+
+      await waitFor(() => {
+        expect(screen.getByText('Claude activity timeline')).toBeInTheDocument();
+      });
+    });
+
+    it('renders both new sections inside their anchor elements', async () => {
+      vi.mocked(settingsClientMock.getSettings).mockResolvedValue(makeSettings());
+
+      render(
+        <MemoryRouter>
+          <Settings />
+        </MemoryRouter>,
+      );
+
+      await waitFor(() => {
+        expect(document.getElementById('mcp-keys')).toBeInTheDocument();
+        expect(document.getElementById('claude-activity')).toBeInTheDocument();
       });
     });
   });

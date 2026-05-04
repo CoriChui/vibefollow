@@ -59,6 +59,13 @@ enum ApiKeyStatus {
   @@map("api_key_status")
 }
 
+enum ApiKeyType {
+  ingest
+  mcp
+
+  @@map("api_key_type")
+}
+
 enum LifecycleStage {
   signed_up
   onboarding
@@ -135,19 +142,23 @@ model Project {
 }
 
 model ApiKey {
-  id        String       @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
-  projectId String       @map("project_id") @db.Uuid
-  name      String
-  keyHash   String       @unique @map("key_hash")
-  last4     String       @map("last_4")
-  status    ApiKeyStatus @default(active)
-  createdAt DateTime     @default(now()) @map("created_at") @db.Timestamptz
-  revokedAt DateTime?    @map("revoked_at") @db.Timestamptz
+  id         String       @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  projectId  String       @map("project_id") @db.Uuid
+  name       String
+  keyHash    String       @unique @map("key_hash")
+  last4      String       @map("last_4")
+  status     ApiKeyStatus @default(active)
+  keyType    ApiKeyType   @default(ingest) @map("key_type")
+  scopes     String[]     @default([]) @map("scopes")
+  lastUsedAt DateTime?    @map("last_used_at") @db.Timestamptz
+  createdAt  DateTime     @default(now()) @map("created_at") @db.Timestamptz
+  revokedAt  DateTime?    @map("revoked_at") @db.Timestamptz
 
   project      Project       @relation(fields: [projectId], references: [id], onDelete: Cascade)
   agentActions AgentAction[]
 
   @@index([projectId])
+  @@index([projectId, keyType])
   @@map("api_keys")
 }
 

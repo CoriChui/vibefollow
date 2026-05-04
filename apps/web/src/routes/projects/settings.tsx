@@ -29,6 +29,8 @@ import { SectionHead } from '@/components/ui/section-head';
 import { DocumentUpload } from '@/components/knowledge-base/document-upload';
 import { ExtractionReview } from '@/components/knowledge-base/extraction-review';
 import type { ExtractionResult, CommitResult } from '@/lib/kb-upload-client';
+import { McpKeysSection } from '@/components/mcp-keys-section';
+import { ClaudeActivityTimeline } from '@/components/claude-activity-timeline';
 
 // Mirror of EVENT_NAME_REGEX in services/api
 const EVENT_NAME_REGEX = /^[a-z][a-z0-9_]{1,79}$/;
@@ -790,6 +792,20 @@ export function Settings() {
 
         {/* Knowledge base */}
         {projectId && <KnowledgeBaseSection projectId={projectId} />}
+
+        {/* MCP keys */}
+        {projectId && (
+          <section id="mcp-keys">
+            <McpKeysSection projectId={projectId} />
+          </section>
+        )}
+
+        {/* Claude activity timeline */}
+        {projectId && (
+          <section id="claude-activity">
+            <ClaudeActivityTimeline projectId={projectId} />
+          </section>
+        )}
 
         {/* Settings form */}
         <form
