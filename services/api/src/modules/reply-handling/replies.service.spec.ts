@@ -127,7 +127,10 @@ describe('RepliesService', () => {
 
   describe('listForProject', () => {
     it('returns correct pagination shape', async () => {
-      const replies = [makeReply(REPLY_ID_1), makeReply(REPLY_ID_2)];
+      const replies = [
+        makeReply(REPLY_ID_1, { replyDrafts: [] }),
+        makeReply(REPLY_ID_2, { replyDrafts: [] }),
+      ];
       mockPrisma.reply.findMany.mockResolvedValue(replies);
       mockPrisma.reply.count.mockResolvedValue(2);
 
@@ -164,7 +167,7 @@ describe('RepliesService', () => {
     });
 
     it('applies tone filter when provided', async () => {
-      const positiveReply = makeReply(REPLY_ID_1, { tone: ReplyTone.positive });
+      const positiveReply = makeReply(REPLY_ID_1, { tone: ReplyTone.positive, replyDrafts: [] });
       mockPrisma.reply.findMany.mockResolvedValue([positiveReply]);
       mockPrisma.reply.count.mockResolvedValue(1);
 
@@ -194,8 +197,14 @@ describe('RepliesService', () => {
     });
 
     it('returns replies ordered newest-first when mock data has timestamps', async () => {
-      const older = makeReply(REPLY_ID_1, { receivedAt: new Date('2025-01-01T08:00:00Z') });
-      const newer = makeReply(REPLY_ID_2, { receivedAt: new Date('2025-01-02T08:00:00Z') });
+      const older = makeReply(REPLY_ID_1, {
+        receivedAt: new Date('2025-01-01T08:00:00Z'),
+        replyDrafts: [],
+      });
+      const newer = makeReply(REPLY_ID_2, {
+        receivedAt: new Date('2025-01-02T08:00:00Z'),
+        replyDrafts: [],
+      });
       // Mock returns them in the order that findMany was called — simulating DB ordering.
       mockPrisma.reply.findMany.mockResolvedValue([newer, older]);
       mockPrisma.reply.count.mockResolvedValue(2);
@@ -217,14 +226,15 @@ describe('RepliesService', () => {
 
   describe('getOne', () => {
     it('returns reply + draft excerpt when draftId is present', async () => {
-      const reply = makeReply(REPLY_ID_1, { draftId: DRAFT_ID });
+      const reply = makeReply(REPLY_ID_1, { draftId: DRAFT_ID, replyDrafts: [] });
       const draft = makeDraft();
       mockPrisma.reply.findFirst.mockResolvedValue(reply);
       mockPrisma.draft.findUnique.mockResolvedValue(draft);
 
       const result = await service.getOne(FOUNDER_ID, PROJECT_ID, REPLY_ID_1);
 
-      expect(result.reply).toEqual(reply);
+      const { replyDrafts: _rd, ...replyWithoutRelation } = reply;
+      expect(result.reply).toEqual(expect.objectContaining(replyWithoutRelation));
       expect(result.draftExcerpt).not.toBeNull();
       expect(result.draftExcerpt?.id).toBe(DRAFT_ID);
       expect(result.draftExcerpt?.subject).toBe('Hello');
@@ -232,7 +242,7 @@ describe('RepliesService', () => {
 
     it('truncates bodyText to 160 chars in draft excerpt', async () => {
       const longBodyText = 'A'.repeat(300);
-      const reply = makeReply(REPLY_ID_1, { draftId: DRAFT_ID });
+      const reply = makeReply(REPLY_ID_1, { draftId: DRAFT_ID, replyDrafts: [] });
       const draft = makeDraft({ bodyText: longBodyText });
       mockPrisma.reply.findFirst.mockResolvedValue(reply);
       mockPrisma.draft.findUnique.mockResolvedValue(draft);
@@ -243,7 +253,7 @@ describe('RepliesService', () => {
     });
 
     it('returns draftExcerpt=null when draftId is null', async () => {
-      const reply = makeReply(REPLY_ID_1, { draftId: null });
+      const reply = makeReply(REPLY_ID_1, { draftId: null, replyDrafts: [] });
       mockPrisma.reply.findFirst.mockResolvedValue(reply);
 
       const result = await service.getOne(FOUNDER_ID, PROJECT_ID, REPLY_ID_1);

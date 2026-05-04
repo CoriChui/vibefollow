@@ -29,13 +29,27 @@ import { DraftStatus } from '@prisma/client';
 import { PrismaService } from '../../database/prisma.service.js';
 import { SuppressionService } from './suppression/suppression.service.js';
 import { EmailRendererService, HallucinationContext } from './email-renderer.service.js';
-import { EMAIL_SENDER, type EmailSender } from './email-sender.port.js';
+import { EMAIL_SENDER, type EmailSender, type EmailMessage } from './email-sender.port.js';
 import { EmailSendLogRepository } from './hallucination-log/email-send-log.repository.js';
 import { EmailDomainService } from '../email-domains/email-domain.service.js';
 import { ConfigService } from '@nestjs/config';
 import type { Env } from '@ai-revenue-manager/shared';
 import { TemplateRendererService } from '../templates/template-renderer.service.js';
 import { TemplateCompileError } from '../templates/template-compile-error.js';
+import { ReplyDraftSendForbiddenError } from './reply-draft-send-forbidden.error.js';
+
+// ---------------------------------------------------------------------------
+// Tiny inline HTML escaper (no extra deps — mirrors email-renderer pattern)
+// ---------------------------------------------------------------------------
+
+function escapeHtmlInline(s: string): string {
+  return s
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;')
+    .replace(/'/g, '&#39;');
+}
 
 // ---------------------------------------------------------------------------
 // Sendable draft statuses
@@ -198,6 +212,7 @@ export class SendOrchestrator {
     await this.prisma.$transaction(async (tx) => {
       const log = await this.logRepo.createWithinTransaction(tx, {
         draftId,
+        replyDraftId: null,
         projectId: project.id,
         trackedUserId: trackedUser.id,
         toEmail: email,
@@ -253,6 +268,196 @@ export class SendOrchestrator {
 
     this.logger.log({ draftId, messageId: sendResult.messageId }, 'Email sent successfully');
     return { skipped: false, messageId: sendResult.messageId };
+  }
+
+  // ---------------------------------------------------------------------------
+  // Reply-draft send path (REQ-072)
+  // ---------------------------------------------------------------------------
+
+  /**
+   * Sends a founder-approved ReplyDraft as a threaded email reply.
+   *
+   * REQ-072 GUARD: rejects unless a matching AgentAction exists with
+   *   toolName='af_approve_reply_draft', status='executed',
+   *   afterState.replyDraftId === replyDraftId.
+   *
+   * Flow:
+   *  1. REQ-072 guard.
+   *  2. Load ReplyDraft + parent Reply.
+   *  3. Build outbound EmailMessage with In-Reply-To + References headers.
+   *  4. Open $transaction: create EmailSendLog (replyDraftId set) + update ReplyDraft.status.
+   *  5. Send via global PostmarkEmailSender.
+   *  6. Persist providerMessageId best-effort.
+   *  7. Return { providerMessageId, emailSendLogId }.
+   */
+  async sendReplyDraft(
+    replyDraftId: string,
+    opts: { agentActionId: string },
+  ): Promise<{ providerMessageId: string; emailSendLogId: string }> {
+    // ── 1. REQ-072 guard ──────────────────────────────────────────────────
+    const matching = await this.prisma.agentAction.findFirst({
+      where: {
+        id: opts.agentActionId,
+        toolName: 'af_approve_reply_draft',
+        status: 'executed',
+        afterState: {
+          path: ['replyDraftId'],
+          equals: replyDraftId,
+        },
+      },
+    });
+
+    if (!matching) {
+      throw new ReplyDraftSendForbiddenError(
+        `REQ-072: no matching af_approve_reply_draft AgentAction (id=${opts.agentActionId}) ` +
+          `with status=executed and afterState.replyDraftId=${replyDraftId}`,
+      );
+    }
+
+    // ── 2. Load ReplyDraft + parent Reply ─────────────────────────────────
+    const replyDraft = await this.prisma.replyDraft.findUnique({
+      where: { id: replyDraftId },
+      include: {
+        reply: {
+          select: {
+            id: true,
+            projectId: true,
+            trackedUserId: true,
+            fromEmail: true,
+            subject: true,
+            providerMessageId: true,
+            references: true,
+          },
+        },
+        project: {
+          include: { setting: true },
+        },
+      },
+    });
+
+    if (!replyDraft) {
+      throw new Error(`SendOrchestrator: ReplyDraft ${replyDraftId} not found`);
+    }
+
+    const { reply } = replyDraft;
+    const project = replyDraft.project;
+    const toEmail = reply.fromEmail.toLowerCase();
+
+    // ── 3. Build outbound message ─────────────────────────────────────────
+    const fromAddress = await this.resolveFromAddress(project.id);
+
+    // Subject: prefix "Re: " idempotently
+    const originalSubject = reply.subject ?? '';
+    const subject = originalSubject.toLowerCase().startsWith('re:')
+      ? originalSubject
+      : `Re: ${originalSubject}`;
+
+    // Body: use bodyHtml if available, else wrap bodyText in a plain <p>
+    const bodyText = replyDraft.bodyText;
+    const bodyHtml = replyDraft.bodyHtml ?? null;
+    const html = bodyHtml ?? `<p>${escapeHtmlInline(bodyText)}</p>`;
+    const text = bodyText;
+
+    // Threading headers
+    const threadingHeaders: Record<string, string> = {};
+    if (reply.providerMessageId) {
+      threadingHeaders['In-Reply-To'] = `<${reply.providerMessageId}>`;
+      // Append to References chain if it exists, otherwise seed it
+      const existingRefs = reply.references ? reply.references.trim() : '';
+      const newRef = `<${reply.providerMessageId}>`;
+      threadingHeaders['References'] = existingRefs ? `${existingRefs} ${newRef}` : newRef;
+    }
+
+    const message: EmailMessage = {
+      to: toEmail,
+      from: fromAddress,
+      replyTo: project.setting?.replyTo ?? undefined,
+      subject,
+      html,
+      text,
+      headers: threadingHeaders,
+      metadata: { projectId: project.id, replyDraftId },
+    };
+
+    // Load trackedUser for EmailSendLog
+    const trackedUser = await this.prisma.trackedUser.findUnique({
+      where: { id: reply.trackedUserId },
+      select: { id: true },
+    });
+    if (!trackedUser) {
+      throw new Error(`SendOrchestrator: TrackedUser ${reply.trackedUserId} not found`);
+    }
+
+    // ── 4. Transaction: log first, flip ReplyDraft.status ─────────────────
+    const now = DateTime.utc().toJSDate();
+    const hallucinationContext: HallucinationContext = {
+      prompt: { replyDraftId, agentActionId: opts.agentActionId },
+      retrievedChunks: [],
+      llmReasoning: 'Founder-approved reply draft',
+      confidenceScore: 1.0,
+    };
+
+    let logId: string;
+    await this.prisma.$transaction(async (tx) => {
+      const log = await this.logRepo.createWithinTransaction(tx, {
+        draftId: null,
+        replyDraftId,
+        projectId: project.id,
+        trackedUserId: trackedUser.id,
+        toEmail,
+        status: 'sent',
+        prompt: hallucinationContext.prompt,
+        retrievedChunks: hallucinationContext.retrievedChunks,
+        llmReasoning: hallucinationContext.llmReasoning,
+        confidenceScore: hallucinationContext.confidenceScore,
+        sentAt: now,
+      });
+      logId = log.id;
+
+      await tx.replyDraft.update({
+        where: { id: replyDraftId },
+        data: { status: 'approved', approvedAt: now },
+      });
+    });
+
+    // ── 5. Network send ───────────────────────────────────────────────────
+    let sendResult: { messageId: string };
+    try {
+      sendResult = await this.globalSender.send(message);
+    } catch (err) {
+      this.logger.error({ replyDraftId, err }, 'ReplyDraft send failed — running compensation');
+      try {
+        await this.prisma.$transaction(async (tx) => {
+          await tx.emailSendLog.delete({ where: { id: logId! } });
+          await tx.replyDraft.update({
+            where: { id: replyDraftId },
+            data: { status: 'pending', approvedAt: null },
+          });
+        });
+      } catch (compensationErr) {
+        this.logger.error(
+          { replyDraftId, compensationErr },
+          'ReplyDraft compensation failed — manual intervention required',
+        );
+      }
+      throw err;
+    }
+
+    // ── 6. Persist providerMessageId (best-effort) ────────────────────────
+    try {
+      await this.logRepo.updateProviderMessageId(logId!, sendResult.messageId);
+    } catch (updateErr) {
+      this.logger.warn(
+        { replyDraftId, logId: logId!, messageId: sendResult.messageId, updateErr },
+        'Failed to persist providerMessageId for ReplyDraft send — email was sent',
+      );
+    }
+
+    this.logger.log(
+      { replyDraftId, messageId: sendResult.messageId },
+      'ReplyDraft email sent successfully',
+    );
+    return { providerMessageId: sendResult.messageId, emailSendLogId: logId! };
   }
 
   // ---------------------------------------------------------------------------

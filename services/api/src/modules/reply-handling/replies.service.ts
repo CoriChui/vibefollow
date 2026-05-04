@@ -10,22 +10,39 @@
  */
 
 import { Injectable, Logger, NotFoundException } from '@nestjs/common';
-import { Reply, Prisma } from '@prisma/client';
+import { Reply, ReplyDraft, ReplyDraftStatus, Prisma } from '@prisma/client';
 import { PrismaService } from '../../database/prisma.service.js';
 import { ListRepliesQueryDto } from './dto/list-replies.query.dto.js';
 
-/** Draft excerpt attached to a single-reply detail response. */
+/** Draft excerpt attached to a single-reply detail response (from originating Draft). */
 export interface DraftExcerpt {
   id: string;
   subject: string | null;
   bodyExcerpt: string;
 }
 
+/** Shape of the latest ReplyDraft attached to a reply. */
+export interface LatestReplyDraft {
+  id: string;
+  bodyText: string;
+  bodyHtml: string | null;
+  status: ReplyDraftStatus;
+  generatedAt: Date;
+  approvedAt: Date | null;
+  providerMessageId: string | null;
+}
+
 /** Shape returned by getOne(). */
 export interface ReplyDetail {
   reply: Reply;
   draftExcerpt: DraftExcerpt | null;
+  latestReplyDraft: LatestReplyDraft | null;
 }
+
+/** Reply row in list response — augmented with latestReplyDraft, intent, extractedData. */
+export type ReplyListItem = Reply & {
+  latestReplyDraft: LatestReplyDraft | null;
+};
 
 @Injectable()
 export class RepliesService {
@@ -42,7 +59,7 @@ export class RepliesService {
     projectId: string,
     opts: ListRepliesQueryDto,
   ): Promise<{
-    data: Reply[];
+    data: ReplyListItem[];
     meta: { pagination: { total: number; offset: number; limit: number } };
   }> {
     await this.assertProjectOwnership(founderId, projectId);
@@ -52,12 +69,19 @@ export class RepliesService {
       ...(opts.tone !== undefined ? { tone: opts.tone } : {}),
     };
 
-    const [data, total] = await Promise.all([
+    const [rawData, total] = await Promise.all([
       this.prisma.reply.findMany({
         where,
         skip: opts.offset,
         take: opts.limit,
         orderBy: { receivedAt: 'desc' },
+        include: {
+          replyDrafts: {
+            orderBy: { generatedAt: 'desc' },
+            take: 1,
+            where: { status: { not: 'superseded' } },
+          },
+        },
       }),
       this.prisma.reply.count({ where }),
     ]);
@@ -66,6 +90,14 @@ export class RepliesService {
       { founderId, projectId, total, offset: opts.offset, limit: opts.limit },
       'RepliesService.listForProject',
     );
+
+    const data: ReplyListItem[] = rawData.map((reply) => {
+      const { replyDrafts, ...replyFields } = reply;
+      return {
+        ...replyFields,
+        latestReplyDraft: replyDrafts[0] ? toLatestReplyDraft(replyDrafts[0]) : null,
+      };
+    });
 
     return {
       data,
@@ -80,13 +112,23 @@ export class RepliesService {
   async getOne(founderId: string, projectId: string, replyId: string): Promise<ReplyDetail> {
     await this.assertProjectOwnership(founderId, projectId);
 
-    const reply = await this.prisma.reply.findFirst({
+    const replyWithDrafts = await this.prisma.reply.findFirst({
       where: { id: replyId, projectId },
+      include: {
+        replyDrafts: {
+          orderBy: { generatedAt: 'desc' },
+          take: 1,
+          where: { status: { not: 'superseded' } },
+        },
+      },
     });
 
-    if (!reply) {
+    if (!replyWithDrafts) {
       throw new NotFoundException({ code: 'reply_not_found', message: 'Reply not found' });
     }
+
+    const { replyDrafts, ...reply } = replyWithDrafts;
+    const latestReplyDraft = replyDrafts[0] ? toLatestReplyDraft(replyDrafts[0]) : null;
 
     let draftExcerpt: DraftExcerpt | null = null;
 
@@ -107,7 +149,7 @@ export class RepliesService {
 
     this.logger.log({ founderId, projectId, replyId }, 'RepliesService.getOne');
 
-    return { reply, draftExcerpt };
+    return { reply, draftExcerpt, latestReplyDraft };
   }
 
   // ────────────────────────────────────────────────────────────────────────────
@@ -124,4 +166,16 @@ export class RepliesService {
       throw new NotFoundException({ code: 'project_not_found', message: 'Project not found' });
     }
   }
+}
+
+function toLatestReplyDraft(draft: ReplyDraft): LatestReplyDraft {
+  return {
+    id: draft.id,
+    bodyText: draft.bodyText,
+    bodyHtml: draft.bodyHtml,
+    status: draft.status,
+    generatedAt: draft.generatedAt,
+    approvedAt: draft.approvedAt,
+    providerMessageId: draft.providerMessageId,
+  };
 }
