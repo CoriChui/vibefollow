@@ -3,9 +3,9 @@ name: shared-tool-registry
 title: 'Shared tool registry — single source of truth for chat + MCP'
 release: '2026-05-03-agentic-control-plane'
 created_at: 2026-05-03T18:00:00Z
-updated_at: 2026-05-03T18:00:00Z
-status: pending
-started_at: null
+updated_at: "2026-05-04T02:08:00Z"
+status: in_progress
+started_at: "2026-05-04T02:00:00Z"
 completed_at: null
 bypass_reason: null
 bypass_from_status: null
@@ -14,7 +14,7 @@ research_retry_count: 0
 verify_retry_count: 0
 hook_gate_bypass_count: 0
 research_skipped: false
-branch_point: null
+branch_point: e3afd611e7a3f05ea64efd955a5750418f56d931
 previous_failure: null
 lint_commands:
   - 'pnpm lint'
@@ -22,7 +22,7 @@ lint_commands:
 test_commands:
   - 'pnpm --filter ./packages/mcp-tools test'
 tasks:
-  total: 0
+  total: 5
   completed: 0
   completed_ids: []
   current: null
@@ -43,7 +43,6 @@ goal: |
   No actual tools are added in this feature — just the framework. Features 03 + 04 then
   add their first 4 read tools and reuse this registry; feature 05 adds the destructive
   ones.
-
 success_criteria:
   - 'New `packages/mcp-tools/` workspace package compiles, exports ToolRegistry + defineTool + types. ESM-only, matches the rest of the monorepo.'
   - 'ToolRegistry enforces uniqueness on tool names and validates Zod schemas at registration time.'
@@ -51,7 +50,6 @@ success_criteria:
   - 'Confirmation-token contract documented in `packages/mcp-tools/src/confirmation.ts` (interface only — actual Redis store lives in feature 05).'
   - 'Unit tests cover registry register/get/list/execute, schema validation rejection, and resource URI parsing edge cases.'
   - 'No tools are registered in this feature. Features 03–05 import the registry and add tools there.'
-
 scope:
   directories:
     - 'packages/mcp-tools/'
