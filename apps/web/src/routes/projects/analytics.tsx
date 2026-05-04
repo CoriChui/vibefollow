@@ -1,5 +1,6 @@
 // Analytics route — mid-century redesign. Data hooks unchanged.
 import { useEffect, useState } from 'react';
+import { useChatContext } from '@/lib/chat-context';
 import { DateTime } from 'luxon';
 import { getMonthlyUsage, type MonthlyUsage } from '@/lib/usage-client';
 import { formatInClientZone } from '@/lib/date-utils';
@@ -92,6 +93,12 @@ export function Analytics() {
   const [usage, setUsage] = useState<MonthlyUsage | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
+  const [, setChatContext] = useChatContext();
+
+  useEffect(() => {
+    setChatContext({ kind: 'analytics' });
+    return () => setChatContext({ kind: 'none' });
+  }, [setChatContext]);
 
   useEffect(() => {
     if (!projectId) {

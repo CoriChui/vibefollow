@@ -1,6 +1,7 @@
 // Queue route — mid-century redesign. Data hooks are byte-identical to previous impl.
 // Existing polling, countdowns, mutations (approve/edit/postpone/skip) unchanged.
 import { useEffect, useRef, useState } from 'react';
+import { useChatContext } from '@/lib/chat-context';
 import { DateTime, Duration } from 'luxon';
 import {
   listDrafts,
@@ -390,6 +391,12 @@ function DraftCard({ draft, onUpdate }: { draft: Draft; onUpdate: (d: Draft) => 
 export function Queue() {
   const projectId = localStorage.getItem(ACTIVE_PROJECT_KEY);
   const [activeTab, setActiveTab] = useState<QueueTab>('pending');
+  const [, setChatContext] = useChatContext();
+
+  useEffect(() => {
+    setChatContext({ kind: 'queue' });
+    return () => setChatContext({ kind: 'none' });
+  }, [setChatContext]);
   const [draftsByTab, setDraftsByTab] = useState<Record<QueueTab, Draft[]>>({
     pending: [],
     auto_sent: [],

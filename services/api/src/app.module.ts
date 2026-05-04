@@ -29,6 +29,7 @@ import { EmailSendingModule } from './modules/email-sending/email-sending.module
 import { ReplyHandlingModule } from './modules/reply-handling/reply-handling.module.js';
 import { MeteringModule } from './modules/metering/metering.module.js';
 import { SettingsModule } from './modules/settings/settings.module.js';
+import { ChatModule } from './modules/chat/index.js';
 
 @Module({
   imports: [
@@ -59,6 +60,7 @@ import { SettingsModule } from './modules/settings/settings.module.js';
     ReplyHandlingModule,
     MeteringModule,
     SettingsModule,
+    ChatModule,
   ],
   providers: [
     EnvelopeInterceptor,

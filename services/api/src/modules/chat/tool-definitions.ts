@@ -1,0 +1,86 @@
+/**
+ * TOOL_DEFINITIONS — sorted alphabetically by tool name.
+ *
+ * Byte-stable across calls (business_rule 2): sorted, no Date.now(), no random IDs.
+ * Used in the Anthropic Messages API `tools` parameter for the chat agent loop.
+ */
+
+import type { ToolDefinitionSpec } from '@ai-revenue-manager/mcp-tools';
+import { afGetMetricsTool } from './tools/af-get-metrics.tool.js';
+import { afGetUserProfileTool } from './tools/af-get-user-profile.tool.js';
+import { afListUsersTool } from './tools/af-list-users.tool.js';
+import { afSearchKbTool } from './tools/af-search-kb.tool.js';
+
+/**
+ * All 4 read tools sorted alphabetically by name.
+ * Order: af_get_metrics, af_get_user_profile, af_list_users, af_search_kb
+ */
+// eslint-disable-next-line @typescript-eslint/no-explicit-any
+export const TOOL_DEFINITIONS: readonly ToolDefinitionSpec<any, any>[] = Object.freeze([
+  afGetMetricsTool,
+  afGetUserProfileTool,
+  afListUsersTool,
+  afSearchKbTool,
+]);
+
+/**
+ * Anthropic-shaped tool definitions for the Messages API.
+ * Derived from TOOL_DEFINITIONS — same sort order guaranteed.
+ */
+export const ANTHROPIC_TOOL_PARAMS = Object.freeze(
+  TOOL_DEFINITIONS.map((tool) => ({
+    name: tool.name,
+    description: tool.description,
+    input_schema: {
+      type: 'object' as const,
+      // zodToJsonSchema is heavy — for read-only MVP we inline the schema shape
+      // by extracting it from the Zod schema's _def.
+      // We rely on the Zod schema to validate args at execute() time; the schema
+      // passed to Anthropic is used only for the LLM to understand the tool shape.
+      properties: extractProperties(tool.inputSchema),
+    },
+  })),
+);
+
+/**
+ * Extracts a plain JSON Schema `properties` object from a Zod object schema.
+ * Light-weight alternative to zod-to-json-schema for MVP.
+ */
+// eslint-disable-next-line @typescript-eslint/no-explicit-any
+function extractProperties(schema: any): Record<string, unknown> {
+  // eslint-disable-next-line @typescript-eslint/no-unsafe-member-access, @typescript-eslint/no-unsafe-assignment, @typescript-eslint/no-unsafe-call
+  const shape = schema?._def?.shape?.() ?? schema?._def?.innerType?._def?.shape?.() ?? {};
+  const props: Record<string, unknown> = {};
+  for (const [key, fieldSchema] of Object.entries(shape as Record<string, unknown>)) {
+    // eslint-disable-next-line @typescript-eslint/no-explicit-any
+    props[key] = describeField(fieldSchema as any);
+  }
+  return props;
+}
+
+// eslint-disable-next-line @typescript-eslint/no-explicit-any
+function describeField(field: any): Record<string, unknown> {
+  // eslint-disable-next-line @typescript-eslint/no-unsafe-assignment, @typescript-eslint/no-unsafe-member-access
+  const typeName: string = field?._def?.typeName ?? 'ZodString';
+  // eslint-disable-next-line @typescript-eslint/no-unsafe-assignment, @typescript-eslint/no-unsafe-member-access
+  const description: string | undefined = field?._def?.description;
+
+  const base: Record<string, unknown> = {};
+  if (description) base['description'] = description;
+
+  if (typeName === 'ZodOptional' || typeName === 'ZodDefault') {
+    // eslint-disable-next-line @typescript-eslint/no-unsafe-member-access
+    return { ...describeField(field._def.innerType), ...base };
+  }
+  if (typeName === 'ZodEnum') {
+    // eslint-disable-next-line @typescript-eslint/no-unsafe-member-access
+    return { type: 'string', enum: field._def.values, ...base };
+  }
+  if (typeName === 'ZodNumber' || typeName === 'ZodEffects') {
+    return { type: 'number', ...base };
+  }
+  if (typeName === 'ZodBoolean') {
+    return { type: 'boolean', ...base };
+  }
+  return { type: 'string', ...base };
+}

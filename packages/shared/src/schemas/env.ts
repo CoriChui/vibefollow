@@ -122,6 +122,10 @@ const baseSchema = z.object({
 
   // Metering — nightly recompute cron
   METERING_NIGHTLY_CRON: z.string().default('0 3 * * *'),
+
+  // Chat — in-app AI assistant
+  ANTHROPIC_CHAT_MODEL: z.string().default('claude-haiku-4-5-20251022'),
+  CHAT_TOOL_HOP_LIMIT: z.coerce.number().int().positive().default(8),
 });
 
 const envSchema = baseSchema.superRefine((val, ctx) => {

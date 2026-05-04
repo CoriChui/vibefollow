@@ -65,6 +65,8 @@ const envShape = {
   DRAFT_CONFIDENCE_ESCALATION_THRESHOLD: z.coerce.number().min(0).max(1).default(0.7),
   AI_ENGINE_MIN_RECENT_INACTIVE_HOURS: z.coerce.number().int().min(0).default(4),
   METERING_NIGHTLY_CRON: z.string().default('0 3 * * *'),
+  ANTHROPIC_CHAT_MODEL: z.string().default('claude-haiku-4-5-20251022'),
+  CHAT_TOOL_HOP_LIMIT: z.coerce.number().int().positive().default(8),
 };
 
 type SchemaEntry = {
@@ -132,6 +134,8 @@ const descriptions: Record<string, string> = {
     'Minimum hours since last event before a user is eligible for a draft',
   METERING_NIGHTLY_CRON:
     'Cron expression for the nightly metering recompute job (default: 3 AM UTC)',
+  ANTHROPIC_CHAT_MODEL: 'Anthropic model used for the in-app chat assistant (Haiku 4.5 only)',
+  CHAT_TOOL_HOP_LIMIT: 'Maximum number of tool-use hops per chat agent loop',
   MARKITDOWN_URL: 'URL of the markitdown extraction sidecar (default: http://localhost:8080)',
   MARKITDOWN_TIMEOUT_MS: 'HTTP timeout for markitdown sidecar requests (ms)',
 };

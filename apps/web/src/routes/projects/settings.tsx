@@ -2,6 +2,7 @@
 // ALL existing forms, form fields, queries, mutations, and data-hooks are
 // byte-identical to the previous implementation; only styling has changed.
 import { useEffect, useState } from 'react';
+import { useChatContext } from '@/lib/chat-context';
 import {
   getSettings,
   updateSettings,
@@ -687,6 +688,12 @@ function KnowledgeBaseSection({ projectId }: { projectId: string }) {
 export function Settings() {
   const projectId = localStorage.getItem(ACTIVE_PROJECT_KEY);
   const [, setSettings] = useState<ProjectSettings | null>(null);
+  const [, setChatContext] = useChatContext();
+
+  useEffect(() => {
+    setChatContext({ kind: 'settings' });
+    return () => setChatContext({ kind: 'none' });
+  }, [setChatContext]);
   const [form, setForm] = useState<FormState | null>(null);
   const [loadError, setLoadError] = useState<string | null>(null);
   const [submitError, setSubmitError] = useState<string | null>(null);

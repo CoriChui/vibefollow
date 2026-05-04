@@ -23,15 +23,12 @@ describe('schema.prisma — Draft model extensions', () => {
     ['sequenceStepId', 'sequence_step_id'],
   ];
 
-  test.each(newDraftFields)(
-    'Draft has field %s mapped to %s',
-    (fieldName, columnName) => {
-      // Field must appear somewhere in the schema
-      expect(schema).toContain(fieldName);
-      // Column map must also appear
-      expect(schema).toContain(`@map("${columnName}")`);
-    },
-  );
+  test.each(newDraftFields)('Draft has field %s mapped to %s', (fieldName, columnName) => {
+    // Field must appear somewhere in the schema
+    expect(schema).toContain(fieldName);
+    // Column map must also appear
+    expect(schema).toContain(`@map("${columnName}")`);
+  });
 
   test('templateId relation is optional (SetNull on delete)', () => {
     expect(schema).toContain('onDelete: SetNull');

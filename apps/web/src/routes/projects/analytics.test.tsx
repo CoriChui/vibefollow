@@ -26,6 +26,11 @@ Object.defineProperty(globalThis, 'localStorage', {
 });
 // ─────────────────────────────────────────────────────────────────────────────
 
+// Mock chat-context so Analytics renders without ChatContextProvider
+vi.mock('@/lib/chat-context', () => ({
+  useChatContext: () => [{ kind: 'none' }, vi.fn()],
+}));
+
 // Mock usage-client
 vi.mock('@/lib/usage-client', () => ({
   getMonthlyUsage: vi.fn(),

@@ -21,6 +21,7 @@
   },
   "dependencies": {
     "@ai-revenue-manager/shared": "workspace:*",
+    "@ai-revenue-manager/mcp-tools": "workspace:*",
     "@nestjs/bullmq": "^11.0.0",
     "@prisma/client": "^6.4.0",
     "@nestjs/common": "^11.0.0",

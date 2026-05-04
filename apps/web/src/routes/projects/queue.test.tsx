@@ -30,6 +30,11 @@ Object.defineProperty(globalThis, 'localStorage', {
 });
 // ─────────────────────────────────────────────────────────────────────────────
 
+// Mock chat-context so Queue renders without ChatContextProvider
+vi.mock('@/lib/chat-context', () => ({
+  useChatContext: () => [{ kind: 'none' }, vi.fn()],
+}));
+
 // Mock the drafts-client before importing the component
 vi.mock('@/lib/drafts-client', () => ({
   listDrafts: vi.fn(),
