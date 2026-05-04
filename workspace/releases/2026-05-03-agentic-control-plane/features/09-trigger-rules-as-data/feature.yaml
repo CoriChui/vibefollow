@@ -3,10 +3,10 @@ name: trigger-rules-as-data
 title: 'Custom trigger rules as data — natural-language → JSON predicate compiler'
 release: '2026-05-03-agentic-control-plane'
 created_at: 2026-05-03T18:00:00Z
-updated_at: '2026-05-04T19:42:00Z'
-status: in_progress
+updated_at: '2026-05-04T20:30:00Z'
+status: completed
 started_at: '2026-05-04T19:36:00Z'
-completed_at: null
+completed_at: '2026-05-04T20:30:00Z'
 bypass_reason: null
 bypass_from_status: null
 run_failure_count: 0
@@ -23,8 +23,13 @@ test_commands:
   - 'pnpm --filter ./services/api test'
 tasks:
   total: 5
-  completed: 0
-  completed_ids: []
+  completed: 5
+  completed_ids:
+    - 'trigger-rules-stage-a-refactor@9d499dd1faa886533716c759612d5346e25ad972'
+    - 'dsl-compiler-and-dryrun@26b7ab7d0d15fa7b35aba67a07d5598dece95577'
+    - 'custom-rule-evaluator-and-throttle@0a3ff1883e3970631b0832bdbeb65d43a53ad024'
+    - 'trigger-rule-chat-tools@0fa99c05eb7f3ca2a24c0e490ed84475f99080d2'
+    - 'settings-ui-trigger-rules-list@daa2c35'
   current: null
 goal: |
   Move the 8 hardcoded trigger rules from TS files to TriggerRuleConfig rows, then
