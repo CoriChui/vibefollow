@@ -360,3 +360,82 @@ ALTER TABLE "sequence_enrollments" ADD CONSTRAINT "sequence_enrollments_tracked_
 CREATE UNIQUE INDEX one_default_per_project ON templates (project_id) WHERE is_default = true;
 CREATE UNIQUE INDEX trigger_rule_kind_unique_per_project ON trigger_rule_configs (project_id, kind) WHERE kind <> 'custom_segment';
 CREATE UNIQUE INDEX agent_actions_idempotency_per_founder ON agent_actions (founder_id, idempotency_key) WHERE idempotency_key IS NOT NULL;
+
+-- ============================================================================
+-- SEED: backfill BrandProfile, default Template, and 8 TriggerRuleConfig rows
+-- per existing project. Guarded by WHERE NOT EXISTS so re-runs are idempotent.
+-- Justification: see workspace/decisions/control-plane-schema.md and
+-- workspace/releases/2026-05-03-agentic-control-plane/features/
+-- 01-control-plane-schema/feature.yaml intent_qa Q2.
+-- ============================================================================
+
+-- 1. One brand_profiles row per project
+INSERT INTO brand_profiles (
+  id, project_id, palette, typography, voice_tokens,
+  raw_snapshot, captured_from_url, captured_at, created_at, updated_at
+)
+SELECT
+  gen_random_uuid(),
+  p.id,
+  '{"accent":"#3B82F6","background":"#FFFFFF","text":"#111827"}'::jsonb,
+  '{"family":"system-ui, sans-serif","baseSize":"16px"}'::jsonb,
+  '{"tone":"professional","samples":[]}'::jsonb,
+  NULL, NULL, NULL,
+  NOW(), NOW()
+FROM projects p
+WHERE NOT EXISTS (
+  SELECT 1 FROM brand_profiles bp WHERE bp.project_id = p.id
+);
+
+-- 2. One default 'active' Template per project, linked to the brand_profile
+INSERT INTO templates (
+  id, project_id, name, status, is_default, brand_profile_id,
+  brand_snapshot, slot_defaults, mjml_skeleton, created_at, updated_at
+)
+SELECT
+  gen_random_uuid(),
+  p.id,
+  'Default plain',
+  'active',
+  true,
+  (SELECT id FROM brand_profiles WHERE project_id = p.id),
+  '{}'::jsonb,
+  '{"subject":"","body":""}'::jsonb,
+  '<mjml><mj-body><mj-section><mj-column><mj-text>{{body}}</mj-text></mj-column></mj-section></mj-body></mjml>',
+  NOW(), NOW()
+FROM projects p
+WHERE NOT EXISTS (
+  SELECT 1 FROM templates t WHERE t.project_id = p.id AND t.is_default = true
+);
+
+-- 3. Eight standard trigger_rule_configs per project (priority order
+--    matches services/api/src/modules/ai-engine/trigger-engine/rules/index.ts).
+--    predicate_json intentionally empty — feature 09 wires the compiler.
+INSERT INTO trigger_rule_configs (
+  id, project_id, kind, enabled, priority,
+  predicate_json, template_id, audience_id, created_at, updated_at
+)
+SELECT
+  gen_random_uuid(),
+  p.id,
+  rules.kind::trigger_rule_kind,
+  true,
+  rules.priority,
+  '{}'::jsonb,
+  NULL, NULL,
+  NOW(), NOW()
+FROM projects p
+CROSS JOIN (VALUES
+  ('welcome', 1),
+  ('onboarding_stall', 2),
+  ('activation_nudge', 3),
+  ('feature_highlight', 4),
+  ('trial_expiring', 5),
+  ('at_risk_winback', 6),
+  ('upsell_ready', 7),
+  ('churned_reactivation', 8)
+) AS rules(kind, priority)
+WHERE NOT EXISTS (
+  SELECT 1 FROM trigger_rule_configs trc
+  WHERE trc.project_id = p.id AND trc.kind = rules.kind::trigger_rule_kind
+);
