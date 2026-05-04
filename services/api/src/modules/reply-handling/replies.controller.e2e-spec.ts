@@ -32,12 +32,13 @@ import { INestApplication, ValidationPipe } from '@nestjs/common';
 import request from 'supertest';
 import type { Server } from 'http';
 import { JwtService } from '@nestjs/jwt';
-import { ReplyState, ReplyTone } from '@prisma/client';
+import { ReplyState, ReplyTone, ReplyDraftStatus } from '@prisma/client';
 import { AppModule } from '../../app.module.js';
 import { PrismaService } from '../../database/prisma.service.js';
 import { GoogleStrategy } from '../auth/strategies/google.strategy.js';
 import { EnvelopeInterceptor } from '../../common/envelope.interceptor.js';
 import { HttpErrorFilter } from '../../common/http-error.filter.js';
+import { SendOrchestrator } from '../email-sending/send-orchestrator.service.js';
 
 // ─── Minimal stub types ───────────────────────────────────────────────────────
 
@@ -79,6 +80,7 @@ interface ReplyRow {
   tone: ReplyTone | null;
   toneReasoning: string | null;
   analysedAt: Date | null;
+  dismissedDraftAt: Date | null;
   receivedAt: Date;
   createdAt: Date;
   updatedAt: Date;
@@ -116,6 +118,24 @@ class MockGoogleStrategy extends PassportStrategy(Strategy, 'google') {
   }
 }
 
+// ─── Stub type for ReplyDraft rows ───────────────────────────────────────────
+
+interface ReplyDraftRow {
+  id: string;
+  replyId: string;
+  projectId: string;
+  bodyText: string;
+  bodyHtml: string | null;
+  status: ReplyDraftStatus;
+  generatedAt: Date;
+  approvedAt: Date | null;
+  approvedByFounderId: string | null;
+  agentActionId: string | null;
+  providerMessageId: string | null;
+  createdAt: Date;
+  updatedAt: Date;
+}
+
 // ─── In-memory store ──────────────────────────────────────────────────────────
 
 let idSeq = 0;
@@ -130,12 +150,14 @@ const founders = new Map<string, FounderRow>();
 const projects = new Map<string, ProjectRow>();
 const replies = new Map<string, ReplyRow>();
 const drafts = new Map<string, DraftRow>();
+const replyDrafts = new Map<string, ReplyDraftRow>();
 
 function resetStores() {
   founders.clear();
   projects.clear();
   replies.clear();
   drafts.clear();
+  replyDrafts.clear();
   idSeq = 0;
 }
 
@@ -202,12 +224,99 @@ function makeMockPrisma() {
       count: jest.fn(() => Promise.resolve(0)),
     },
 
+    draft: {
+      findUnique: jest.fn(
+        ({
+          where,
+        }: {
+          where: { id: string };
+          select?: { id: boolean; subject: boolean; bodyText: boolean };
+        }) => {
+          const row = drafts.get(where.id);
+          return Promise.resolve(row ?? null);
+        },
+      ),
+      findMany: jest.fn(() => Promise.resolve([])),
+      count: jest.fn(() => Promise.resolve(0)),
+    },
+
+    replyDraft: {
+      findFirst: jest.fn(({ where }: { where: { id?: string; projectId?: string } }) => {
+        for (const row of replyDrafts.values()) {
+          const idMatch = !where.id || row.id === where.id;
+          const projectMatch = !where.projectId || row.projectId === where.projectId;
+          if (idMatch && projectMatch) return Promise.resolve(row);
+        }
+        return Promise.resolve(null);
+      }),
+      findMany: jest.fn(({ where }: { where: { replyId?: string; projectId?: string } }) => {
+        let rows = [...replyDrafts.values()];
+        if (where.replyId) rows = rows.filter((r) => r.replyId === where.replyId);
+        if (where.projectId) rows = rows.filter((r) => r.projectId === where.projectId);
+        return Promise.resolve(rows);
+      }),
+      update: jest.fn(
+        ({ where, data }: { where: { id: string }; data: Partial<ReplyDraftRow> }) => {
+          const existing = replyDrafts.get(where.id);
+          if (!existing) throw new Error('reply draft not found');
+          const updated = { ...existing, ...data, updatedAt: new Date() };
+          replyDrafts.set(where.id, updated);
+          return Promise.resolve(updated);
+        },
+      ),
+      updateMany: jest.fn(
+        ({ where, data }: { where: { id?: { in: string[] } }; data: Partial<ReplyDraftRow> }) => {
+          let count = 0;
+          for (const [id, row] of replyDrafts.entries()) {
+            if (!where.id || where.id.in.includes(id)) {
+              replyDrafts.set(id, { ...row, ...data, updatedAt: new Date() });
+              count++;
+            }
+          }
+          return Promise.resolve({ count });
+        },
+      ),
+      create: jest.fn(({ data }: { data: Partial<ReplyDraftRow> }) => {
+        const row: ReplyDraftRow = {
+          id: nextId(),
+          replyId: data.replyId!,
+          projectId: data.projectId!,
+          bodyText: data.bodyText ?? '',
+          bodyHtml: data.bodyHtml ?? null,
+          status: data.status ?? ReplyDraftStatus.pending,
+          generatedAt: new Date(),
+          approvedAt: null,
+          approvedByFounderId: null,
+          agentActionId: null,
+          providerMessageId: null,
+          createdAt: new Date(),
+          updatedAt: new Date(),
+        };
+        replyDrafts.set(row.id, row);
+        return Promise.resolve(row);
+      }),
+    },
+
+    agentAction: {
+      create: jest.fn(({ data }: { data: Record<string, unknown> }) => {
+        return Promise.resolve({ id: nextId(), ...data });
+      }),
+      findFirst: jest.fn(() => Promise.resolve(null)),
+    },
+
     reply: {
       findFirst: jest.fn(({ where }: { where: { id?: string; projectId?: string } }) => {
         for (const row of replies.values()) {
           const idMatch = !where.id || row.id === where.id;
           const projectMatch = !where.projectId || row.projectId === where.projectId;
-          if (idMatch && projectMatch) return Promise.resolve(row);
+          if (idMatch && projectMatch) {
+            // Attach replyDrafts include (non-superseded, newest first, take 1)
+            const draftsForReply = [...replyDrafts.values()]
+              .filter((d) => d.replyId === row.id && d.status !== ReplyDraftStatus.superseded)
+              .sort((a, b) => b.generatedAt.getTime() - a.generatedAt.getTime())
+              .slice(0, 1);
+            return Promise.resolve({ ...row, replyDrafts: draftsForReply });
+          }
         }
         return Promise.resolve(null);
       }),
@@ -226,13 +335,20 @@ function makeMockPrisma() {
           let rows = [...replies.values()];
           if (where.projectId) rows = rows.filter((r) => r.projectId === where.projectId);
           if (where.tone) rows = rows.filter((r) => r.tone === where.tone);
-          // Sort by receivedAt
           if (orderBy?.receivedAt === 'desc') {
             rows = rows.sort((a, b) => b.receivedAt.getTime() - a.receivedAt.getTime());
           }
           const s = skip ?? 0;
           const t = take ?? 50;
-          return Promise.resolve(rows.slice(s, s + t));
+          return Promise.resolve(
+            rows.slice(s, s + t).map((r) => {
+              const draftsForReply = [...replyDrafts.values()]
+                .filter((d) => d.replyId === r.id && d.status !== ReplyDraftStatus.superseded)
+                .sort((a, b) => b.generatedAt.getTime() - a.generatedAt.getTime())
+                .slice(0, 1);
+              return { ...r, replyDrafts: draftsForReply };
+            }),
+          );
         },
       ),
       count: jest.fn(({ where }: { where: { projectId?: string; tone?: ReplyTone } }) => {
@@ -241,23 +357,20 @@ function makeMockPrisma() {
         if (where.tone) rows = rows.filter((r) => r.tone === where.tone);
         return Promise.resolve(rows.length);
       }),
+      update: jest.fn(({ where, data }: { where: { id: string }; data: Partial<ReplyRow> }) => {
+        const existing = replies.get(where.id);
+        if (!existing) throw new Error('reply not found');
+        const updated = { ...existing, ...data, updatedAt: new Date() };
+        replies.set(where.id, updated);
+        return Promise.resolve(updated);
+      }),
     },
 
-    draft: {
-      findUnique: jest.fn(
-        ({
-          where,
-        }: {
-          where: { id: string };
-          select?: { id: boolean; subject: boolean; bodyText: boolean };
-        }) => {
-          const row = drafts.get(where.id);
-          return Promise.resolve(row ?? null);
-        },
-      ),
-      findMany: jest.fn(() => Promise.resolve([])),
-      count: jest.fn(() => Promise.resolve(0)),
-    },
+    $transaction: jest.fn().mockImplementation(async (cb: (tx: unknown) => Promise<unknown>) => {
+      // Pass through a tx-shaped client that delegates to the mock store methods above
+      const self = makeMockPrisma();
+      return cb(self);
+    }),
   };
 }
 
@@ -293,12 +406,21 @@ describe('RepliesController (e2e)', () => {
       tone: null,
       toneReasoning: null,
       analysedAt: null,
+      dismissedDraftAt: null,
       receivedAt: new Date(),
       createdAt: new Date(),
       updatedAt: new Date(),
       ...overrides,
     };
   }
+
+  const mockSendOrchestrator = {
+    sendDraft: jest.fn().mockResolvedValue({ skipped: false, messageId: 'msg-id-mock' }),
+    sendReplyDraft: jest.fn().mockResolvedValue({
+      providerMessageId: 'mock-provider-msg-id',
+      emailSendLogId: 'mock-log-id',
+    }),
+  };
 
   beforeAll(async () => {
     mockPrisma = makeMockPrisma();
@@ -310,6 +432,8 @@ describe('RepliesController (e2e)', () => {
       .useValue(mockPrisma)
       .overrideProvider(GoogleStrategy)
       .useClass(MockGoogleStrategy)
+      .overrideProvider(SendOrchestrator)
+      .useValue(mockSendOrchestrator)
       .compile();
 
     app = moduleRef.createNestApplication();
@@ -518,6 +642,132 @@ describe('RepliesController (e2e)', () => {
         .get(`/api/projects/${projectId}/replies/${nonExistentId}`)
         .set('Authorization', `Bearer ${token}`)
         .expect(404);
+    });
+  });
+
+  // ───────────────────────────────────────────────────────────────────────────
+  // POST /api/projects/:projectId/replies/:replyId/drafts/:draftId/approve
+  // ───────────────────────────────────────────────────────────────────────────
+
+  describe('POST /api/projects/:projectId/replies/:replyId/drafts/:draftId/approve', () => {
+    it('returns 201 and captures outbound email via mock sender', async () => {
+      const reply = makeReplyRow({ providerMessageId: 'inbound-msg-id' });
+      replies.set(reply.id, reply);
+
+      const replyDraftId = nextId();
+      const pendingDraft: ReplyDraftRow = {
+        id: replyDraftId,
+        replyId: reply.id,
+        projectId,
+        bodyText: 'Great, thanks!',
+        bodyHtml: null,
+        status: ReplyDraftStatus.pending,
+        generatedAt: new Date(),
+        approvedAt: null,
+        approvedByFounderId: null,
+        agentActionId: null,
+        providerMessageId: null,
+        createdAt: new Date(),
+        updatedAt: new Date(),
+      };
+      replyDrafts.set(replyDraftId, pendingDraft);
+
+      // Stub agentAction.findFirst for the REQ-072 guard inside sendReplyDraft
+      // (SendOrchestrator is mocked so this isn't called directly)
+
+      const server = app.getHttpServer() as Server;
+      const res = await request(server)
+        .post(`/api/projects/${projectId}/replies/${reply.id}/drafts/${replyDraftId}/approve`)
+        .set('Authorization', `Bearer ${token}`)
+        .expect(201);
+
+      const body = res.body as { data: { replyDraftId: string; providerMessageId: string } };
+      expect(body.data.replyDraftId).toBe(replyDraftId);
+      expect(body.data.providerMessageId).toBe('mock-provider-msg-id');
+      expect(mockSendOrchestrator.sendReplyDraft).toHaveBeenCalledWith(
+        replyDraftId,
+        // eslint-disable-next-line @typescript-eslint/no-unsafe-assignment
+        expect.objectContaining({ agentActionId: expect.any(String) }),
+      );
+    });
+
+    it('returns 401 without auth token', async () => {
+      const replyId = nextId();
+      const draftId = nextId();
+      const server = app.getHttpServer() as Server;
+      await request(server)
+        .post(`/api/projects/${projectId}/replies/${replyId}/drafts/${draftId}/approve`)
+        .expect(401);
+    });
+
+    it('returns 404 when ReplyDraft is not found', async () => {
+      const reply = makeReplyRow();
+      replies.set(reply.id, reply);
+      const nonExistentDraftId = '00000000-0000-4000-8000-000000000098';
+
+      const server = app.getHttpServer() as Server;
+      await request(server)
+        .post(`/api/projects/${projectId}/replies/${reply.id}/drafts/${nonExistentDraftId}/approve`)
+        .set('Authorization', `Bearer ${token}`)
+        .expect(404);
+    });
+  });
+
+  // ───────────────────────────────────────────────────────────────────────────
+  // POST /api/projects/:projectId/replies/:replyId/drafts/:draftId/skip
+  // ───────────────────────────────────────────────────────────────────────────
+
+  describe('POST /api/projects/:projectId/replies/:replyId/drafts/:draftId/skip', () => {
+    it('returns 201 and sets dismissedDraftAt on the Reply; sender NOT called', async () => {
+      const reply = makeReplyRow();
+      replies.set(reply.id, reply);
+
+      const replyDraftId = nextId();
+      const pendingDraft: ReplyDraftRow = {
+        id: replyDraftId,
+        replyId: reply.id,
+        projectId,
+        bodyText: 'Draft text',
+        bodyHtml: null,
+        status: ReplyDraftStatus.pending,
+        generatedAt: new Date(),
+        approvedAt: null,
+        approvedByFounderId: null,
+        agentActionId: null,
+        providerMessageId: null,
+        createdAt: new Date(),
+        updatedAt: new Date(),
+      };
+      replyDrafts.set(replyDraftId, pendingDraft);
+
+      mockSendOrchestrator.sendReplyDraft.mockClear();
+
+      const server = app.getHttpServer() as Server;
+      const res = await request(server)
+        .post(`/api/projects/${projectId}/replies/${reply.id}/drafts/${replyDraftId}/skip`)
+        .set('Authorization', `Bearer ${token}`)
+        .expect(201);
+
+      const body = res.body as { data: { replyDraftId: string } };
+      expect(body.data.replyDraftId).toBe(replyDraftId);
+      expect(mockSendOrchestrator.sendReplyDraft).not.toHaveBeenCalled();
+
+      // dismissedDraftAt should be set on the reply
+      const updatedReply = replies.get(reply.id);
+      expect(updatedReply?.dismissedDraftAt).toBeInstanceOf(Date);
+
+      // draft status should be skipped
+      const updatedDraft = replyDrafts.get(replyDraftId);
+      expect(updatedDraft?.status).toBe(ReplyDraftStatus.skipped);
+    });
+
+    it('returns 401 without auth token', async () => {
+      const replyId = nextId();
+      const draftId = nextId();
+      const server = app.getHttpServer() as Server;
+      await request(server)
+        .post(`/api/projects/${projectId}/replies/${replyId}/drafts/${draftId}/skip`)
+        .expect(401);
     });
   });
 });

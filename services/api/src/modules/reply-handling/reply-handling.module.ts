@@ -5,37 +5,48 @@
  *  - InboundWebhookController: POST /api/webhooks/inbound — Basic-auth protected,
  *    receives Postmark Inbound webhook payloads.
  *  - ReplyService: persists Reply rows and threads them to originating Drafts.
- *  - ToneAnalyserService: classifies Reply tone via Claude and updates TrackedUser on negative.
+ *  - ReplyCopilotAnalyserService: single-call classify+extract+draft+auto-suppression (feature 10).
+ *  - ReplyDraftService: approve/skip/edit/regenerate + REQ-072 orchestration (feature 10 task 3).
+ *  - ToneAnalyserService: kept for deprecation path; no longer called by ReplyService.
  *  - ToneAnthropicProvider: module-local Anthropic client (avoids cross-module coupling with ai-engine).
  *
  * Imports:
  *  - PrismaModule: provides PrismaService for database access.
  *  - ConfigModule is globally registered by AppModule so ConfigService is available here.
- *  - EmailSendingModule is NOT imported here to avoid circular deps;
- *    instead EmailSendLogRepository is provided directly (it has no internal deps
- *    beyond PrismaService which is globally available via PrismaModule).
+ *  - EmailSendingModule: provides SendOrchestrator for ReplyDraftService.
+ *  - ProjectsModule: provides ProjectsService for ownership checks.
+ *  - AgentActionWriter: wired directly (from ChatModule pattern) — provided locally to avoid
+ *    importing the full ChatModule.
  */
 
 import { Module } from '@nestjs/common';
 import { PrismaModule } from '../../database/prisma.module.js';
+import { EmailSendingModule } from '../email-sending/email-sending.module.js';
+import { ProjectsModule } from '../projects/projects.module.js';
 import { EmailSendLogRepository } from '../email-sending/hallucination-log/email-send-log.repository.js';
+import { AgentActionWriter } from '../chat/agent-action-writer.service.js';
 import { InboundWebhookController } from './inbound-webhook.controller.js';
 import { ReplyService } from './reply.service.js';
 import { RepliesController } from './replies.controller.js';
 import { RepliesService } from './replies.service.js';
+import { ReplyDraftService } from './reply-draft.service.js';
+import { ReplyCopilotAnalyserService } from './reply-copilot-analyser.service.js';
 import { ToneAnalyserService } from './tone-analyser.service.js';
 import { ToneAnthropicProvider } from './tone-anthropic.provider.js';
 
 @Module({
-  imports: [PrismaModule],
+  imports: [PrismaModule, EmailSendingModule, ProjectsModule],
   controllers: [InboundWebhookController, RepliesController],
   providers: [
     ReplyService,
     RepliesService,
+    ReplyDraftService,
     EmailSendLogRepository,
+    ReplyCopilotAnalyserService,
     ToneAnalyserService,
     ToneAnthropicProvider,
+    AgentActionWriter,
   ],
-  exports: [ReplyService],
+  exports: [ReplyService, ReplyCopilotAnalyserService, ReplyDraftService],
 })
 export class ReplyHandlingModule {}

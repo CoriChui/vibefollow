@@ -1,7 +1,7 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
-import { render, screen, waitFor } from '@testing-library/react';
+import { render, screen, waitFor, fireEvent } from '@testing-library/react';
 import { MemoryRouter, Route, Routes } from 'react-router';
-import type { Reply, DraftExcerpt } from '@/lib/replies-client';
+import type { Reply, DraftExcerpt, ReplyDraftSummary } from '@/lib/replies-client';
 
 // ── localStorage shim ─────────────────────────────────────────────────────────
 const _localStorageStore: Record<string, string> = {};
@@ -37,13 +37,39 @@ vi.mock('@/lib/replies-client', () => ({
   getReply: vi.fn(),
 }));
 
+// Mock api-replies for draft action functions
+vi.mock('@/lib/api-replies', () => ({
+  approveReplyDraft: vi.fn().mockResolvedValue({ status: 'approved' }),
+  skipReplyDraft: vi.fn().mockResolvedValue({ status: 'skipped' }),
+  editReplyDraft: vi
+    .fn()
+    .mockResolvedValue({ id: 'new-draft', bodyText: 'edited', status: 'pending' }),
+  regenerateReplyDraft: vi
+    .fn()
+    .mockResolvedValue({ id: 'new-draft', bodyText: 'regenerated', status: 'pending' }),
+}));
+
 // Mock env
 vi.mock('@/lib/env', () => ({
   parseWebEnv: () => ({ VITE_API_URL: 'http://localhost:4730/api' }),
 }));
 
 const repliesClientMock = await import('@/lib/replies-client');
+const apiRepliesMock = await import('@/lib/api-replies');
 const { ReplyDetail } = await import('./reply-detail');
+
+function makeReplyDraftSummary(overrides: Partial<ReplyDraftSummary> = {}): ReplyDraftSummary {
+  return {
+    id: 'rdraft-1',
+    bodyText: 'Hi! We would be happy to schedule a demo.',
+    bodyHtml: null,
+    status: 'pending',
+    generatedAt: '2025-06-01T12:05:00Z',
+    approvedAt: null,
+    providerMessageId: null,
+    ...overrides,
+  };
+}
 
 function makeReply(overrides: Partial<Reply> = {}): Reply {
   return {
@@ -62,6 +88,9 @@ function makeReply(overrides: Partial<Reply> = {}): Reply {
     state: 'received',
     tone: 'positive',
     toneReasoning: 'The reply expresses gratitude.',
+    intent: null,
+    extractedData: null,
+    latestReplyDraft: null,
     analysedAt: '2025-06-01T12:01:00Z',
     receivedAt: '2025-06-01T12:00:00Z',
     createdAt: '2025-06-01T12:00:00Z',
@@ -106,6 +135,7 @@ describe('ReplyDetail route', () => {
       vi.mocked(repliesClientMock.getReply).mockResolvedValue({
         reply: makeReply(),
         draftExcerpt: makeDraftExcerpt(),
+        latestReplyDraft: null,
       });
 
       renderWithRoute();
@@ -123,6 +153,7 @@ describe('ReplyDetail route', () => {
       vi.mocked(repliesClientMock.getReply).mockResolvedValue({
         reply: makeReply({ draftId: 'draft-1' }),
         draftExcerpt: makeDraftExcerpt(),
+        latestReplyDraft: null,
       });
 
       renderWithRoute();
@@ -139,6 +170,7 @@ describe('ReplyDetail route', () => {
       vi.mocked(repliesClientMock.getReply).mockResolvedValue({
         reply: makeReply(),
         draftExcerpt: makeDraftExcerpt(),
+        latestReplyDraft: null,
       });
 
       renderWithRoute();
@@ -154,6 +186,7 @@ describe('ReplyDetail route', () => {
       vi.mocked(repliesClientMock.getReply).mockResolvedValue({
         reply: makeReply({ draftId: null }),
         draftExcerpt: null,
+        latestReplyDraft: null,
       });
 
       renderWithRoute();
@@ -167,6 +200,7 @@ describe('ReplyDetail route', () => {
       vi.mocked(repliesClientMock.getReply).mockResolvedValue({
         reply: makeReply({ draftId: null }),
         draftExcerpt: null,
+        latestReplyDraft: null,
       });
 
       expect(() => renderWithRoute()).not.toThrow();
@@ -190,6 +224,224 @@ describe('ReplyDetail route', () => {
 
       await waitFor(() => {
         expect(screen.getByRole('alert')).toHaveTextContent('Reply not found');
+      });
+    });
+  });
+
+  describe('intent chip', () => {
+    it("renders 'Interested' chip when intent='interested'", async () => {
+      vi.mocked(repliesClientMock.getReply).mockResolvedValue({
+        reply: makeReply({ intent: 'interested' }),
+        draftExcerpt: null,
+        latestReplyDraft: null,
+      });
+
+      renderWithRoute();
+
+      await waitFor(() => {
+        expect(screen.getByText('Interested')).toBeInTheDocument();
+      });
+    });
+
+    it("renders 'Unsubscribe' chip when intent='unsubscribe_intent'", async () => {
+      vi.mocked(repliesClientMock.getReply).mockResolvedValue({
+        reply: makeReply({ intent: 'unsubscribe_intent' }),
+        draftExcerpt: null,
+        latestReplyDraft: null,
+      });
+
+      renderWithRoute();
+
+      await waitFor(() => {
+        expect(screen.getByText('Unsubscribe')).toBeInTheDocument();
+      });
+    });
+
+    it("renders 'Meeting request' chip when intent='meeting_request'", async () => {
+      vi.mocked(repliesClientMock.getReply).mockResolvedValue({
+        reply: makeReply({ intent: 'meeting_request' }),
+        draftExcerpt: null,
+        latestReplyDraft: null,
+      });
+
+      renderWithRoute();
+
+      await waitFor(() => {
+        expect(screen.getByText('Meeting request')).toBeInTheDocument();
+      });
+    });
+  });
+
+  describe('extracted data card', () => {
+    it('renders meeting proposals from extractedData', async () => {
+      vi.mocked(repliesClientMock.getReply).mockResolvedValue({
+        reply: makeReply({
+          intent: 'meeting_request',
+          extractedData: {
+            meetingProposals: ['Friday at 3pm'],
+            requestedFeatures: ['API access'],
+          },
+        }),
+        draftExcerpt: null,
+        latestReplyDraft: null,
+      });
+
+      renderWithRoute();
+
+      await waitFor(() => {
+        expect(screen.getByText('Friday at 3pm')).toBeInTheDocument();
+        expect(screen.getByText('API access')).toBeInTheDocument();
+      });
+    });
+
+    it('renders extracted data card when intent is set (even with null extractedData)', async () => {
+      vi.mocked(repliesClientMock.getReply).mockResolvedValue({
+        reply: makeReply({ intent: 'question', extractedData: null }),
+        draftExcerpt: null,
+        latestReplyDraft: null,
+      });
+
+      renderWithRoute();
+
+      await waitFor(() => {
+        expect(screen.getByText(/no structured data extracted/i)).toBeInTheDocument();
+      });
+    });
+  });
+
+  describe('ReplyDraftPreview integration', () => {
+    it('renders auto-suppressed banner when intent=unsubscribe_intent', async () => {
+      vi.mocked(repliesClientMock.getReply).mockResolvedValue({
+        reply: makeReply({ intent: 'unsubscribe_intent' }),
+        draftExcerpt: null,
+        latestReplyDraft: null,
+      });
+
+      renderWithRoute();
+
+      await waitFor(() => {
+        expect(screen.getByText(/auto-suppressed; no reply suggested/i)).toBeInTheDocument();
+      });
+    });
+
+    it('renders out-of-office banner when intent=out_of_office', async () => {
+      vi.mocked(repliesClientMock.getReply).mockResolvedValue({
+        reply: makeReply({ intent: 'out_of_office' }),
+        draftExcerpt: null,
+        latestReplyDraft: null,
+      });
+
+      renderWithRoute();
+
+      await waitFor(() => {
+        expect(screen.getByText(/user out of office; re-evaluate later/i)).toBeInTheDocument();
+      });
+    });
+
+    it('renders Approve & Send button when pending draft is present', async () => {
+      vi.mocked(repliesClientMock.getReply).mockResolvedValue({
+        reply: makeReply({
+          intent: 'interested',
+          latestReplyDraft: makeReplyDraftSummary({ status: 'pending' }),
+        }),
+        draftExcerpt: null,
+        latestReplyDraft: null,
+      });
+
+      renderWithRoute();
+
+      await waitFor(() => {
+        expect(screen.getByRole('button', { name: /approve and send/i })).toBeInTheDocument();
+      });
+    });
+
+    it('[Approve & Send] click calls approveReplyDraft', async () => {
+      vi.mocked(repliesClientMock.getReply).mockResolvedValue({
+        reply: makeReply({
+          intent: 'interested',
+          latestReplyDraft: makeReplyDraftSummary({ status: 'pending' }),
+        }),
+        draftExcerpt: null,
+        latestReplyDraft: null,
+      });
+
+      renderWithRoute();
+
+      await waitFor(() => {
+        expect(screen.getByRole('button', { name: /approve and send/i })).toBeInTheDocument();
+      });
+
+      fireEvent.click(screen.getByRole('button', { name: /approve and send/i }));
+
+      await waitFor(() => {
+        expect(vi.mocked(apiRepliesMock.approveReplyDraft)).toHaveBeenCalledWith(
+          'proj-1',
+          'reply-1',
+          'rdraft-1',
+        );
+      });
+    });
+
+    it('[Skip] click calls skipReplyDraft', async () => {
+      vi.mocked(repliesClientMock.getReply).mockResolvedValue({
+        reply: makeReply({
+          intent: 'interested',
+          latestReplyDraft: makeReplyDraftSummary({ status: 'pending' }),
+        }),
+        draftExcerpt: null,
+        latestReplyDraft: null,
+      });
+
+      renderWithRoute();
+
+      await waitFor(() => {
+        expect(screen.getByRole('button', { name: /skip draft/i })).toBeInTheDocument();
+      });
+
+      fireEvent.click(screen.getByRole('button', { name: /skip draft/i }));
+
+      await waitFor(() => {
+        expect(vi.mocked(apiRepliesMock.skipReplyDraft)).toHaveBeenCalledWith(
+          'proj-1',
+          'reply-1',
+          'rdraft-1',
+        );
+      });
+    });
+
+    it('[Edit] → textarea prefilled → [Save] calls editReplyDraft', async () => {
+      vi.mocked(repliesClientMock.getReply).mockResolvedValue({
+        reply: makeReply({
+          intent: 'interested',
+          latestReplyDraft: makeReplyDraftSummary({ status: 'pending' }),
+        }),
+        draftExcerpt: null,
+        latestReplyDraft: null,
+      });
+
+      renderWithRoute();
+
+      await waitFor(() => {
+        expect(screen.getByRole('button', { name: /edit draft/i })).toBeInTheDocument();
+      });
+
+      fireEvent.click(screen.getByRole('button', { name: /edit draft/i }));
+
+      const textarea = screen.getByRole('textbox', { name: /edit draft body/i });
+      expect((textarea as HTMLTextAreaElement).value).toBe(
+        'Hi! We would be happy to schedule a demo.',
+      );
+
+      fireEvent.change(textarea, { target: { value: 'New body text' } });
+      fireEvent.click(screen.getByRole('button', { name: /save draft/i }));
+
+      await waitFor(() => {
+        expect(vi.mocked(apiRepliesMock.editReplyDraft)).toHaveBeenCalledWith(
+          'proj-1',
+          'reply-1',
+          'rdraft-1',
+          'New body text',
+        );
       });
     });
   });

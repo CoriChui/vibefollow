@@ -1053,4 +1053,58 @@ describe('chat write-tools e2e — pause_user confirmation round-trip', () => {
     const body = res.body as { errors: { code: string }[] };
     expect(body.errors[0]?.code).toBe('session_not_found');
   });
+
+  // ── Scenario 5: af_compose_reply_draft emits confirmation_required ────────────
+
+  it('emits confirmation_required SSE event when LLM calls af_compose_reply_draft without token', async () => {
+    const server = app.getHttpServer() as Server;
+
+    // Create session
+    const createRes = await request(server)
+      .post('/api/chat/sessions')
+      .set('Authorization', `Bearer ${token}`)
+      .send({ projectId })
+      .expect(HttpStatus.CREATED);
+
+    const sessionId = (createRes.body as { data: { session: { id: string } } }).data.session.id;
+
+    const replyId = randomUUID();
+
+    // LLM returns tool_use for af_compose_reply_draft without confirmationToken;
+    // then returns end_turn after receiving the "pending" tool result.
+    const localRecorder = createAnthropicRecorder({
+      responses: [
+        makeToolUseResponse('tu-compose-reply-1', 'af_compose_reply_draft', {
+          replyId,
+        }),
+        makeTextResponse('Action pending confirmation.'),
+      ],
+    });
+
+    (recorder.client.messages.create as jest.Mock).mockImplementation(
+      localRecorder.client.messages.create as jest.Mock,
+    );
+
+    const msgRes = await request(server)
+      .post(`/api/chat/sessions/${sessionId}/messages`)
+      .set('Authorization', `Bearer ${token}`)
+      .set('Accept', 'text/event-stream')
+      .send({
+        text: `Compose a reply draft for reply ${replyId}`,
+        pageContext: { kind: 'none' },
+      });
+
+    expect([200, 201]).toContain(msgRes.status);
+
+    const sseEvents = parseSseBody(msgRes.text ?? '');
+    const confirmEvent = sseEvents.find((e) => e.type === 'confirmation_required');
+
+    // The confirmation_required event must be present with the correct tool name
+    expect(confirmEvent).toBeDefined();
+    if (confirmEvent) {
+      expect(confirmEvent['toolName']).toBe('af_compose_reply_draft');
+      expect(typeof confirmEvent['token']).toBe('string');
+      expect((confirmEvent['token'] as string).length).toBeGreaterThan(0);
+    }
+  });
 });

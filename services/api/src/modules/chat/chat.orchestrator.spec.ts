@@ -23,6 +23,7 @@ import { ProjectsService } from '../projects/projects.service.js';
 import { TemplatePatchService } from '../templates/template-patch.service.js';
 import { DryRunCountService } from '../trigger-rules/dry-run-count.service.js';
 import { AgentActionWriter } from './agent-action-writer.service.js';
+import { ReplyDraftService } from '../reply-handling/reply-draft.service.js';
 import type { ChatOrchestratorInput } from './chat.types.js';
 
 const MODEL_ID = 'claude-haiku-4-5-20251022';
@@ -201,6 +202,7 @@ describe('ChatOrchestrator', () => {
         { provide: TemplatePatchService, useValue: {} },
         { provide: DryRunCountService, useValue: {} },
         { provide: AgentActionWriter, useValue: {} },
+        { provide: ReplyDraftService, useValue: {} },
       ],
     }).compile();
 
@@ -418,6 +420,7 @@ describe('ChatOrchestrator', () => {
           { provide: TemplatePatchService, useValue: {} },
           { provide: DryRunCountService, useValue: {} },
           { provide: AgentActionWriter, useValue: {} },
+          { provide: ReplyDraftService, useValue: {} },
         ],
       }).compile();
 
@@ -476,6 +479,7 @@ describe('ChatOrchestrator', () => {
           { provide: TemplatePatchService, useValue: {} },
           { provide: DryRunCountService, useValue: {} },
           { provide: AgentActionWriter, useValue: {} },
+          { provide: ReplyDraftService, useValue: {} },
         ],
       }).compile();
 
@@ -523,6 +527,7 @@ describe('ChatOrchestrator', () => {
           { provide: TemplatePatchService, useValue: {} },
           { provide: DryRunCountService, useValue: {} },
           { provide: AgentActionWriter, useValue: {} },
+          { provide: ReplyDraftService, useValue: {} },
         ],
       }).compile();
 
@@ -574,6 +579,7 @@ describe('ChatOrchestrator', () => {
           { provide: TemplatePatchService, useValue: {} },
           { provide: DryRunCountService, useValue: {} },
           { provide: AgentActionWriter, useValue: {} },
+          { provide: ReplyDraftService, useValue: {} },
         ],
       }).compile();
 

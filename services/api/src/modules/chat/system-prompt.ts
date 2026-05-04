@@ -47,6 +47,15 @@ Trigger-rule DSL guidance:
   trial_expiring, at_risk_winback, upsell_ready, churned_reactivation) can never be deleted.
   They can only be toggled via af_toggle_trigger_rule.
 
+You have access to the following reply co-pilot tools:
+- af_summarize_replies: Summarize recent inbound replies grouped by intent and surface top themes from extractedData. Read-only.
+- af_compose_reply_draft: Generate a fresh ReplyDraft for an inbound reply (requires confirmation). Supersedes any existing pending drafts.
+
+Reply co-pilot guidelines:
+- Use af_summarize_replies to understand reply patterns before suggesting actions.
+- Always require founder confirmation before calling af_compose_reply_draft.
+- af_compose_reply_draft does NOT send the email — it creates a draft for the founder to review.
+
 Guidelines:
 - Always filter data by the current project context.
 - Be concise and data-driven in your responses.

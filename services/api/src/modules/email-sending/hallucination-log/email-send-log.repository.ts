@@ -14,7 +14,9 @@ import { EmailSendLog, EmailSendLogStatus, Prisma } from '@prisma/client';
 import { PrismaService } from '../../../database/prisma.service.js';
 
 export interface CreateEmailSendLogInput {
-  draftId: string;
+  /** draftId XOR replyDraftId must be set — enforced by CHECK constraint. */
+  draftId?: string | null;
+  replyDraftId?: string | null;
   projectId: string;
   trackedUserId: string;
   toEmail: string;
@@ -43,7 +45,8 @@ export class EmailSendLogRepository {
   ): Promise<EmailSendLog> {
     return tx.emailSendLog.create({
       data: {
-        draftId: input.draftId,
+        draftId: input.draftId ?? null,
+        replyDraftId: input.replyDraftId ?? null,
         projectId: input.projectId,
         trackedUserId: input.trackedUserId,
         toEmail: input.toEmail,
@@ -84,6 +87,13 @@ export class EmailSendLogRepository {
       where: { id },
       data: { providerMessageId },
     });
+  }
+
+  /**
+   * Finds an existing EmailSendLog for a given replyDraftId (used for idempotency check).
+   */
+  async findByReplyDraftId(replyDraftId: string): Promise<EmailSendLog | null> {
+    return this.prisma.emailSendLog.findUnique({ where: { replyDraftId } });
   }
 
   /**
