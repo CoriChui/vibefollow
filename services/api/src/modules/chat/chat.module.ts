@@ -17,6 +17,7 @@
  *   - SettingsModule: SettingsService (exported)
  *   - ApiKeysModule: ApiKeyService (exported)
  *   - ProjectsModule: ProjectsService (exported)
+ *   - TemplatesModule: TemplatePatchService (exported)
  *   - ChatSummarizerModule: registers chat-summarizer queue + processor
  */
 
@@ -29,6 +30,7 @@ import { DraftsModule } from '../drafts/drafts.module.js';
 import { SettingsModule } from '../settings/settings.module.js';
 import { ApiKeysModule } from '../api-keys/api-keys.module.js';
 import { ProjectsModule } from '../projects/projects.module.js';
+import { TemplatesModule } from '../templates/templates.module.js';
 import { ChatOrchestrator } from './chat.orchestrator.js';
 import { ChatSessionService } from './chat.session.service.js';
 import { ChatToolRegistry } from './chat.tool-registry.js';
@@ -49,6 +51,7 @@ import { AgentActionWriter } from './agent-action-writer.service.js';
     SettingsModule,
     ApiKeysModule,
     ProjectsModule,
+    TemplatesModule,
     ChatSummarizerModule,
     ConfirmationModule,
   ],
