@@ -15,6 +15,13 @@ vi.mock('@/lib/trigger-rules-client', () => ({
   dryRunTriggerRule: vi.fn(),
 }));
 
+vi.mock('@/lib/sequences-client', () => ({
+  listSequences: vi.fn().mockResolvedValue([]),
+  getSequence: vi.fn(),
+  createSequence: vi.fn(),
+  deleteSequence: vi.fn(),
+}));
+
 // localStorage shim — only if not already defined by jsdom
 if (typeof localStorage === 'undefined') {
   const _store: Record<string, string> = {};

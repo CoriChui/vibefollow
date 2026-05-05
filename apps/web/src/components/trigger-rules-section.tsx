@@ -25,6 +25,14 @@ import {
   dryRunTriggerRule,
   type TriggerRule,
 } from '@/lib/trigger-rules-client';
+import {
+  listSequences,
+  getSequence,
+  createSequence,
+  deleteSequence,
+  type Sequence,
+  type SequenceWithSteps,
+} from '@/lib/sequences-client';
 
 // ── Helpers ───────────────────────────────────────────────────────────────────
 
@@ -71,15 +79,247 @@ function CloneHistoryRow({ id, name, kind, enabled, priority, createdAt }: Clone
 interface TriggerRuleRowProps {
   rule: TriggerRule;
   projectId: string;
+  attachedSequence: Sequence | null;
   onUpdate: (updated: TriggerRule) => void;
   onDelete: (id: string) => void;
+  onSequenceCreated: (seq: Sequence) => void;
+  onSequenceDeleted: (sequenceId: string) => void;
 }
 
-function TriggerRuleRow({ rule, projectId, onUpdate, onDelete }: TriggerRuleRowProps) {
+// ── Sequence panel (per rule) ────────────────────────────────────────────────
+
+interface RuleSequencePanelProps {
+  projectId: string;
+  ruleConfigId: string;
+  ruleName: string;
+  attached: Sequence | null;
+  onCreated: (seq: Sequence) => void;
+  onDeleted: (sequenceId: string) => void;
+}
+
+function RuleSequencePanel({
+  projectId,
+  ruleConfigId,
+  ruleName,
+  attached,
+  onCreated,
+  onDeleted,
+}: RuleSequencePanelProps) {
+  const [stepCount, setStepCount] = useState(2);
+  const [delayHours, setDelayHours] = useState(48);
+  const [submitting, setSubmitting] = useState(false);
+  const [deleting, setDeleting] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const [detail, setDetail] = useState<SequenceWithSteps | null>(null);
+
+  // When a sequence is attached, fetch its steps for the read-only view.
+  useEffect(() => {
+    if (!attached) {
+      setDetail(null);
+      return;
+    }
+    let cancelled = false;
+    void getSequence(projectId, attached.id)
+      .then((d) => {
+        if (!cancelled) setDetail(d);
+      })
+      .catch(() => {
+        // Non-fatal: leave detail null; user can still revert.
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [projectId, attached]);
+
+  async function handleCreate() {
+    setError(null);
+    if (stepCount < 1 || stepCount > 6) {
+      setError('Step count must be between 1 and 6.');
+      return;
+    }
+    if (delayHours < 1 || delayHours > 168) {
+      setError('Delay between steps must be between 1 and 168 hours.');
+      return;
+    }
+    setSubmitting(true);
+    try {
+      // Step 0 fires immediately (delay=0); subsequent steps every `delayHours`.
+      const steps = Array.from({ length: stepCount }, (_, i) => ({
+        delayHours: i === 0 ? 0 : delayHours,
+      }));
+      const created = await createSequence(projectId, {
+        name: `${ruleName} sequence`,
+        triggerRuleConfigId: ruleConfigId,
+        steps,
+      });
+      onCreated(created);
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Failed to create sequence');
+    } finally {
+      setSubmitting(false);
+    }
+  }
+
+  async function handleDelete() {
+    if (!attached) return;
+    if (
+      !window.confirm(
+        `Revert "${ruleName}" to single-shot? This deletes the sequence and discards any in-flight enrolments. Cannot be undone.`,
+      )
+    ) {
+      return;
+    }
+    setError(null);
+    setDeleting(true);
+    try {
+      await deleteSequence(projectId, attached.id);
+      onDeleted(attached.id);
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Failed to delete sequence');
+      setDeleting(false);
+    }
+  }
+
+  if (attached) {
+    return (
+      <div className="rounded-card border-[1.5px] border-teal/40 bg-teal/5 p-4 space-y-3">
+        <div className="flex items-center justify-between gap-3">
+          <div>
+            <p className="font-medium text-[13px] text-charcoal">
+              Sequence attached: <span className="font-mono">{attached.name}</span>
+            </p>
+            <p className="text-[11px] font-mono text-charcoal-soft">
+              Status: {attached.status} · Survivors of this rule are auto-enrolled instead of
+              receiving a single draft.
+            </p>
+          </div>
+          <button
+            type="button"
+            onClick={() => {
+              void handleDelete();
+            }}
+            disabled={deleting}
+            className="text-xs font-mono text-rust hover:opacity-70 disabled:opacity-50 shrink-0"
+            aria-label="Revert to single-shot"
+          >
+            {deleting ? 'Reverting…' : 'Revert to single-shot'}
+          </button>
+        </div>
+
+        {detail && detail.steps.length > 0 && (
+          <ol className="space-y-1 text-[12px] font-mono text-charcoal-soft list-decimal pl-5">
+            {detail.steps.map((step) => (
+              <li key={step.id}>
+                {step.delayHours === 0 ? 'send immediately' : `wait ${step.delayHours}h, then send`}
+                {step.templateId && ` (template ${step.templateId.slice(0, 8)}…)`}
+              </li>
+            ))}
+          </ol>
+        )}
+
+        <p className="text-[11px] font-mono text-charcoal-soft">
+          Per-step editing (custom delays, template per step, A/B variants) ships in a follow-up.
+          For now, revert + recreate to change the cadence.
+        </p>
+
+        {error && (
+          <p className="text-xs text-rust" role="alert">
+            {error}
+          </p>
+        )}
+      </div>
+    );
+  }
+
+  return (
+    <div className="rounded-card border-[1.5px] border-teal/40 bg-teal/5 p-4 space-y-3">
+      <div className="space-y-1">
+        <p className="text-[13px] font-medium text-charcoal">Convert to a multi-touch sequence</p>
+        <p className="text-[11px] font-mono text-charcoal-soft">
+          Survivors of this rule will be enrolled in a sequence instead of receiving a single draft.
+          Choose how many steps and the delay between them.
+        </p>
+      </div>
+
+      <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+        <div>
+          <label
+            className="text-[11px] font-mono uppercase tracking-[0.1em] text-charcoal-soft"
+            htmlFor={`seq-step-count-${ruleConfigId}`}
+          >
+            Step count
+          </label>
+          <input
+            id={`seq-step-count-${ruleConfigId}`}
+            type="number"
+            min={1}
+            max={6}
+            value={stepCount}
+            onChange={(e) => setStepCount(Number(e.target.value))}
+            className="mt-1 h-8 w-24 px-2 font-mono text-sm border-[1.5px] border-charcoal/30 rounded"
+            aria-label="Number of sequence steps"
+          />
+        </div>
+        <div>
+          <label
+            className="text-[11px] font-mono uppercase tracking-[0.1em] text-charcoal-soft"
+            htmlFor={`seq-delay-${ruleConfigId}`}
+          >
+            Hours between steps
+          </label>
+          <input
+            id={`seq-delay-${ruleConfigId}`}
+            type="number"
+            min={1}
+            max={168}
+            value={delayHours}
+            onChange={(e) => setDelayHours(Number(e.target.value))}
+            className="mt-1 h-8 w-24 px-2 font-mono text-sm border-[1.5px] border-charcoal/30 rounded"
+            aria-label="Hours between sequence steps"
+          />
+        </div>
+      </div>
+
+      <div className="flex items-center gap-2">
+        <button
+          type="button"
+          onClick={() => {
+            void handleCreate();
+          }}
+          disabled={submitting}
+          className="rounded-pill bg-charcoal px-3 py-1 text-xs font-medium font-sans text-cream hover:bg-charcoal/80 disabled:opacity-50"
+          aria-label="Create sequence"
+        >
+          {submitting ? 'Creating…' : 'Create sequence'}
+        </button>
+        <p className="text-[11px] font-mono text-charcoal-soft">
+          Step 1 fires immediately; subsequent steps every {delayHours}h.
+        </p>
+      </div>
+
+      {error && (
+        <p className="text-xs text-rust" role="alert">
+          {error}
+        </p>
+      )}
+    </div>
+  );
+}
+
+function TriggerRuleRow({
+  rule,
+  projectId,
+  attachedSequence,
+  onUpdate,
+  onDelete,
+  onSequenceCreated,
+  onSequenceDeleted,
+}: TriggerRuleRowProps) {
   const [toggling, setToggling] = useState(false);
   const [deleting, setDeleting] = useState(false);
   const [refreshing, setRefreshing] = useState(false);
   const [predicateOpen, setPredicateOpen] = useState(false);
+  const [sequenceOpen, setSequenceOpen] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
   const isCustom = rule.kind === 'custom_segment';
@@ -224,6 +464,21 @@ function TriggerRuleRow({ rule, projectId, onUpdate, onDelete }: TriggerRuleRowP
 
         {/* Actions */}
         <div className="col-span-1 flex items-center justify-end gap-2">
+          <button
+            type="button"
+            onClick={() => setSequenceOpen((o) => !o)}
+            className="font-mono text-[11px] text-teal-deep hover:opacity-70"
+            aria-expanded={sequenceOpen}
+            aria-label={
+              attachedSequence
+                ? `Manage sequence for ${rule.name}`
+                : `Convert ${rule.name} to a sequence`
+            }
+          >
+            {attachedSequence
+              ? `↪ ${attachedSequence.status === 'active' ? '●' : '◌'} sequence`
+              : '+ sequence'}
+          </button>
           {isCustom && (
             <>
               <button
@@ -252,6 +507,24 @@ function TriggerRuleRow({ rule, projectId, onUpdate, onDelete }: TriggerRuleRowP
           )}
         </div>
       </div>
+
+      {/* Sequence panel */}
+      {sequenceOpen && (
+        <div className="px-5 pb-3">
+          <RuleSequencePanel
+            projectId={projectId}
+            ruleConfigId={rule.id}
+            ruleName={rule.name || kindLabel(rule.kind)}
+            attached={attachedSequence}
+            onCreated={(seq) => {
+              onSequenceCreated(seq);
+            }}
+            onDeleted={(sid) => {
+              onSequenceDeleted(sid);
+            }}
+          />
+        </div>
+      )}
 
       {/* Predicate expanded view */}
       {predicateOpen && (
@@ -291,14 +564,25 @@ interface Props {
 
 export function TriggerRulesSection({ projectId }: Props) {
   const [rules, setRules] = useState<TriggerRule[]>([]);
+  const [sequencesByRuleConfigId, setSequencesByRuleConfigId] = useState<Map<string, Sequence>>(
+    new Map(),
+  );
   const [loading, setLoading] = useState(true);
   const [loadError, setLoadError] = useState<string | null>(null);
 
   useEffect(() => {
     let cancelled = false;
-    void listTriggerRules(projectId)
-      .then((rows) => {
-        if (!cancelled) setRules(rows);
+    void Promise.all([listTriggerRules(projectId), listSequences(projectId)])
+      .then(([rows, sequences]) => {
+        if (cancelled) return;
+        setRules(rows);
+        const map = new Map<string, Sequence>();
+        for (const seq of sequences) {
+          if (seq.triggerRuleConfigId) {
+            map.set(seq.triggerRuleConfigId, seq);
+          }
+        }
+        setSequencesByRuleConfigId(map);
       })
       .catch((err) => {
         if (!cancelled)
@@ -318,6 +602,28 @@ export function TriggerRulesSection({ projectId }: Props) {
 
   function handleDelete(id: string) {
     setRules((prev) => prev.filter((r) => r.id !== id));
+  }
+
+  function handleSequenceCreated(seq: Sequence) {
+    if (!seq.triggerRuleConfigId) return;
+    setSequencesByRuleConfigId((prev) => {
+      const next = new Map(prev);
+      next.set(seq.triggerRuleConfigId!, seq);
+      return next;
+    });
+  }
+
+  function handleSequenceDeleted(sequenceId: string) {
+    setSequencesByRuleConfigId((prev) => {
+      const next = new Map(prev);
+      for (const [ruleId, seq] of next) {
+        if (seq.id === sequenceId) {
+          next.delete(ruleId);
+          break;
+        }
+      }
+      return next;
+    });
   }
 
   const standardCount = rules.filter((r) => r.kind !== 'custom_segment').length;
@@ -364,8 +670,11 @@ export function TriggerRulesSection({ projectId }: Props) {
                 key={rule.id}
                 rule={rule}
                 projectId={projectId}
+                attachedSequence={sequencesByRuleConfigId.get(rule.id) ?? null}
                 onUpdate={handleUpdate}
                 onDelete={handleDelete}
+                onSequenceCreated={handleSequenceCreated}
+                onSequenceDeleted={handleSequenceDeleted}
               />
             ))
           )}

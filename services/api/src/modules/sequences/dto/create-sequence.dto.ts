@@ -37,6 +37,16 @@ export class CreateSequenceDto {
   @IsUUID()
   audienceId?: string;
 
+  /**
+   * Optional trigger-rule attachment. When set, survivors of the matching
+   * `TriggerRuleConfig` are auto-enrolled into this sequence by the
+   * trigger-rules processor instead of receiving a single-shot draft.
+   * One sequence per rule (BR-3 — enforced in service).
+   */
+  @IsOptional()
+  @IsUUID()
+  triggerRuleConfigId?: string;
+
   @IsArray()
   @ValidateNested({ each: true })
   @Type(() => CreateSequenceStepDto)

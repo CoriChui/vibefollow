@@ -14,7 +14,16 @@
  *   POST   /api/projects/:projectId/sequences/:sequenceId/enroll           → enroll/re-enroll
  */
 
-import { Body, Controller, Get, HttpCode, Param, ParseUUIDPipe, Post } from '@nestjs/common';
+import {
+  Body,
+  Controller,
+  Delete,
+  Get,
+  HttpCode,
+  Param,
+  ParseUUIDPipe,
+  Post,
+} from '@nestjs/common';
 import { Sequence } from '@prisma/client';
 import { CurrentFounder } from '../auth/decorators/current-founder.decorator.js';
 import { FounderWithoutPassword } from '../auth/strategies/jwt.strategy.js';
@@ -65,9 +74,28 @@ export class SequencesController {
       founderId: founder.id,
       name: dto.name,
       audienceId: dto.audienceId,
+      triggerRuleConfigId: dto.triggerRuleConfigId,
       steps: dto.steps,
     });
     return { data: sequence };
+  }
+
+  /**
+   * DELETE /api/projects/:projectId/sequences/:sequenceId
+   *
+   * Detaches the sequence from its trigger rule (if any) and removes the
+   * sequence + all of its steps and enrolments. Used by the dashboard's
+   * "Revert to single-shot" action. Idempotent — returns 204 even if the
+   * sequence has already been deleted.
+   */
+  @Delete(':sequenceId')
+  @HttpCode(204)
+  async delete(
+    @CurrentFounder() founder: FounderWithoutPassword,
+    @Param('projectId', ParseUUIDPipe) projectId: string,
+    @Param('sequenceId', ParseUUIDPipe) sequenceId: string,
+  ): Promise<void> {
+    await this.sequencesService.delete(projectId, founder.id, sequenceId);
   }
 
   /**
