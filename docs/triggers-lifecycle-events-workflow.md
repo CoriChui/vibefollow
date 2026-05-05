@@ -134,15 +134,15 @@ This is what lets the same code run for a CRM (where "first deal created" is act
 | `welcome` | Signed up within the last 24 h | signed_up / onboarding / trial / activated |
 | `onboarding_stall` | Signed up ≥ 48 h ago and ≤ 2 KeyActions done | onboarding |
 | `activation_nudge` | Inactive ≥ 3 days, ≤ 2 KeyActions done | onboarding / activated |
-| `feature_highlight` | Mid-trial, days 5-10 | trial |
+| `conversion_push` | Mid-trial, days 5-10 | trial |
 | `trial_expiring` | Trial ends within 48 h | trial / activated |
 | `at_risk_winback` | Engaged user silent ≥ 3 days | at_risk |
-| `upsell_ready` | Payment failed (dunning) | past_due |
+| `payment_failed` | Payment failed (dunning) | past_due |
 | `churned_reactivation` | Cancelled ≥ 7 days ago | churned |
 
-> **Naming caveat:** `upsell_ready` and `feature_highlight` are misleading. They were originally planned as "upsell" and "feature announcement" rules but were implemented as *dunning* and *mid-trial conversion push* respectively. A future migration will rename them.
-
 The schema reserves a 9th kind, `custom_segment`, for founder-authored predicates (Stage B; expected to ship next).
+
+> **Historical note:** the `payment_failed` and `conversion_push` slots used to be named `upsell_ready` and `feature_highlight`, after the rules originally planned for those slots. The rename migration (`20260505100000_rename_misnamed_trigger_rule_values`) brought the schema in line with what the matchers actually do. Two genuine rules — true upsell and feature announcement — remain on the next-sprint backlog and will get their own kinds when added.
 
 ### 3.2 The evaluator pipeline
 

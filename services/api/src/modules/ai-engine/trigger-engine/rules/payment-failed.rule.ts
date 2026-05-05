@@ -1,19 +1,15 @@
 /**
- * PaymentFailedRule (upsell_ready) matcher.
+ * PaymentFailedRule (payment_failed) matcher.
  *
  * Matches TrackedUsers who:
  *   - have a `payment_failed` event in the last eventWindowHours
- *   - have NOT yet received a payment_failed draft (no upsell_ready draft in the last eventWindowHours)
- *
- * NOTE: This rule maps to the `upsell_ready` TriggerRule enum value (the schema
- * does not have a dedicated payment_failed value; upsell_ready is the closest).
- * The business intent is to catch payment failures and prompt recovery.
+ *   - have NOT yet received a payment_failed draft (no payment_failed draft in the last eventWindowHours)
  */
 
 import { DateTime } from 'luxon';
 import { PrismaService } from '../../../../database/prisma.service.js';
 import { TriggerRule } from '@ai-revenue-manager/shared';
-import { UpsellReadyPredicate } from './predicate-types.js';
+import { PaymentFailedPredicate } from './predicate-types.js';
 
 export interface RuleMatch {
   trackedUserId: string;
@@ -22,7 +18,7 @@ export interface RuleMatch {
 
 export interface PaymentFailedMatcherCtx {
   projectId: string;
-  predicate: UpsellReadyPredicate;
+  predicate: PaymentFailedPredicate;
   prisma: PrismaService;
 }
 
@@ -47,11 +43,11 @@ export async function paymentFailedRule(ctx: PaymentFailedMatcherCtx): Promise<R
 
   const userIds = recentPaymentFailedEvents.map((e) => e.trackedUserId);
 
-  // Exclude users who already have an upsell_ready draft in the last eventWindowHours.
+  // Exclude users who already have an payment_failed draft in the last eventWindowHours.
   const alreadyDrafted = await prisma.draft.findMany({
     where: {
       trackedUserId: { in: userIds },
-      triggerRule: 'upsell_ready',
+      triggerRule: 'payment_failed',
       createdAt: { gte: cutoff },
     },
     select: { trackedUserId: true },
@@ -72,6 +68,6 @@ export async function paymentFailedRule(ctx: PaymentFailedMatcherCtx): Promise<R
 
   return eligibleUsers.map((u) => ({
     trackedUserId: u.id,
-    ruleName: 'upsell_ready' satisfies TriggerRule,
+    ruleName: 'payment_failed' satisfies TriggerRule,
   }));
 }

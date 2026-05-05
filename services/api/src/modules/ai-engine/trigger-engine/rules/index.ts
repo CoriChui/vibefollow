@@ -5,10 +5,10 @@
  *   1. welcome            — user just signed up
  *   2. onboarding_stall   — stuck in onboarding for 48h+
  *   3. activation_nudge   — onboarding, missing one key action, 3d inactive
- *   4. feature_highlight  — activated, trial day 5-10 (conversion push)
+ *   4. conversion_push  — activated, trial day 5-10 (conversion push)
  *   5. trial_expiring     — trial ends within 48h, not converted
  *   6. at_risk_winback    — at_risk for 3+ days (re-engagement)
- *   7. upsell_ready       — payment_failed event in last 24h
+ *   7. payment_failed       — payment_failed event in last 24h
  *   8. churned_reactivation — churned for 7+ days (win-back)
  *
  * Stage A: matchers now read thresholds from a typed predicate object instead of
@@ -85,7 +85,7 @@ export const STANDARD_RULE_MATCHERS: Record<TriggerRuleKind, StandardMatcher> = 
       predicate: ctx.predicate as never,
       prisma: ctx.prisma,
     }),
-  feature_highlight: (ctx) =>
+  conversion_push: (ctx) =>
     conversionPushRule({
       projectId: ctx.projectId,
       predicate: ctx.predicate as never,
@@ -103,7 +103,7 @@ export const STANDARD_RULE_MATCHERS: Record<TriggerRuleKind, StandardMatcher> = 
       predicate: ctx.predicate as never,
       prisma: ctx.prisma,
     }),
-  upsell_ready: (ctx) =>
+  payment_failed: (ctx) =>
     paymentFailedRule({
       projectId: ctx.projectId,
       predicate: ctx.predicate as never,
@@ -125,10 +125,10 @@ export const STANDARD_RULE_PRIORITY_ORDER: ReadonlyArray<
   'welcome',
   'onboarding_stall',
   'activation_nudge',
-  'feature_highlight',
+  'conversion_push',
   'trial_expiring',
   'at_risk_winback',
-  'upsell_ready',
+  'payment_failed',
   'churned_reactivation',
 ] as const;
 

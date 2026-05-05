@@ -1,5 +1,5 @@
 /**
- * ConversionPushRule (feature_highlight) matcher.
+ * ConversionPushRule (conversion_push) matcher.
  *
  * Matches TrackedUsers who:
  *   - lifecycle_stage = 'activated'
@@ -8,16 +8,12 @@
  *
  * v0 stand-in: trial_started_at and is_on_trial read from TrackedUser.traits (jsonb).
  * A future feature may derive trial state from Event projections.
- *
- * NOTE: This rule maps to the `feature_highlight` TriggerRule enum value (the schema
- * uses feature_highlight for what the plan calls "ConversionPushRule"). The display name
- * and business logic align with conversion push (day 5-10 of trial, upsell signal).
  */
 
 import { DateTime } from 'luxon';
 import { PrismaService } from '../../../../database/prisma.service.js';
 import { TriggerRule } from '@ai-revenue-manager/shared';
-import { FeatureHighlightPredicate } from './predicate-types.js';
+import { ConversionPushPredicate } from './predicate-types.js';
 
 export interface RuleMatch {
   trackedUserId: string;
@@ -26,7 +22,7 @@ export interface RuleMatch {
 
 export interface ConversionPushMatcherCtx {
   projectId: string;
-  predicate: FeatureHighlightPredicate;
+  predicate: ConversionPushPredicate;
   prisma: PrismaService;
 }
 
@@ -60,5 +56,5 @@ export async function conversionPushRule(ctx: ConversionPushMatcherCtx): Promise
       const trialDay = Math.floor(now.diff(trialStartedAt, 'days').days) + 1;
       return trialDay >= trialDayMin && trialDay <= trialDayMax;
     })
-    .map((u) => ({ trackedUserId: u.id, ruleName: 'feature_highlight' satisfies TriggerRule }));
+    .map((u) => ({ trackedUserId: u.id, ruleName: 'conversion_push' satisfies TriggerRule }));
 }

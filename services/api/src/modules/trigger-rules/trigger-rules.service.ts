@@ -22,10 +22,10 @@ const STANDARD_KINDS: TriggerRuleKind[] = [
   TriggerRuleKind.welcome,
   TriggerRuleKind.onboarding_stall,
   TriggerRuleKind.activation_nudge,
-  TriggerRuleKind.feature_highlight,
+  TriggerRuleKind.conversion_push,
   TriggerRuleKind.trial_expiring,
   TriggerRuleKind.at_risk_winback,
-  TriggerRuleKind.upsell_ready,
+  TriggerRuleKind.payment_failed,
   TriggerRuleKind.churned_reactivation,
 ];
 

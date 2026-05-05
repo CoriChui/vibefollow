@@ -26,7 +26,7 @@ function makePrisma(opts: {
   };
 }
 
-const defaultPredicate = defaultPredicateFor('upsell_ready');
+const defaultPredicate = defaultPredicateFor('payment_failed');
 
 describe('paymentFailedRule', () => {
   beforeEach(() => {
@@ -51,10 +51,10 @@ describe('paymentFailedRule', () => {
     });
 
     expect(result).toHaveLength(1);
-    expect(result[0]).toEqual({ trackedUserId: 'user-1', ruleName: 'upsell_ready' });
+    expect(result[0]).toEqual({ trackedUserId: 'user-1', ruleName: 'payment_failed' });
   });
 
-  it('excludes users who already have an upsell_ready draft in the last 24h', async () => {
+  it('excludes users who already have an payment_failed draft in the last 24h', async () => {
     const prisma = makePrisma({
       events: [{ trackedUserId: 'user-1' }],
       drafts: [{ trackedUserId: 'user-1' }],

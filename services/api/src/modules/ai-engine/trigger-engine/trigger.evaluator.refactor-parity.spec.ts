@@ -28,10 +28,10 @@ jest.mock('./rules/index.js', () => {
       welcome: jest.fn().mockResolvedValue([]),
       onboarding_stall: jest.fn().mockResolvedValue([]),
       activation_nudge: jest.fn().mockResolvedValue([]),
-      feature_highlight: jest.fn().mockResolvedValue([]),
+      conversion_push: jest.fn().mockResolvedValue([]),
       trial_expiring: jest.fn().mockResolvedValue([]),
       at_risk_winback: jest.fn().mockResolvedValue([]),
-      upsell_ready: jest.fn().mockResolvedValue([]),
+      payment_failed: jest.fn().mockResolvedValue([]),
       churned_reactivation: jest.fn().mockResolvedValue([]),
     },
   };

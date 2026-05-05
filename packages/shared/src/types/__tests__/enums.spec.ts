@@ -64,10 +64,10 @@ describe('control-plane enums (lock-step with Prisma)', () => {
       'welcome',
       'onboarding_stall',
       'activation_nudge',
-      'feature_highlight',
+      'conversion_push',
       'trial_expiring',
       'at_risk_winback',
-      'upsell_ready',
+      'payment_failed',
       'churned_reactivation',
       'custom_segment',
     ]);

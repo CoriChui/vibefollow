@@ -29,11 +29,11 @@ export const TriggerRule = z.enum([
   'welcome',
   'onboarding_stall',
   'activation_nudge',
-  'feature_highlight',
+  'conversion_push',
   'at_risk_winback',
   'churned_reactivation',
   'trial_expiring',
-  'upsell_ready',
+  'payment_failed',
   'custom_segment',
 ]);
 

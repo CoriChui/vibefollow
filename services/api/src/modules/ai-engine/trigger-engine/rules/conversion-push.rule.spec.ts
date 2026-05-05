@@ -17,7 +17,7 @@ function makePrisma(users: Array<{ id: string; traits: Record<string, unknown> }
   };
 }
 
-const defaultPredicate = defaultPredicateFor('feature_highlight');
+const defaultPredicate = defaultPredicateFor('conversion_push');
 
 describe('conversionPushRule', () => {
   beforeEach(() => {
@@ -42,7 +42,7 @@ describe('conversionPushRule', () => {
     });
 
     expect(result).toHaveLength(1);
-    expect(result[0]).toEqual({ trackedUserId: 'user-trial-day8', ruleName: 'feature_highlight' });
+    expect(result[0]).toEqual({ trackedUserId: 'user-trial-day8', ruleName: 'conversion_push' });
   });
 
   it('excludes users not on trial', async () => {

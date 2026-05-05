@@ -34,7 +34,7 @@ export interface ActivationNudgePredicate {
   maxKeyActions: number;
 }
 
-export interface FeatureHighlightPredicate {
+export interface ConversionPushPredicate {
   /** Minimum trial day (inclusive) to match. Default: 5. */
   trialDayMin: number;
   /** Maximum trial day (inclusive) to match. Default: 10. */
@@ -51,7 +51,7 @@ export interface AtRiskWinbackPredicate {
   minDaysInactive: number;
 }
 
-export interface UpsellReadyPredicate {
+export interface PaymentFailedPredicate {
   /** Hours window for looking back at payment_failed events. Default: 24. */
   eventWindowHours: number;
 }
@@ -69,10 +69,10 @@ export type StandardPredicate =
   | { kind: 'welcome'; predicate: WelcomePredicate }
   | { kind: 'onboarding_stall'; predicate: OnboardingStallPredicate }
   | { kind: 'activation_nudge'; predicate: ActivationNudgePredicate }
-  | { kind: 'feature_highlight'; predicate: FeatureHighlightPredicate }
+  | { kind: 'conversion_push'; predicate: ConversionPushPredicate }
   | { kind: 'trial_expiring'; predicate: TrialExpiringPredicate }
   | { kind: 'at_risk_winback'; predicate: AtRiskWinbackPredicate }
-  | { kind: 'upsell_ready'; predicate: UpsellReadyPredicate }
+  | { kind: 'payment_failed'; predicate: PaymentFailedPredicate }
   | { kind: 'churned_reactivation'; predicate: ChurnedReactivationPredicate };
 
 // ---------------------------------------------------------------------------
@@ -86,10 +86,10 @@ const DEFAULTS: Record<
   welcome: { withinHours: 24 } satisfies WelcomePredicate,
   onboarding_stall: { minStallHours: 48, maxKeyActions: 2 } satisfies OnboardingStallPredicate,
   activation_nudge: { inactiveDays: 3, maxKeyActions: 2 } satisfies ActivationNudgePredicate,
-  feature_highlight: { trialDayMin: 5, trialDayMax: 10 } satisfies FeatureHighlightPredicate,
+  conversion_push: { trialDayMin: 5, trialDayMax: 10 } satisfies ConversionPushPredicate,
   trial_expiring: { urgencyWindowHours: 48 } satisfies TrialExpiringPredicate,
   at_risk_winback: { minDaysInactive: 3 } satisfies AtRiskWinbackPredicate,
-  upsell_ready: { eventWindowHours: 24 } satisfies UpsellReadyPredicate,
+  payment_failed: { eventWindowHours: 24 } satisfies PaymentFailedPredicate,
   churned_reactivation: { minDaysSinceCancel: 7 } satisfies ChurnedReactivationPredicate,
 };
 
@@ -103,10 +103,10 @@ const DEFAULTS: Record<
 export function defaultPredicateFor(kind: 'welcome'): WelcomePredicate;
 export function defaultPredicateFor(kind: 'onboarding_stall'): OnboardingStallPredicate;
 export function defaultPredicateFor(kind: 'activation_nudge'): ActivationNudgePredicate;
-export function defaultPredicateFor(kind: 'feature_highlight'): FeatureHighlightPredicate;
+export function defaultPredicateFor(kind: 'conversion_push'): ConversionPushPredicate;
 export function defaultPredicateFor(kind: 'trial_expiring'): TrialExpiringPredicate;
 export function defaultPredicateFor(kind: 'at_risk_winback'): AtRiskWinbackPredicate;
-export function defaultPredicateFor(kind: 'upsell_ready'): UpsellReadyPredicate;
+export function defaultPredicateFor(kind: 'payment_failed'): PaymentFailedPredicate;
 export function defaultPredicateFor(kind: 'churned_reactivation'): ChurnedReactivationPredicate;
 export function defaultPredicateFor(
   kind: Exclude<TriggerRuleKind, 'custom_segment'>,

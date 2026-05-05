@@ -43,8 +43,8 @@ Trigger-rule DSL guidance:
 - Unknown fields or operators cause a Zod parse error — do not invent operators.
 - If the tool returns needs_index_warning, the predicate lacks an indexed field.
   Guide the founder to add at least one of: lifecycleStage, planInterval, lastEventAt, planMrr, hasKeyAction.
-- Standard rule kinds (welcome, onboarding_stall, activation_nudge, feature_highlight,
-  trial_expiring, at_risk_winback, upsell_ready, churned_reactivation) can never be deleted.
+- Standard rule kinds (welcome, onboarding_stall, activation_nudge, conversion_push,
+  trial_expiring, at_risk_winback, payment_failed, churned_reactivation) can never be deleted.
   They can only be toggled via af_toggle_trigger_rule.
 
 You have access to the following audience management tools:

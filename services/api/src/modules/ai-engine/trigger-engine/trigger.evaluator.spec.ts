@@ -13,10 +13,10 @@ jest.mock('./rules/index.js', () => ({
     welcome: jest.fn().mockResolvedValue([]),
     onboarding_stall: jest.fn().mockResolvedValue([]),
     activation_nudge: jest.fn().mockResolvedValue([]),
-    feature_highlight: jest.fn().mockResolvedValue([]),
+    conversion_push: jest.fn().mockResolvedValue([]),
     trial_expiring: jest.fn().mockResolvedValue([]),
     at_risk_winback: jest.fn().mockResolvedValue([]),
-    upsell_ready: jest.fn().mockResolvedValue([]),
+    payment_failed: jest.fn().mockResolvedValue([]),
     churned_reactivation: jest.fn().mockResolvedValue([]),
     custom_segment: jest.fn().mockResolvedValue([]),
   },
@@ -216,10 +216,10 @@ describe('TriggerEvaluator', () => {
       { kind: 'welcome', priority: 1 },
       { kind: 'onboarding_stall', priority: 2 },
       { kind: 'activation_nudge', priority: 3 },
-      { kind: 'feature_highlight', priority: 4 },
+      { kind: 'conversion_push', priority: 4 },
       { kind: 'trial_expiring', priority: 5 },
       { kind: 'at_risk_winback', priority: 6 },
-      { kind: 'upsell_ready', priority: 7 },
+      { kind: 'payment_failed', priority: 7 },
       { kind: 'churned_reactivation', priority: 8 },
       { kind: 'custom_segment', priority: 9, templateId: 'tmpl-1' },
     ].map(({ kind, priority, ...rest }, i) => ({
@@ -243,8 +243,8 @@ describe('TriggerEvaluator', () => {
     (STANDARD_RULE_MATCHERS.activation_nudge as jest.Mock).mockResolvedValue([
       { trackedUserId: 'u-activation', ruleName: 'activation_nudge' },
     ]);
-    (STANDARD_RULE_MATCHERS.feature_highlight as jest.Mock).mockResolvedValue([
-      { trackedUserId: 'u-feature', ruleName: 'feature_highlight' },
+    (STANDARD_RULE_MATCHERS.conversion_push as jest.Mock).mockResolvedValue([
+      { trackedUserId: 'u-feature', ruleName: 'conversion_push' },
     ]);
     (STANDARD_RULE_MATCHERS.trial_expiring as jest.Mock).mockResolvedValue([
       { trackedUserId: 'u-trial', ruleName: 'trial_expiring' },
@@ -252,8 +252,8 @@ describe('TriggerEvaluator', () => {
     (STANDARD_RULE_MATCHERS.at_risk_winback as jest.Mock).mockResolvedValue([
       { trackedUserId: 'u-atrisk', ruleName: 'at_risk_winback' },
     ]);
-    (STANDARD_RULE_MATCHERS.upsell_ready as jest.Mock).mockResolvedValue([
-      { trackedUserId: 'u-upsell', ruleName: 'upsell_ready' },
+    (STANDARD_RULE_MATCHERS.payment_failed as jest.Mock).mockResolvedValue([
+      { trackedUserId: 'u-upsell', ruleName: 'payment_failed' },
     ]);
     (STANDARD_RULE_MATCHERS.churned_reactivation as jest.Mock).mockResolvedValue([
       { trackedUserId: 'u-churned', ruleName: 'churned_reactivation' },

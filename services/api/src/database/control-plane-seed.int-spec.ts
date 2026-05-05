@@ -70,10 +70,10 @@ const SEED_TRIGGER_RULE_CONFIGS = `
     ('welcome', 1),
     ('onboarding_stall', 2),
     ('activation_nudge', 3),
-    ('feature_highlight', 4),
+    ('conversion_push', 4),
     ('trial_expiring', 5),
     ('at_risk_winback', 6),
-    ('upsell_ready', 7),
+    ('payment_failed', 7),
     ('churned_reactivation', 8)
   ) AS rules(kind, priority)
   WHERE NOT EXISTS (
@@ -195,10 +195,10 @@ describeOrSkip('control-plane seed (integration)', () => {
       'welcome',
       'onboarding_stall',
       'activation_nudge',
-      'feature_highlight',
+      'conversion_push',
       'trial_expiring',
       'at_risk_winback',
-      'upsell_ready',
+      'payment_failed',
       'churned_reactivation',
     ]);
 

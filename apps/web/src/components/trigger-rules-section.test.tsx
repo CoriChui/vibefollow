@@ -82,10 +82,10 @@ describe('TriggerRulesSection', () => {
       'welcome',
       'onboarding_stall',
       'activation_nudge',
-      'feature_highlight',
+      'conversion_push',
       'trial_expiring',
       'at_risk_winback',
-      'upsell_ready',
+      'payment_failed',
       'churned_reactivation',
     ];
     const standardRules = standardKinds.map((kind, i) =>
