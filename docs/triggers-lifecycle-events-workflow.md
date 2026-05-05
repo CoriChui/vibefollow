@@ -1,0 +1,359 @@
+# Triggers, lifecycle, and events — the engagement workflow
+
+A single document that explains how AI Revenue Manager turns user activity into follow-up emails. Written for product / engineering review; assumes no prior context on the codebase.
+
+---
+
+## TL;DR
+
+The platform is built on three primitives that compose into one autonomous workflow:
+
+| Primitive | What it is | Where it lives |
+|---|---|---|
+| **Events** | Atomic facts the client's backend reports — "user X did Y at time Z" | `events` table; ingested via `POST /v1/events` |
+| **Lifecycle stage** | A computed enum that summarises where each user is in the funnel | `tracked_users.lifecycle_stage` column; recomputed on every event |
+| **Trigger rules** | Per-project predicates that decide *when* a follow-up email should be generated for a given user | `trigger_rule_configs` table; one row per (project, kind) |
+
+The workflow runs in two loops:
+
+1. **Per-event** (real-time): every `POST /v1/events` updates the user's lifecycle stage and engagement score.
+2. **Hourly cron**: walks every project's enabled trigger rules, picks matching users, and asks Claude to draft a personalised email. Drafts auto-send at their deadline (default 3 hours later) unless the founder approves / edits / postpones / skips first.
+
+There is no manual approval queue. Autopilot is **on by default** — the product is a Revenue Manager, not an inbox.
+
+---
+
+## 1. Events: the input layer
+
+### 1.1 The contract
+
+Clients report user activity by POSTing to a public REST endpoint:
+
+```http
+POST /api/v1/events
+Authorization: Bearer sk_<project-api-key>
+Content-Type: application/json
+
+{
+  "external_user_id": "user_123",
+  "name": "trial_started",
+  "timestamp": "2026-05-05T12:34:56Z",
+  "properties": { "plan": "pro" }
+}
+```
+
+`POST /api/v1/events/batch` accepts up to 100 at a time.
+
+### 1.2 What's enforced
+
+- **Authentication**: bearer key scoped to one project. Issued + revocable from the dashboard's *Settings → Ingest API keys* section.
+- **Schema validation**: Zod-validated. `external_user_id` and `name` required; `timestamp` defaults to ingest time.
+- **Event-name format**: lowercase snake_case, 2-80 chars, must start with a letter.
+- **Idempotency**: events are deduped by SHA hash of `(external_user_id, name, timestamp)` for a 5-minute window. Client retries within that window are safe; longer-window retries can produce duplicates (this is on the production-blocker list).
+- **Rate limit**: per-project, applied at the controller layer.
+- **Auto-create**: an event for an unknown `external_user_id` creates a `tracked_users` row at `lifecycle_stage='signed_up'` automatically.
+
+### 1.3 Recognised event names that drive lifecycle
+
+The state machine reads four event names directly:
+
+- `trial_started` — promotes to `trial`
+- `subscription_changed` — promotes to `activated` (post-trial) or `converted` (when paired with a conversion-flagged KeyAction)
+- `subscription_cancelled` — promotes to `cancelled`
+- `payment_failed` — promotes to `past_due`
+
+Plus `signup` — used by the Welcome and Stuck-Onboarding rules as the canonical "real-world signup time" anchor.
+
+All other event names are opaque to the state machine but feed the engagement score and the founder-defined KeyActions (see §3.4).
+
+> **Integrator gotcha:** `subscription_created` is **not** a recognised name. Clients emitting only `subscription_created` will see their users stuck at `onboarding` forever. The contract is `subscription_changed`, payload-as-snapshot, à la Stripe webhook.
+
+---
+
+## 2. Lifecycle stages: the running state
+
+### 2.1 The stages
+
+```
+signed_up → onboarding → trial → activated → converted → past_due
+                    ↓                          ↓               ↓
+                                          at_risk         cancelled → churned
+                                                         ↓
+                                                    unsubscribed
+```
+
+10 stages total: `signed_up`, `onboarding`, `trial`, `activated`, `converted`, `past_due`, `at_risk`, `cancelled`, `churned`, `unsubscribed`.
+
+### 2.2 How transitions fire
+
+The `LifecycleService.recomputeForUser` method runs **inside the same database transaction as every event ingest**. It re-reads all of the user's events, recomputes the engagement score, and applies the state machine. Side effects:
+
+- Stage is monotonic forward, with one reverse edge: `at_risk → activated` (so a re-engaged user can be brought back into the active fold without manual intervention).
+- The recompute is bounded by an advisory lock per user, so concurrent ingests for the same user can't race.
+- A separate hourly sweeper (`LifecycleSweeperProcessor`) walks active users and downgrades to `at_risk` after 3 days of inactivity — the only stage transition driven by a clock rather than an event.
+
+### 2.3 The promotion DAG
+
+```mermaid
+flowchart LR
+    SU[signed_up] -->|first event| ON[onboarding]
+    ON -->|trial_started| TR[trial]
+    ON -->|key actions ≥ threshold| AC[activated]
+    TR -->|subscription_changed > trial_started| AC
+    AC -->|isConversion KeyAction satisfied| CN[converted]
+    AC -->|3 days inactive sweeper| AR[at_risk]
+    AR -->|key actions ≥ threshold| AC
+    CN -->|payment_failed > subscription_changed| PD[past_due]
+    PD -->|subscription_changed > payment_failed| CN
+    AC -->|subscription_cancelled| CL[cancelled]
+    CN -->|subscription_cancelled| CL
+    CL -.no automatic edge.-> CH[churned]
+    AC -.terminal but no writer.-> US[unsubscribed]
+```
+
+Two transitions in the schema (dashed) have **no code path** today: `cancelled → churned` and `* → unsubscribed`. Consequence: the `churned_reactivation` trigger rule is structurally unreachable, and the `unsubscribed` stage is decorative. Both are on the next-sprint backlog.
+
+### 2.4 KeyActions: the activation contract
+
+Each project defines its own KeyActions — the events that count as "the user did something meaningful." A KeyAction maps one event name to a weight and a "is conversion?" flag.
+
+- `keyActionsDone.length >= LIFECYCLE_ACTIVATION_THRESHOLD` (default 1) promotes `onboarding → activated`.
+- An `isConversion=true` KeyAction satisfied promotes `activated → converted`.
+- If a project hasn't defined any KeyActions yet, a fallback heuristic kicks in: count distinct non-`signup` event names. Once any KeyAction exists, the founder's definition takes precedence.
+
+This is what lets the same code run for a CRM (where "first deal created" is activation) and a developer tool (where "first build run" is activation) without per-project code branches.
+
+---
+
+## 3. Trigger rules: the decision layer
+
+### 3.1 The 8 standard rule kinds
+
+| Kind | Fires when... | Stage filter |
+|---|---|---|
+| `welcome` | Signed up within the last 24 h | signed_up / onboarding / trial / activated |
+| `onboarding_stall` | Signed up ≥ 48 h ago and ≤ 2 KeyActions done | onboarding |
+| `activation_nudge` | Inactive ≥ 3 days, ≤ 2 KeyActions done | onboarding / activated |
+| `feature_highlight` | Mid-trial, days 5-10 | trial |
+| `trial_expiring` | Trial ends within 48 h | trial / activated |
+| `at_risk_winback` | Engaged user silent ≥ 3 days | at_risk |
+| `upsell_ready` | Payment failed (dunning) | past_due |
+| `churned_reactivation` | Cancelled ≥ 7 days ago | churned |
+
+> **Naming caveat:** `upsell_ready` and `feature_highlight` are misleading. They were originally planned as "upsell" and "feature announcement" rules but were implemented as *dunning* and *mid-trial conversion push* respectively. A future migration will rename them.
+
+The schema reserves a 9th kind, `custom_segment`, for founder-authored predicates (Stage B; expected to ship next).
+
+### 3.2 The evaluator pipeline
+
+```mermaid
+flowchart TB
+    Cron[Hourly cron tick] --> LP[For each active project]
+    LP --> CFG[Load enabled rule configs by priority]
+    CFG --> RM[For each rule kind]
+    RM --> M{Run matcher Prisma query}
+    M -->|Candidates| G1{do-not-send gate}
+    G1 -->|fail| LOG1[log + skip]
+    G1 -->|pass| G2{frequency-preset gate}
+    G2 -->|fail| LOG2[log + skip]
+    G2 -->|pass| ORC[DraftOrchestrator]
+    ORC --> KB[RAG: top-K KB chunks]
+    KB --> LLM[Claude generation]
+    LLM --> VAL{Content validator}
+    VAL -->|violation| REJ[reject + log]
+    VAL -->|ok| ESC{Auto-escalate?}
+    ESC -->|yes| DPE[persist as escalated]
+    ESC -->|no| DP[persist as pending + start deadline]
+    DP --> SCH[lifecycle sweeper waits for deadline]
+    SCH --> SEND[email-sending: Postmark API]
+    SEND --> AUDIT[Hallucination log row in same DB tx]
+```
+
+### 3.3 The gates (in order of application)
+
+1. **Project status filter** — the evaluator only loads projects with `status='active'`; `paused_manual / paused_bounce / paused_spam` are skipped entirely.
+2. **Rule-specific predicate** — each matcher's Prisma query (signup window, lifecycle stage, KeyAction counts, etc.).
+3. **Do-not-send gate** — 6 conditions, all must pass:
+   - Lifecycle stage not in `{converted, unsubscribed}`
+   - User has no recent negative reply (sentiment-classified by ToneAnalyser)
+   - User's `lastEventAt` ≥ `MIN_RECENT_INACTIVE_HOURS` ago (default 4 h) — prevents spamming someone mid-session
+   - User not manually disabled
+   - Email not on the project's suppression list (status: unsubscribed / bounced / spam)
+4. **Frequency-preset gate** — `conservative / balanced / aggressive` caps how often any one user can receive a draft.
+5. **Throttle** — max 20 drafts/hour/project, prioritised by engagement score (top-N pick, not token bucket).
+6. **Quiet hours** — 22:00-08:00 in client timezone; deadlines that fall inside the window are pushed forward.
+7. **DKIM verification** — drafts can be created but won't auto-send until the project's domain has `dkimVerified=true`. Unverified-domain drafts defer (`deadline_at += 1 h`) instead of sending through a transient subdomain.
+
+### 3.4 Why programmatic, not LLM-judged
+
+The decision *whether* to send is rule-based. The decision *what to write* is AI. Reasons:
+
+- **Auditability** — every send persists prompt + retrievals + reasoning + confidence in the same DB transaction as the status flip (REQ-101). The firing decision is reproducible from the predicate JSON alone.
+- **Throttling guarantees** — a programmatic gate can hard-cap "≤20/hour/project". An LLM-judged gate can't.
+- **Cost** — no Claude call per user per rule per hour. Only when something actually fires.
+
+---
+
+## 4. End-to-end workflow
+
+```mermaid
+sequenceDiagram
+    autonumber
+    participant Client as Client backend
+    participant API as Ingest API
+    participant DB as Postgres
+    participant Cron as Hourly cron
+    participant Eval as Trigger evaluator
+    participant Orc as Draft orchestrator
+    participant Claude as Anthropic API
+    participant Mail as Postmark
+
+    Client->>API: POST /v1/events {trial_started}
+    API->>DB: INSERT event + recompute lifecycle (same tx)
+    Note over DB: user → trial<br/>engagement score updated
+    API-->>Client: 202 Accepted
+
+    Note over Cron: 1 hour later
+    Cron->>Eval: trigger-rules-hourly job
+    Eval->>DB: load enabled rule configs
+    Eval->>DB: match users for trial_expiring
+    Eval->>Eval: do-not-send + frequency gates
+    Eval->>Orc: survivors[]
+
+    Orc->>DB: load user, project, KB embeddings
+    Orc->>Claude: generate draft (cached prefix + dynamic suffix)
+    Claude-->>Orc: subject + body_html + body_text + reasoning
+    Orc->>Orc: content validator (CTAs, urgency, AI self-id)
+    Orc->>DB: INSERT draft (pending) + audit row (same tx)
+    Note over DB: deadline_at = now + 3h
+
+    Note over DB: 3 hours later
+    DB->>Mail: lifecycle sweeper sends approved drafts
+    Mail-->>DB: message-id + sent_at
+    DB->>DB: status: pending → auto_sent (same tx as audit update)
+```
+
+### 4.1 The autopilot rule
+
+Drafts auto-send at their deadline **unless** the founder takes action first:
+- **Approve** → sends immediately
+- **Edit** → sends edited version at deadline
+- **Postpone** → push deadline back
+- **Skip** → discard the draft
+
+If autopilot is off and the deadline passes, the draft is **discarded**, not held. The product never accumulates a backlog of unread approval requests — that would defeat the "Revenue Manager" framing.
+
+### 4.2 Compliance baseline (REQ-061, REQ-062, REQ-100, REQ-101)
+
+Non-negotiable on every send:
+- **RFC 8058 one-click unsubscribe** — POST endpoint, not GET redirect.
+- **AES-256 at rest** for SMTP / API credentials, masked in UI, never logged.
+- **Hallucination log is mandatory and transactional** — `prompt + retrievals + reasoning + confidence` persisted in the same DB transaction as the `pending → sent` status flip. Splitting them across two transactions would create a sent email with no audit row on a crash.
+
+---
+
+## 5. Configuration surface
+
+What the founder can adjust from the dashboard:
+
+| Surface | Lives in | Used by |
+|---|---|---|
+| Sending domain + DKIM/DMARC | `email_domains` | Auto-send gate |
+| Email frequency preset | `settings.frequency_preset` | Frequency-preset gate |
+| Deadline hours (default 3, range {1,2,3,4,8,24}) | `settings.deadline_hours` | Lifecycle sweeper |
+| Quiet hours (default 22-08, client TZ) | `settings.quiet_hours_start/end` | Quiet-hours math |
+| Reply-to address | `settings.reply_to` | Email-sending |
+| KeyActions (event-name → weight, is_conversion) | `key_actions` | Lifecycle promotion + engagement score |
+| Trigger rules (toggle, reorder, edit predicate JSON, attach template) | `trigger_rule_configs` | Trigger evaluator |
+| Templates (MJML skeletons + brand profile slots) | `templates` | Email rendering |
+| Knowledge base (uploaded docs, scraped landing pages) | `knowledge_chunks` (pgvector) | RAG retrieval for the LLM prompt |
+| Audiences (DSL-compiled saved segments) | `audiences` | `custom_segment` rules + sequences |
+| Sequences (multi-touch chains over a base trigger) | `sequences` | Sequence-tick scheduler |
+| Pause / resume project | `projects.status` | All schedulers |
+
+---
+
+## 6. Coverage gaps and roadmap
+
+What this design covers well today vs what's not yet there. Honest assessment for the PM.
+
+### 6.1 What's at production parity with industry baselines
+
+The 8 standard rules cover the **trial / retention** axis at parity with Customer.io, Userlist, Encharge, Loops, Vero, Drip:
+- New-user welcome
+- Stuck-onboarding nudge
+- Activation nudge
+- Mid-trial conversion push
+- Trial-ending urgency
+- Re-engagement
+- Failed-payment dunning
+- Churned win-back
+
+Compliance + autonomous-mode safety (REQ-101 transactional audit, RFC 8058 unsubscribe, DKIM gating, throttle, quiet hours, suppression) all pass production-readiness review.
+
+### 6.2 What's thin vs the "Revenue Manager" positioning
+
+The product name promises *expansion*, not just retention. The current rule set is light on expansion triggers:
+
+| Gap | Industry baseline | Priority |
+|---|---|---|
+| Plan-limit / usage-cap upsell (>80% quota) | Encharge, MadKudu, Pocus, Inflection | P1 |
+| Renewal reminder (30/7/1 day cadence) | Encharge ships 14 templates; quasi-mandatory under FTC + California auto-renewal laws | P1 |
+| Seat-invite / team-expansion | Pocus playbook category; drives 25-40% of ARR for per-seat SaaS | P2 |
+| New-feature announcement | Encharge ships 13 templates; founder expectation | P2 |
+| Multi-touch sequences as a rule-level default (currently a separate `sequences` module bolted on) | Industry: trial sequences add 20-30% conversion | P1 |
+| Weekly / monthly value digest | Userlist: "single most underrated retention email" | P3 |
+| NPS / CSAT trigger with detractor routing | Gainsight: 1 h follow-up recovers 58% of detractors vs 14% at 48 h | P3 |
+
+### 6.3 Known structural issues
+
+- **`do-not-send` gate blocks all `converted` users from every rule.** No programmatic engagement with paying customers anywhere in the system. Direct contradiction of the Revenue Manager framing — needs a "post-conversion lane" that opts paying users into expansion-axis rules.
+- **`cancelled → churned` transition has no writer.** The `churned_reactivation` rule is structurally unreachable.
+- **`* → unsubscribed` transition has no writer.** The stage exists but never gets set.
+- **Bounce / spam doesn't auto-pause a project.** The `paused_bounce` and `paused_spam` enum values exist but no code writes them. Reputation risk.
+- **No idempotency key on Postmark sends.** Network timeouts can produce duplicate emails.
+- **Event ingest dedupe is 5-minute Redis TTL only.** No DB-level unique constraint on `events`.
+- **No REST kill switch was on `projects` until last sprint** — pause / resume now available at `PATCH /api/projects/:id`.
+
+### 6.4 Recently shipped
+
+In the last sprint:
+- Promoted gate-decision logging from `debug` to `info` so refusals are visible at the default log level.
+- Fixed the stuck-onboarding matcher to filter on the historical signup event's `occurredAt` instead of `TrackedUser.createdAt` (backfilled / migrated users now match).
+- Wired the Welcome rule's `withinHours` predicate (was declared in the schema but never read).
+- Added a fallback activation heuristic for projects without configured KeyActions.
+- Added `PATCH /api/projects/:id` REST kill switch.
+- Dropped a row-insert-time bound from `LifecycleService.recomputeForUser` so backfilled events no longer disappear from the all-time count.
+- Expanded Welcome's lifecycle filter so it can catch users at `onboarding` (the lifecycle service flips `signed_up → onboarding` on first event, which had been stranding Welcome to a microsecond window).
+- Cast `project_id = $1::uuid` in the RAG raw query (was failing every draft once it reached the orchestrator).
+- Added `stripJsonFence` helper for Claude responses wrapped in ```` ```json ```` fences.
+- Fixed the `multiple_ctas` validator that was double-counting a single button.
+
+End-state of the verification run after these fixes: **21 candidates → 21 drafts persisted** (previously 0).
+
+---
+
+## 7. Suggested next sprint scope
+
+Pick one of the following thrusts depending on what the PM wants to tell customers:
+
+**Option A — Close the expansion-axis gaps** (matches the Revenue Manager naming)
+- Plan-limit upsell rule
+- Renewal reminder rule
+- Post-conversion gate redesign (let `converted` users receive expansion rules)
+
+**Option B — Lock down the operational gaps** (matches a "production-ready" pitch)
+- Bounce / spam auto-pause writer
+- Postmark idempotency key
+- DB-level unique constraint on `events`
+- `cancelled → churned` and `* → unsubscribed` writers
+
+**Option C — Lift the multi-touch story** (matches a "we don't just send one email" pitch)
+- Promote `sequences` from a parallel module to a rule-level default
+- Make every standard rule sequence-capable
+
+A and B are roughly equal in effort (1 sprint each). C is bigger (2 sprints) but is the highest-leverage move competitively.
+
+---
+
+*Last updated: 2026-05-05. Source code references throughout this document point at the state after commit `d081fba`.*
