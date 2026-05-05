@@ -2,6 +2,7 @@ import { Test, TestingModule } from '@nestjs/testing';
 import { Prisma, SuppressionStatus } from '@prisma/client';
 import { SuppressionService } from './suppression.service.js';
 import { SuppressionRepository } from './suppression.repository.js';
+import { PrismaService } from '../../../database/prisma.service.js';
 
 const FAKE_PROJECT_ID = '00000000-0000-4000-8000-000000000001';
 
@@ -25,6 +26,7 @@ describe('SuppressionService', () => {
     findOrCreate: jest.Mock;
     create: jest.Mock;
   };
+  let prisma: { trackedUser: { updateMany: jest.Mock } };
 
   beforeEach(async () => {
     repository = {
@@ -32,9 +34,18 @@ describe('SuppressionService', () => {
       findOrCreate: jest.fn(),
       create: jest.fn(),
     };
+    prisma = {
+      trackedUser: {
+        updateMany: jest.fn().mockResolvedValue({ count: 0 }),
+      },
+    };
 
     const module: TestingModule = await Test.createTestingModule({
-      providers: [SuppressionService, { provide: SuppressionRepository, useValue: repository }],
+      providers: [
+        SuppressionService,
+        { provide: SuppressionRepository, useValue: repository },
+        { provide: PrismaService, useValue: prisma },
+      ],
     }).compile();
 
     service = module.get<SuppressionService>(SuppressionService);
@@ -138,6 +149,63 @@ describe('SuppressionService', () => {
           status: SuppressionStatus.hard_bounce,
         }),
       ).rejects.toThrow('DB connection lost');
+    });
+
+    it('promotes the matching TrackedUser to lifecycle=unsubscribed on an `unsubscribe` suppression', async () => {
+      repository.findOrCreate.mockResolvedValue({
+        row: makeSuppressionRow({ status: SuppressionStatus.unsubscribe }),
+        created: true,
+      });
+      prisma.trackedUser.updateMany.mockResolvedValue({ count: 1 });
+
+      await service.suppress({
+        projectId: FAKE_PROJECT_ID,
+        email: 'opted-out@example.com',
+        status: SuppressionStatus.unsubscribe,
+        source: 'one_click',
+      });
+
+      expect(prisma.trackedUser.updateMany).toHaveBeenCalledWith({
+        where: {
+          projectId: FAKE_PROJECT_ID,
+          email: { equals: 'opted-out@example.com', mode: 'insensitive' },
+          lifecycleStage: { not: 'unsubscribed' },
+        },
+        data: { lifecycleStage: 'unsubscribed' },
+      });
+    });
+
+    it('promotes the matching TrackedUser to lifecycle=unsubscribed on a `complaint` suppression', async () => {
+      repository.findOrCreate.mockResolvedValue({
+        row: makeSuppressionRow({ status: SuppressionStatus.complaint }),
+        created: true,
+      });
+      prisma.trackedUser.updateMany.mockResolvedValue({ count: 1 });
+
+      await service.suppress({
+        projectId: FAKE_PROJECT_ID,
+        email: 'reporter@example.com',
+        status: SuppressionStatus.complaint,
+        source: 'postmark_webhook',
+      });
+
+      expect(prisma.trackedUser.updateMany).toHaveBeenCalledTimes(1);
+    });
+
+    it('does NOT touch lifecycle on a `hard_bounce` suppression (bounce ≠ opt-out)', async () => {
+      repository.findOrCreate.mockResolvedValue({
+        row: makeSuppressionRow({ status: SuppressionStatus.hard_bounce }),
+        created: true,
+      });
+
+      await service.suppress({
+        projectId: FAKE_PROJECT_ID,
+        email: 'unreachable@example.com',
+        status: SuppressionStatus.hard_bounce,
+        source: 'postmark_webhook',
+      });
+
+      expect(prisma.trackedUser.updateMany).not.toHaveBeenCalled();
     });
   });
 

@@ -123,6 +123,16 @@ const baseSchema = z.object({
   DRAFT_CONFIDENCE_ESCALATION_THRESHOLD: z.coerce.number().min(0).max(1).default(0.7),
   AI_ENGINE_MIN_RECENT_INACTIVE_HOURS: z.coerce.number().int().min(0).default(4),
 
+  // Deliverability — auto-pause thresholds (per project, rolling 24 h window).
+  // Postmark itself flags accounts at ~10 % bounces; 5 % gives us safety margin.
+  // Mailbox providers (Gmail, Outlook) start de-ranking senders at 0.1 % spam.
+  // The MIN_VOLUME guard prevents a 1-of-1 bounce from auto-pausing a fresh
+  // project on day one.
+  DELIVERABILITY_WINDOW_HOURS: z.coerce.number().int().positive().default(24),
+  DELIVERABILITY_MIN_VOLUME_FOR_PAUSE: z.coerce.number().int().min(1).default(20),
+  BOUNCE_RATE_PAUSE_THRESHOLD: z.coerce.number().min(0).max(1).default(0.05),
+  SPAM_RATE_PAUSE_THRESHOLD: z.coerce.number().min(0).max(1).default(0.001),
+
   // Metering — nightly recompute cron
   METERING_NIGHTLY_CRON: z.string().default('0 3 * * *'),
 

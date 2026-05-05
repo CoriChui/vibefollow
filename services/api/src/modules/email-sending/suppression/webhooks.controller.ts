@@ -4,6 +4,7 @@ import { z } from 'zod';
 import { ConfigService } from '@nestjs/config';
 import { SuppressionStatus } from '@prisma/client';
 import { Public } from '../../auth/decorators/public.decorator.js';
+import { DeliverabilityThresholdService } from './deliverability-threshold.service.js';
 import { SuppressionService } from './suppression.service.js';
 import type { Env } from '@ai-revenue-manager/shared';
 import { verifyBasicAuth } from '../../../common/basic-auth.js';
@@ -42,6 +43,7 @@ export class WebhooksController {
 
   constructor(
     private readonly suppressionService: SuppressionService,
+    private readonly deliverability: DeliverabilityThresholdService,
     private readonly config: ConfigService<Env>,
   ) {}
 
@@ -129,6 +131,21 @@ export class WebhooksController {
     this.logger.log(
       `Postmark webhook: suppressed email for projectId=${projectId} RecordType=${recordType} MessageID=${messageId}`,
     );
+
+    // After every bounce / complaint, recompute the project's deliverability
+    // rate over the rolling window. If the rate is over its threshold and
+    // the project is still active, this flips status -> paused_bounce or
+    // paused_spam. Idempotent on already-paused projects. Failure here MUST
+    // NOT 500 the webhook — Postmark will retry the webhook indefinitely on
+    // non-2xx, which would cause Postmark to back off our endpoint.
+    try {
+      await this.deliverability.maybeAutoPause(projectId, status);
+    } catch (err) {
+      this.logger.error(
+        { err: String(err), projectId, status },
+        'deliverability auto-pause check failed',
+      );
+    }
 
     res.status(200).json({ ok: true });
   }

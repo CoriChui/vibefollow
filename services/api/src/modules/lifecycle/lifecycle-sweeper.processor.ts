@@ -5,7 +5,7 @@ import { DateTime } from 'luxon';
 import { Prisma } from '@prisma/client';
 import { QueueName } from '../../queues/queue-names.js';
 import { PrismaService } from '../../database/prisma.service.js';
-import { AT_RISK_INACTIVE_DAYS } from './lifecycle.constants.js';
+import { AT_RISK_INACTIVE_DAYS, CHURN_AFTER_CANCEL_DAYS } from './lifecycle.constants.js';
 
 @Processor(QueueName.Lifecycle, { concurrency: 1 })
 export class LifecycleSweeperProcessor extends WorkerHost {
@@ -15,17 +15,22 @@ export class LifecycleSweeperProcessor extends WorkerHost {
     super();
   }
 
-  async process(job: Job): Promise<{ affectedRows: number; scannedAt: string }> {
+  async process(job: Job): Promise<{
+    atRiskAffected: number;
+    churnedAffected: number;
+    scannedAt: string;
+  }> {
     if (job.name !== 'at-risk-sweep') {
       this.logger.warn({ jobName: job.name }, 'Unknown job type — discarding');
-      return { affectedRows: 0, scannedAt: DateTime.utc().toISO() };
+      return { atRiskAffected: 0, churnedAffected: 0, scannedAt: DateTime.utc().toISO() };
     }
 
     const scannedAt = DateTime.utc().toISO();
 
-    // Single SQL UPDATE — no N+1. Skips terminal states (only activated/converted promoted to at_risk).
-    // INTERVAL cannot be parameterized as a regular value in Prisma raw SQL; use Prisma.raw for the constant.
-    const affectedRows = await this.prisma.$executeRaw`
+    // 1. activated/converted -> at_risk after AT_RISK_INACTIVE_DAYS of silence.
+    //    Single SQL UPDATE — no N+1. INTERVAL can't be parameterised as a value
+    //    in Prisma raw SQL, so use Prisma.raw for the constant.
+    const atRiskAffected = await this.prisma.$executeRaw`
       UPDATE tracked_users
         SET lifecycle_stage = 'at_risk', updated_at = now()
       WHERE lifecycle_stage IN ('activated', 'converted')
@@ -33,7 +38,25 @@ export class LifecycleSweeperProcessor extends WorkerHost {
         AND last_event_at < now() - INTERVAL ${Prisma.raw(`'${AT_RISK_INACTIVE_DAYS} days'`)}
     `;
 
-    this.logger.log({ affectedRows, scannedAt }, 'at-risk sweep complete');
-    return { affectedRows, scannedAt };
+    // 2. cancelled -> churned after CHURN_AFTER_CANCEL_DAYS. Anchored on the
+    //    user's most recent `subscription_cancelled` event — that's the
+    //    real-world cancellation moment. Without this transition, the
+    //    `churned_reactivation` trigger rule is structurally unreachable.
+    const churnedAffected = await this.prisma.$executeRaw`
+      UPDATE tracked_users tu
+        SET lifecycle_stage = 'churned', updated_at = now()
+      FROM (
+        SELECT tracked_user_id, MAX(occurred_at) AS cancelled_at
+        FROM events
+        WHERE name = 'subscription_cancelled'
+        GROUP BY tracked_user_id
+      ) ev
+      WHERE tu.id = ev.tracked_user_id
+        AND tu.lifecycle_stage = 'cancelled'
+        AND ev.cancelled_at < now() - INTERVAL ${Prisma.raw(`'${CHURN_AFTER_CANCEL_DAYS} days'`)}
+    `;
+
+    this.logger.log({ atRiskAffected, churnedAffected, scannedAt }, 'lifecycle sweep complete');
+    return { atRiskAffected, churnedAffected, scannedAt };
   }
 }

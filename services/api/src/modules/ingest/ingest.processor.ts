@@ -2,7 +2,7 @@ import { Processor, WorkerHost } from '@nestjs/bullmq';
 import { Job } from 'bullmq';
 import { Logger } from '@nestjs/common';
 import { DateTime } from 'luxon';
-import type { Prisma } from '@prisma/client';
+import { Prisma } from '@prisma/client';
 import { QueueName } from '../../queues/queue-names.js';
 import { PrismaService } from '../../database/prisma.service.js';
 import { GeoIpService } from '../../common/geoip/geoip.service.js';
@@ -103,15 +103,34 @@ export class IngestProcessor extends WorkerHost {
         }
       }
       const occurredAt = DateTime.fromISO(occurredAtIso, { setZone: true }).toJSDate();
-      await tx.event.create({
-        data: {
-          projectId,
-          trackedUserId: user.id,
-          name: dto.name,
-          properties: toJson(dto.properties),
-          occurredAt,
-        },
-      });
+      try {
+        await tx.event.create({
+          data: {
+            projectId,
+            trackedUserId: user.id,
+            name: dto.name,
+            properties: toJson(dto.properties),
+            occurredAt,
+          },
+        });
+      } catch (err) {
+        // events_dedupe_unique on (project_id, tracked_user_id, name, occurred_at)
+        // is the durable dedupe authority — the Redis TTL hash in
+        // IngestService.enqueueEvent is just a fast-path optimisation. A retry
+        // outside the 5-minute Redis window, or a Redis eviction / outage, can
+        // still race two workers into create(). On a P2002 collision we treat
+        // the event as already-ingested and bail out of the rest of this
+        // transaction (no lastEventAt bump, no plan denormalisation, no
+        // lifecycle recompute) — the original ingest already did all of that.
+        if (err instanceof Prisma.PrismaClientKnownRequestError && err.code === 'P2002') {
+          this.logger.log(
+            { projectId, trackedUserId: user.id, eventName: dto.name },
+            'event.create deduplicated by unique index — skipping side effects',
+          );
+          return;
+        }
+        throw err;
+      }
       // Bump last_event_at to max(current, occurredAt)
       if (!user.lastEventAt || user.lastEventAt < occurredAt) {
         await tx.trackedUser.update({

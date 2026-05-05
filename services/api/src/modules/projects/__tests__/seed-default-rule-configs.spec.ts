@@ -40,14 +40,14 @@ function makeMemoryPrisma(initialRows: Array<Record<string, unknown>> = []) {
 describe('seedDefaultRuleConfigsForProject', () => {
   const PROJECT_ID = 'project-test-001';
 
-  it('creates 8 rows on first run', async () => {
+  it('creates one row per kind in STANDARD_RULE_PRIORITY_ORDER on first run', async () => {
     const prisma = makeMemoryPrisma();
 
     const results = await seedDefaultRuleConfigsForProject(PROJECT_ID, prisma as never);
 
-    expect(results).toHaveLength(8);
+    expect(results).toHaveLength(STANDARD_RULE_PRIORITY_ORDER.length);
     expect(results.every((r) => r.action === 'created')).toBe(true);
-    expect(prisma._rows).toHaveLength(8);
+    expect(prisma._rows).toHaveLength(STANDARD_RULE_PRIORITY_ORDER.length);
   });
 
   it('is idempotent — second run yields 0 new rows', async () => {
@@ -57,11 +57,10 @@ describe('seedDefaultRuleConfigsForProject', () => {
     const secondResults = await seedDefaultRuleConfigsForProject(PROJECT_ID, prisma as never);
 
     expect(secondResults.every((r) => r.action === 'skipped')).toBe(true);
-    // Total row count is still 8.
-    expect(prisma._rows).toHaveLength(8);
+    expect(prisma._rows).toHaveLength(STANDARD_RULE_PRIORITY_ORDER.length);
   });
 
-  it('seeds in STANDARD_RULE_PRIORITY_ORDER order with priority 1..8', async () => {
+  it('seeds in STANDARD_RULE_PRIORITY_ORDER order with sequential priorities', async () => {
     const prisma = makeMemoryPrisma();
 
     await seedDefaultRuleConfigsForProject(PROJECT_ID, prisma as never);

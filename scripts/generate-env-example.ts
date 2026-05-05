@@ -65,6 +65,10 @@ const envShape = {
   AI_ENGINE_HOURLY_CRON: z.string().default('0 * * * *'),
   DRAFT_CONFIDENCE_ESCALATION_THRESHOLD: z.coerce.number().min(0).max(1).default(0.7),
   AI_ENGINE_MIN_RECENT_INACTIVE_HOURS: z.coerce.number().int().min(0).default(4),
+  DELIVERABILITY_WINDOW_HOURS: z.coerce.number().int().positive().default(24),
+  DELIVERABILITY_MIN_VOLUME_FOR_PAUSE: z.coerce.number().int().min(1).default(20),
+  BOUNCE_RATE_PAUSE_THRESHOLD: z.coerce.number().min(0).max(1).default(0.05),
+  SPAM_RATE_PAUSE_THRESHOLD: z.coerce.number().min(0).max(1).default(0.001),
   METERING_NIGHTLY_CRON: z.string().default('0 3 * * *'),
   ANTHROPIC_CHAT_MODEL: z.string().default('claude-haiku-4-5-20251022'),
   ANTHROPIC_CHAT_MODEL_SONNET: z.string().default('claude-sonnet-4-7-20250929'),
@@ -139,15 +143,25 @@ const descriptions: Record<string, string> = {
     'Confidence score below which a draft is escalated to human review',
   AI_ENGINE_MIN_RECENT_INACTIVE_HOURS:
     'Minimum hours since last event before a user is eligible for a draft',
+  DELIVERABILITY_WINDOW_HOURS:
+    'Rolling window (hours) over which the bounce / spam rate is computed for auto-pause',
+  DELIVERABILITY_MIN_VOLUME_FOR_PAUSE:
+    'Minimum sends in the window before the auto-pause check runs (avoids 1-of-1 false positives)',
+  BOUNCE_RATE_PAUSE_THRESHOLD:
+    'Bounce rate (0-1) above which a project is auto-paused to status=paused_bounce. Default 0.05',
+  SPAM_RATE_PAUSE_THRESHOLD:
+    'Spam-complaint rate (0-1) above which a project is auto-paused to status=paused_spam. Default 0.001',
   METERING_NIGHTLY_CRON:
     'Cron expression for the nightly metering recompute job (default: 3 AM UTC)',
   ANTHROPIC_CHAT_MODEL: 'Anthropic model used for the in-app chat assistant (Haiku 4.5 only)',
   ANTHROPIC_CHAT_MODEL_SONNET: 'Anthropic Sonnet model promoted to for write-tool turns',
   CHAT_TOOL_HOP_LIMIT: 'Maximum number of tool-use hops per chat agent loop',
-  CONFIRMATION_HMAC_SECRET: 'HMAC secret for single-use write-tool confirmation tokens (min 32 chars)',
+  CONFIRMATION_HMAC_SECRET:
+    'HMAC secret for single-use write-tool confirmation tokens (min 32 chars)',
   MARKITDOWN_URL: 'URL of the markitdown extraction sidecar (default: http://localhost:8080)',
   MARKITDOWN_TIMEOUT_MS: 'HTTP timeout for markitdown sidecar requests (ms)',
-  MCP_RATE_LIMIT_TOOL_PER_MIN: 'MCP loopback: max tool calls per minute per (apiKeyId, toolName) (default: 60)',
+  MCP_RATE_LIMIT_TOOL_PER_MIN:
+    'MCP loopback: max tool calls per minute per (apiKeyId, toolName) (default: 60)',
   MCP_RATE_LIMIT_KEY_PER_HOUR: 'MCP loopback: max total calls per hour per apiKeyId (default: 600)',
 };
 

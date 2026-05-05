@@ -42,26 +42,35 @@ describe('LifecycleSweeperProcessor', () => {
   });
 
   describe('process("at-risk-sweep")', () => {
-    it('calls $executeRaw with correct SQL filtering activated/converted with INTERVAL and returns result', async () => {
-      prisma.$executeRaw.mockResolvedValue(5);
+    it('runs both sweeps (at-risk + churn) and returns their counts', async () => {
+      // Two $executeRaw calls now: at-risk first, churn second.
+      prisma.$executeRaw.mockResolvedValueOnce(5).mockResolvedValueOnce(2);
 
       const result = await processor.process(makeJob('at-risk-sweep'));
 
-      expect(prisma.$executeRaw).toHaveBeenCalledTimes(1);
+      expect(prisma.$executeRaw).toHaveBeenCalledTimes(2);
 
-      // Inspect the tagged template literal args (TemplateStringsArray + interpolated values)
-      const rawCallArgs = prisma.$executeRaw.mock.calls[0] as unknown[];
-      // The first arg is the TemplateStringsArray; join its strings to check SQL structure
-      const sqlStrings = (rawCallArgs[0] as TemplateStringsArray).join('');
-      expect(sqlStrings).toMatch(/lifecycle_stage\s+IN\s+\('activated',\s*'converted'\)/);
-      expect(sqlStrings).toMatch(/INTERVAL/);
+      // First call — at-risk promotion. Inspect the tagged template literal args.
+      const atRiskArgs = prisma.$executeRaw.mock.calls[0] as unknown[];
+      const atRiskSql = (atRiskArgs[0] as TemplateStringsArray).join('');
+      expect(atRiskSql).toMatch(/lifecycle_stage\s+IN\s+\('activated',\s*'converted'\)/);
+      expect(atRiskSql).toMatch(/INTERVAL/);
+      const atRiskInterval = atRiskArgs[1] as { sql: string };
+      expect(atRiskInterval.sql).toMatch(/3/);
+      expect(atRiskInterval.sql).toMatch(/days/);
 
-      // The interpolated value (Prisma.raw fragment) should include the day count and 'days'
-      const intervalFragment = rawCallArgs[1] as { sql: string };
-      expect(intervalFragment.sql).toMatch(/3/);
-      expect(intervalFragment.sql).toMatch(/days/);
+      // Second call — cancelled -> churned promotion.
+      const churnArgs = prisma.$executeRaw.mock.calls[1] as unknown[];
+      const churnSql = (churnArgs[0] as TemplateStringsArray).join('');
+      expect(churnSql).toMatch(/SET lifecycle_stage = 'churned'/);
+      expect(churnSql).toMatch(/lifecycle_stage = 'cancelled'/);
+      expect(churnSql).toMatch(/subscription_cancelled/);
+      const churnInterval = churnArgs[1] as { sql: string };
+      expect(churnInterval.sql).toMatch(/30/);
+      expect(churnInterval.sql).toMatch(/days/);
 
-      expect(result.affectedRows).toBe(5);
+      expect(result.atRiskAffected).toBe(5);
+      expect(result.churnedAffected).toBe(2);
       expect(result.scannedAt).toBe(FIXED_NOW.toISOString());
     });
 
@@ -75,11 +84,12 @@ describe('LifecycleSweeperProcessor', () => {
   });
 
   describe('process(unknown job name)', () => {
-    it('logs warn and returns affectedRows=0 without calling $executeRaw', async () => {
+    it('logs warn and returns zero counts without calling $executeRaw', async () => {
       const result = await processor.process(makeJob('unknown-job'));
 
       expect(prisma.$executeRaw).not.toHaveBeenCalled();
-      expect(result.affectedRows).toBe(0);
+      expect(result.atRiskAffected).toBe(0);
+      expect(result.churnedAffected).toBe(0);
       expect(result.scannedAt).toBe(FIXED_NOW.toISOString());
     });
   });
