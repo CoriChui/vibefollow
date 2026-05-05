@@ -1,0 +1,1589 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>AI Revenue Manager — 18 Memphis Group</title>
+<link rel="preconnect" href="https://fonts.googleapis.com" />
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+<link href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,400;12..96,600;12..96,800&family=DM+Mono:wght@400;500&family=Fraunces:opsz,wght@9..144,400;9..144,700;9..144,900&display=swap" rel="stylesheet" />
+<style>
+  :root {
+    --ink: #0a0a0a;
+    --paper: #fff6e6;
+    --pink: #ff2c7b;
+    --yellow: #ffd832;
+    --teal: #1fe0cc;
+    --blue: #2d59ff;
+    --cream: #fff6e6;
+    --sand: #f3e7c9;
+    --shadow-offset: 6px;
+    --radius-sm: 4px;
+    --radius-md: 10px;
+    --radius-pill: 999px;
+    --space-1: 6px;
+    --space-2: 12px;
+    --space-3: 20px;
+    --space-4: 32px;
+    --space-5: 52px;
+    --space-6: 84px;
+    --type-display: clamp(48px, 7vw, 96px);
+    --type-h1: clamp(28px, 3vw, 40px);
+    --type-h2: 22px;
+    --type-body: 15px;
+    --type-mono: 13px;
+    --type-micro: 11px;
+  }
+
+  * { box-sizing: border-box; }
+  html, body { margin: 0; padding: 0; }
+  body {
+    font-family: 'Bricolage Grotesque', 'Helvetica Neue', sans-serif;
+    font-size: var(--type-body);
+    line-height: 1.45;
+    color: var(--ink);
+    background: var(--paper);
+    -webkit-font-smoothing: antialiased;
+  }
+  .mono { font-family: 'DM Mono', ui-monospace, monospace; font-feature-settings: "ss01"; }
+  .serif { font-family: 'Fraunces', 'Times New Roman', serif; font-style: italic; }
+
+  a { color: inherit; text-decoration: none; }
+  button { font-family: inherit; font-size: inherit; cursor: pointer; }
+
+  /* ============== PAGE BACKDROP — terrazzo + squiggles ============== */
+  body::before {
+    content: "";
+    position: fixed;
+    inset: 0;
+    pointer-events: none;
+    z-index: 0;
+    background-image:
+      radial-gradient(circle at 12% 14%, var(--pink) 0 6px, transparent 7px),
+      radial-gradient(circle at 84% 22%, var(--teal) 0 5px, transparent 6px),
+      radial-gradient(circle at 36% 78%, var(--yellow) 0 7px, transparent 8px),
+      radial-gradient(circle at 70% 60%, var(--blue) 0 4px, transparent 5px),
+      radial-gradient(circle at 92% 88%, var(--pink) 0 5px, transparent 6px),
+      radial-gradient(circle at 6% 60%, var(--teal) 0 5px, transparent 6px);
+    background-size: 720px 720px;
+    opacity: 0.5;
+  }
+
+  .shell {
+    position: relative;
+    z-index: 1;
+    max-width: 1280px;
+    margin: 0 auto;
+    padding: 28px 28px 120px;
+  }
+
+  /* ============== SHARED PRIMITIVES ============== */
+  .panel {
+    background: #fff;
+    border: 3px solid var(--ink);
+    border-radius: var(--radius-md);
+    box-shadow: var(--shadow-offset) var(--shadow-offset) 0 var(--ink);
+    position: relative;
+  }
+
+  .pill {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    padding: 4px 10px;
+    border: 2px solid var(--ink);
+    border-radius: var(--radius-pill);
+    font-family: 'DM Mono', monospace;
+    font-size: 11px;
+    font-weight: 500;
+    text-transform: uppercase;
+    letter-spacing: 0.04em;
+    background: #fff;
+    line-height: 1.2;
+    white-space: nowrap;
+  }
+  .pill::before {
+    content: "";
+    width: 8px; height: 8px;
+    border-radius: 50%;
+    background: var(--ink);
+    border: 1.5px solid var(--ink);
+  }
+  .pill.pending { background: var(--yellow); }
+  .pill.pending::before { background: var(--ink); }
+  .pill.auto-sent { background: var(--teal); }
+  .pill.auto-sent::before { background: var(--ink); }
+  .pill.approved { background: var(--pink); color: #fff; border-color: var(--ink); }
+  .pill.approved::before { background: #fff; }
+  .pill.skipped { background: var(--cream); color: var(--ink); }
+  .pill.skipped::before { background: var(--ink); }
+  .pill.verified { background: var(--teal); }
+  .pill.unverified { background: var(--yellow); }
+
+  .badge {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    padding: 3px 9px;
+    border: 2px solid var(--ink);
+    background: var(--cream);
+    font-family: 'DM Mono', monospace;
+    font-size: 11px;
+    font-weight: 500;
+    border-radius: 4px;
+    line-height: 1.2;
+  }
+  .conf-high { background: var(--teal); }
+  .conf-mid { background: var(--yellow); }
+  .conf-low { background: var(--pink); color: #fff; }
+
+  .btn {
+    display: inline-flex;
+    align-items: center;
+    gap: 8px;
+    padding: 10px 18px;
+    border: 3px solid var(--ink);
+    border-radius: var(--radius-md);
+    background: #fff;
+    font-weight: 600;
+    font-size: 14px;
+    box-shadow: 4px 4px 0 var(--ink);
+    transition: transform 0.08s ease, box-shadow 0.08s ease;
+    color: var(--ink);
+  }
+  .btn:hover { transform: translate(-2px, -2px); box-shadow: 6px 6px 0 var(--ink); }
+  .btn:active { transform: translate(2px, 2px); box-shadow: 0 0 0 var(--ink); }
+  .btn.primary { background: var(--pink); color: #fff; }
+  .btn.yellow { background: var(--yellow); }
+  .btn.teal { background: var(--teal); }
+
+  .btn.sm { padding: 6px 12px; font-size: 12px; box-shadow: 3px 3px 0 var(--ink); }
+
+  .copy-btn {
+    border: 2px solid var(--ink);
+    background: var(--yellow);
+    padding: 4px 10px;
+    border-radius: 4px;
+    font-family: 'DM Mono', monospace;
+    font-size: 11px;
+    font-weight: 600;
+    box-shadow: 2px 2px 0 var(--ink);
+    cursor: pointer;
+    text-transform: uppercase;
+    letter-spacing: 0.04em;
+  }
+
+  /* ============== TOP NAV ============== */
+  .topnav {
+    background: var(--ink);
+    color: var(--paper);
+    border: 3px solid var(--ink);
+    border-radius: var(--radius-md);
+    box-shadow: var(--shadow-offset) var(--shadow-offset) 0 var(--pink);
+    padding: 14px 22px;
+    display: flex;
+    align-items: center;
+    gap: 28px;
+    position: relative;
+    overflow: hidden;
+  }
+  .topnav::after {
+    content: "";
+    position: absolute;
+    top: -20px; right: -20px;
+    width: 90px; height: 90px;
+    background: var(--yellow);
+    border-radius: 50%;
+    border: 3px solid var(--paper);
+    z-index: 0;
+  }
+  .topnav > * { position: relative; z-index: 1; }
+  .brand {
+    display: flex; align-items: center; gap: 10px;
+    font-family: 'Fraunces', serif;
+    font-weight: 900;
+    font-size: 22px;
+    letter-spacing: -0.01em;
+  }
+  .brand-mark {
+    width: 36px; height: 36px;
+    background: var(--pink);
+    border: 2.5px solid var(--paper);
+    border-radius: 8px;
+    display: grid; place-items: center;
+    font-family: 'Bricolage Grotesque', sans-serif;
+    font-weight: 800;
+    color: var(--paper);
+    transform: rotate(-6deg);
+    flex-shrink: 0;
+  }
+  .ws-switcher {
+    margin-left: 6px;
+    display: flex; align-items: center; gap: 8px;
+    background: var(--paper);
+    color: var(--ink);
+    padding: 6px 12px;
+    border-radius: 999px;
+    border: 2px solid var(--paper);
+    font-size: 13px;
+    font-weight: 600;
+  }
+  .ws-dot {
+    width: 10px; height: 10px;
+    background: var(--teal);
+    border: 1.5px solid var(--ink);
+    border-radius: 50%;
+  }
+  .nav-list {
+    display: flex; gap: 4px;
+    margin-left: auto;
+    align-items: center;
+  }
+  .nav-list a {
+    padding: 8px 14px;
+    border-radius: 999px;
+    font-size: 13px;
+    font-weight: 600;
+    border: 2px solid transparent;
+    color: var(--paper);
+  }
+  .nav-list a.active {
+    background: var(--paper);
+    color: var(--ink);
+    border-color: var(--paper);
+  }
+  .nav-list a:not(.active):hover { border-color: var(--paper); }
+  .avatar {
+    width: 36px; height: 36px;
+    background: var(--teal);
+    border: 2.5px solid var(--paper);
+    border-radius: 50%;
+    display: grid; place-items: center;
+    font-family: 'Fraunces', serif;
+    font-weight: 900;
+    color: var(--ink);
+    margin-left: 10px;
+  }
+
+  /* ============== HERO ============== */
+  .hero {
+    margin-top: 28px;
+    background: var(--cream);
+    border: 3px solid var(--ink);
+    border-radius: var(--radius-md);
+    box-shadow: var(--shadow-offset) var(--shadow-offset) 0 var(--teal);
+    padding: 36px 38px 0;
+    position: relative;
+    overflow: hidden;
+  }
+  .hero-grid {
+    display: grid;
+    grid-template-columns: 1.2fr 0.9fr;
+    gap: 28px;
+    position: relative;
+    z-index: 2;
+  }
+  .hero h1 {
+    font-family: 'Bricolage Grotesque', sans-serif;
+    font-size: var(--type-display);
+    line-height: 0.92;
+    margin: 0;
+    font-weight: 800;
+    letter-spacing: -0.03em;
+  }
+  .hero h1 .ital {
+    font-family: 'Fraunces', serif;
+    font-style: italic;
+    font-weight: 900;
+    color: var(--pink);
+  }
+  .hero h1 .underline {
+    background: var(--yellow);
+    padding: 0 8px;
+    border: 2.5px solid var(--ink);
+    box-shadow: 4px 4px 0 var(--ink);
+    display: inline-block;
+    transform: rotate(-1.5deg);
+    margin: 0 4px;
+  }
+  .hero-sub {
+    margin-top: 18px;
+    font-size: 16px;
+    line-height: 1.5;
+    max-width: 440px;
+  }
+  .hero-cta {
+    margin-top: 22px;
+    display: flex; gap: 12px; align-items: center;
+    flex-wrap: wrap;
+  }
+  .hero-stats {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 14px;
+    align-content: start;
+  }
+  .stat {
+    background: #fff;
+    border: 3px solid var(--ink);
+    border-radius: var(--radius-md);
+    padding: 16px 18px;
+    box-shadow: 4px 4px 0 var(--ink);
+    position: relative;
+  }
+  .stat .num {
+    font-family: 'Fraunces', serif;
+    font-weight: 900;
+    font-size: 40px;
+    line-height: 1;
+    letter-spacing: -0.02em;
+  }
+  .stat .num.pink { color: var(--pink); }
+  .stat .num.blue { color: var(--blue); }
+  .stat .lbl {
+    font-family: 'DM Mono', monospace;
+    font-size: 11px;
+    text-transform: uppercase;
+    letter-spacing: 0.06em;
+    margin-top: 6px;
+    color: #555;
+  }
+  .stat::after {
+    content: "";
+    position: absolute;
+    top: -10px; right: -10px;
+    width: 18px; height: 18px;
+    background: var(--teal);
+    border: 2.5px solid var(--ink);
+    border-radius: 50%;
+  }
+  .stat:nth-child(2)::after { background: var(--pink); border-radius: 4px; transform: rotate(20deg); }
+  .stat:nth-child(3)::after { background: var(--yellow); }
+  .stat:nth-child(4)::after { background: var(--blue); border-radius: 4px; transform: rotate(45deg); }
+
+  /* the BIG squiggle slicing the hero */
+  .hero-squiggle {
+    position: absolute;
+    left: -40px;
+    bottom: -42px;
+    width: 130%;
+    height: 200px;
+    z-index: 1;
+    pointer-events: none;
+    animation: wiggle 6s ease-in-out infinite;
+    transform-origin: 50% 50%;
+  }
+  @keyframes wiggle {
+    0%, 100% { transform: translateY(0) rotate(0); }
+    50% { transform: translateY(-6px) rotate(0.5deg); }
+  }
+  .hero-asterisk {
+    position: absolute;
+    top: 24px;
+    right: 32px;
+    font-family: 'Fraunces', serif;
+    font-weight: 900;
+    color: var(--pink);
+    font-size: 80px;
+    line-height: 0.7;
+    animation: spin 18s linear infinite;
+    transform-origin: 50% 55%;
+    z-index: 2;
+  }
+  @keyframes spin {
+    from { transform: rotate(0); }
+    to { transform: rotate(360deg); }
+  }
+  .hero-pad { height: 110px; }
+
+  /* ============== SECTION HEADER ============== */
+  .section {
+    margin-top: 56px;
+    position: relative;
+  }
+  .section-head {
+    display: flex;
+    align-items: flex-end;
+    justify-content: space-between;
+    gap: 18px;
+    margin-bottom: 20px;
+    flex-wrap: wrap;
+  }
+  .section-num {
+    font-family: 'DM Mono', monospace;
+    font-size: 12px;
+    text-transform: uppercase;
+    letter-spacing: 0.08em;
+    background: var(--ink);
+    color: var(--paper);
+    padding: 4px 10px;
+    border-radius: 4px;
+    display: inline-block;
+    margin-bottom: 12px;
+  }
+  .section-title {
+    font-family: 'Bricolage Grotesque', sans-serif;
+    font-size: var(--type-h1);
+    font-weight: 800;
+    margin: 0;
+    line-height: 1;
+    letter-spacing: -0.02em;
+  }
+  .section-title .accent {
+    font-family: 'Fraunces', serif;
+    font-style: italic;
+    color: var(--pink);
+  }
+  .section-desc {
+    font-size: 14px;
+    color: #444;
+    max-width: 380px;
+    text-align: right;
+  }
+
+  /* ============== QUEUE LIST ============== */
+  .queue-grid {
+    display: grid;
+    grid-template-columns: 220px 1fr;
+    gap: 24px;
+  }
+  .queue-side {
+    background: var(--ink);
+    color: var(--paper);
+    border-radius: var(--radius-md);
+    border: 3px solid var(--ink);
+    padding: 22px;
+    box-shadow: 6px 6px 0 var(--yellow);
+    align-self: start;
+    position: sticky;
+    top: 20px;
+  }
+  .queue-side .label {
+    font-family: 'DM Mono', monospace;
+    font-size: 11px;
+    text-transform: uppercase;
+    letter-spacing: 0.08em;
+    opacity: 0.7;
+    margin-bottom: 6px;
+  }
+  .queue-side .big {
+    font-family: 'Fraunces', serif;
+    font-weight: 900;
+    font-size: 64px;
+    line-height: 0.9;
+    color: var(--yellow);
+  }
+  .qfilters {
+    margin-top: 22px;
+    display: grid;
+    gap: 8px;
+  }
+  .qfilter {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    padding: 8px 12px;
+    border: 2px solid var(--paper);
+    border-radius: 999px;
+    font-size: 12px;
+  }
+  .qfilter.active {
+    background: var(--paper);
+    color: var(--ink);
+    font-weight: 700;
+  }
+  .qfilter .count {
+    font-family: 'DM Mono', monospace;
+    font-size: 11px;
+    background: var(--pink);
+    color: #fff;
+    padding: 1px 7px;
+    border-radius: 4px;
+    border: 1.5px solid var(--paper);
+  }
+  .qfilter.active .count { border-color: var(--ink); }
+
+  .queue-list {
+    display: grid;
+    gap: 14px;
+  }
+  .draft {
+    background: #fff;
+    border: 3px solid var(--ink);
+    border-radius: var(--radius-md);
+    padding: 18px 20px;
+    box-shadow: 4px 4px 0 var(--ink);
+    display: grid;
+    grid-template-columns: 1fr auto;
+    gap: 14px;
+    position: relative;
+  }
+  .draft.expanded {
+    background: var(--cream);
+    box-shadow: 6px 6px 0 var(--pink);
+  }
+  .draft-head {
+    display: flex;
+    align-items: center;
+    gap: 14px;
+    flex-wrap: wrap;
+  }
+  .recipient {
+    display: flex; align-items: center; gap: 10px;
+  }
+  .ravatar {
+    width: 36px; height: 36px;
+    border-radius: 50%;
+    border: 2.5px solid var(--ink);
+    display: grid; place-items: center;
+    font-family: 'Fraunces', serif;
+    font-weight: 900;
+    font-size: 14px;
+    color: var(--ink);
+    flex-shrink: 0;
+  }
+  .ravatar.a { background: var(--pink); color: #fff; }
+  .ravatar.b { background: var(--yellow); }
+  .ravatar.c { background: var(--teal); }
+  .ravatar.d { background: var(--blue); color: #fff; }
+  .ravatar.e { background: var(--cream); }
+  .ravatar.f { background: var(--pink); color: #fff; }
+  .rname { font-weight: 700; font-size: 14px; }
+  .remail {
+    font-family: 'DM Mono', monospace;
+    font-size: 12px;
+    color: #555;
+  }
+  .subject {
+    font-family: 'Fraunces', serif;
+    font-style: italic;
+    font-weight: 700;
+    font-size: 17px;
+    line-height: 1.3;
+    margin-top: 8px;
+  }
+  .meta-row {
+    display: flex; gap: 8px; align-items: center;
+    flex-wrap: wrap;
+    margin-top: 10px;
+  }
+  .countdown {
+    font-family: 'DM Mono', monospace;
+    font-size: 12px;
+    background: var(--ink);
+    color: var(--yellow);
+    padding: 4px 10px;
+    border-radius: 4px;
+    font-weight: 600;
+    letter-spacing: 0.04em;
+  }
+  .countdown.warn { background: var(--pink); color: #fff; }
+  .right-stack {
+    display: flex;
+    flex-direction: column;
+    align-items: flex-end;
+    gap: 8px;
+  }
+  .preview {
+    grid-column: 1 / -1;
+    margin-top: 14px;
+    padding: 18px 20px;
+    background: #fff;
+    border: 2.5px dashed var(--ink);
+    border-radius: var(--radius-md);
+    font-family: 'Fraunces', serif;
+    font-size: 15px;
+    line-height: 1.55;
+    position: relative;
+  }
+  .preview::before {
+    content: "DRAFT BODY";
+    position: absolute;
+    top: -10px; left: 14px;
+    background: var(--cream);
+    padding: 0 8px;
+    font-family: 'DM Mono', monospace;
+    font-size: 10px;
+    text-transform: uppercase;
+    letter-spacing: 0.1em;
+    font-style: normal;
+    font-weight: 600;
+  }
+  .preview p { margin: 0 0 10px; }
+  .preview .sig {
+    font-family: 'Bricolage Grotesque', sans-serif;
+    font-style: normal;
+    font-weight: 600;
+    font-size: 13px;
+    margin-top: 14px;
+    color: #444;
+  }
+  .preview-actions {
+    grid-column: 1 / -1;
+    display: flex;
+    gap: 10px;
+    margin-top: 4px;
+    flex-wrap: wrap;
+  }
+
+  /* ============== TWO COLUMN: REPLY + EMPTY ============== */
+  .twocol {
+    display: grid;
+    grid-template-columns: 1.6fr 1fr;
+    gap: 24px;
+  }
+
+  .reply-card {
+    background: #fff;
+    border: 3px solid var(--ink);
+    border-radius: var(--radius-md);
+    box-shadow: 6px 6px 0 var(--blue);
+    padding: 22px 24px;
+    position: relative;
+    overflow: hidden;
+  }
+  .reply-head {
+    display: flex; align-items: center; justify-content: space-between;
+    gap: 12px;
+    flex-wrap: wrap;
+    padding-bottom: 14px;
+    border-bottom: 2px dashed var(--ink);
+  }
+  .reply-from {
+    display: flex; align-items: center; gap: 10px;
+  }
+  .tone-tag {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    padding: 5px 12px;
+    border: 2.5px solid var(--ink);
+    background: var(--pink);
+    color: #fff;
+    font-family: 'DM Mono', monospace;
+    font-size: 11px;
+    font-weight: 600;
+    text-transform: uppercase;
+    letter-spacing: 0.08em;
+    border-radius: 4px;
+    box-shadow: 2px 2px 0 var(--ink);
+    transform: rotate(-2deg);
+  }
+  .tone-tag .face {
+    width: 14px; height: 14px;
+    background: var(--paper);
+    border-radius: 50%;
+    border: 1.5px solid var(--ink);
+    position: relative;
+  }
+  .tone-tag .face::before,
+  .tone-tag .face::after {
+    content: "";
+    position: absolute;
+    width: 2px; height: 2px;
+    background: var(--ink);
+    top: 4px;
+    border-radius: 50%;
+  }
+  .tone-tag .face::before { left: 3px; }
+  .tone-tag .face::after { right: 3px; }
+  .tone-tag .mouth {
+    position: absolute;
+    bottom: 2.5px;
+    left: 3px;
+    width: 7px; height: 3px;
+    border: 1.5px solid var(--ink);
+    border-top: 0;
+    border-radius: 0 0 8px 8px;
+    transform: rotate(180deg);
+  }
+  .tone-meta {
+    margin-top: 6px;
+    font-family: 'DM Mono', monospace;
+    font-size: 11px;
+    color: #666;
+  }
+  .reply-msg {
+    margin: 18px 0 0;
+    font-family: 'Fraunces', serif;
+    font-size: 17px;
+    line-height: 1.6;
+    background: var(--cream);
+    border: 2.5px solid var(--ink);
+    border-radius: var(--radius-md);
+    padding: 18px 22px;
+    position: relative;
+  }
+  .reply-msg::before {
+    content: "“";
+    position: absolute;
+    left: 8px; top: -14px;
+    font-family: 'Fraunces', serif;
+    font-style: italic;
+    font-weight: 900;
+    font-size: 64px;
+    color: var(--pink);
+    line-height: 1;
+  }
+  .reply-msg p { margin: 0 0 8px; }
+  .reply-msg p:last-child { margin: 0; }
+
+  .action-card {
+    margin-top: 18px;
+    display: grid;
+    grid-template-columns: 1fr auto;
+    gap: 14px;
+    align-items: center;
+    padding: 18px 20px;
+    background: var(--ink);
+    color: var(--paper);
+    border: 3px solid var(--ink);
+    border-radius: var(--radius-md);
+    box-shadow: 4px 4px 0 var(--yellow);
+  }
+  .action-card .label {
+    font-family: 'DM Mono', monospace;
+    font-size: 11px;
+    text-transform: uppercase;
+    letter-spacing: 0.1em;
+    color: var(--yellow);
+    margin-bottom: 4px;
+  }
+  .action-card .desc {
+    font-size: 14px;
+    line-height: 1.4;
+    color: var(--paper);
+  }
+  .action-card .desc strong { color: var(--teal); font-weight: 700; }
+
+  /* empty state */
+  .empty {
+    background: #fff;
+    border: 3px solid var(--ink);
+    border-radius: var(--radius-md);
+    box-shadow: 6px 6px 0 var(--pink);
+    padding: 28px;
+    text-align: center;
+    position: relative;
+    overflow: hidden;
+  }
+  .empty .blob {
+    position: absolute;
+    width: 120px; height: 120px;
+    border: 3px solid var(--ink);
+    background: var(--yellow);
+    border-radius: 50%;
+    top: -50px; right: -40px;
+    z-index: 0;
+  }
+  .empty .blob2 {
+    position: absolute;
+    width: 70px; height: 70px;
+    border: 3px solid var(--ink);
+    background: var(--teal);
+    border-radius: 12px;
+    bottom: -22px; left: -22px;
+    transform: rotate(20deg);
+    z-index: 0;
+  }
+  .empty > * { position: relative; z-index: 1; }
+  .empty h3 {
+    font-family: 'Bricolage Grotesque', sans-serif;
+    font-size: 22px;
+    margin: 14px 0 4px;
+    font-weight: 800;
+  }
+  .empty p {
+    font-size: 13px;
+    color: #555;
+    max-width: 240px;
+    margin: 0 auto 16px;
+  }
+  .empty-icon {
+    width: 72px; height: 72px;
+    margin: 0 auto;
+    border-radius: 50%;
+    background: var(--cream);
+    border: 3px solid var(--ink);
+    display: grid; place-items: center;
+    box-shadow: 3px 3px 0 var(--ink);
+  }
+  .bounce {
+    display: inline-block;
+    animation: bounce 2.4s ease-in-out infinite;
+  }
+  @keyframes bounce {
+    0%, 100% { transform: translateY(0); }
+    50% { transform: translateY(-8px); }
+  }
+
+  /* ============== DOMAIN SETTINGS ============== */
+  .domain-card {
+    background: #fff;
+    border: 3px solid var(--ink);
+    border-radius: var(--radius-md);
+    box-shadow: 6px 6px 0 var(--teal);
+    padding: 26px 28px;
+    position: relative;
+  }
+  .domain-card::before {
+    content: "";
+    position: absolute;
+    top: -16px; left: 28px;
+    width: 60px; height: 60px;
+    background: var(--yellow);
+    border: 3px solid var(--ink);
+    border-radius: 50%;
+    z-index: -1;
+  }
+  .domain-head {
+    display: flex; align-items: center; justify-content: space-between;
+    flex-wrap: wrap; gap: 12px;
+    padding-bottom: 18px;
+    border-bottom: 2px solid var(--ink);
+  }
+  .domain-name {
+    font-family: 'Fraunces', serif;
+    font-style: italic;
+    font-weight: 900;
+    font-size: 32px;
+    line-height: 1;
+  }
+  .domain-name .at { color: var(--pink); }
+
+  .dns-list {
+    display: grid;
+    gap: 14px;
+    margin-top: 18px;
+  }
+  .dns-row {
+    display: grid;
+    grid-template-columns: 80px 1fr auto auto;
+    gap: 12px;
+    align-items: center;
+    background: var(--cream);
+    border: 2.5px solid var(--ink);
+    border-radius: var(--radius-md);
+    padding: 12px 14px;
+  }
+  .dns-type {
+    font-family: 'DM Mono', monospace;
+    font-size: 11px;
+    font-weight: 700;
+    background: var(--ink);
+    color: var(--paper);
+    padding: 4px 8px;
+    border-radius: 4px;
+    text-align: center;
+    text-transform: uppercase;
+    letter-spacing: 0.08em;
+  }
+  .dns-key {
+    font-family: 'DM Mono', monospace;
+    font-size: 12px;
+    color: #444;
+    margin-bottom: 2px;
+  }
+  .dns-val {
+    font-family: 'DM Mono', monospace;
+    font-size: 13px;
+    background: #fff;
+    border: 2px solid var(--ink);
+    padding: 6px 10px;
+    border-radius: 4px;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+    max-width: 480px;
+  }
+
+  /* ============== ONBOARDING ============== */
+  .onboard {
+    background: #fff;
+    border: 3px solid var(--ink);
+    border-radius: var(--radius-md);
+    box-shadow: 6px 6px 0 var(--pink);
+    padding: 30px 34px;
+    position: relative;
+    overflow: hidden;
+  }
+  .onboard::after {
+    content: "";
+    position: absolute;
+    bottom: -60px; right: -60px;
+    width: 220px; height: 220px;
+    background: var(--teal);
+    border: 3px solid var(--ink);
+    border-radius: 50%;
+    opacity: 0.55;
+    z-index: 0;
+  }
+  .onboard > * { position: relative; z-index: 1; }
+  .step-bar {
+    display: flex; gap: 6px;
+    align-items: center;
+    margin-bottom: 18px;
+  }
+  .step-dot {
+    width: 22px; height: 6px;
+    border-radius: 3px;
+    background: var(--cream);
+    border: 1.5px solid var(--ink);
+  }
+  .step-dot.done { background: var(--teal); }
+  .step-dot.active { background: var(--pink); }
+  .step-meta {
+    margin-left: 8px;
+    font-family: 'DM Mono', monospace;
+    font-size: 11px;
+    text-transform: uppercase;
+    letter-spacing: 0.08em;
+    color: #555;
+  }
+  .onboard h2 {
+    font-family: 'Bricolage Grotesque', sans-serif;
+    font-size: 28px;
+    font-weight: 800;
+    margin: 0 0 6px;
+    line-height: 1.05;
+    max-width: 620px;
+    letter-spacing: -0.02em;
+  }
+  .onboard h2 .ital {
+    font-family: 'Fraunces', serif;
+    font-style: italic;
+    color: var(--pink);
+    font-weight: 900;
+  }
+  .onboard .lead {
+    font-size: 14px;
+    color: #444;
+    max-width: 540px;
+    margin: 0 0 22px;
+  }
+  .preset-grid {
+    display: grid;
+    grid-template-columns: repeat(3, 1fr);
+    gap: 14px;
+  }
+  .preset {
+    background: var(--cream);
+    border: 3px solid var(--ink);
+    border-radius: var(--radius-md);
+    padding: 18px 18px 16px;
+    box-shadow: 3px 3px 0 var(--ink);
+    cursor: pointer;
+    position: relative;
+    transition: transform 0.1s ease, box-shadow 0.1s ease;
+  }
+  .preset:hover { transform: translate(-2px, -2px); box-shadow: 6px 6px 0 var(--ink); }
+  .preset .radio {
+    width: 22px; height: 22px;
+    border: 2.5px solid var(--ink);
+    border-radius: 50%;
+    background: #fff;
+    position: relative;
+    flex-shrink: 0;
+  }
+  .preset.selected {
+    background: var(--yellow);
+    box-shadow: 5px 5px 0 var(--pink);
+  }
+  .preset.selected .radio { background: var(--pink); }
+  .preset.selected .radio::after {
+    content: "";
+    position: absolute;
+    inset: 4px;
+    background: var(--paper);
+    border-radius: 50%;
+  }
+  .preset-top {
+    display: flex; justify-content: space-between; align-items: flex-start; gap: 10px;
+  }
+  .preset h4 {
+    font-family: 'Bricolage Grotesque', sans-serif;
+    font-weight: 800;
+    font-size: 18px;
+    margin: 14px 0 4px;
+    letter-spacing: -0.01em;
+  }
+  .preset p {
+    font-size: 12.5px;
+    color: #444;
+    margin: 0;
+    line-height: 1.4;
+  }
+  .preset-stats {
+    margin-top: 14px;
+    padding-top: 12px;
+    border-top: 2px dashed var(--ink);
+    display: flex;
+    justify-content: space-between;
+    font-family: 'DM Mono', monospace;
+    font-size: 11px;
+    text-transform: uppercase;
+    letter-spacing: 0.06em;
+  }
+  .preset-stats span:last-child { font-weight: 700; }
+  .onboard-foot {
+    display: flex; gap: 12px; align-items: center;
+    margin-top: 24px;
+  }
+  .onboard-foot .ghost {
+    background: transparent;
+    box-shadow: none;
+    text-decoration: underline;
+    border: none;
+    font-weight: 600;
+    color: #444;
+  }
+  .onboard-foot .ghost:hover { color: var(--ink); }
+
+  /* ============== FOOTER NOTE ============== */
+  .footnote {
+    margin-top: 60px;
+    text-align: center;
+    font-family: 'DM Mono', monospace;
+    font-size: 11px;
+    color: #777;
+    text-transform: uppercase;
+    letter-spacing: 0.12em;
+  }
+  .footnote .star {
+    color: var(--pink);
+    font-family: 'Fraunces', serif;
+    font-style: italic;
+    font-weight: 900;
+    font-size: 16px;
+  }
+
+  /* ============== MOCKUP BADGE ============== */
+  .mockup-badge {
+    position: fixed;
+    bottom: 14px;
+    left: 14px;
+    background: var(--ink);
+    color: var(--paper);
+    border: 2px solid var(--ink);
+    border-radius: 999px;
+    padding: 6px 12px;
+    font-family: 'DM Mono', monospace;
+    font-size: 10px;
+    text-transform: uppercase;
+    letter-spacing: 0.1em;
+    z-index: 100;
+    box-shadow: 3px 3px 0 var(--pink);
+    opacity: 0.85;
+  }
+
+  /* ============== RESPONSIVE ============== */
+  @media (max-width: 1100px) {
+    .hero-grid { grid-template-columns: 1fr; }
+    .queue-grid { grid-template-columns: 1fr; }
+    .queue-side { position: static; }
+    .twocol { grid-template-columns: 1fr; }
+    .preset-grid { grid-template-columns: 1fr; }
+    .dns-row { grid-template-columns: 1fr; }
+    .dns-val { max-width: 100%; }
+  }
+</style>
+</head>
+<body>
+
+<!-- ===== Reusable SVG patterns ===== -->
+<svg width="0" height="0" style="position:absolute" aria-hidden="true">
+  <defs>
+    <pattern id="dots" x="0" y="0" width="22" height="22" patternUnits="userSpaceOnUse">
+      <circle cx="3" cy="3" r="2" fill="#0a0a0a"/>
+    </pattern>
+    <pattern id="terrazzo" x="0" y="0" width="80" height="80" patternUnits="userSpaceOnUse">
+      <rect width="80" height="80" fill="#fff6e6"/>
+      <circle cx="14" cy="20" r="4" fill="#ff2c7b"/>
+      <rect x="50" y="10" width="10" height="6" fill="#1fe0cc" transform="rotate(20 55 13)"/>
+      <circle cx="64" cy="56" r="3" fill="#ffd832"/>
+      <polygon points="20,60 28,72 12,72" fill="#2d59ff"/>
+      <rect x="36" y="42" width="6" height="6" fill="#0a0a0a"/>
+    </pattern>
+    <pattern id="diag" x="0" y="0" width="14" height="14" patternUnits="userSpaceOnUse" patternTransform="rotate(45)">
+      <rect width="2" height="14" fill="#0a0a0a"/>
+    </pattern>
+  </defs>
+</svg>
+
+<div class="shell">
+
+  <!-- ============== TOP NAV ============== -->
+  <header class="topnav">
+    <div class="brand">
+      <div class="brand-mark">★</div>
+      <span>AI Revenue Manager</span>
+    </div>
+    <div class="ws-switcher">
+      <span class="ws-dot"></span>
+      Northwind Labs
+      <span class="mono" style="margin-left:4px; opacity:0.6; font-size:11px;">▼</span>
+    </div>
+    <nav class="nav-list">
+      <a href="#" class="active">Queue</a>
+      <a href="#">Replies</a>
+      <a href="#">Users</a>
+      <a href="#">Analytics</a>
+      <a href="#">Settings</a>
+    </nav>
+    <div class="avatar">SC</div>
+  </header>
+
+  <!-- ============== HERO ============== -->
+  <section class="hero">
+    <div class="hero-asterisk">✻</div>
+    <div class="hero-grid">
+      <div>
+        <div class="section-num">Tuesday — 01 May 2026</div>
+        <h1>
+          Twelve <span class="underline">drafts</span><br/>
+          waiting on <span class="ital">your</span><br/>
+          good word.
+        </h1>
+        <p class="hero-sub">
+          Your AI Revenue Manager has prepared follow-ups grounded in product knowledge and user behaviour. Autopilot is on — drafts will send at their deadlines unless you intervene.
+        </p>
+        <div class="hero-cta">
+          <button class="btn primary">Approve all confident →</button>
+          <button class="btn yellow">Review queue</button>
+          <span class="badge mono" style="background:transparent; border-color:transparent;">Autopilot ON · Quiet hours 22:00–08:00 PT</span>
+        </div>
+      </div>
+      <div class="hero-stats">
+        <div class="stat">
+          <div class="num pink">12</div>
+          <div class="lbl">Pending review</div>
+        </div>
+        <div class="stat">
+          <div class="num">38</div>
+          <div class="lbl">Sent this week</div>
+        </div>
+        <div class="stat">
+          <div class="num blue">6.2%</div>
+          <div class="lbl">Reply rate · 7d</div>
+        </div>
+        <div class="stat">
+          <div class="num">$14.4k</div>
+          <div class="lbl">Pipeline influenced</div>
+        </div>
+      </div>
+    </div>
+
+    <!-- big squiggle slicing the hero -->
+    <svg class="hero-squiggle" viewBox="0 0 1200 200" preserveAspectRatio="none" aria-hidden="true">
+      <path d="M0 130 Q 60 60, 120 130 T 240 130 T 360 130 T 480 130 T 600 130 T 720 130 T 840 130 T 960 130 T 1080 130 T 1200 130"
+        stroke="#ff2c7b" stroke-width="14" fill="none" stroke-linecap="round"/>
+      <path d="M0 150 Q 60 80, 120 150 T 240 150 T 360 150 T 480 150 T 600 150 T 720 150 T 840 150 T 960 150 T 1080 150 T 1200 150"
+        stroke="#0a0a0a" stroke-width="3" fill="none" stroke-linecap="round" stroke-dasharray="2 8"/>
+    </svg>
+
+    <div class="hero-pad"></div>
+  </section>
+
+  <!-- ============== QUEUE SECTION ============== -->
+  <section class="section">
+    <div class="section-head">
+      <div>
+        <span class="section-num">02 · Queue</span>
+        <h2 class="section-title">Today's <span class="accent">queue,</span> top to bottom.</h2>
+      </div>
+      <p class="section-desc">Sorted by deadline. Confidence below 70% surfaces first. Click any row to expand the body and edit before send.</p>
+    </div>
+
+    <div class="queue-grid">
+      <aside class="queue-side">
+        <div class="label">In queue</div>
+        <div class="big">12</div>
+        <div class="qfilters">
+          <div class="qfilter active"><span>All drafts</span><span class="count">12</span></div>
+          <div class="qfilter"><span>Pending</span><span class="count">8</span></div>
+          <div class="qfilter"><span>Auto-sent</span><span class="count">2</span></div>
+          <div class="qfilter"><span>Approved</span><span class="count">1</span></div>
+          <div class="qfilter"><span>Skipped</span><span class="count">1</span></div>
+        </div>
+      </aside>
+
+      <div class="queue-list">
+
+        <!-- Draft 1 — expanded -->
+        <article class="draft expanded">
+          <div>
+            <div class="draft-head">
+              <div class="recipient">
+                <div class="ravatar a">SC</div>
+                <div>
+                  <div class="rname">Sarah Chen</div>
+                  <div class="remail">sarah@northwindlabs.io</div>
+                </div>
+              </div>
+            </div>
+            <div class="subject">Re: Your trial has 2 days left — let's hop on a quick call</div>
+            <div class="meta-row">
+              <span class="pill pending">Pending</span>
+              <span class="badge conf-high">Confidence 92%</span>
+              <span class="badge mono">Trigger · trial_ending</span>
+            </div>
+          </div>
+          <div class="right-stack">
+            <span class="countdown warn">⏱ 00:43:12</span>
+            <span class="badge mono">Send by 14:30 PT</span>
+          </div>
+
+          <div class="preview">
+            <p>Hi Sarah,</p>
+            <p>I noticed you've been deep into the audit-log export this week — that's usually the moment teams realise they need SAML to keep things tidy after the trial ends. We can get Northwind Labs onto an annual plan that includes SSO + role-based access for your full team of fourteen.</p>
+            <p>Want to grab fifteen minutes Thursday or Friday? I'll have the contract pre-filled so you can sign without ceremony.</p>
+            <p class="sig">— Maren, on behalf of Acme<br/>Founder &amp; Revenue Manager</p>
+          </div>
+          <div class="preview-actions">
+            <button class="btn primary sm">Approve &amp; send now</button>
+            <button class="btn yellow sm">Edit draft</button>
+            <button class="btn sm">Postpone 24h</button>
+            <button class="btn sm">Skip</button>
+            <span class="badge mono" style="margin-left:auto;">3 KB · grounded · 4 retrievals</span>
+          </div>
+        </article>
+
+        <!-- Draft 2 -->
+        <article class="draft">
+          <div>
+            <div class="draft-head">
+              <div class="recipient">
+                <div class="ravatar b">DP</div>
+                <div>
+                  <div class="rname">Devon Park</div>
+                  <div class="remail">devon@brightseed.co</div>
+                </div>
+              </div>
+            </div>
+            <div class="subject" style="font-size:15px;">Welcome back — your team activated 4 new seats</div>
+            <div class="meta-row">
+              <span class="pill auto-sent">Auto-sent</span>
+              <span class="badge conf-high">Confidence 88%</span>
+              <span class="badge mono">Trigger · expansion_signal</span>
+            </div>
+          </div>
+          <div class="right-stack">
+            <span class="countdown">Sent · 09:14 PT</span>
+            <span class="badge mono">Opened · 2x</span>
+          </div>
+        </article>
+
+        <!-- Draft 3 -->
+        <article class="draft">
+          <div>
+            <div class="draft-head">
+              <div class="recipient">
+                <div class="ravatar c">NA</div>
+                <div>
+                  <div class="rname">Nika Aliyev</div>
+                  <div class="remail">nika@frostloop.dev</div>
+                </div>
+              </div>
+            </div>
+            <div class="subject" style="font-size:15px;">Your import job finished — here's a 90-second walkthrough</div>
+            <div class="meta-row">
+              <span class="pill pending">Pending</span>
+              <span class="badge conf-mid">Confidence 74%</span>
+              <span class="badge mono">Trigger · onboarding_milestone</span>
+            </div>
+          </div>
+          <div class="right-stack">
+            <span class="countdown">⏱ 02:11:05</span>
+            <span class="badge mono">Send by 16:00 PT</span>
+          </div>
+        </article>
+
+        <!-- Draft 4 -->
+        <article class="draft">
+          <div>
+            <div class="draft-head">
+              <div class="recipient">
+                <div class="ravatar d">JM</div>
+                <div>
+                  <div class="rname">Julián Morales</div>
+                  <div class="remail">j.morales@quietharbor.io</div>
+                </div>
+              </div>
+            </div>
+            <div class="subject" style="font-size:15px;">Quick check-in: are the API rate limits working for you?</div>
+            <div class="meta-row">
+              <span class="pill approved">Approved</span>
+              <span class="badge conf-high">Confidence 81%</span>
+              <span class="badge mono">Trigger · usage_dropoff</span>
+            </div>
+          </div>
+          <div class="right-stack">
+            <span class="countdown">⏱ 03:47:22</span>
+            <span class="badge mono">Send by 17:30 PT</span>
+          </div>
+        </article>
+
+        <!-- Draft 5 -->
+        <article class="draft">
+          <div>
+            <div class="draft-head">
+              <div class="recipient">
+                <div class="ravatar e">PT</div>
+                <div>
+                  <div class="rname">Priya Tandon</div>
+                  <div class="remail">priya@cobaltworks.app</div>
+                </div>
+              </div>
+            </div>
+            <div class="subject" style="font-size:15px;">A nudge on your invoice — and one tiny win to share</div>
+            <div class="meta-row">
+              <span class="pill skipped">Skipped</span>
+              <span class="badge conf-low">Confidence 58%</span>
+              <span class="badge mono">Trigger · payment_overdue</span>
+            </div>
+          </div>
+          <div class="right-stack">
+            <span class="countdown">Skipped 11:02 PT</span>
+            <span class="badge mono">Reason · negative reply</span>
+          </div>
+        </article>
+
+        <!-- Draft 6 -->
+        <article class="draft">
+          <div>
+            <div class="draft-head">
+              <div class="recipient">
+                <div class="ravatar f">EW</div>
+                <div>
+                  <div class="rname">Eli Wu</div>
+                  <div class="remail">eli@orbitlight.studio</div>
+                </div>
+              </div>
+            </div>
+            <div class="subject" style="font-size:15px;">A small celebration — you've crossed 1,000 records</div>
+            <div class="meta-row">
+              <span class="pill pending">Pending</span>
+              <span class="badge conf-high">Confidence 95%</span>
+              <span class="badge mono">Trigger · milestone_celebration</span>
+            </div>
+          </div>
+          <div class="right-stack">
+            <span class="countdown">⏱ 05:09:48</span>
+            <span class="badge mono">Send by 19:00 PT</span>
+          </div>
+        </article>
+
+      </div>
+    </div>
+  </section>
+
+  <!-- ============== REPLY DETAIL + EMPTY STATE ============== -->
+  <section class="section">
+    <div class="section-head">
+      <div>
+        <span class="section-num">03 · Replies</span>
+        <h2 class="section-title">When a customer <span class="accent">writes back.</span></h2>
+      </div>
+      <p class="section-desc">Inbound replies are tone-classified. Negative tone auto-pauses further sends to that user — your call on what happens next.</p>
+    </div>
+
+    <div class="twocol">
+      <article class="reply-card">
+        <div class="reply-head">
+          <div class="reply-from">
+            <div class="ravatar a">SC</div>
+            <div>
+              <div class="rname">Sarah Chen <span class="serif" style="color:#777; font-weight:400;">— replied 14 min ago</span></div>
+              <div class="remail">sarah@northwindlabs.io · CEO, Northwind Labs</div>
+            </div>
+          </div>
+          <div style="text-align:right;">
+            <span class="tone-tag">
+              <span class="face"><span class="mouth"></span></span>
+              Negative tone · 0.81
+            </span>
+            <div class="tone-meta">In reply to: “Your trial has 2 days left…”</div>
+          </div>
+        </div>
+
+        <blockquote class="reply-msg">
+          <p>Hi Maren — appreciate the persistence, but please <em>stop emailing me</em>. I've told three different people at Acme that we paused our evaluation while we figure out the SOC 2 question with our security team.</p>
+          <p>If I need to revisit the trial I'll reach out directly. In the meantime, kindly take Northwind off whatever sequence I'm on.</p>
+          <p>— Sarah</p>
+        </blockquote>
+
+        <div class="action-card">
+          <div>
+            <div class="label">Suggested action</div>
+            <div class="desc">
+              <strong>Pause all further sends to this user</strong> · Forward to your reply-to (sales@acme.io) · Tag account as “security-review-blocked” for the next quarterly check-in.
+            </div>
+          </div>
+          <div style="display:flex; flex-direction:column; gap:8px; align-items:stretch;">
+            <button class="btn primary sm">Apply suggested</button>
+            <button class="btn yellow sm">Customise →</button>
+          </div>
+        </div>
+      </article>
+
+      <aside class="empty">
+        <div class="blob"></div>
+        <div class="blob2"></div>
+        <div class="empty-icon">
+          <span class="bounce" style="font-family:'Fraunces',serif; font-style:italic; font-weight:900; font-size:36px; color:#ff2c7b;">?!</span>
+        </div>
+        <h3>No replies yet — quiet day.</h3>
+        <p>When a customer responds to one of your AI-sent emails, it'll appear here, tone-classified within the minute.</p>
+        <button class="btn sm yellow">Configure inbox webhook →</button>
+      </aside>
+    </div>
+  </section>
+
+  <!-- ============== DOMAIN SETTINGS ============== -->
+  <section class="section">
+    <div class="section-head">
+      <div>
+        <span class="section-num">04 · Settings · Sending Domain</span>
+        <h2 class="section-title">DNS, the <span class="accent">grown-up</span> way.</h2>
+      </div>
+      <p class="section-desc">Three records get you authenticated mail from your own domain. Autopilot stays gated until DKIM is verified.</p>
+    </div>
+
+    <div class="domain-card">
+      <div class="domain-head">
+        <div>
+          <div class="domain-name"><span class="at">@</span>acme.io</div>
+          <div class="mono" style="margin-top:6px; font-size:12px; color:#555;">Production sending domain · Postmark · region US</div>
+        </div>
+        <div style="display:flex; gap:8px; flex-wrap:wrap;">
+          <span class="pill verified">DKIM verified</span>
+          <span class="pill verified">Return-Path verified</span>
+          <span class="pill unverified">DMARC pending</span>
+        </div>
+      </div>
+
+      <div class="dns-list">
+        <div class="dns-row">
+          <span class="dns-type">TXT</span>
+          <div>
+            <div class="dns-key">Host · postmark._domainkey.acme.io</div>
+            <div class="dns-val">k=rsa; p=MIGfMA0GCSqGSIb3DQEBAQUAA4GNADCBiQKBgQC2nT7v9N1xHvKBCzL...</div>
+          </div>
+          <button class="copy-btn">Copy</button>
+          <span class="pill verified">Verified</span>
+        </div>
+
+        <div class="dns-row">
+          <span class="dns-type">CNAME</span>
+          <div>
+            <div class="dns-key">Host · pm-bounces.acme.io</div>
+            <div class="dns-val">pm.mtasv.net</div>
+          </div>
+          <button class="copy-btn">Copy</button>
+          <span class="pill verified">Verified</span>
+        </div>
+
+        <div class="dns-row">
+          <span class="dns-type">TXT</span>
+          <div>
+            <div class="dns-key">Host · _dmarc.acme.io</div>
+            <div class="dns-val">v=DMARC1; p=quarantine; rua=mailto:dmarc@acme.io; pct=100; adkim=s; aspf=s</div>
+          </div>
+          <button class="copy-btn">Copy</button>
+          <span class="pill unverified">Pending · 02:14</span>
+        </div>
+      </div>
+
+      <div style="margin-top:22px; display:flex; gap:12px; align-items:center; flex-wrap:wrap;">
+        <button class="btn primary">Re-check DNS now</button>
+        <button class="btn">View propagation map</button>
+        <span class="badge mono" style="margin-left:auto;">Last checked 2 min ago · TTL 300s</span>
+      </div>
+    </div>
+  </section>
+
+  <!-- ============== ONBOARDING ============== -->
+  <section class="section">
+    <div class="section-head">
+      <div>
+        <span class="section-num">05 · Onboarding · Step 4 of 8</span>
+        <h2 class="section-title">Pick a <span class="accent">tempo</span> for your follow-ups.</h2>
+      </div>
+      <p class="section-desc">You can change this any time. Founders usually start at Balanced and adjust once they see the first week of replies.</p>
+    </div>
+
+    <div class="onboard">
+      <div class="step-bar">
+        <span class="step-dot done"></span>
+        <span class="step-dot done"></span>
+        <span class="step-dot done"></span>
+        <span class="step-dot active"></span>
+        <span class="step-dot"></span>
+        <span class="step-dot"></span>
+        <span class="step-dot"></span>
+        <span class="step-dot"></span>
+        <span class="step-meta">Step 4 / 8 · Cadence</span>
+      </div>
+
+      <h2>How <span class="ital">often</span> should your AI nudge a user?</h2>
+      <p class="lead">Higher cadence catches more revenue but also more replies. Every preset respects quiet hours (22:00–08:00 in your customer's timezone) and a hard 20-drafts-per-hour throttle.</p>
+
+      <div class="preset-grid">
+        <label class="preset">
+          <div class="preset-top">
+            <div class="badge mono">Conservative</div>
+            <div class="radio"></div>
+          </div>
+          <h4>Weekly check-ins,<br/>nothing pushy.</h4>
+          <p>One follow-up per significant event, max 2 per user per week. Best for premium B2B with longer sales cycles.</p>
+          <div class="preset-stats">
+            <span>Avg / user / wk</span>
+            <span>≤ 2 emails</span>
+          </div>
+        </label>
+
+        <label class="preset selected">
+          <div class="preset-top">
+            <div class="badge mono" style="background:var(--ink); color:var(--paper); border-color:var(--ink);">Balanced ★</div>
+            <div class="radio"></div>
+          </div>
+          <h4>Steady, useful,<br/>never noisy.</h4>
+          <p>Three to four touches per user per week, gated by engagement score. The sensible default — what 78% of founders pick.</p>
+          <div class="preset-stats">
+            <span>Avg / user / wk</span>
+            <span>3–4 emails</span>
+          </div>
+        </label>
+
+        <label class="preset">
+          <div class="preset-top">
+            <div class="badge mono">Aggressive</div>
+            <div class="radio"></div>
+          </div>
+          <h4>Catch every<br/>open window.</h4>
+          <p>Up to 6 contextual touches per week, plus light reactivation for cold users. Best for self-serve PLG with short trials.</p>
+          <div class="preset-stats">
+            <span>Avg / user / wk</span>
+            <span>5–6 emails</span>
+          </div>
+        </label>
+      </div>
+
+      <div class="onboard-foot">
+        <button class="btn primary">Save &amp; continue →</button>
+        <button class="ghost">Decide later</button>
+        <span class="badge mono" style="margin-left:auto;">⌘ + Enter to save</span>
+      </div>
+    </div>
+  </section>
+
+  <div class="footnote">
+    <span class="star">✻</span> &nbsp; AI Revenue Manager · v0.18 · Memphis Group visual study &nbsp; <span class="star">✻</span>
+  </div>
+
+</div>
+
+<div class="mockup-badge">18 — Memphis Group / Sottsass</div>
+
+</body>
+</html>

@@ -1,0 +1,2099 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>AI Revenue Manager — Liquid Vision</title>
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link
+      href="https://fonts.googleapis.com/css2?family=Instrument+Serif:ital@0;1&family=Geist:wght@300;400;500;600;700&family=Geist+Mono:wght@400;500&display=swap"
+      rel="stylesheet"
+    />
+    <style>
+      :root {
+        --bg-0: #0a0d1f;
+        --bg-1: #11142b;
+        --indigo: #4c4be0;
+        --plum: #8b5cf6;
+        --teal: #2dd4bf;
+        --rose: #f472b6;
+        --amber: #fbbf24;
+        --ink: #f5f3ff;
+        --ink-soft: rgba(245, 243, 255, 0.72);
+        --ink-mute: rgba(245, 243, 255, 0.5);
+        --ink-faint: rgba(245, 243, 255, 0.3);
+        --glass: rgba(255, 255, 255, 0.06);
+        --glass-strong: rgba(255, 255, 255, 0.1);
+        --glass-stroke: rgba(255, 255, 255, 0.18);
+        --glass-stroke-soft: rgba(255, 255, 255, 0.08);
+        --r-sm: 14px;
+        --r-md: 20px;
+        --r-lg: 28px;
+        --r-xl: 36px;
+        --t-display: clamp(40px, 5.2vw, 68px);
+        --t-h1: 32px;
+        --t-h2: 22px;
+        --t-h3: 16px;
+        --t-body: 14px;
+        --t-small: 12px;
+        --t-mono: 12.5px;
+      }
+
+      * {
+        box-sizing: border-box;
+        margin: 0;
+        padding: 0;
+      }
+
+      html,
+      body {
+        background: var(--bg-0);
+        color: var(--ink);
+        font-family: 'Geist', system-ui;
+        font-feature-settings: 'ss01', 'cv11';
+        -webkit-font-smoothing: antialiased;
+        font-size: var(--t-body);
+        line-height: 1.55;
+        overflow-x: hidden;
+      }
+
+      .serif {
+        font-family: 'Instrument Serif', serif;
+        font-weight: 400;
+        letter-spacing: -0.01em;
+      }
+
+      .mono {
+        font-family: 'Geist Mono', monospace;
+        font-feature-settings: 'zero';
+      }
+
+      /* ───────── ATMOSPHERE ───────── */
+      .atmosphere {
+        position: fixed;
+        inset: 0;
+        z-index: -2;
+        background:
+          radial-gradient(
+            1100px 700px at 12% 8%,
+            rgba(76, 75, 224, 0.55),
+            transparent 60%
+          ),
+          radial-gradient(
+            900px 800px at 92% 22%,
+            rgba(244, 114, 182, 0.28),
+            transparent 65%
+          ),
+          radial-gradient(
+            1200px 900px at 78% 96%,
+            rgba(45, 212, 191, 0.32),
+            transparent 60%
+          ),
+          radial-gradient(
+            800px 700px at 18% 92%,
+            rgba(139, 92, 246, 0.4),
+            transparent 65%
+          ),
+          linear-gradient(180deg, #0a0d1f 0%, #0d0e26 50%, #0a0d20 100%);
+      }
+
+      .atmosphere::after {
+        /* film grain */
+        content: '';
+        position: absolute;
+        inset: 0;
+        background-image: url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' width='220' height='220'><filter id='n'><feTurbulence type='fractalNoise' baseFrequency='0.9' numOctaves='2' stitchTiles='stitch'/><feColorMatrix values='0 0 0 0 1 0 0 0 0 1 0 0 0 0 1 0 0 0 0.06 0'/></filter><rect width='100%' height='100%' filter='url(%23n)'/></svg>");
+        opacity: 0.55;
+        mix-blend-mode: overlay;
+        pointer-events: none;
+      }
+
+      .blobs {
+        position: fixed;
+        inset: 0;
+        z-index: -1;
+        pointer-events: none;
+      }
+
+      .blob {
+        position: absolute;
+        border-radius: 50%;
+        filter: blur(80px);
+        opacity: 0.55;
+        animation: drift 28s ease-in-out infinite alternate;
+      }
+      .blob.b1 {
+        top: -8%;
+        left: 40%;
+        width: 540px;
+        height: 540px;
+        background: radial-gradient(circle, #6366f1, transparent 70%);
+      }
+      .blob.b2 {
+        top: 30%;
+        right: -8%;
+        width: 620px;
+        height: 620px;
+        background: radial-gradient(circle, #f472b6, transparent 70%);
+        animation-delay: -8s;
+        animation-duration: 36s;
+      }
+      .blob.b3 {
+        bottom: -12%;
+        left: 22%;
+        width: 720px;
+        height: 720px;
+        background: radial-gradient(circle, #14b8a6, transparent 70%);
+        animation-delay: -14s;
+        animation-duration: 42s;
+      }
+      .blob.b4 {
+        top: 60%;
+        left: 4%;
+        width: 360px;
+        height: 360px;
+        background: radial-gradient(circle, #a855f7, transparent 70%);
+        animation-delay: -22s;
+      }
+
+      @keyframes drift {
+        0% {
+          transform: translate3d(0, 0, 0) scale(1);
+        }
+        50% {
+          transform: translate3d(40px, -30px, 0) scale(1.08);
+        }
+        100% {
+          transform: translate3d(-30px, 40px, 0) scale(0.96);
+        }
+      }
+
+      /* ───────── PAGE LAYOUT ───────── */
+      .shell {
+        max-width: 1440px;
+        margin: 0 auto;
+        padding: 28px 36px 120px;
+        display: grid;
+        grid-template-columns: 248px 1fr;
+        gap: 28px;
+      }
+
+      /* ───────── GLASS PANEL ───────── */
+      .glass {
+        position: relative;
+        background: linear-gradient(
+          180deg,
+          rgba(255, 255, 255, 0.1) 0%,
+          rgba(255, 255, 255, 0.04) 100%
+        );
+        backdrop-filter: blur(40px) saturate(180%);
+        -webkit-backdrop-filter: blur(40px) saturate(180%);
+        border: 1px solid var(--glass-stroke);
+        border-radius: var(--r-lg);
+        box-shadow:
+          inset 0 1px 0 rgba(255, 255, 255, 0.25),
+          inset 0 -1px 0 rgba(255, 255, 255, 0.04),
+          0 30px 80px -20px rgba(2, 6, 23, 0.55),
+          0 8px 22px -10px rgba(2, 6, 23, 0.35);
+      }
+
+      /* dichroic shimmer edge — the bold compositional move */
+      .glass.shimmer::before {
+        content: '';
+        position: absolute;
+        inset: -1px;
+        border-radius: inherit;
+        padding: 1px;
+        background: conic-gradient(
+          from 200deg,
+          transparent 0deg,
+          rgba(94, 234, 212, 0.7) 60deg,
+          rgba(167, 139, 250, 0.7) 140deg,
+          rgba(244, 114, 182, 0.7) 220deg,
+          rgba(94, 234, 212, 0.5) 320deg,
+          transparent 360deg
+        );
+        -webkit-mask:
+          linear-gradient(#000 0 0) content-box,
+          linear-gradient(#000 0 0);
+        mask:
+          linear-gradient(#000 0 0) content-box,
+          linear-gradient(#000 0 0);
+        -webkit-mask-composite: xor;
+        mask-composite: exclude;
+        opacity: 0.55;
+        pointer-events: none;
+        animation: spin 22s linear infinite;
+      }
+      @keyframes spin {
+        to {
+          transform: rotate(360deg);
+        }
+      }
+
+      /* ───────── SIDEBAR ───────── */
+      .sidebar {
+        position: sticky;
+        top: 28px;
+        align-self: start;
+        padding: 22px 18px;
+      }
+
+      .logo {
+        display: flex;
+        align-items: center;
+        gap: 12px;
+        padding: 0 4px 18px;
+        margin-bottom: 14px;
+        border-bottom: 1px solid var(--glass-stroke-soft);
+      }
+      .logo-mark {
+        width: 36px;
+        height: 36px;
+        border-radius: 12px;
+        background:
+          radial-gradient(
+            circle at 30% 30%,
+            rgba(255, 255, 255, 0.6),
+            transparent 55%
+          ),
+          linear-gradient(135deg, #818cf8, #f472b6 50%, #2dd4bf);
+        box-shadow:
+          inset 0 1px 0 rgba(255, 255, 255, 0.4),
+          0 8px 18px -6px rgba(129, 140, 248, 0.5);
+        position: relative;
+      }
+      .logo-mark::after {
+        content: '';
+        position: absolute;
+        inset: 6px;
+        border-radius: 8px;
+        background: rgba(10, 13, 31, 0.4);
+        backdrop-filter: blur(8px);
+      }
+      .logo-text .t1 {
+        font-family: 'Instrument Serif', serif;
+        font-size: 18px;
+        line-height: 1;
+        letter-spacing: -0.01em;
+      }
+      .logo-text .t2 {
+        font-size: 11px;
+        color: var(--ink-mute);
+        letter-spacing: 0.06em;
+        text-transform: uppercase;
+        margin-top: 3px;
+      }
+
+      .workspace {
+        display: flex;
+        align-items: center;
+        gap: 10px;
+        padding: 10px 12px;
+        background: var(--glass);
+        border: 1px solid var(--glass-stroke-soft);
+        border-radius: var(--r-sm);
+        margin-bottom: 22px;
+        cursor: pointer;
+      }
+      .workspace .ws-avatar {
+        width: 26px;
+        height: 26px;
+        border-radius: 8px;
+        background: linear-gradient(135deg, #34d399, #06b6d4);
+        flex-shrink: 0;
+      }
+      .workspace .ws-name {
+        font-weight: 500;
+        font-size: 13px;
+      }
+      .workspace .ws-sub {
+        font-size: 11px;
+        color: var(--ink-mute);
+      }
+      .workspace .ws-chev {
+        margin-left: auto;
+        color: var(--ink-mute);
+      }
+
+      .nav-label {
+        font-size: 10.5px;
+        text-transform: uppercase;
+        letter-spacing: 0.12em;
+        color: var(--ink-faint);
+        padding: 0 12px 8px;
+      }
+      .nav-item {
+        display: flex;
+        align-items: center;
+        gap: 12px;
+        padding: 9px 12px;
+        border-radius: 12px;
+        color: var(--ink-soft);
+        font-size: 13.5px;
+        font-weight: 400;
+        margin-bottom: 2px;
+        cursor: pointer;
+        position: relative;
+      }
+      .nav-item:hover {
+        background: var(--glass);
+        color: var(--ink);
+      }
+      .nav-item.active {
+        background: linear-gradient(
+          90deg,
+          rgba(167, 139, 250, 0.22),
+          rgba(244, 114, 182, 0.08)
+        );
+        color: var(--ink);
+        box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.18);
+      }
+      .nav-item .ico {
+        width: 16px;
+        height: 16px;
+        opacity: 0.85;
+      }
+      .nav-item .count {
+        margin-left: auto;
+        font-family: 'Geist Mono', monospace;
+        font-size: 11px;
+        color: var(--ink-mute);
+        background: rgba(255, 255, 255, 0.06);
+        padding: 1px 7px;
+        border-radius: 999px;
+      }
+
+      .sb-sep {
+        height: 1px;
+        background: var(--glass-stroke-soft);
+        margin: 16px 6px;
+      }
+
+      .sb-foot {
+        margin-top: 10px;
+        padding: 12px;
+        background: var(--glass);
+        border-radius: var(--r-sm);
+        font-size: 12px;
+        color: var(--ink-mute);
+      }
+      .sb-foot strong {
+        color: var(--ink);
+        font-weight: 500;
+      }
+      .sb-foot .bar {
+        height: 5px;
+        margin: 8px 0 4px;
+        background: rgba(255, 255, 255, 0.08);
+        border-radius: 999px;
+        overflow: hidden;
+      }
+      .sb-foot .bar i {
+        display: block;
+        height: 100%;
+        width: 64%;
+        background: linear-gradient(90deg, #2dd4bf, #818cf8);
+        border-radius: 999px;
+      }
+
+      /* ───────── MAIN ───────── */
+      .main {
+        display: flex;
+        flex-direction: column;
+        gap: 32px;
+      }
+
+      .topbar {
+        display: flex;
+        align-items: center;
+        gap: 16px;
+        padding: 16px 22px;
+      }
+      .crumbs {
+        font-size: 12px;
+        color: var(--ink-mute);
+      }
+      .crumbs b {
+        color: var(--ink);
+        font-weight: 500;
+      }
+      .search {
+        margin-left: auto;
+        display: flex;
+        align-items: center;
+        gap: 10px;
+        padding: 8px 14px;
+        background: rgba(255, 255, 255, 0.04);
+        border: 1px solid var(--glass-stroke-soft);
+        border-radius: 999px;
+        min-width: 320px;
+        color: var(--ink-mute);
+        font-size: 13px;
+      }
+      .search kbd {
+        margin-left: auto;
+        font-family: 'Geist Mono', monospace;
+        font-size: 10.5px;
+        color: var(--ink-faint);
+        background: rgba(255, 255, 255, 0.05);
+        padding: 2px 6px;
+        border-radius: 6px;
+      }
+      .icon-btn {
+        width: 34px;
+        height: 34px;
+        display: grid;
+        place-items: center;
+        background: rgba(255, 255, 255, 0.04);
+        border: 1px solid var(--glass-stroke-soft);
+        border-radius: 50%;
+        color: var(--ink-soft);
+        cursor: pointer;
+      }
+      .avatar {
+        width: 34px;
+        height: 34px;
+        border-radius: 50%;
+        background: linear-gradient(135deg, #fbbf24, #f472b6);
+        position: relative;
+        box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.4);
+      }
+      .avatar::after {
+        content: 'KT';
+        position: absolute;
+        inset: 0;
+        display: grid;
+        place-items: center;
+        font-size: 11px;
+        font-weight: 600;
+        color: #1a103d;
+      }
+
+      /* ───── HERO ───── */
+      .hero {
+        position: relative;
+        padding: 44px 48px 40px;
+        overflow: hidden;
+      }
+      .hero .eyebrow {
+        font-size: 11px;
+        letter-spacing: 0.18em;
+        text-transform: uppercase;
+        color: var(--ink-faint);
+        margin-bottom: 14px;
+      }
+      .hero h1 {
+        font-family: 'Instrument Serif', serif;
+        font-size: var(--t-display);
+        line-height: 1;
+        letter-spacing: -0.02em;
+        font-weight: 400;
+        max-width: 840px;
+      }
+      .hero h1 em {
+        font-style: italic;
+        background: linear-gradient(120deg, #f0abfc, #93c5fd, #5eead4);
+        -webkit-background-clip: text;
+        background-clip: text;
+        color: transparent;
+      }
+      .hero p {
+        margin-top: 18px;
+        max-width: 540px;
+        color: var(--ink-soft);
+        font-size: 15px;
+        line-height: 1.6;
+      }
+      .hero-stats {
+        display: flex;
+        gap: 36px;
+        margin-top: 30px;
+      }
+      .stat .v {
+        font-family: 'Instrument Serif', serif;
+        font-size: 36px;
+        line-height: 1;
+        letter-spacing: -0.02em;
+      }
+      .stat .v small {
+        font-family: 'Geist', sans-serif;
+        font-size: 14px;
+        color: var(--ink-mute);
+        letter-spacing: 0;
+        margin-left: 4px;
+      }
+      .stat .l {
+        margin-top: 6px;
+        font-size: 11.5px;
+        text-transform: uppercase;
+        letter-spacing: 0.1em;
+        color: var(--ink-faint);
+      }
+
+      /* floating glass orb in hero */
+      .orb {
+        position: absolute;
+        right: -60px;
+        top: -80px;
+        width: 360px;
+        height: 360px;
+        border-radius: 50%;
+        background:
+          radial-gradient(
+            circle at 30% 28%,
+            rgba(255, 255, 255, 0.6),
+            transparent 40%
+          ),
+          radial-gradient(
+            circle at 70% 70%,
+            rgba(244, 114, 182, 0.5),
+            transparent 50%
+          ),
+          radial-gradient(
+            circle at 50% 50%,
+            rgba(94, 234, 212, 0.4),
+            transparent 60%
+          ),
+          rgba(99, 102, 241, 0.18);
+        backdrop-filter: blur(20px);
+        border: 1px solid rgba(255, 255, 255, 0.18);
+        box-shadow:
+          inset 0 4px 20px rgba(255, 255, 255, 0.25),
+          inset 0 -10px 40px rgba(167, 139, 250, 0.3),
+          0 30px 80px -10px rgba(99, 102, 241, 0.4);
+        animation: float 12s ease-in-out infinite alternate;
+      }
+      .orb::after {
+        content: '';
+        position: absolute;
+        top: 16%;
+        left: 22%;
+        width: 70px;
+        height: 22px;
+        border-radius: 50%;
+        background: rgba(255, 255, 255, 0.45);
+        filter: blur(8px);
+      }
+      @keyframes float {
+        0% {
+          transform: translateY(0) rotate(-2deg);
+        }
+        100% {
+          transform: translateY(-22px) rotate(3deg);
+        }
+      }
+
+      /* ───── SECTION HEADERS ───── */
+      .section-head {
+        display: flex;
+        align-items: end;
+        gap: 18px;
+        padding: 0 4px;
+        margin-bottom: -8px;
+      }
+      .section-head .num {
+        font-family: 'Geist Mono', monospace;
+        font-size: 11px;
+        color: var(--ink-faint);
+        letter-spacing: 0.1em;
+      }
+      .section-head h2 {
+        font-family: 'Instrument Serif', serif;
+        font-size: var(--t-h1);
+        line-height: 1;
+        letter-spacing: -0.02em;
+        font-weight: 400;
+      }
+      .section-head .desc {
+        margin-left: auto;
+        font-size: 12.5px;
+        color: var(--ink-mute);
+        max-width: 360px;
+        text-align: right;
+      }
+
+      /* ───── QUEUE ───── */
+      .queue {
+        padding: 26px 28px 28px;
+      }
+      .queue-head {
+        display: flex;
+        align-items: center;
+        gap: 14px;
+        padding-bottom: 18px;
+        border-bottom: 1px solid var(--glass-stroke-soft);
+      }
+      .queue-head .title {
+        font-family: 'Instrument Serif', serif;
+        font-size: 24px;
+        letter-spacing: -0.01em;
+      }
+      .queue-head .title small {
+        font-family: 'Geist Mono', monospace;
+        font-size: 11px;
+        color: var(--ink-mute);
+        margin-left: 8px;
+      }
+      .filter-row {
+        margin-left: auto;
+        display: flex;
+        gap: 8px;
+      }
+      .chip {
+        font-size: 12px;
+        padding: 6px 12px;
+        border-radius: 999px;
+        background: rgba(255, 255, 255, 0.04);
+        border: 1px solid var(--glass-stroke-soft);
+        color: var(--ink-soft);
+        cursor: pointer;
+      }
+      .chip.on {
+        background: rgba(255, 255, 255, 0.14);
+        color: var(--ink);
+        border-color: rgba(255, 255, 255, 0.28);
+        box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.25);
+      }
+
+      .draft {
+        display: grid;
+        grid-template-columns: 36px 1.6fr 2.2fr 1fr 1fr 90px;
+        gap: 16px;
+        align-items: center;
+        padding: 16px 8px;
+        border-bottom: 1px solid var(--glass-stroke-soft);
+        animation: rise 0.7s ease both;
+      }
+      .draft:last-child {
+        border-bottom: none;
+      }
+      @keyframes rise {
+        from {
+          opacity: 0;
+          transform: translateY(8px);
+        }
+        to {
+          opacity: 1;
+          transform: translateY(0);
+        }
+      }
+      .draft:nth-child(2) {
+        animation-delay: 0.05s;
+      }
+      .draft:nth-child(3) {
+        animation-delay: 0.1s;
+      }
+      .draft:nth-child(4) {
+        animation-delay: 0.15s;
+      }
+      .draft:nth-child(5) {
+        animation-delay: 0.2s;
+      }
+      .draft:nth-child(6) {
+        animation-delay: 0.25s;
+      }
+
+      .ava {
+        width: 36px;
+        height: 36px;
+        border-radius: 50%;
+        font-size: 12px;
+        font-weight: 600;
+        display: grid;
+        place-items: center;
+        color: #15042e;
+        box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.4);
+      }
+      .a1 {
+        background: linear-gradient(135deg, #fda4af, #fbbf24);
+      }
+      .a2 {
+        background: linear-gradient(135deg, #93c5fd, #c4b5fd);
+      }
+      .a3 {
+        background: linear-gradient(135deg, #6ee7b7, #5eead4);
+      }
+      .a4 {
+        background: linear-gradient(135deg, #f0abfc, #f9a8d4);
+      }
+      .a5 {
+        background: linear-gradient(135deg, #fdba74, #fda4af);
+      }
+      .a6 {
+        background: linear-gradient(135deg, #a5b4fc, #67e8f9);
+      }
+
+      .recip .name {
+        font-weight: 500;
+        font-size: 13.5px;
+      }
+      .recip .email {
+        font-family: 'Geist Mono', monospace;
+        font-size: 11.5px;
+        color: var(--ink-mute);
+      }
+
+      .subj {
+        font-size: 13.5px;
+        color: var(--ink-soft);
+        line-height: 1.45;
+      }
+      .subj b {
+        color: var(--ink);
+        font-weight: 500;
+      }
+
+      .pill {
+        display: inline-flex;
+        align-items: center;
+        gap: 6px;
+        padding: 4px 10px;
+        font-size: 11px;
+        border-radius: 999px;
+        font-weight: 500;
+        letter-spacing: 0.01em;
+        backdrop-filter: blur(8px);
+        border: 1px solid transparent;
+      }
+      .pill .dot {
+        width: 6px;
+        height: 6px;
+        border-radius: 50%;
+        background: currentColor;
+        box-shadow: 0 0 8px currentColor;
+      }
+      .pill.pending {
+        background: rgba(251, 191, 36, 0.14);
+        color: #fbbf24;
+        border-color: rgba(251, 191, 36, 0.3);
+      }
+      .pill.sent {
+        background: rgba(94, 234, 212, 0.14);
+        color: #5eead4;
+        border-color: rgba(94, 234, 212, 0.3);
+      }
+      .pill.approved {
+        background: rgba(167, 139, 250, 0.14);
+        color: #c4b5fd;
+        border-color: rgba(167, 139, 250, 0.3);
+      }
+      .pill.skipped {
+        background: rgba(255, 255, 255, 0.05);
+        color: var(--ink-mute);
+        border-color: rgba(255, 255, 255, 0.1);
+      }
+      .pill.neg {
+        background: rgba(244, 114, 182, 0.14);
+        color: #fb7185;
+        border-color: rgba(244, 114, 182, 0.3);
+      }
+      .pill.pos {
+        background: rgba(94, 234, 212, 0.16);
+        color: #5eead4;
+        border-color: rgba(94, 234, 212, 0.3);
+      }
+      .pill.neut {
+        background: rgba(167, 139, 250, 0.14);
+        color: #c4b5fd;
+        border-color: rgba(167, 139, 250, 0.3);
+      }
+      .pill.verified {
+        background: rgba(94, 234, 212, 0.14);
+        color: #5eead4;
+        border-color: rgba(94, 234, 212, 0.3);
+      }
+
+      .timer {
+        display: flex;
+        flex-direction: column;
+        gap: 4px;
+      }
+      .timer .t {
+        font-family: 'Geist Mono', monospace;
+        font-size: 13px;
+        color: var(--ink);
+        letter-spacing: 0.02em;
+      }
+      .timer .l {
+        font-size: 10.5px;
+        text-transform: uppercase;
+        letter-spacing: 0.1em;
+        color: var(--ink-faint);
+      }
+      .timer.warn .t {
+        color: #fbbf24;
+      }
+      .timer.danger .t {
+        color: #fb7185;
+      }
+
+      .conf {
+        display: flex;
+        align-items: center;
+        gap: 8px;
+      }
+      .conf-ring {
+        width: 28px;
+        height: 28px;
+        border-radius: 50%;
+        background: conic-gradient(
+          from -90deg,
+          #5eead4 0deg,
+          #5eead4 var(--deg, 320deg),
+          rgba(255, 255, 255, 0.08) var(--deg, 320deg)
+        );
+        display: grid;
+        place-items: center;
+        position: relative;
+      }
+      .conf-ring::after {
+        content: '';
+        position: absolute;
+        inset: 3px;
+        background: rgba(10, 13, 31, 0.85);
+        border-radius: 50%;
+      }
+      .conf-ring i {
+        font-style: normal;
+        position: relative;
+        font-family: 'Geist Mono', monospace;
+        font-size: 9.5px;
+        color: var(--ink);
+        z-index: 1;
+      }
+      .conf .pct {
+        font-family: 'Geist Mono', monospace;
+        font-size: 12px;
+      }
+      .conf .pct small {
+        font-family: 'Geist', sans-serif;
+        font-size: 10.5px;
+        color: var(--ink-faint);
+        text-transform: uppercase;
+        letter-spacing: 0.1em;
+        display: block;
+      }
+
+      .row-actions {
+        display: flex;
+        gap: 6px;
+        justify-content: flex-end;
+      }
+      .row-actions button {
+        width: 28px;
+        height: 28px;
+        display: grid;
+        place-items: center;
+        border-radius: 8px;
+        background: rgba(255, 255, 255, 0.04);
+        border: 1px solid var(--glass-stroke-soft);
+        color: var(--ink-soft);
+        cursor: pointer;
+      }
+
+      /* expanded preview */
+      .draft.expanded {
+        display: block;
+        padding: 0;
+        border-bottom: 1px solid var(--glass-stroke-soft);
+      }
+      .draft.expanded .head {
+        display: grid;
+        grid-template-columns: 36px 1.6fr 2.2fr 1fr 1fr 90px;
+        gap: 16px;
+        align-items: center;
+        padding: 16px 8px;
+      }
+      .draft.expanded .body {
+        margin: 0 8px 18px;
+        padding: 22px 24px;
+        background: rgba(255, 255, 255, 0.03);
+        border: 1px solid var(--glass-stroke-soft);
+        border-radius: var(--r-md);
+        position: relative;
+      }
+      .draft.expanded .body .meta {
+        display: flex;
+        gap: 18px;
+        font-family: 'Geist Mono', monospace;
+        font-size: 11px;
+        color: var(--ink-mute);
+        margin-bottom: 14px;
+        padding-bottom: 12px;
+        border-bottom: 1px dashed var(--glass-stroke-soft);
+      }
+      .draft.expanded .body .meta b {
+        color: var(--ink-soft);
+        font-weight: 500;
+      }
+      .draft.expanded .body p {
+        margin: 0 0 12px;
+        font-size: 13.5px;
+        line-height: 1.7;
+        color: var(--ink-soft);
+        max-width: 720px;
+      }
+      .draft.expanded .body p.greet {
+        color: var(--ink);
+      }
+      .draft.expanded .body .actions {
+        display: flex;
+        gap: 8px;
+        margin-top: 18px;
+        padding-top: 16px;
+        border-top: 1px dashed var(--glass-stroke-soft);
+      }
+
+      .btn {
+        font: inherit;
+        font-size: 12.5px;
+        font-weight: 500;
+        padding: 8px 16px;
+        border-radius: 999px;
+        cursor: pointer;
+        border: 1px solid transparent;
+        transition: all 0.2s;
+        backdrop-filter: blur(8px);
+      }
+      .btn.primary {
+        background: linear-gradient(180deg, #ffffff 0%, #d8d4ff 100%);
+        color: #1a103d;
+        border-color: rgba(255, 255, 255, 0.5);
+        box-shadow:
+          inset 0 1px 0 rgba(255, 255, 255, 0.6),
+          0 6px 16px -6px rgba(167, 139, 250, 0.6);
+      }
+      .btn.primary:hover {
+        box-shadow:
+          inset 0 1px 0 rgba(255, 255, 255, 0.8),
+          0 8px 22px -4px rgba(167, 139, 250, 0.8);
+      }
+      .btn.ghost {
+        background: rgba(255, 255, 255, 0.06);
+        border-color: var(--glass-stroke);
+        color: var(--ink-soft);
+      }
+      .btn.ghost:hover {
+        background: rgba(255, 255, 255, 0.12);
+        color: var(--ink);
+      }
+      .btn.danger {
+        background: rgba(244, 114, 182, 0.1);
+        color: #fb7185;
+        border-color: rgba(244, 114, 182, 0.3);
+      }
+
+      /* ───── TWO-COL ROW ───── */
+      .two-col {
+        display: grid;
+        grid-template-columns: 1.4fr 1fr;
+        gap: 28px;
+      }
+
+      /* ───── REPLY DETAIL ───── */
+      .reply {
+        padding: 28px 30px;
+      }
+      .reply .head {
+        display: flex;
+        align-items: start;
+        gap: 14px;
+        padding-bottom: 18px;
+        margin-bottom: 18px;
+        border-bottom: 1px solid var(--glass-stroke-soft);
+      }
+      .reply .head .ava {
+        width: 44px;
+        height: 44px;
+        font-size: 14px;
+      }
+      .reply .head .who .n {
+        font-size: 15px;
+        font-weight: 500;
+      }
+      .reply .head .who .e {
+        font-family: 'Geist Mono', monospace;
+        font-size: 11.5px;
+        color: var(--ink-mute);
+      }
+      .reply .head .when {
+        margin-left: auto;
+        text-align: right;
+        font-size: 11.5px;
+        color: var(--ink-mute);
+      }
+      .reply .head .when b {
+        font-family: 'Geist Mono', monospace;
+        color: var(--ink);
+        font-weight: 500;
+      }
+
+      .quote {
+        position: relative;
+        padding: 22px 26px 22px 32px;
+        background: rgba(244, 114, 182, 0.06);
+        border-left: 2px solid #fb7185;
+        border-radius: 0 var(--r-md) var(--r-md) 0;
+      }
+      .quote::before {
+        content: '\201C';
+        position: absolute;
+        top: 4px;
+        left: 14px;
+        font-family: 'Instrument Serif', serif;
+        font-size: 38px;
+        color: rgba(244, 114, 182, 0.5);
+        line-height: 1;
+      }
+      .quote p {
+        font-size: 14px;
+        line-height: 1.65;
+        color: var(--ink);
+      }
+      .quote p + p {
+        margin-top: 10px;
+      }
+
+      .tone-row {
+        display: flex;
+        gap: 12px;
+        margin-top: 22px;
+        padding-top: 18px;
+        border-top: 1px solid var(--glass-stroke-soft);
+      }
+      .tone-card {
+        flex: 1;
+        padding: 12px 14px;
+        background: rgba(255, 255, 255, 0.03);
+        border: 1px solid var(--glass-stroke-soft);
+        border-radius: var(--r-sm);
+        text-align: center;
+      }
+      .tone-card.active {
+        background: rgba(244, 114, 182, 0.12);
+        border-color: rgba(244, 114, 182, 0.4);
+        box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.18);
+      }
+      .tone-card .em {
+        font-size: 22px;
+        margin-bottom: 4px;
+      }
+      .tone-card .l {
+        font-size: 11px;
+        text-transform: uppercase;
+        letter-spacing: 0.08em;
+        color: var(--ink-mute);
+      }
+      .tone-card.active .l {
+        color: #fb7185;
+      }
+      .tone-card .v {
+        font-family: 'Geist Mono', monospace;
+        font-size: 13px;
+        margin-top: 2px;
+      }
+
+      .action-card {
+        margin-top: 22px;
+        padding: 20px;
+        background: linear-gradient(
+          135deg,
+          rgba(167, 139, 250, 0.18),
+          rgba(94, 234, 212, 0.1)
+        );
+        border: 1px solid rgba(167, 139, 250, 0.28);
+        border-radius: var(--r-md);
+        position: relative;
+        overflow: hidden;
+      }
+      .action-card .hl {
+        font-size: 11px;
+        text-transform: uppercase;
+        letter-spacing: 0.12em;
+        color: #c4b5fd;
+        margin-bottom: 8px;
+      }
+      .action-card h4 {
+        font-family: 'Instrument Serif', serif;
+        font-size: 22px;
+        line-height: 1.2;
+        font-weight: 400;
+        letter-spacing: -0.01em;
+        margin-bottom: 8px;
+      }
+      .action-card p {
+        font-size: 13px;
+        color: var(--ink-soft);
+        line-height: 1.6;
+        margin-bottom: 16px;
+      }
+      .action-card .row {
+        display: flex;
+        gap: 8px;
+      }
+
+      /* ───── DOMAIN ───── */
+      .domain {
+        padding: 28px 30px;
+      }
+      .domain h3 {
+        font-family: 'Instrument Serif', serif;
+        font-size: 24px;
+        letter-spacing: -0.01em;
+        font-weight: 400;
+      }
+      .domain .sub {
+        font-size: 13px;
+        color: var(--ink-mute);
+        margin-top: 6px;
+        margin-bottom: 22px;
+      }
+      .domain-name {
+        display: flex;
+        align-items: center;
+        gap: 10px;
+        padding: 12px 16px;
+        background: rgba(255, 255, 255, 0.04);
+        border: 1px solid var(--glass-stroke-soft);
+        border-radius: var(--r-sm);
+        margin-bottom: 22px;
+      }
+      .domain-name b {
+        font-family: 'Geist Mono', monospace;
+        font-size: 14px;
+      }
+      .dns {
+        display: flex;
+        flex-direction: column;
+        gap: 12px;
+      }
+      .dns-row {
+        padding: 14px 16px;
+        background: rgba(255, 255, 255, 0.03);
+        border: 1px solid var(--glass-stroke-soft);
+        border-radius: var(--r-md);
+      }
+      .dns-head {
+        display: flex;
+        align-items: center;
+        gap: 10px;
+        margin-bottom: 10px;
+      }
+      .dns-head .type {
+        font-family: 'Geist Mono', monospace;
+        font-size: 10.5px;
+        padding: 2px 7px;
+        border-radius: 6px;
+        background: rgba(167, 139, 250, 0.16);
+        color: #c4b5fd;
+        letter-spacing: 0.04em;
+      }
+      .dns-head .label {
+        font-weight: 500;
+        font-size: 13px;
+      }
+      .dns-head .pill {
+        margin-left: auto;
+      }
+      .dns-grid {
+        display: grid;
+        grid-template-columns: 90px 1fr auto;
+        gap: 10px;
+        align-items: center;
+        font-family: 'Geist Mono', monospace;
+        font-size: 11.5px;
+      }
+      .dns-grid .k {
+        color: var(--ink-faint);
+        text-transform: uppercase;
+        font-size: 10px;
+        letter-spacing: 0.1em;
+        font-family: 'Geist', sans-serif;
+      }
+      .dns-grid .v {
+        color: var(--ink-soft);
+        word-break: break-all;
+        line-height: 1.55;
+      }
+      .copy-btn {
+        background: rgba(255, 255, 255, 0.06);
+        border: 1px solid var(--glass-stroke-soft);
+        border-radius: 8px;
+        padding: 4px 10px;
+        font-size: 10.5px;
+        font-family: 'Geist', sans-serif;
+        color: var(--ink-soft);
+        cursor: pointer;
+        white-space: nowrap;
+      }
+      .copy-btn:hover {
+        background: rgba(255, 255, 255, 0.12);
+        color: var(--ink);
+      }
+
+      /* ───── ONBOARDING + EMPTY ROW ───── */
+      .onboard {
+        padding: 32px 36px;
+      }
+      .step-bar {
+        display: flex;
+        align-items: center;
+        gap: 8px;
+        margin-bottom: 26px;
+      }
+      .step-bar .step {
+        flex: 1;
+        height: 4px;
+        border-radius: 999px;
+        background: rgba(255, 255, 255, 0.08);
+      }
+      .step-bar .step.done {
+        background: linear-gradient(90deg, #5eead4, #818cf8);
+      }
+      .step-bar .step.cur {
+        background: linear-gradient(
+          90deg,
+          rgba(94, 234, 212, 0.7),
+          rgba(255, 255, 255, 0.08) 60%
+        );
+        box-shadow: 0 0 12px rgba(94, 234, 212, 0.5);
+      }
+      .step-num {
+        font-family: 'Geist Mono', monospace;
+        font-size: 11px;
+        color: var(--ink-faint);
+        letter-spacing: 0.1em;
+      }
+      .onboard h2 {
+        font-family: 'Instrument Serif', serif;
+        font-size: 36px;
+        line-height: 1.05;
+        letter-spacing: -0.02em;
+        font-weight: 400;
+        margin: 4px 0 10px;
+        max-width: 540px;
+      }
+      .onboard h2 em {
+        font-style: italic;
+        background: linear-gradient(120deg, #f0abfc, #5eead4);
+        -webkit-background-clip: text;
+        background-clip: text;
+        color: transparent;
+      }
+      .onboard .lede {
+        font-size: 14px;
+        color: var(--ink-soft);
+        max-width: 540px;
+        line-height: 1.65;
+      }
+      .preset-grid {
+        display: grid;
+        grid-template-columns: repeat(3, 1fr);
+        gap: 14px;
+        margin: 28px 0 24px;
+      }
+      .preset {
+        position: relative;
+        padding: 22px 22px 24px;
+        background: rgba(255, 255, 255, 0.04);
+        border: 1px solid var(--glass-stroke-soft);
+        border-radius: var(--r-md);
+        cursor: pointer;
+      }
+      .preset.on {
+        background: linear-gradient(
+          180deg,
+          rgba(94, 234, 212, 0.16),
+          rgba(167, 139, 250, 0.06)
+        );
+        border-color: rgba(94, 234, 212, 0.4);
+        box-shadow:
+          inset 0 1px 0 rgba(255, 255, 255, 0.25),
+          0 12px 32px -10px rgba(94, 234, 212, 0.4);
+      }
+      .preset .radio {
+        position: absolute;
+        top: 18px;
+        right: 18px;
+        width: 18px;
+        height: 18px;
+        border-radius: 50%;
+        background: rgba(255, 255, 255, 0.05);
+        border: 1px solid var(--glass-stroke);
+      }
+      .preset.on .radio {
+        background: radial-gradient(
+          circle,
+          #5eead4 0 5px,
+          rgba(94, 234, 212, 0.2) 6px 100%
+        );
+        border-color: #5eead4;
+      }
+      .preset .icn {
+        font-size: 22px;
+        margin-bottom: 12px;
+      }
+      .preset h4 {
+        font-family: 'Instrument Serif', serif;
+        font-size: 22px;
+        font-weight: 400;
+        letter-spacing: -0.01em;
+        margin-bottom: 4px;
+      }
+      .preset .meta {
+        font-family: 'Geist Mono', monospace;
+        font-size: 11px;
+        color: var(--ink-mute);
+        margin-bottom: 14px;
+      }
+      .preset p {
+        font-size: 12.5px;
+        color: var(--ink-soft);
+        line-height: 1.5;
+      }
+      .onboard-foot {
+        display: flex;
+        align-items: center;
+        gap: 14px;
+        padding-top: 22px;
+        border-top: 1px solid var(--glass-stroke-soft);
+      }
+      .onboard-foot .help {
+        font-size: 12px;
+        color: var(--ink-mute);
+      }
+      .onboard-foot .end {
+        margin-left: auto;
+        display: flex;
+        gap: 10px;
+      }
+
+      /* empty state */
+      .empty {
+        padding: 28px;
+        display: flex;
+        flex-direction: column;
+        align-items: center;
+        justify-content: center;
+        text-align: center;
+      }
+      .empty-orb {
+        width: 92px;
+        height: 92px;
+        border-radius: 50%;
+        background:
+          radial-gradient(
+            circle at 30% 30%,
+            rgba(255, 255, 255, 0.55),
+            transparent 50%
+          ),
+          radial-gradient(
+            circle at 70% 70%,
+            rgba(94, 234, 212, 0.5),
+            transparent 60%
+          ),
+          rgba(167, 139, 250, 0.22);
+        border: 1px solid rgba(255, 255, 255, 0.2);
+        backdrop-filter: blur(12px);
+        box-shadow:
+          inset 0 2px 8px rgba(255, 255, 255, 0.3),
+          0 12px 30px -8px rgba(167, 139, 250, 0.4);
+        margin-bottom: 22px;
+        position: relative;
+        animation: float 8s ease-in-out infinite alternate;
+      }
+      .empty h3 {
+        font-family: 'Instrument Serif', serif;
+        font-size: 24px;
+        line-height: 1.1;
+        font-weight: 400;
+        letter-spacing: -0.01em;
+        margin-bottom: 8px;
+      }
+      .empty p {
+        font-size: 13px;
+        color: var(--ink-soft);
+        max-width: 280px;
+        line-height: 1.6;
+      }
+      .empty .hint {
+        margin-top: 18px;
+        font-family: 'Geist Mono', monospace;
+        font-size: 11px;
+        color: var(--ink-faint);
+        padding: 6px 12px;
+        background: rgba(255, 255, 255, 0.04);
+        border: 1px dashed var(--glass-stroke-soft);
+        border-radius: 999px;
+      }
+
+      /* ───── BADGE ───── */
+      .badge {
+        position: fixed;
+        left: 18px;
+        bottom: 18px;
+        z-index: 50;
+        display: flex;
+        align-items: center;
+        gap: 8px;
+        padding: 8px 14px 8px 10px;
+        background: rgba(10, 13, 31, 0.4);
+        backdrop-filter: blur(20px);
+        border: 1px solid var(--glass-stroke-soft);
+        border-radius: 999px;
+        font-size: 11px;
+        color: var(--ink-mute);
+        letter-spacing: 0.04em;
+      }
+      .badge .dot {
+        width: 8px;
+        height: 8px;
+        border-radius: 50%;
+        background: linear-gradient(135deg, #5eead4, #f472b6);
+        box-shadow: 0 0 8px rgba(94, 234, 212, 0.6);
+      }
+      .badge b {
+        color: var(--ink);
+        font-weight: 500;
+      }
+
+      /* small svg icons */
+      .ico,
+      .micro {
+        stroke: currentColor;
+        fill: none;
+        stroke-width: 1.6;
+        stroke-linecap: round;
+        stroke-linejoin: round;
+      }
+
+      @media (max-width: 1100px) {
+        .shell {
+          grid-template-columns: 1fr;
+        }
+        .two-col {
+          grid-template-columns: 1fr;
+        }
+        .preset-grid {
+          grid-template-columns: 1fr;
+        }
+      }
+    </style>
+  </head>
+  <body>
+    <!-- atmosphere -->
+    <div class="atmosphere"></div>
+    <div class="blobs">
+      <div class="blob b1"></div>
+      <div class="blob b2"></div>
+      <div class="blob b3"></div>
+      <div class="blob b4"></div>
+    </div>
+
+    <!-- SVG defs for filters/blob displacement -->
+    <svg width="0" height="0" style="position: absolute">
+      <defs>
+        <filter id="goo">
+          <feGaussianBlur in="SourceGraphic" stdDeviation="18" />
+          <feColorMatrix
+            values="1 0 0 0 0  0 1 0 0 0  0 0 1 0 0  0 0 0 18 -7"
+          />
+        </filter>
+      </defs>
+    </svg>
+
+    <div class="shell">
+      <!-- ────────── SIDEBAR ────────── -->
+      <aside class="sidebar glass">
+        <div class="logo">
+          <div class="logo-mark"></div>
+          <div class="logo-text">
+            <div class="t1">AI Revenue Manager</div>
+            <div class="t2">v 0.4 — Q2 ’26</div>
+          </div>
+        </div>
+
+        <div class="workspace">
+          <div class="ws-avatar"></div>
+          <div>
+            <div class="ws-name">Northwind Labs</div>
+            <div class="ws-sub">Production · acme.io</div>
+          </div>
+          <svg class="ws-chev" width="14" height="14" viewBox="0 0 24 24">
+            <path
+              class="ico"
+              d="M8 9l4-4 4 4M8 15l4 4 4-4"
+              stroke="currentColor"
+              fill="none"
+            />
+          </svg>
+        </div>
+
+        <div class="nav-label">Workspace</div>
+        <div class="nav-item active">
+          <svg class="ico" width="16" height="16" viewBox="0 0 24 24">
+            <path d="M4 6h16M4 12h10M4 18h16" />
+          </svg>
+          Queue
+          <span class="count">24</span>
+        </div>
+        <div class="nav-item">
+          <svg class="ico" width="16" height="16" viewBox="0 0 24 24">
+            <path d="M21 15a4 4 0 0 1-4 4H7l-4 4V7a4 4 0 0 1 4-4h10a4 4 0 0 1 4 4z" />
+          </svg>
+          Replies
+          <span class="count">3</span>
+        </div>
+        <div class="nav-item">
+          <svg class="ico" width="16" height="16" viewBox="0 0 24 24">
+            <circle cx="12" cy="8" r="4" />
+            <path d="M4 21a8 8 0 0 1 16 0" />
+          </svg>
+          Users
+          <span class="count">1.2k</span>
+        </div>
+        <div class="nav-item">
+          <svg class="ico" width="16" height="16" viewBox="0 0 24 24">
+            <path d="M3 3v18h18M7 14l4-4 3 3 5-7" />
+          </svg>
+          Analytics
+        </div>
+
+        <div class="sb-sep"></div>
+        <div class="nav-label">Configure</div>
+        <div class="nav-item">
+          <svg class="ico" width="16" height="16" viewBox="0 0 24 24">
+            <circle cx="12" cy="12" r="3" />
+            <path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9c.3.6.9 1 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z" />
+          </svg>
+          Settings
+        </div>
+        <div class="nav-item">
+          <svg class="ico" width="16" height="16" viewBox="0 0 24 24">
+            <path d="M3 7h18l-2 13H5z" />
+            <path d="M8 7V5a4 4 0 0 1 8 0v2" />
+          </svg>
+          Knowledge base
+        </div>
+        <div class="nav-item">
+          <svg class="ico" width="16" height="16" viewBox="0 0 24 24">
+            <path d="M4 4h16v6H4zM4 14h16v6H4z" />
+          </svg>
+          Triggers
+        </div>
+
+        <div class="sb-foot">
+          <strong>Plan: Studio</strong> — 1,420 / 5,000 emails this period
+          <div class="bar"><i></i></div>
+          renews May 14
+        </div>
+      </aside>
+
+      <!-- ────────── MAIN ────────── -->
+      <main class="main">
+        <!-- Topbar -->
+        <div class="topbar glass">
+          <div class="crumbs">
+            Northwind Labs &nbsp;/&nbsp; <b>Queue</b> &nbsp;/&nbsp; All drafts
+          </div>
+          <div class="search">
+            <svg width="14" height="14" viewBox="0 0 24 24">
+              <circle class="ico" cx="11" cy="11" r="7" />
+              <path class="ico" d="M21 21l-4.3-4.3" />
+            </svg>
+            Search drafts, users, replies…
+            <kbd>⌘K</kbd>
+          </div>
+          <div class="icon-btn" title="Notifications">
+            <svg width="14" height="14" viewBox="0 0 24 24">
+              <path
+                class="ico"
+                d="M18 16v-5a6 6 0 0 0-12 0v5l-2 2h16zM10 21a2 2 0 0 0 4 0"
+              />
+            </svg>
+          </div>
+          <div class="icon-btn" title="Help">
+            <svg width="14" height="14" viewBox="0 0 24 24">
+              <circle class="ico" cx="12" cy="12" r="9" />
+              <path class="ico" d="M9.5 9a2.5 2.5 0 1 1 3.5 2.3c-.7.4-1 1-1 1.7M12 17h.01" />
+            </svg>
+          </div>
+          <div class="avatar"></div>
+        </div>
+
+        <!-- Hero -->
+        <section class="hero glass shimmer">
+          <div class="orb"></div>
+          <div class="eyebrow">Tuesday, May 5 · Quiet hours start 22:00 PT</div>
+          <h1>
+            Your AI sent <em>117 follow-ups</em> this week. <br />
+            Three replies need your eyes.
+          </h1>
+          <p>
+            Autopilot is on. Drafts auto-send at the deadline unless you step
+            in. Confidence below 0.65 always pauses for review.
+          </p>
+          <div class="hero-stats">
+            <div class="stat">
+              <div class="v">24<small>drafts</small></div>
+              <div class="l">Pending</div>
+            </div>
+            <div class="stat">
+              <div class="v">93<small>%</small></div>
+              <div class="l">Avg confidence</div>
+            </div>
+            <div class="stat">
+              <div class="v">17<small>%</small></div>
+              <div class="l">Reply rate · 30d</div>
+            </div>
+            <div class="stat">
+              <div class="v">$48k<small></small></div>
+              <div class="l">Influenced ARR</div>
+            </div>
+          </div>
+        </section>
+
+        <!-- ───── QUEUE ───── -->
+        <div class="section-head">
+          <span class="num">01 / Queue</span>
+          <h2>Draft queue</h2>
+          <div class="desc">
+            Cron evaluates 8 trigger rules hourly. Drafts auto-send when their
+            countdown hits zero — unless you intervene.
+          </div>
+        </div>
+
+        <section class="queue glass">
+          <div class="queue-head">
+            <div class="title">
+              All drafts <small>24 in queue · 6 sending in next hour</small>
+            </div>
+            <div class="filter-row">
+              <span class="chip on">All</span>
+              <span class="chip">Pending</span>
+              <span class="chip">Auto-sent</span>
+              <span class="chip">Approved</span>
+              <span class="chip">Skipped</span>
+            </div>
+          </div>
+
+          <!-- Row 1 -->
+          <div class="draft">
+            <div class="ava a1">SC</div>
+            <div class="recip">
+              <div class="name">Sarah Chen</div>
+              <div class="email">sarah@northwindlabs.io</div>
+            </div>
+            <div class="subj">
+              <b>Re: Your trial has 2 days left</b> — let’s hop on a quick call
+            </div>
+            <div>
+              <span class="pill pending"><span class="dot"></span>Pending</span>
+            </div>
+            <div class="timer warn">
+              <div class="t">02h 14m</div>
+              <div class="l">Until auto-send</div>
+            </div>
+            <div class="row-actions">
+              <button title="Approve">
+                <svg width="13" height="13" viewBox="0 0 24 24">
+                  <path class="micro" d="M5 13l4 4L20 6" />
+                </svg>
+              </button>
+              <button title="Edit">
+                <svg width="13" height="13" viewBox="0 0 24 24">
+                  <path class="micro" d="M4 21h4l11-11-4-4L4 17z" />
+                </svg>
+              </button>
+            </div>
+          </div>
+
+          <!-- Row 2 — expanded -->
+          <div class="draft expanded">
+            <div class="head">
+              <div class="ava a2">MR</div>
+              <div class="recip">
+                <div class="name">Marcus Reyes</div>
+                <div class="email">marcus@helio.studio</div>
+              </div>
+              <div class="subj">
+                <b>The dashboard you set up last week — quick check-in</b>
+              </div>
+              <div>
+                <span class="pill pending"
+                  ><span class="dot"></span>Pending</span
+                >
+              </div>
+              <div class="timer">
+                <div class="t">04h 38m</div>
+                <div class="l">Until auto-send</div>
+              </div>
+              <div class="conf">
+                <div class="conf-ring" style="--deg: 320deg">
+                  <i>89</i>
+                </div>
+              </div>
+            </div>
+
+            <div class="body">
+              <div class="meta">
+                <span><b>Trigger</b> activation_stalled · day 6</span>
+                <span><b>Retrievals</b> 3 docs (onboarding, roi, q3-changelog)</span>
+                <span><b>Tone</b> warm · concrete</span>
+              </div>
+              <p class="greet">Hi Marcus,</p>
+              <p>
+                I noticed you set up the campaign-attribution dashboard last
+                Tuesday but haven’t pulled it up since. A lot of teams hit the
+                same wall here — the “First Touch” widget needs a UTM mapping
+                before it’ll show data, which isn’t obvious.
+              </p>
+              <p>
+                I put together a 90-second loom showing the exact two clicks
+                that fix it for Helio Studio’s setup. Want me to send it over?
+              </p>
+              <p>— Lila, Helio Studio</p>
+              <div class="actions">
+                <button class="btn primary">Approve &amp; send now</button>
+                <button class="btn ghost">Edit draft</button>
+                <button class="btn ghost">Postpone 4h</button>
+                <button class="btn danger">Skip</button>
+              </div>
+            </div>
+          </div>
+
+          <!-- Row 3 -->
+          <div class="draft">
+            <div class="ava a3">PK</div>
+            <div class="recip">
+              <div class="name">Priya Krishnan</div>
+              <div class="email">priya@flora.health</div>
+            </div>
+            <div class="subj">
+              <b>About your team’s seat upgrade</b> — same plan, 3 fewer clicks
+            </div>
+            <div><span class="pill sent"><span class="dot"></span>Auto-sent</span></div>
+            <div class="timer">
+              <div class="t">08:42 AM</div>
+              <div class="l">Today</div>
+            </div>
+            <div class="conf">
+              <div class="conf-ring" style="--deg: 340deg"><i>94</i></div>
+            </div>
+          </div>
+
+          <!-- Row 4 -->
+          <div class="draft">
+            <div class="ava a4">JO</div>
+            <div class="recip">
+              <div class="name">Jonas Oduya</div>
+              <div class="email">jonas@trellis.app</div>
+            </div>
+            <div class="subj">
+              <b>Re: API errors yesterday</b> — what we shipped this morning
+            </div>
+            <div><span class="pill approved"><span class="dot"></span>Approved</span></div>
+            <div class="timer">
+              <div class="t">14:00 PT</div>
+              <div class="l">Send window</div>
+            </div>
+            <div class="conf">
+              <div class="conf-ring" style="--deg: 290deg"><i>81</i></div>
+            </div>
+          </div>
+
+          <!-- Row 5 -->
+          <div class="draft">
+            <div class="ava a5">AT</div>
+            <div class="recip">
+              <div class="name">Aiko Tanaka</div>
+              <div class="email">aiko@waveform.fm</div>
+            </div>
+            <div class="subj">
+              <b>You hit 1,000 transcripts</b> — here’s a small thank-you
+            </div>
+            <div>
+              <span class="pill pending"><span class="dot"></span>Pending</span>
+            </div>
+            <div class="timer danger">
+              <div class="t">00h 42m</div>
+              <div class="l">Until auto-send</div>
+            </div>
+            <div class="conf">
+              <div class="conf-ring" style="--deg: 350deg"><i>96</i></div>
+            </div>
+          </div>
+
+          <!-- Row 6 -->
+          <div class="draft">
+            <div class="ava a6">DM</div>
+            <div class="recip">
+              <div class="name">David Müller</div>
+              <div class="email">david.m@kraftwerk.de</div>
+            </div>
+            <div class="subj">
+              <b>Skipped</b> — David replied on a different thread within the
+              last 24h
+            </div>
+            <div><span class="pill skipped"><span class="dot"></span>Skipped</span></div>
+            <div class="timer">
+              <div class="t">—</div>
+              <div class="l">No send</div>
+            </div>
+            <div class="conf">
+              <div class="conf-ring" style="--deg: 240deg; --col: #c4b5fd">
+                <i>—</i>
+              </div>
+            </div>
+          </div>
+        </section>
+
+        <!-- ───── REPLY + DOMAIN ───── -->
+        <div class="section-head">
+          <span class="num">02 / Reply detail</span>
+          <h2>When customers respond</h2>
+          <div class="desc">
+            We classify tone before you read it. Negative tone auto-pauses
+            further sends to that user — no AI replies on your behalf.
+          </div>
+        </div>
+
+        <div class="two-col">
+          <section class="reply glass">
+            <div class="head">
+              <div class="ava a1">SC</div>
+              <div class="who">
+                <div class="n">Sarah Chen</div>
+                <div class="e">sarah@northwindlabs.io · CTO</div>
+              </div>
+              <div class="when">
+                <b>10:42 AM</b>
+                <div>Replied 14 min ago</div>
+              </div>
+            </div>
+
+            <div class="quote">
+              <p>
+                Honestly — the third email in two weeks is too much. We’re
+                still evaluating, and the “last chance” framing is making me
+                want to evaluate something else.
+              </p>
+              <p>
+                Please pause whatever automation is doing this. I’ll reach out
+                directly if we move forward.
+              </p>
+            </div>
+
+            <div class="tone-row">
+              <div class="tone-card active">
+                <div class="em">●</div>
+                <div class="l">Negative</div>
+                <div class="v">0.91</div>
+              </div>
+              <div class="tone-card">
+                <div class="em">○</div>
+                <div class="l">Neutral</div>
+                <div class="v">0.07</div>
+              </div>
+              <div class="tone-card">
+                <div class="em">○</div>
+                <div class="l">Positive</div>
+                <div class="v">0.02</div>
+              </div>
+            </div>
+
+            <div class="action-card">
+              <div class="hl">Suggested action</div>
+              <h4>Pause all sends to Sarah Chen, indefinitely</h4>
+              <p>
+                Cadence framing landed wrong. We’ll halt the queued sequence
+                (2 drafts) and route any future events from this user to your
+                inbox instead. You can re-enable later from her user page.
+              </p>
+              <div class="row">
+                <button class="btn primary">Pause &amp; remove from queue</button>
+                <button class="btn ghost">Reply manually</button>
+                <button class="btn ghost">View thread</button>
+              </div>
+            </div>
+          </section>
+
+          <!-- Domain settings -->
+          <section class="domain glass">
+            <h3>Sending domain</h3>
+            <div class="sub">
+              Email is sent from your domain — not ours. Add these three DNS
+              records and click verify.
+            </div>
+
+            <div class="domain-name">
+              <svg width="16" height="16" viewBox="0 0 24 24">
+                <circle class="ico" cx="12" cy="12" r="9" />
+                <path class="ico" d="M3 12h18M12 3a14 14 0 0 1 0 18M12 3a14 14 0 0 0 0 18" />
+              </svg>
+              <b>acme.io</b>
+              <span class="pill verified" style="margin-left: auto">
+                <span class="dot"></span>3 of 3 verified
+              </span>
+            </div>
+
+            <div class="dns">
+              <div class="dns-row">
+                <div class="dns-head">
+                  <span class="type">TXT</span>
+                  <span class="label">DKIM</span>
+                  <span class="pill verified"
+                    ><span class="dot"></span>Verified</span
+                  >
+                </div>
+                <div class="dns-grid">
+                  <div class="k">Host</div>
+                  <div class="v">arm._domainkey.acme.io</div>
+                  <button class="copy-btn">Copy</button>
+                  <div class="k">Value</div>
+                  <div class="v">
+                    v=DKIM1; k=rsa; p=MIIBIjANBgkqhkiG9w0BAQEFA…iuQIDAQAB
+                  </div>
+                  <button class="copy-btn">Copy</button>
+                </div>
+              </div>
+
+              <div class="dns-row">
+                <div class="dns-head">
+                  <span class="type">CNAME</span>
+                  <span class="label">Return-Path</span>
+                  <span class="pill verified"
+                    ><span class="dot"></span>Verified</span
+                  >
+                </div>
+                <div class="dns-grid">
+                  <div class="k">Host</div>
+                  <div class="v">bounce.acme.io</div>
+                  <button class="copy-btn">Copy</button>
+                  <div class="k">Target</div>
+                  <div class="v">pm.mtasv.aifollowups.com</div>
+                  <button class="copy-btn">Copy</button>
+                </div>
+              </div>
+
+              <div class="dns-row">
+                <div class="dns-head">
+                  <span class="type">TXT</span>
+                  <span class="label">DMARC</span>
+                  <span class="pill pending"
+                    ><span class="dot"></span>Pending propagation</span
+                  >
+                </div>
+                <div class="dns-grid">
+                  <div class="k">Host</div>
+                  <div class="v">_dmarc.acme.io</div>
+                  <button class="copy-btn">Copy</button>
+                  <div class="k">Value</div>
+                  <div class="v">
+                    v=DMARC1; p=quarantine; rua=mailto:dmarc@acme.io; pct=100
+                  </div>
+                  <button class="copy-btn">Copy</button>
+                </div>
+              </div>
+            </div>
+          </section>
+        </div>
+
+        <!-- ───── ONBOARDING + EMPTY ───── -->
+        <div class="section-head">
+          <span class="num">03 / Onboarding</span>
+          <h2>Pick a cadence</h2>
+          <div class="desc">
+            Step 4 of 8. You can always change this later under
+            Settings → Sending rules.
+          </div>
+        </div>
+
+        <div class="two-col">
+          <section class="onboard glass shimmer">
+            <div class="step-bar">
+              <div class="step done"></div>
+              <div class="step done"></div>
+              <div class="step done"></div>
+              <div class="step cur"></div>
+              <div class="step"></div>
+              <div class="step"></div>
+              <div class="step"></div>
+              <div class="step"></div>
+            </div>
+            <div class="step-num">STEP 04 OF 08 · CADENCE</div>
+            <h2>How <em>aggressive</em> should the AI be?</h2>
+            <p class="lede">
+              This sets the default frequency cap and trigger sensitivity.
+              Northwind Labs has 1,247 active users — at Balanced, we’ll
+              generate around 60 drafts a week.
+            </p>
+
+            <div class="preset-grid">
+              <div class="preset">
+                <div class="radio"></div>
+                <div class="icn">◐</div>
+                <h4>Conservative</h4>
+                <div class="meta">≤ 1 / user / 14 days</div>
+                <p>
+                  Only the highest-confidence drafts ship. Ideal for
+                  enterprise lists or sensitive cohorts.
+                </p>
+              </div>
+              <div class="preset on">
+                <div class="radio"></div>
+                <div class="icn">◑</div>
+                <h4>Balanced</h4>
+                <div class="meta">≤ 1 / user / 7 days</div>
+                <p>
+                  Recommended for most SaaS. Captures activation, churn-risk,
+                  and expansion signals without overlap.
+                </p>
+              </div>
+              <div class="preset">
+                <div class="radio"></div>
+                <div class="icn">●</div>
+                <h4>Aggressive</h4>
+                <div class="meta">≤ 2 / user / 7 days</div>
+                <p>
+                  PLG / self-serve at scale. Higher reply rate, higher unsub
+                  rate. Pair with strong knowledge base.
+                </p>
+              </div>
+            </div>
+
+            <div class="onboard-foot">
+              <div class="help">
+                Quiet hours 22:00–08:00 (PT) and 20/h project throttle apply
+                regardless of preset.
+              </div>
+              <div class="end">
+                <button class="btn ghost">Back</button>
+                <button class="btn primary">Save &amp; continue →</button>
+              </div>
+            </div>
+          </section>
+
+          <!-- Empty state -->
+          <section class="empty glass">
+            <div class="empty-orb"></div>
+            <h3>No replies yet</h3>
+            <p>
+              When customers reply to AI-sent emails, the threads will
+              surface here, classified by tone.
+            </p>
+            <div class="hint">First send goes out in ~ 02h 14m</div>
+          </section>
+        </div>
+      </main>
+    </div>
+
+    <!-- mockup badge -->
+    <div class="badge">
+      <span class="dot"></span>
+      <span><b>20 — Liquid Vision</b> · Spatial UI</span>
+    </div>
+  </body>
+</html>

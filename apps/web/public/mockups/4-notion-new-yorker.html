@@ -1,0 +1,835 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Add DNS Records — AI Revenue Manager</title>
+
+  <!-- Fonts -->
+  <link rel="preconnect" href="https://api.fontshare.com" />
+  <link rel="stylesheet" href="https://api.fontshare.com/v2/css?f[]=editorial-new@400,500&display=swap" />
+  <link rel="stylesheet" href="https://api.fontshare.com/v2/css?f[]=switzer@400,500,600&display=swap" />
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:ital,wght@0,400;0,500;1,400&display=swap" />
+
+  <style>
+    /* ─── Reset ─────────────────────────────────────────────── */
+    *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+    html { font-size: 16px; }
+
+    /* ─── Design tokens ──────────────────────────────────────── */
+    :root {
+      --cream:        #F0EBDC;
+      --cream-warm:   #EDE5D0;
+      --cream-deep:   #E6DCC8;
+      --amber-tint:   #F5E9C8;
+      --charcoal:     #2A2520;
+      --charcoal-mid: #4A433C;
+      --charcoal-muted: #7A6F65;
+      --maroon:       #6B1F2E;
+      --rule:         #C8BEA8;
+      --rule-light:   #DDD6C4;
+
+      --font-display: 'Editorial New', Georgia, serif;
+      --font-body:    'Switzer', Helvetica, sans-serif;
+      --font-mono:    'IBM Plex Mono', 'Courier New', monospace;
+
+      --ease-out: cubic-bezier(0.22, 0.68, 0, 1.2);
+    }
+
+    /* ─── Base ───────────────────────────────────────────────── */
+    body {
+      font-family: var(--font-body);
+      font-size: 15px;
+      line-height: 1.65;
+      color: var(--charcoal);
+      background-color: var(--cream);
+      min-height: 100vh;
+      position: relative;
+      overflow-x: hidden;
+      font-feature-settings: "kern" 1, "liga" 1, "calt" 1, "onum" 1;
+      -webkit-font-smoothing: antialiased;
+      text-rendering: optimizeLegibility;
+    }
+
+    /* ─── Atmospheric background: paper noise + vignette ─────── */
+    body::before {
+      content: '';
+      position: fixed;
+      inset: 0;
+      z-index: 0;
+      pointer-events: none;
+      background-image:
+        url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='400' height='400'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.72' numOctaves='4' stitchTiles='stitch'/%3E%3CfeColorMatrix type='saturate' values='0'/%3E%3C/filter%3E%3Crect width='400' height='400' filter='url(%23n)' opacity='0.048'/%3E%3C/svg%3E"),
+        radial-gradient(ellipse 130% 90% at 50% 50%, transparent 30%, rgba(42,37,32,0.055) 100%);
+      background-size: 400px 400px, 100% 100%;
+    }
+
+    /* Corner vignette warmth */
+    body::after {
+      content: '';
+      position: fixed;
+      inset: 0;
+      z-index: 0;
+      pointer-events: none;
+      background:
+        radial-gradient(ellipse 60% 50% at 0% 0%, rgba(186,148,80,0.07) 0%, transparent 60%),
+        radial-gradient(ellipse 60% 50% at 100% 0%, rgba(107,31,46,0.045) 0%, transparent 55%),
+        radial-gradient(ellipse 50% 60% at 100% 100%, rgba(186,148,80,0.07) 0%, transparent 60%),
+        radial-gradient(ellipse 50% 60% at 0% 100%, rgba(107,31,46,0.045) 0%, transparent 55%);
+    }
+
+    /* ─── Layout shell ───────────────────────────────────────── */
+    .page-shell {
+      position: relative;
+      z-index: 1;
+      max-width: 780px;
+      margin: 0 auto;
+      padding: 0 32px 80px;
+    }
+
+    /* ─── Animations ─────────────────────────────────────────── */
+    @keyframes fadeIn {
+      from { opacity: 0; }
+      to   { opacity: 1; }
+    }
+
+    .fade-1 { animation: fadeIn 300ms ease-out 0ms   both; }
+    .fade-2 { animation: fadeIn 300ms ease-out 100ms both; }
+    .fade-3 { animation: fadeIn 300ms ease-out 200ms both; }
+    .fade-4 { animation: fadeIn 300ms ease-out 300ms both; }
+    .fade-5 { animation: fadeIn 300ms ease-out 400ms both; }
+    .fade-6 { animation: fadeIn 300ms ease-out 500ms both; }
+    .fade-7 { animation: fadeIn 300ms ease-out 600ms both; }
+
+    /* ─── Breadcrumb ─────────────────────────────────────────── */
+    .breadcrumb-wrap {
+      padding: 22px 0 18px;
+      border-bottom: 1px solid var(--rule-light);
+    }
+
+    .breadcrumb {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: 0;
+      list-style: none;
+      font-family: var(--font-body);
+      font-size: 10.5px;
+      font-weight: 600;
+      letter-spacing: 0.09em;
+      font-variant: small-caps;
+      font-feature-settings: "smcp" 1, "c2sc" 0, "kern" 1;
+      text-transform: uppercase;
+      color: var(--charcoal-muted);
+    }
+
+    .breadcrumb li {
+      display: flex;
+      align-items: center;
+    }
+
+    .breadcrumb li + li::before {
+      content: '·';
+      margin: 0 7px;
+      color: var(--rule);
+      font-size: 13px;
+      font-variant: normal;
+      text-transform: none;
+      font-weight: 400;
+      letter-spacing: 0;
+    }
+
+    .breadcrumb .step-active {
+      color: var(--charcoal);
+      font-weight: 600;
+      position: relative;
+    }
+
+    .breadcrumb .step-active::after {
+      content: '';
+      position: absolute;
+      bottom: -2px;
+      left: 0; right: 0;
+      height: 1px;
+      background: var(--maroon);
+      opacity: 0.6;
+    }
+
+    .breadcrumb .step-done {
+      color: var(--charcoal-muted);
+    }
+
+    /* ─── Page header ─────────────────────────────────────────── */
+    .page-header {
+      display: flex;
+      justify-content: space-between;
+      align-items: flex-start;
+      gap: 32px;
+      padding: 36px 0 28px;
+      border-bottom: 1px solid var(--rule);
+    }
+
+    .heading-block {
+      flex: 1;
+    }
+
+    .page-heading {
+      font-family: var(--font-display);
+      font-size: 38px;
+      font-weight: 400;
+      line-height: 1.18;
+      letter-spacing: -0.01em;
+      color: var(--charcoal);
+      font-feature-settings: "kern" 1, "liga" 1, "swsh" 1;
+      margin-bottom: 8px;
+    }
+
+    .page-subtitle {
+      font-family: var(--font-body);
+      font-size: 14.5px;
+      font-weight: 400;
+      font-style: italic;
+      color: var(--charcoal-mid);
+      line-height: 1.55;
+      hanging-punctuation: first;
+    }
+
+    /* Drop cap on the "F" of "For" */
+    .page-subtitle::first-letter {
+      font-family: var(--font-display);
+      font-size: 2.2em;
+      font-style: normal;
+      font-weight: 400;
+      float: left;
+      line-height: 0.78;
+      margin-right: 3px;
+      margin-top: 4px;
+      color: var(--charcoal);
+    }
+
+    /* ─── Primary CTA ─────────────────────────────────────────── */
+    .cta-block {
+      flex-shrink: 0;
+      display: flex;
+      flex-direction: column;
+      align-items: flex-end;
+      gap: 6px;
+    }
+
+    .btn-primary {
+      display: inline-flex;
+      align-items: center;
+      gap: 7px;
+      padding: 9px 18px;
+      font-family: var(--font-body);
+      font-size: 13px;
+      font-weight: 600;
+      letter-spacing: 0.01em;
+      color: var(--cream);
+      background: var(--charcoal);
+      border: 1.5px solid var(--charcoal);
+      border-radius: 2px;
+      cursor: pointer;
+      text-decoration: none;
+      outline: none;
+      transition: background 180ms ease, color 180ms ease;
+      font-feature-settings: "kern" 1;
+    }
+
+    .btn-primary:hover {
+      background: var(--charcoal-mid);
+      border-color: var(--charcoal-mid);
+    }
+
+    .btn-primary:focus-visible {
+      outline: 2px solid var(--maroon);
+      outline-offset: 3px;
+    }
+
+    .cta-caption {
+      font-size: 11px;
+      font-style: italic;
+      color: var(--charcoal-muted);
+      letter-spacing: 0.01em;
+    }
+
+    /* ─── Status banner ───────────────────────────────────────── */
+    .banner {
+      margin: 22px 0 0;
+      padding: 11px 0;
+      border-top: 1px solid var(--rule);
+      border-bottom: 1px solid var(--rule);
+      background: var(--amber-tint);
+      display: flex;
+      align-items: baseline;
+      gap: 12px;
+    }
+
+    .banner-label {
+      font-family: var(--font-body);
+      font-size: 10px;
+      font-weight: 600;
+      letter-spacing: 0.12em;
+      text-transform: uppercase;
+      font-variant: small-caps;
+      font-feature-settings: "smcp" 1, "kern" 1;
+      color: var(--charcoal-mid);
+      white-space: nowrap;
+      flex-shrink: 0;
+    }
+
+    .banner-rule {
+      width: 1px;
+      height: 12px;
+      background: var(--rule);
+      flex-shrink: 0;
+      align-self: center;
+    }
+
+    .banner-message {
+      font-family: var(--font-body);
+      font-size: 13.5px;
+      font-style: italic;
+      color: var(--charcoal-mid);
+      line-height: 1.5;
+    }
+
+    /* ─── Section ─────────────────────────────────────────────── */
+    .section-label {
+      margin-top: 30px;
+      margin-bottom: 0;
+      font-family: var(--font-body);
+      font-size: 10px;
+      font-weight: 600;
+      letter-spacing: 0.14em;
+      text-transform: uppercase;
+      font-variant: small-caps;
+      font-feature-settings: "smcp" 1, "kern" 1;
+      color: var(--charcoal-muted);
+    }
+
+    /* ─── Record cards ────────────────────────────────────────── */
+    .record-card {
+      margin-top: 6px;
+      padding: 18px 0 16px;
+      border-top: 1px solid var(--rule);
+      border-bottom: 1px solid var(--rule-light);
+    }
+
+    .record-card + .record-card {
+      border-top: none;
+      margin-top: 0;
+    }
+
+    .record-type-line {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      margin-bottom: 14px;
+    }
+
+    .record-type {
+      font-family: var(--font-body);
+      font-size: 11px;
+      font-weight: 600;
+      letter-spacing: 0.13em;
+      text-transform: uppercase;
+      font-variant: small-caps;
+      font-feature-settings: "smcp" 1, "kern" 1;
+      color: var(--charcoal);
+    }
+
+    .record-badge {
+      font-family: var(--font-mono);
+      font-size: 10px;
+      color: var(--charcoal-muted);
+      background: var(--cream-deep);
+      border: 1px solid var(--rule-light);
+      border-radius: 2px;
+      padding: 2px 7px;
+      letter-spacing: 0.03em;
+    }
+
+    .record-field {
+      display: grid;
+      grid-template-columns: 56px 1fr;
+      gap: 6px 14px;
+      align-items: start;
+      margin-bottom: 10px;
+    }
+
+    .record-field:last-of-type {
+      margin-bottom: 0;
+    }
+
+    .field-label {
+      font-family: var(--font-body);
+      font-size: 10.5px;
+      font-weight: 500;
+      letter-spacing: 0.08em;
+      text-transform: uppercase;
+      font-variant: small-caps;
+      font-feature-settings: "smcp" 1;
+      color: var(--charcoal-muted);
+      padding-top: 3px;
+      white-space: nowrap;
+    }
+
+    .field-value-wrap {
+      display: flex;
+      align-items: flex-start;
+      gap: 10px;
+    }
+
+    .field-value {
+      font-family: var(--font-mono);
+      font-size: 13.5px;
+      font-weight: 400;
+      color: var(--charcoal);
+      line-height: 1.5;
+      word-break: break-all;
+      flex: 1;
+      /* Quoted material treatment */
+      quotes: "\201C" "\201D";
+    }
+
+    .field-value.truncated {
+      display: -webkit-box;
+      -webkit-line-clamp: 1;
+      -webkit-box-orient: vertical;
+      overflow: hidden;
+    }
+
+    .field-value.expanded {
+      display: block;
+      overflow: visible;
+      -webkit-line-clamp: unset;
+    }
+
+    .field-actions {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      flex-shrink: 0;
+      padding-top: 1px;
+    }
+
+    .btn-copy {
+      display: inline-flex;
+      align-items: center;
+      gap: 5px;
+      padding: 4px 10px;
+      font-family: var(--font-body);
+      font-size: 11px;
+      font-weight: 500;
+      letter-spacing: 0.04em;
+      color: var(--charcoal-mid);
+      background: transparent;
+      border: 1px solid var(--rule);
+      border-radius: 2px;
+      cursor: pointer;
+      transition: border-color 140ms ease, color 140ms ease, background 140ms ease;
+      white-space: nowrap;
+    }
+
+    .btn-copy:hover {
+      border-color: var(--charcoal-mid);
+      color: var(--charcoal);
+      background: var(--cream-warm);
+    }
+
+    .btn-copy:focus-visible {
+      outline: 2px solid var(--maroon);
+      outline-offset: 2px;
+    }
+
+    .btn-copy.copied {
+      color: var(--maroon);
+      border-color: var(--maroon);
+    }
+
+    .btn-toggle {
+      display: inline-flex;
+      align-items: center;
+      gap: 4px;
+      padding: 4px 0;
+      font-family: var(--font-body);
+      font-size: 11px;
+      font-weight: 500;
+      letter-spacing: 0.04em;
+      color: var(--maroon);
+      background: transparent;
+      border: none;
+      cursor: pointer;
+      text-decoration: none;
+      border-bottom: 1px solid transparent;
+      transition: border-color 140ms ease;
+    }
+
+    .btn-toggle:hover {
+      border-bottom-color: var(--maroon);
+    }
+
+    /* ─── Disclosure ──────────────────────────────────────────── */
+    .disclosure-wrap {
+      margin-top: 22px;
+    }
+
+    .disclosure-trigger {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      font-family: var(--font-body);
+      font-size: 13px;
+      font-weight: 400;
+      font-style: italic;
+      color: var(--charcoal-mid);
+      background: none;
+      border: none;
+      cursor: pointer;
+      padding: 0;
+      text-align: left;
+      transition: color 140ms ease;
+    }
+
+    .disclosure-trigger:hover {
+      color: var(--charcoal);
+    }
+
+    .disclosure-trigger:focus-visible {
+      outline: 2px solid var(--maroon);
+      outline-offset: 3px;
+      border-radius: 2px;
+    }
+
+    .disclosure-arrow {
+      font-size: 11px;
+      display: inline-block;
+      transition: transform 200ms ease;
+      color: var(--charcoal-muted);
+      font-style: normal;
+    }
+
+    .disclosure-trigger[aria-expanded="true"] .disclosure-arrow {
+      transform: rotate(90deg);
+    }
+
+    .disclosure-content {
+      display: none;
+      margin-top: 14px;
+      padding: 14px 0 14px 0;
+      border-top: 1px solid var(--rule-light);
+    }
+
+    .disclosure-content.open {
+      display: block;
+    }
+
+    .disclosure-content .record-card {
+      margin-top: 0;
+    }
+
+    /* DMARC prose explanation */
+    .dmarc-note {
+      font-size: 13px;
+      font-style: italic;
+      color: var(--charcoal-muted);
+      margin-bottom: 14px;
+      line-height: 1.6;
+    }
+
+    /* ─── Footer ──────────────────────────────────────────────── */
+    .page-footer {
+      margin-top: 36px;
+      padding-top: 20px;
+      border-top: 1px solid var(--rule-light);
+      display: flex;
+      flex-direction: column;
+      align-items: flex-end;
+      gap: 5px;
+    }
+
+    .footer-link {
+      font-family: var(--font-body);
+      font-size: 13.5px;
+      font-weight: 400;
+      color: var(--charcoal-mid);
+      text-decoration: none;
+      border-bottom: 1px solid var(--maroon);
+      padding-bottom: 1px;
+      transition: color 140ms ease, border-color 140ms ease;
+    }
+
+    .footer-link:hover {
+      color: var(--maroon);
+    }
+
+    .footer-caption {
+      font-size: 11.5px;
+      font-style: italic;
+      color: var(--charcoal-muted);
+      letter-spacing: 0.01em;
+    }
+
+    /* ─── Responsive ─────────────────────────────────────────── */
+    @media (max-width: 600px) {
+      .page-shell { padding: 0 20px 60px; }
+      .page-header { flex-direction: column; gap: 20px; }
+      .cta-block { align-items: flex-start; }
+      .page-heading { font-size: 30px; }
+      .record-field { grid-template-columns: 48px 1fr; }
+    }
+  </style>
+</head>
+
+<body>
+  <main class="page-shell" role="main">
+
+    <!-- ── Breadcrumb ─────────────────────────────────────────── -->
+    <nav class="breadcrumb-wrap fade-1" aria-label="Setup wizard progress">
+      <ol class="breadcrumb">
+        <li class="step-done"><span aria-label="Step 1: Project">1&nbsp;Project</span></li>
+        <li class="step-done"><span aria-label="Step 2: Site">2&nbsp;Site</span></li>
+        <li class="step-done"><span aria-label="Step 3: Knowledge">3&nbsp;Knowledge</span></li>
+        <li class="step-done"><span aria-label="Step 4: Key Actions">4&nbsp;Key&nbsp;Actions</span></li>
+        <li class="step-done"><span aria-label="Step 5: Frequency">5&nbsp;Frequency</span></li>
+        <li><span class="step-active" aria-label="Step 6: Email domain, current step" aria-current="step">6&nbsp;Email&nbsp;domain</span></li>
+        <li><span aria-label="Step 7: API Key">7&nbsp;API&nbsp;Key</span></li>
+        <li><span aria-label="Step 8: Test Email">8&nbsp;Test&nbsp;Email</span></li>
+      </ol>
+    </nav>
+
+    <!-- ── Page header ────────────────────────────────────────── -->
+    <header class="page-header fade-2">
+      <div class="heading-block">
+        <h1 class="page-heading">Add 2 DNS records</h1>
+        <p class="page-subtitle">For vibereception.com. We'll check automatically every 30 seconds.</p>
+      </div>
+      <div class="cta-block">
+        <button class="btn-primary" type="button" aria-label="Send a test email to verify DNS before setup">
+          <span aria-hidden="true">✉</span>
+          Send a test email
+        </button>
+        <span class="cta-caption">See it work before touching DNS</span>
+      </div>
+    </header>
+
+    <!-- ── Status banner ──────────────────────────────────────── -->
+    <aside class="banner fade-3" role="status" aria-live="polite" aria-label="Verification notice">
+      <span class="banner-label" aria-hidden="true">Notice</span>
+      <span class="banner-rule" aria-hidden="true"></span>
+      <p class="banner-message">Verification taking longer than expected — re-check the records below.</p>
+    </aside>
+
+    <!-- ── Required records ───────────────────────────────────── -->
+    <section class="fade-4" aria-labelledby="required-label">
+      <p class="section-label" id="required-label" aria-label="Required for sending">Required for sending</p>
+
+      <!-- Record 1: DKIM -->
+      <article class="record-card" aria-label="DKIM TXT record">
+        <div class="record-type-line">
+          <span class="record-type">DKIM</span>
+          <span class="record-badge" aria-label="Record type: TXT">TXT</span>
+        </div>
+
+        <!-- Host field -->
+        <div class="record-field">
+          <span class="field-label" aria-label="Host field">Host</span>
+          <div class="field-value-wrap">
+            <span class="field-value" id="dkim-host">20260430121253pm._domainkey.vibereception.com</span>
+            <div class="field-actions">
+              <button
+                class="btn-copy"
+                type="button"
+                aria-label="Copy DKIM host value"
+                data-copy-target="dkim-host"
+                onclick="copyField(this, 'dkim-host')"
+              >Copy</button>
+            </div>
+          </div>
+        </div>
+
+        <!-- Value field -->
+        <div class="record-field">
+          <span class="field-label" aria-label="Value field">Value</span>
+          <div class="field-value-wrap">
+            <span class="field-value truncated" id="dkim-value" aria-label="DKIM TXT record value, truncated">k=rsa; p=MIGfMA0GCSqGSIb3DQEBAQUAA4GNADCBiQKBgQCxlNSu0vuvsX+bJdtk4FSMaH+uFCMXBTZv0xL435i/rwOy88lbQwPDbjo7lQPNJLNJ3ALAMKV4HMN1A4GNADCBiQKBgQDEXAMPLE==</span>
+            <div class="field-actions">
+              <button
+                class="btn-toggle"
+                type="button"
+                id="dkim-toggle"
+                aria-expanded="false"
+                aria-controls="dkim-value"
+                onclick="toggleValue(this, 'dkim-value')"
+              >Show full</button>
+              <button
+                class="btn-copy"
+                type="button"
+                aria-label="Copy DKIM value"
+                data-copy-target="dkim-value"
+                onclick="copyField(this, 'dkim-value')"
+              >Copy</button>
+            </div>
+          </div>
+        </div>
+      </article>
+
+      <!-- Record 2: Return-Path (CNAME) -->
+      <article class="record-card" aria-label="Return-Path CNAME record">
+        <div class="record-type-line">
+          <span class="record-type">Return-Path</span>
+          <span class="record-badge" aria-label="Record type: CNAME">CNAME</span>
+        </div>
+
+        <!-- Host field -->
+        <div class="record-field">
+          <span class="field-label" aria-label="Host field">Host</span>
+          <div class="field-value-wrap">
+            <span class="field-value" id="rp-host">pm-bounces.vibereception.com</span>
+            <div class="field-actions">
+              <button
+                class="btn-copy"
+                type="button"
+                aria-label="Copy Return-Path host value"
+                onclick="copyField(this, 'rp-host')"
+              >Copy</button>
+            </div>
+          </div>
+        </div>
+
+        <!-- Target field -->
+        <div class="record-field">
+          <span class="field-label" aria-label="Target field">Target</span>
+          <div class="field-value-wrap">
+            <span class="field-value" id="rp-target">pm.mtasv.net</span>
+            <div class="field-actions">
+              <button
+                class="btn-copy"
+                type="button"
+                aria-label="Copy Return-Path target value"
+                onclick="copyField(this, 'rp-target')"
+              >Copy</button>
+            </div>
+          </div>
+        </div>
+      </article>
+    </section>
+
+    <!-- ── Optional DMARC disclosure ─────────────────────────── -->
+    <div class="disclosure-wrap fade-5">
+      <button
+        class="disclosure-trigger"
+        type="button"
+        aria-expanded="false"
+        aria-controls="dmarc-content"
+        onclick="toggleDisclosure(this)"
+      >
+        <span class="disclosure-arrow" aria-hidden="true">▸</span>
+        Optional: DMARC record <em style="font-style:normal;color:var(--charcoal-muted);font-size:12px;font-style:italic;">(improves deliverability)</em>
+      </button>
+      <div class="disclosure-content" id="dmarc-content" aria-hidden="true">
+        <p class="dmarc-note">
+          A DMARC policy tells receiving servers how to handle messages that fail authentication.
+          While not required, adding one improves deliverability scores with major inbox providers.
+        </p>
+        <article class="record-card" aria-label="DMARC TXT record">
+          <div class="record-type-line">
+            <span class="record-type">DMARC</span>
+            <span class="record-badge">TXT</span>
+          </div>
+          <div class="record-field">
+            <span class="field-label">Host</span>
+            <div class="field-value-wrap">
+              <span class="field-value" id="dmarc-host">_dmarc.vibereception.com</span>
+              <div class="field-actions">
+                <button class="btn-copy" type="button" aria-label="Copy DMARC host" onclick="copyField(this, 'dmarc-host')">Copy</button>
+              </div>
+            </div>
+          </div>
+          <div class="record-field">
+            <span class="field-label">Value</span>
+            <div class="field-value-wrap">
+              <span class="field-value" id="dmarc-value">v=DMARC1; p=none; rua=mailto:dmarc@vibereception.com</span>
+              <div class="field-actions">
+                <button class="btn-copy" type="button" aria-label="Copy DMARC value" onclick="copyField(this, 'dmarc-value')">Copy</button>
+              </div>
+            </div>
+          </div>
+        </article>
+      </div>
+    </div>
+
+    <!-- ── Footer ─────────────────────────────────────────────── -->
+    <footer class="page-footer fade-6">
+      <a href="#" class="footer-link" aria-label="Finish DNS setup later and continue">Finish DNS setup later</a>
+      <span class="footer-caption">Email won't auto-send until verified.</span>
+    </footer>
+
+  </main>
+
+  <script>
+    // ── Copy to clipboard ──────────────────────────────────────
+    function copyField(btn, elementId) {
+      const el = document.getElementById(elementId);
+      if (!el) return;
+      const text = el.textContent.trim();
+      navigator.clipboard.writeText(text).then(() => {
+        const orig = btn.textContent;
+        btn.textContent = 'Copied';
+        btn.classList.add('copied');
+        btn.setAttribute('aria-label', 'Copied to clipboard');
+        setTimeout(() => {
+          btn.textContent = orig;
+          btn.classList.remove('copied');
+          btn.setAttribute('aria-label', btn.dataset.ariaLabel || 'Copy value');
+        }, 1800);
+      }).catch(() => {
+        // Fallback for older browsers
+        const range = document.createRange();
+        range.selectNodeContents(el);
+        const sel = window.getSelection();
+        sel.removeAllRanges();
+        sel.addRange(range);
+        document.execCommand('copy');
+        sel.removeAllRanges();
+      });
+    }
+
+    // ── Show/hide full DKIM value ──────────────────────────────
+    function toggleValue(btn, elementId) {
+      const el = document.getElementById(elementId);
+      if (!el) return;
+      const isExpanded = btn.getAttribute('aria-expanded') === 'true';
+      if (isExpanded) {
+        el.classList.remove('expanded');
+        el.classList.add('truncated');
+        btn.textContent = 'Show full';
+        btn.setAttribute('aria-expanded', 'false');
+      } else {
+        el.classList.remove('truncated');
+        el.classList.add('expanded');
+        btn.textContent = 'Collapse';
+        btn.setAttribute('aria-expanded', 'true');
+      }
+    }
+
+    // ── DMARC disclosure ───────────────────────────────────────
+    function toggleDisclosure(btn) {
+      const contentId = btn.getAttribute('aria-controls');
+      const content = document.getElementById(contentId);
+      if (!content) return;
+      const isExpanded = btn.getAttribute('aria-expanded') === 'true';
+      btn.setAttribute('aria-expanded', String(!isExpanded));
+      content.setAttribute('aria-hidden', String(isExpanded));
+      if (!isExpanded) {
+        content.classList.add('open');
+      } else {
+        content.classList.remove('open');
+      }
+    }
+  </script>
+</body>
+</html>

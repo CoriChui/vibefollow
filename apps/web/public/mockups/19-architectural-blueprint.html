@@ -1,0 +1,2131 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width,initial-scale=1" />
+    <title>AI Revenue Manager — Drawing No. 019 / Architectural Blueprint</title>
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link
+      href="https://fonts.googleapis.com/css2?family=Archivo+Narrow:wght@400;500;600;700&family=IBM+Plex+Mono:wght@300;400;500;600&family=Cormorant+Garamond:ital,wght@0,400;0,500;0,600;1,400&display=swap"
+      rel="stylesheet"
+    />
+    <style>
+      :root {
+        --paper: #f1ebd7;
+        --paper-warm: #ece4cb;
+        --ink: #0e1f3a;
+        --ink-soft: #1f3a5f;
+        --ink-line: #2a4773;
+        --ink-faint: rgba(31, 58, 95, 0.32);
+        --ink-grid: rgba(31, 58, 95, 0.16);
+        --rust: #b14a25;
+        --rust-deep: #8a3818;
+        --moss: #4d6a3e;
+        --ochre: #c08a2c;
+        --shadow: rgba(14, 31, 58, 0.08);
+
+        --hair: 0.5px;
+        --line: 1px;
+        --bold: 1.5px;
+
+        --t-display: "Archivo Narrow", "Helvetica Neue", sans-serif;
+        --t-mono: "IBM Plex Mono", "Courier New", monospace;
+        --t-serif: "Cormorant Garamond", "Times New Roman", serif;
+
+        --s-1: 4px;
+        --s-2: 8px;
+        --s-3: 12px;
+        --s-4: 16px;
+        --s-5: 24px;
+        --s-6: 32px;
+        --s-7: 48px;
+        --s-8: 64px;
+      }
+
+      * {
+        box-sizing: border-box;
+      }
+
+      html,
+      body {
+        margin: 0;
+        padding: 0;
+        background: var(--paper);
+        color: var(--ink);
+        font-family: var(--t-mono);
+        font-size: 13px;
+        line-height: 1.5;
+        -webkit-font-smoothing: antialiased;
+      }
+
+      body {
+        background-image:
+          linear-gradient(var(--ink-grid) 1px, transparent 1px),
+          linear-gradient(90deg, var(--ink-grid) 1px, transparent 1px),
+          radial-gradient(
+            circle at 20% 10%,
+            rgba(176, 154, 105, 0.12) 0%,
+            transparent 50%
+          ),
+          radial-gradient(
+            circle at 80% 90%,
+            rgba(176, 154, 105, 0.1) 0%,
+            transparent 50%
+          );
+        background-size:
+          24px 24px,
+          24px 24px,
+          100% 100%,
+          100% 100%;
+        background-position:
+          0 0,
+          0 0,
+          0 0,
+          0 0;
+      }
+
+      /* ============ DRAWING SHEET FRAME ============ */
+      .sheet {
+        max-width: 1400px;
+        margin: 0 auto;
+        padding: var(--s-7) var(--s-7) var(--s-8);
+        position: relative;
+      }
+
+      .sheet::before,
+      .sheet::after {
+        content: "";
+        position: absolute;
+        inset: var(--s-5);
+        pointer-events: none;
+        border: var(--hair) solid var(--ink-line);
+      }
+      .sheet::after {
+        inset: calc(var(--s-5) + 6px);
+        border: var(--hair) solid var(--ink-faint);
+      }
+
+      .crosshair {
+        position: absolute;
+        width: 18px;
+        height: 18px;
+        pointer-events: none;
+      }
+      .crosshair::before,
+      .crosshair::after {
+        content: "";
+        position: absolute;
+        background: var(--ink-line);
+      }
+      .crosshair::before {
+        left: 50%;
+        top: 0;
+        bottom: 0;
+        width: 1px;
+        transform: translateX(-50%);
+      }
+      .crosshair::after {
+        top: 50%;
+        left: 0;
+        right: 0;
+        height: 1px;
+        transform: translateY(-50%);
+      }
+      .ch-tl {
+        top: 14px;
+        left: 14px;
+      }
+      .ch-tr {
+        top: 14px;
+        right: 14px;
+      }
+      .ch-bl {
+        bottom: 14px;
+        left: 14px;
+      }
+      .ch-br {
+        bottom: 14px;
+        right: 14px;
+      }
+
+      /* ============ TITLE BLOCK ============ */
+      .title-block {
+        display: grid;
+        grid-template-columns: 1.4fr 1fr 1fr 0.8fr;
+        border: var(--line) solid var(--ink);
+        margin-bottom: var(--s-7);
+        background: var(--paper-warm);
+        position: relative;
+      }
+      .tb-cell {
+        padding: var(--s-4) var(--s-5);
+        border-right: var(--hair) solid var(--ink-line);
+      }
+      .tb-cell:last-child {
+        border-right: 0;
+      }
+      .tb-label {
+        font-family: var(--t-mono);
+        font-size: 9px;
+        letter-spacing: 0.18em;
+        color: var(--ink-soft);
+        text-transform: uppercase;
+        margin-bottom: var(--s-1);
+      }
+      .tb-value {
+        font-family: var(--t-display);
+        font-weight: 600;
+        font-size: 18px;
+        color: var(--ink);
+        letter-spacing: -0.01em;
+      }
+      .tb-cell.brand .tb-value {
+        font-size: 22px;
+        line-height: 1;
+      }
+      .tb-cell.brand .tb-sub {
+        font-family: var(--t-serif);
+        font-style: italic;
+        font-size: 14px;
+        color: var(--ink-soft);
+        margin-top: 2px;
+      }
+      .stamp {
+        position: absolute;
+        right: var(--s-5);
+        top: -22px;
+        border: var(--bold) solid var(--rust);
+        color: var(--rust);
+        padding: 4px 10px;
+        font-family: var(--t-mono);
+        font-weight: 600;
+        font-size: 10px;
+        letter-spacing: 0.2em;
+        background: var(--paper);
+        transform: rotate(-2.5deg);
+      }
+
+      /* ============ DIMENSION LINE ============ */
+      .dim-line {
+        position: relative;
+        margin: var(--s-5) 0 var(--s-6);
+        height: 22px;
+      }
+      .dim-line svg {
+        width: 100%;
+        height: 100%;
+        display: block;
+        overflow: visible;
+      }
+      .dim-line .dim-label {
+        position: absolute;
+        left: 50%;
+        top: 50%;
+        transform: translate(-50%, -50%);
+        background: var(--paper);
+        padding: 0 8px;
+        font-family: var(--t-mono);
+        font-size: 10px;
+        color: var(--ink-soft);
+        letter-spacing: 0.14em;
+      }
+
+      /* ============ NAV / CHROME ============ */
+      .chrome {
+        display: grid;
+        grid-template-columns: 240px 1fr;
+        border: var(--line) solid var(--ink);
+        background: var(--paper);
+        position: relative;
+        margin-bottom: var(--s-6);
+      }
+      .sidebar {
+        border-right: var(--line) solid var(--ink);
+        padding: var(--s-5);
+        background: linear-gradient(
+          180deg,
+          var(--paper-warm) 0%,
+          var(--paper) 100%
+        );
+      }
+      .logo-block {
+        border-bottom: var(--hair) solid var(--ink-line);
+        padding-bottom: var(--s-4);
+        margin-bottom: var(--s-4);
+      }
+      .logo {
+        font-family: var(--t-display);
+        font-weight: 700;
+        font-size: 17px;
+        letter-spacing: -0.01em;
+        line-height: 1;
+        color: var(--ink);
+      }
+      .logo-sub {
+        font-family: var(--t-mono);
+        font-size: 9px;
+        letter-spacing: 0.22em;
+        color: var(--rust);
+        margin-top: 6px;
+      }
+      .ws-switch {
+        border: var(--hair) solid var(--ink-line);
+        padding: 8px 10px;
+        margin-bottom: var(--s-5);
+        display: flex;
+        justify-content: space-between;
+        align-items: center;
+        background: var(--paper);
+        font-size: 11px;
+      }
+      .ws-name {
+        font-family: var(--t-display);
+        font-weight: 600;
+        font-size: 13px;
+      }
+      .ws-tag {
+        font-family: var(--t-mono);
+        font-size: 9px;
+        color: var(--ink-soft);
+        letter-spacing: 0.1em;
+      }
+      .nav-section {
+        font-family: var(--t-mono);
+        font-size: 9px;
+        letter-spacing: 0.22em;
+        color: var(--ink-soft);
+        margin: var(--s-4) 0 var(--s-2);
+      }
+      .nav-list {
+        list-style: none;
+        margin: 0;
+        padding: 0;
+      }
+      .nav-list li {
+        font-family: var(--t-display);
+        font-weight: 500;
+        font-size: 14px;
+        padding: 6px 0;
+        border-bottom: var(--hair) dashed var(--ink-faint);
+        display: flex;
+        justify-content: space-between;
+        align-items: center;
+      }
+      .nav-list li.active {
+        color: var(--rust);
+        font-weight: 700;
+      }
+      .nav-list li.active::before {
+        content: "▸";
+        margin-right: 6px;
+      }
+      .nav-num {
+        font-family: var(--t-mono);
+        font-size: 9px;
+        color: var(--ink-faint);
+        letter-spacing: 0.1em;
+      }
+      .nav-list li.active .nav-num {
+        color: var(--rust);
+      }
+
+      .topbar {
+        padding: var(--s-4) var(--s-5);
+        border-bottom: var(--hair) solid var(--ink-line);
+        display: flex;
+        justify-content: space-between;
+        align-items: center;
+      }
+      .crumb {
+        font-family: var(--t-mono);
+        font-size: 10px;
+        letter-spacing: 0.16em;
+        color: var(--ink-soft);
+      }
+      .crumb b {
+        color: var(--ink);
+      }
+      .topbar-actions {
+        display: flex;
+        gap: var(--s-3);
+        align-items: center;
+      }
+
+      .btn {
+        font-family: var(--t-mono);
+        font-size: 10px;
+        letter-spacing: 0.15em;
+        text-transform: uppercase;
+        padding: 7px 14px;
+        background: var(--paper);
+        border: var(--line) solid var(--ink);
+        color: var(--ink);
+        cursor: pointer;
+        font-weight: 500;
+      }
+      .btn.primary {
+        background: var(--ink);
+        color: var(--paper);
+      }
+      .btn.danger {
+        border-color: var(--rust);
+        color: var(--rust);
+      }
+      .btn.ghost {
+        border-color: var(--ink-faint);
+        color: var(--ink-soft);
+      }
+
+      .topbar-content {
+        padding: var(--s-5);
+      }
+
+      /* ============ HERO ISO DIAGRAM ============ */
+      .hero {
+        border: var(--line) solid var(--ink);
+        background: var(--paper-warm);
+        padding: var(--s-6);
+        margin-bottom: var(--s-6);
+        position: relative;
+        overflow: hidden;
+      }
+      .hero-grid {
+        display: grid;
+        grid-template-columns: 1fr 1.4fr;
+        gap: var(--s-6);
+        align-items: center;
+      }
+      .hero-text h1 {
+        font-family: var(--t-display);
+        font-weight: 700;
+        font-size: 44px;
+        line-height: 0.95;
+        letter-spacing: -0.02em;
+        margin: 0 0 var(--s-4);
+        color: var(--ink);
+      }
+      .hero-text h1 em {
+        font-family: var(--t-serif);
+        font-style: italic;
+        font-weight: 400;
+        color: var(--rust);
+      }
+      .hero-text p {
+        font-family: var(--t-serif);
+        font-size: 17px;
+        line-height: 1.4;
+        color: var(--ink-soft);
+        margin: 0 0 var(--s-4);
+      }
+      .hero-meta {
+        display: flex;
+        gap: var(--s-5);
+        font-family: var(--t-mono);
+        font-size: 10px;
+        letter-spacing: 0.14em;
+        color: var(--ink-soft);
+      }
+      .hero-meta span b {
+        display: block;
+        color: var(--ink);
+        font-size: 14px;
+        font-family: var(--t-display);
+        font-weight: 600;
+        letter-spacing: 0;
+        margin-bottom: 2px;
+      }
+
+      .iso-frame {
+        position: relative;
+        height: 320px;
+      }
+      .iso-frame svg {
+        width: 100%;
+        height: 100%;
+        overflow: visible;
+      }
+
+      .draw-line {
+        stroke-dasharray: 4 3;
+        animation: dashflow 18s linear infinite;
+      }
+      @keyframes dashflow {
+        to {
+          stroke-dashoffset: -200;
+        }
+      }
+      .pulse-dot {
+        animation: pulseDot 2.4s ease-in-out infinite;
+        transform-origin: center;
+      }
+      @keyframes pulseDot {
+        0%,
+        100% {
+          opacity: 1;
+          r: 4;
+        }
+        50% {
+          opacity: 0.3;
+          r: 6;
+        }
+      }
+      .pulse-cross {
+        animation: pulseCross 3s ease-in-out infinite;
+      }
+      @keyframes pulseCross {
+        0%,
+        100% {
+          opacity: 0.5;
+        }
+        50% {
+          opacity: 1;
+        }
+      }
+
+      /* ============ SECTION HEADERS ============ */
+      .sec-head {
+        display: flex;
+        align-items: baseline;
+        gap: var(--s-4);
+        margin: var(--s-7) 0 var(--s-5);
+        position: relative;
+      }
+      .sec-num {
+        font-family: var(--t-mono);
+        font-size: 11px;
+        letter-spacing: 0.2em;
+        color: var(--rust);
+        font-weight: 600;
+      }
+      .sec-title {
+        font-family: var(--t-display);
+        font-size: 26px;
+        font-weight: 700;
+        letter-spacing: -0.01em;
+        color: var(--ink);
+        margin: 0;
+      }
+      .sec-rev {
+        margin-left: auto;
+        font-family: var(--t-mono);
+        font-size: 9px;
+        letter-spacing: 0.18em;
+        color: var(--ink-soft);
+        border: var(--hair) solid var(--ink-line);
+        padding: 3px 8px;
+      }
+      .sec-rule {
+        height: 1px;
+        background: var(--ink);
+        margin-top: var(--s-2);
+        position: relative;
+      }
+      .sec-rule::after {
+        content: "";
+        position: absolute;
+        top: 3px;
+        left: 0;
+        right: 0;
+        height: 1px;
+        background: var(--ink-faint);
+      }
+
+      /* ============ QUEUE TABLE ============ */
+      .queue {
+        border: var(--line) solid var(--ink);
+        background: var(--paper);
+      }
+      .q-head {
+        display: grid;
+        grid-template-columns: 50px 1fr 1.6fr 130px 110px 90px 130px;
+        background: var(--ink);
+        color: var(--paper);
+        font-family: var(--t-mono);
+        font-size: 9px;
+        letter-spacing: 0.18em;
+        text-transform: uppercase;
+      }
+      .q-head > div {
+        padding: 10px var(--s-3);
+        border-right: var(--hair) solid rgba(241, 235, 215, 0.2);
+      }
+      .q-head > div:last-child {
+        border-right: 0;
+      }
+      .q-row {
+        display: grid;
+        grid-template-columns: 50px 1fr 1.6fr 130px 110px 90px 130px;
+        border-bottom: var(--hair) solid var(--ink-line);
+        position: relative;
+      }
+      .q-row:last-of-type {
+        border-bottom: 0;
+      }
+      .q-row > div {
+        padding: var(--s-4) var(--s-3);
+        border-right: var(--hair) dashed var(--ink-faint);
+        font-size: 12px;
+        display: flex;
+        align-items: center;
+      }
+      .q-row > div:last-child {
+        border-right: 0;
+      }
+      .q-row.expanded {
+        background: var(--paper-warm);
+      }
+      .q-id {
+        font-family: var(--t-mono);
+        font-size: 10px;
+        color: var(--ink-soft);
+        letter-spacing: 0.08em;
+      }
+      .q-recipient .name {
+        font-family: var(--t-display);
+        font-weight: 600;
+        font-size: 14px;
+        color: var(--ink);
+        line-height: 1.2;
+      }
+      .q-recipient .email {
+        font-family: var(--t-mono);
+        font-size: 10px;
+        color: var(--ink-soft);
+      }
+      .q-subject {
+        font-family: var(--t-serif);
+        font-size: 15px;
+        line-height: 1.3;
+        color: var(--ink);
+      }
+      .q-recipient,
+      .q-subject {
+        flex-direction: column;
+        align-items: flex-start !important;
+        justify-content: center;
+      }
+      .pill {
+        font-family: var(--t-mono);
+        font-size: 9px;
+        letter-spacing: 0.14em;
+        text-transform: uppercase;
+        padding: 4px 8px;
+        border: var(--line) solid;
+        font-weight: 500;
+        white-space: nowrap;
+      }
+      .pill.pending {
+        border-color: var(--ochre);
+        color: var(--ochre);
+        background: rgba(192, 138, 44, 0.06);
+      }
+      .pill.auto {
+        border-color: var(--moss);
+        color: var(--moss);
+        background: rgba(77, 106, 62, 0.06);
+      }
+      .pill.appr {
+        border-color: var(--ink);
+        color: var(--ink);
+        background: var(--paper);
+      }
+      .pill.skip {
+        border-color: var(--ink-faint);
+        color: var(--ink-soft);
+        text-decoration: line-through;
+      }
+      .pill.draft {
+        border-color: var(--rust);
+        color: var(--rust);
+      }
+      .countdown {
+        font-family: var(--t-mono);
+        font-size: 11px;
+        font-weight: 500;
+      }
+      .countdown.urgent {
+        color: var(--rust);
+      }
+      .conf {
+        display: flex;
+        align-items: center;
+        gap: 6px;
+      }
+      .conf-bar {
+        width: 36px;
+        height: 6px;
+        border: var(--hair) solid var(--ink-line);
+        position: relative;
+        overflow: hidden;
+      }
+      .conf-bar::before {
+        content: "";
+        position: absolute;
+        inset: 0;
+        background: repeating-linear-gradient(
+          135deg,
+          var(--ink) 0,
+          var(--ink) 2px,
+          transparent 2px,
+          transparent 4px
+        );
+        width: var(--w, 80%);
+      }
+      .conf-num {
+        font-family: var(--t-mono);
+        font-size: 10px;
+        font-weight: 600;
+      }
+
+      /* expanded body */
+      .q-expanded-body {
+        grid-column: 1 / -1;
+        padding: var(--s-5);
+        background: var(--paper-warm);
+        border-top: var(--hair) dashed var(--ink-faint);
+        display: grid;
+        grid-template-columns: 1fr 280px;
+        gap: var(--s-5);
+        position: relative;
+      }
+      .body-preview {
+        font-family: var(--t-serif);
+        font-size: 14px;
+        line-height: 1.55;
+        color: var(--ink);
+        padding-right: var(--s-5);
+        border-right: var(--hair) solid var(--ink-line);
+      }
+      .body-preview .meta-row {
+        font-family: var(--t-mono);
+        font-size: 10px;
+        color: var(--ink-soft);
+        letter-spacing: 0.1em;
+        margin-bottom: var(--s-3);
+        padding-bottom: var(--s-2);
+        border-bottom: var(--hair) dashed var(--ink-faint);
+      }
+      .body-preview p {
+        margin: 0 0 var(--s-3);
+      }
+      .body-preview .signoff {
+        font-family: var(--t-serif);
+        font-style: italic;
+        color: var(--ink-soft);
+      }
+      .body-side {
+        display: flex;
+        flex-direction: column;
+        gap: var(--s-3);
+      }
+      .side-card {
+        border: var(--hair) solid var(--ink-line);
+        padding: var(--s-3);
+      }
+      .side-card h4 {
+        font-family: var(--t-mono);
+        font-size: 9px;
+        letter-spacing: 0.2em;
+        text-transform: uppercase;
+        color: var(--ink-soft);
+        margin: 0 0 var(--s-2);
+        font-weight: 500;
+      }
+      .side-card .kv {
+        display: flex;
+        justify-content: space-between;
+        font-size: 11px;
+        padding: 2px 0;
+        border-bottom: var(--hair) dashed var(--ink-faint);
+      }
+      .side-card .kv:last-child {
+        border-bottom: 0;
+      }
+      .side-card .kv b {
+        font-family: var(--t-display);
+        font-weight: 600;
+      }
+      .body-actions {
+        display: flex;
+        gap: var(--s-2);
+      }
+
+      /* ============ TWO COLUMN ============ */
+      .two-col {
+        display: grid;
+        grid-template-columns: 1.1fr 1fr;
+        gap: var(--s-6);
+      }
+
+      /* ============ REPLY DETAIL ============ */
+      .reply {
+        border: var(--line) solid var(--ink);
+        background: var(--paper);
+        position: relative;
+      }
+      .reply-head {
+        padding: var(--s-4) var(--s-5);
+        border-bottom: var(--hair) solid var(--ink-line);
+        display: flex;
+        justify-content: space-between;
+        align-items: center;
+      }
+      .reply-from .name {
+        font-family: var(--t-display);
+        font-weight: 700;
+        font-size: 17px;
+      }
+      .reply-from .meta {
+        font-family: var(--t-mono);
+        font-size: 10px;
+        color: var(--ink-soft);
+        letter-spacing: 0.08em;
+      }
+      .tone-badge {
+        border: var(--bold) solid var(--rust);
+        color: var(--rust);
+        padding: 6px 12px;
+        font-family: var(--t-mono);
+        font-size: 10px;
+        letter-spacing: 0.16em;
+        font-weight: 600;
+        background: var(--paper);
+        position: relative;
+      }
+      .tone-badge::before {
+        content: "TONE-CLASS";
+        position: absolute;
+        top: -7px;
+        left: 8px;
+        font-size: 7px;
+        letter-spacing: 0.2em;
+        color: var(--rust);
+        background: var(--paper);
+        padding: 0 4px;
+      }
+      .reply-body {
+        padding: var(--s-5);
+        font-family: var(--t-serif);
+        font-size: 15px;
+        line-height: 1.55;
+        color: var(--ink);
+        border-bottom: var(--hair) solid var(--ink-line);
+        position: relative;
+      }
+      .reply-body::before {
+        content: "INBOUND MESSAGE";
+        position: absolute;
+        top: -8px;
+        left: var(--s-5);
+        font-family: var(--t-mono);
+        font-size: 9px;
+        letter-spacing: 0.22em;
+        color: var(--ink-soft);
+        background: var(--paper);
+        padding: 0 8px;
+      }
+      .reply-body p {
+        margin: 0 0 var(--s-3);
+      }
+      .reply-body p:last-child {
+        margin-bottom: 0;
+      }
+      .reply-action {
+        padding: var(--s-5);
+        background: var(--paper-warm);
+        position: relative;
+      }
+      .reply-action::before {
+        content: "▷ SUGGESTED ACTION";
+        font-family: var(--t-mono);
+        font-size: 9px;
+        letter-spacing: 0.22em;
+        color: var(--rust);
+        font-weight: 600;
+        display: block;
+        margin-bottom: var(--s-3);
+      }
+      .reply-action h3 {
+        font-family: var(--t-display);
+        font-weight: 700;
+        font-size: 18px;
+        margin: 0 0 var(--s-2);
+        color: var(--ink);
+      }
+      .reply-action p {
+        font-family: var(--t-serif);
+        font-size: 14px;
+        line-height: 1.45;
+        color: var(--ink-soft);
+        margin: 0 0 var(--s-4);
+      }
+      .reply-action .actions {
+        display: flex;
+        gap: var(--s-2);
+      }
+
+      /* ============ DOMAIN SETTINGS ============ */
+      .domain {
+        border: var(--line) solid var(--ink);
+        background: var(--paper);
+        padding: var(--s-5);
+      }
+      .domain-head {
+        display: flex;
+        justify-content: space-between;
+        align-items: baseline;
+        margin-bottom: var(--s-4);
+        padding-bottom: var(--s-3);
+        border-bottom: var(--hair) solid var(--ink-line);
+      }
+      .domain-name {
+        font-family: var(--t-display);
+        font-weight: 700;
+        font-size: 22px;
+        letter-spacing: -0.01em;
+      }
+      .domain-name span {
+        color: var(--rust);
+      }
+      .domain-status {
+        font-family: var(--t-mono);
+        font-size: 10px;
+        letter-spacing: 0.14em;
+        color: var(--moss);
+      }
+      .dns-rec {
+        border: var(--hair) solid var(--ink-line);
+        margin-bottom: var(--s-3);
+        padding: var(--s-3);
+        position: relative;
+      }
+      .dns-rec:last-child {
+        margin-bottom: 0;
+      }
+      .dns-rec-head {
+        display: flex;
+        justify-content: space-between;
+        align-items: center;
+        margin-bottom: var(--s-2);
+      }
+      .dns-type {
+        font-family: var(--t-mono);
+        font-size: 9px;
+        letter-spacing: 0.2em;
+        color: var(--ink-soft);
+        font-weight: 600;
+      }
+      .dns-type b {
+        color: var(--ink);
+        background: var(--ink);
+        color: var(--paper);
+        padding: 2px 6px;
+        margin-right: 6px;
+      }
+      .dns-rec.verified .dns-type b {
+        background: var(--moss);
+      }
+      .dns-rec.pending .dns-type b {
+        background: var(--ochre);
+      }
+      .dns-badge {
+        font-family: var(--t-mono);
+        font-size: 9px;
+        letter-spacing: 0.14em;
+        padding: 3px 8px;
+        border: var(--hair) solid;
+      }
+      .dns-rec.verified .dns-badge {
+        color: var(--moss);
+        border-color: var(--moss);
+      }
+      .dns-rec.pending .dns-badge {
+        color: var(--ochre);
+        border-color: var(--ochre);
+      }
+      .dns-value {
+        font-family: var(--t-mono);
+        font-size: 11px;
+        background: var(--paper-warm);
+        padding: var(--s-2) var(--s-3);
+        word-break: break-all;
+        position: relative;
+        padding-right: 56px;
+        line-height: 1.4;
+        color: var(--ink);
+      }
+      .copy-btn {
+        position: absolute;
+        right: 6px;
+        top: 50%;
+        transform: translateY(-50%);
+        font-family: var(--t-mono);
+        font-size: 9px;
+        letter-spacing: 0.14em;
+        padding: 4px 8px;
+        background: var(--paper);
+        border: var(--hair) solid var(--ink-line);
+        color: var(--ink);
+        cursor: pointer;
+      }
+
+      /* ============ ONBOARDING ============ */
+      .onboard {
+        border: var(--line) solid var(--ink);
+        background: var(--paper);
+        padding: var(--s-5);
+      }
+      .onb-progress {
+        display: flex;
+        gap: 4px;
+        margin-bottom: var(--s-5);
+      }
+      .onb-step {
+        flex: 1;
+        height: 4px;
+        background: var(--ink-faint);
+      }
+      .onb-step.done {
+        background: var(--ink);
+      }
+      .onb-step.active {
+        background: var(--rust);
+      }
+      .onb-step-label {
+        font-family: var(--t-mono);
+        font-size: 9px;
+        letter-spacing: 0.2em;
+        color: var(--rust);
+        margin-bottom: var(--s-2);
+        font-weight: 600;
+      }
+      .onb-h {
+        font-family: var(--t-display);
+        font-weight: 700;
+        font-size: 22px;
+        margin: 0 0 var(--s-2);
+        letter-spacing: -0.01em;
+      }
+      .onb-sub {
+        font-family: var(--t-serif);
+        font-size: 14px;
+        color: var(--ink-soft);
+        line-height: 1.45;
+        margin: 0 0 var(--s-5);
+      }
+      .freq-grid {
+        display: grid;
+        grid-template-columns: repeat(3, 1fr);
+        gap: var(--s-3);
+        margin-bottom: var(--s-5);
+      }
+      .freq-card {
+        border: var(--line) solid var(--ink-line);
+        padding: var(--s-4);
+        position: relative;
+        cursor: pointer;
+        background: var(--paper);
+      }
+      .freq-card.selected {
+        border: var(--bold) solid var(--rust);
+        background: var(--paper-warm);
+      }
+      .freq-card.selected::after {
+        content: "◉";
+        position: absolute;
+        top: 8px;
+        right: 8px;
+        color: var(--rust);
+        font-size: 14px;
+      }
+      .freq-card:not(.selected)::after {
+        content: "○";
+        position: absolute;
+        top: 8px;
+        right: 8px;
+        color: var(--ink-faint);
+        font-size: 14px;
+      }
+      .freq-name {
+        font-family: var(--t-display);
+        font-weight: 700;
+        font-size: 16px;
+        margin-bottom: 2px;
+      }
+      .freq-stat {
+        font-family: var(--t-mono);
+        font-size: 9px;
+        letter-spacing: 0.16em;
+        color: var(--ink-soft);
+        margin-bottom: var(--s-3);
+      }
+      .freq-desc {
+        font-family: var(--t-serif);
+        font-size: 13px;
+        line-height: 1.4;
+        color: var(--ink);
+      }
+      .onb-actions {
+        display: flex;
+        justify-content: space-between;
+        padding-top: var(--s-4);
+        border-top: var(--hair) solid var(--ink-line);
+      }
+
+      /* ============ EMPTY STATE ============ */
+      .empty {
+        border: var(--line) solid var(--ink);
+        background: var(--paper);
+        padding: var(--s-6) var(--s-5);
+        text-align: center;
+        position: relative;
+        overflow: hidden;
+      }
+      .empty-icon {
+        margin: 0 auto var(--s-3);
+        width: 72px;
+        height: 72px;
+      }
+      .empty h3 {
+        font-family: var(--t-display);
+        font-size: 18px;
+        font-weight: 700;
+        margin: 0 0 var(--s-2);
+        letter-spacing: -0.01em;
+      }
+      .empty p {
+        font-family: var(--t-serif);
+        font-size: 14px;
+        color: var(--ink-soft);
+        margin: 0 0 var(--s-4);
+        line-height: 1.4;
+      }
+      .empty-tag {
+        font-family: var(--t-mono);
+        font-size: 9px;
+        letter-spacing: 0.22em;
+        color: var(--rust);
+        margin-bottom: var(--s-3);
+      }
+
+      /* ============ FOOTER ============ */
+      .footer {
+        margin-top: var(--s-7);
+        padding-top: var(--s-4);
+        border-top: var(--line) solid var(--ink);
+        display: flex;
+        justify-content: space-between;
+        font-family: var(--t-mono);
+        font-size: 10px;
+        letter-spacing: 0.14em;
+        color: var(--ink-soft);
+      }
+
+      /* ============ FIXED CORNER BADGE ============ */
+      .corner-badge {
+        position: fixed;
+        bottom: 16px;
+        left: 16px;
+        font-family: var(--t-mono);
+        font-size: 10px;
+        letter-spacing: 0.18em;
+        padding: 8px 12px;
+        background: var(--ink);
+        color: var(--paper);
+        border: var(--line) solid var(--ink);
+        z-index: 100;
+        text-transform: uppercase;
+      }
+      .corner-badge::before {
+        content: "▢ ";
+        color: var(--rust);
+      }
+
+      /* ============ LEADER LABEL (used in iso) ============ */
+      .leader-label {
+        position: absolute;
+        font-family: var(--t-mono);
+        font-size: 10px;
+        letter-spacing: 0.14em;
+        color: var(--ink-soft);
+        text-transform: uppercase;
+        background: var(--paper-warm);
+        padding: 0 4px;
+      }
+      .leader-label b {
+        color: var(--rust);
+      }
+    </style>
+  </head>
+  <body>
+    <div class="sheet">
+      <span class="crosshair ch-tl"></span>
+      <span class="crosshair ch-tr"></span>
+      <span class="crosshair ch-bl"></span>
+      <span class="crosshair ch-br"></span>
+
+      <!-- ============ TITLE BLOCK ============ -->
+      <div class="title-block">
+        <div class="stamp">FOR REVIEW · 01.MAY.2026</div>
+        <div class="tb-cell brand">
+          <div class="tb-label">Project / Werk</div>
+          <div class="tb-value">AI Revenue Manager</div>
+          <div class="tb-sub">Autonomous lifecycle correspondence — vol. ii</div>
+        </div>
+        <div class="tb-cell">
+          <div class="tb-label">Drawing No.</div>
+          <div class="tb-value">ARM-019</div>
+        </div>
+        <div class="tb-cell">
+          <div class="tb-label">Sheet</div>
+          <div class="tb-value">01 / 04 — A1</div>
+        </div>
+        <div class="tb-cell">
+          <div class="tb-label">Scale · Rev.</div>
+          <div class="tb-value">1 : 1 · R.02</div>
+        </div>
+      </div>
+
+      <!-- ============ DIM LINE ============ -->
+      <div class="dim-line">
+        <svg viewBox="0 0 1200 22" preserveAspectRatio="none">
+          <line
+            x1="0"
+            y1="11"
+            x2="1200"
+            y2="11"
+            stroke="var(--ink-line)"
+            stroke-width="0.5"
+          />
+          <line x1="0" y1="2" x2="0" y2="20" stroke="var(--ink-line)" stroke-width="1" />
+          <line
+            x1="1200"
+            y1="2"
+            x2="1200"
+            y2="20"
+            stroke="var(--ink-line)"
+            stroke-width="1"
+          />
+          <polygon points="6,7 6,15 0,11" fill="var(--ink-line)" />
+          <polygon
+            points="1194,7 1194,15 1200,11"
+            fill="var(--ink-line)"
+          />
+        </svg>
+        <span class="dim-label">OVERALL ─ 1280 PX ─ ±0</span>
+      </div>
+
+      <!-- ============ APP CHROME ============ -->
+      <div class="chrome">
+        <aside class="sidebar">
+          <div class="logo-block">
+            <div class="logo">AI Revenue<br />Manager.</div>
+            <div class="logo-sub">⌁ DRAWING-RM-019</div>
+          </div>
+          <div class="ws-switch">
+            <div>
+              <div class="ws-name">Northwind Labs</div>
+              <div class="ws-tag">WS-04 · 3 PROJ.</div>
+            </div>
+            <span style="font-family: var(--t-mono); color: var(--ink-soft)">▾</span>
+          </div>
+          <div class="nav-section">─── PRIMARY</div>
+          <ul class="nav-list">
+            <li class="active">Queue<span class="nav-num">N-01</span></li>
+            <li>Replies<span class="nav-num">N-02</span></li>
+            <li>Users<span class="nav-num">N-03</span></li>
+            <li>Analytics<span class="nav-num">N-04</span></li>
+            <li>Settings<span class="nav-num">N-05</span></li>
+          </ul>
+          <div class="nav-section" style="margin-top: var(--s-5)">─── KNOWLEDGE</div>
+          <ul class="nav-list">
+            <li>Sources<span class="nav-num">N-06</span></li>
+            <li>Embeddings<span class="nav-num">N-07</span></li>
+          </ul>
+        </aside>
+
+        <div>
+          <div class="topbar">
+            <div class="crumb">
+              ◇ Workspace / <b>Northwind Labs</b> / Project /
+              <b>Trial-conversion-Q2</b>
+            </div>
+            <div class="topbar-actions">
+              <button class="btn ghost">⌕ Search Drafts</button>
+              <button class="btn">⏸ Autopilot · ON</button>
+              <button class="btn primary">+ New project</button>
+            </div>
+          </div>
+
+          <div class="topbar-content">
+            <!-- ============ HERO ============ -->
+            <div class="hero">
+              <div class="hero-grid">
+                <div class="hero-text">
+                  <h1>
+                    Drafts <em>en route.</em><br />
+                    Six emails<br />due in &lt; 4 h.
+                  </h1>
+                  <p>
+                    Autopilot is ON. The cron will dispatch drafts at deadline,
+                    skipping quiet hours and respecting the per-project throttle
+                    of twenty per hour. Override from the queue below.
+                  </p>
+                  <div class="hero-meta">
+                    <span><b>14</b>queued / 24h</span>
+                    <span><b>0.91</b>avg confidence</span>
+                    <span><b>20/h</b>throttle ceiling</span>
+                    <span><b>Verified</b>DKIM · acme.io</span>
+                  </div>
+                </div>
+
+                <!-- ISO PIPELINE DIAGRAM -->
+                <div class="iso-frame">
+                  <svg viewBox="0 0 560 320" preserveAspectRatio="xMidYMid meet">
+                    <defs>
+                      <pattern
+                        id="hatch"
+                        patternUnits="userSpaceOnUse"
+                        width="4"
+                        height="4"
+                        patternTransform="rotate(45)"
+                      >
+                        <line
+                          x1="0"
+                          y1="0"
+                          x2="0"
+                          y2="4"
+                          stroke="var(--ink-line)"
+                          stroke-width="0.5"
+                        />
+                      </pattern>
+                      <pattern
+                        id="hatch2"
+                        patternUnits="userSpaceOnUse"
+                        width="3"
+                        height="3"
+                        patternTransform="rotate(-45)"
+                      >
+                        <line
+                          x1="0"
+                          y1="0"
+                          x2="0"
+                          y2="3"
+                          stroke="var(--rust)"
+                          stroke-width="0.5"
+                        />
+                      </pattern>
+                    </defs>
+
+                    <!-- Box 1: EVENT -->
+                    <g>
+                      <polygon
+                        points="40,180 100,150 160,180 100,210"
+                        fill="var(--paper)"
+                        stroke="var(--ink)"
+                        stroke-width="1"
+                      />
+                      <polygon
+                        points="40,180 100,210 100,250 40,220"
+                        fill="url(#hatch)"
+                        stroke="var(--ink)"
+                        stroke-width="1"
+                      />
+                      <polygon
+                        points="100,210 160,180 160,220 100,250"
+                        fill="var(--paper-warm)"
+                        stroke="var(--ink)"
+                        stroke-width="1"
+                      />
+                      <text
+                        x="100"
+                        y="184"
+                        text-anchor="middle"
+                        font-family="var(--t-mono)"
+                        font-size="9"
+                        fill="var(--ink)"
+                        font-weight="600"
+                      >
+                        EVENT
+                      </text>
+                      <text
+                        x="100"
+                        y="195"
+                        text-anchor="middle"
+                        font-family="var(--t-mono)"
+                        font-size="7"
+                        fill="var(--ink-soft)"
+                      >
+                        POST /v1
+                      </text>
+                    </g>
+
+                    <!-- Connector 1 -->
+                    <path
+                      d="M 165 200 Q 200 180 235 175"
+                      fill="none"
+                      stroke="var(--rust)"
+                      stroke-width="1"
+                      class="draw-line"
+                    />
+                    <polygon
+                      points="235,175 228,171 228,179"
+                      fill="var(--rust)"
+                    />
+
+                    <!-- Box 2: AI -->
+                    <g>
+                      <polygon
+                        points="240,150 300,120 360,150 300,180"
+                        fill="var(--paper)"
+                        stroke="var(--ink)"
+                        stroke-width="1"
+                      />
+                      <polygon
+                        points="240,150 300,180 300,220 240,190"
+                        fill="url(#hatch)"
+                        stroke="var(--ink)"
+                        stroke-width="1"
+                      />
+                      <polygon
+                        points="300,180 360,150 360,190 300,220"
+                        fill="url(#hatch2)"
+                        stroke="var(--ink)"
+                        stroke-width="1"
+                      />
+                      <text
+                        x="300"
+                        y="154"
+                        text-anchor="middle"
+                        font-family="var(--t-mono)"
+                        font-size="9"
+                        fill="var(--ink)"
+                        font-weight="600"
+                      >
+                        DRAFT
+                      </text>
+                      <text
+                        x="300"
+                        y="165"
+                        text-anchor="middle"
+                        font-family="var(--t-mono)"
+                        font-size="7"
+                        fill="var(--ink-soft)"
+                      >
+                        Claude · RAG
+                      </text>
+                    </g>
+
+                    <!-- Connector 2 -->
+                    <path
+                      d="M 365 165 Q 400 145 435 140"
+                      fill="none"
+                      stroke="var(--rust)"
+                      stroke-width="1"
+                      class="draw-line"
+                    />
+                    <polygon
+                      points="435,140 428,136 428,144"
+                      fill="var(--rust)"
+                    />
+
+                    <!-- Box 3: SEND -->
+                    <g>
+                      <polygon
+                        points="440,115 500,85 560,115 500,145"
+                        fill="var(--paper)"
+                        stroke="var(--ink)"
+                        stroke-width="1"
+                      />
+                      <polygon
+                        points="440,115 500,145 500,185 440,155"
+                        fill="url(#hatch)"
+                        stroke="var(--ink)"
+                        stroke-width="1"
+                      />
+                      <polygon
+                        points="500,145 560,115 560,155 500,185"
+                        fill="var(--paper-warm)"
+                        stroke="var(--ink)"
+                        stroke-width="1"
+                      />
+                      <text
+                        x="500"
+                        y="119"
+                        text-anchor="middle"
+                        font-family="var(--t-mono)"
+                        font-size="9"
+                        fill="var(--ink)"
+                        font-weight="600"
+                      >
+                        SEND
+                      </text>
+                      <text
+                        x="500"
+                        y="130"
+                        text-anchor="middle"
+                        font-family="var(--t-mono)"
+                        font-size="7"
+                        fill="var(--ink-soft)"
+                      >
+                        DKIM ✓
+                      </text>
+                    </g>
+
+                    <!-- Ground line -->
+                    <line
+                      x1="20"
+                      y1="280"
+                      x2="540"
+                      y2="280"
+                      stroke="var(--ink-line)"
+                      stroke-width="0.5"
+                      stroke-dasharray="2 2"
+                    />
+                    <line
+                      x1="20"
+                      y1="280"
+                      x2="20"
+                      y2="288"
+                      stroke="var(--ink-line)"
+                      stroke-width="0.5"
+                    />
+                    <line
+                      x1="540"
+                      y1="280"
+                      x2="540"
+                      y2="288"
+                      stroke="var(--ink-line)"
+                      stroke-width="0.5"
+                    />
+                    <text
+                      x="280"
+                      y="298"
+                      text-anchor="middle"
+                      font-family="var(--t-mono)"
+                      font-size="9"
+                      fill="var(--ink-soft)"
+                      letter-spacing="2"
+                    >
+                      PIPELINE — FIG. A — ELEV. ISOMETRIC 30°
+                    </text>
+
+                    <!-- Leader to box 1 -->
+                    <line
+                      x1="100"
+                      y1="150"
+                      x2="100"
+                      y2="60"
+                      stroke="var(--rust)"
+                      stroke-width="0.5"
+                    />
+                    <line
+                      x1="100"
+                      y1="60"
+                      x2="160"
+                      y2="60"
+                      stroke="var(--rust)"
+                      stroke-width="0.5"
+                    />
+                    <circle cx="100" cy="150" r="2" fill="var(--rust)" class="pulse-dot" />
+                    <text
+                      x="165"
+                      y="58"
+                      font-family="var(--t-mono)"
+                      font-size="8"
+                      fill="var(--ink-soft)"
+                      letter-spacing="1"
+                    >
+                      ① EVT-IN
+                    </text>
+                    <text
+                      x="165"
+                      y="68"
+                      font-family="var(--t-mono)"
+                      font-size="7"
+                      fill="var(--ink-faint)"
+                      letter-spacing="0.5"
+                    >
+                      payload ≤ 8KB
+                    </text>
+
+                    <!-- Leader to box 2 -->
+                    <line
+                      x1="300"
+                      y1="120"
+                      x2="300"
+                      y2="40"
+                      stroke="var(--rust)"
+                      stroke-width="0.5"
+                    />
+                    <line
+                      x1="300"
+                      y1="40"
+                      x2="360"
+                      y2="40"
+                      stroke="var(--rust)"
+                      stroke-width="0.5"
+                    />
+                    <circle cx="300" cy="120" r="2" fill="var(--rust)" class="pulse-dot" />
+                    <text
+                      x="365"
+                      y="38"
+                      font-family="var(--t-mono)"
+                      font-size="8"
+                      fill="var(--ink-soft)"
+                      letter-spacing="1"
+                    >
+                      ② RAG-DRAFT
+                    </text>
+                    <text
+                      x="365"
+                      y="48"
+                      font-family="var(--t-mono)"
+                      font-size="7"
+                      fill="var(--ink-faint)"
+                      letter-spacing="0.5"
+                    >
+                      KB top-k=8
+                    </text>
+
+                    <!-- Leader to box 3 -->
+                    <line
+                      x1="500"
+                      y1="85"
+                      x2="500"
+                      y2="20"
+                      stroke="var(--rust)"
+                      stroke-width="0.5"
+                    />
+                    <circle cx="500" cy="85" r="2" fill="var(--rust)" class="pulse-dot" />
+                    <text
+                      x="430"
+                      y="18"
+                      font-family="var(--t-mono)"
+                      font-size="8"
+                      fill="var(--ink-soft)"
+                      letter-spacing="1"
+                    >
+                      ③ DISPATCH
+                    </text>
+
+                    <!-- Pulsing crosshair on Send -->
+                    <g class="pulse-cross">
+                      <circle
+                        cx="500"
+                        cy="115"
+                        r="14"
+                        fill="none"
+                        stroke="var(--rust)"
+                        stroke-width="0.5"
+                      />
+                      <line
+                        x1="486"
+                        y1="115"
+                        x2="514"
+                        y2="115"
+                        stroke="var(--rust)"
+                        stroke-width="0.5"
+                      />
+                      <line
+                        x1="500"
+                        y1="101"
+                        x2="500"
+                        y2="129"
+                        stroke="var(--rust)"
+                        stroke-width="0.5"
+                      />
+                    </g>
+                  </svg>
+                </div>
+              </div>
+            </div>
+
+            <!-- ============ SECTION 01 : QUEUE ============ -->
+            <div class="sec-head">
+              <span class="sec-num">§ 01.00 / FIG-Q</span>
+              <h2 class="sec-title">Queue ─ Drafts in flight</h2>
+              <span class="sec-rev">REV.02 · A1</span>
+            </div>
+            <div class="sec-rule"></div>
+
+            <div class="queue">
+              <div class="q-head">
+                <div>ID</div>
+                <div>Recipient</div>
+                <div>Subject line</div>
+                <div>Status</div>
+                <div>Deadline</div>
+                <div>Conf.</div>
+                <div>Trigger</div>
+              </div>
+
+              <!-- Row 1 - EXPANDED -->
+              <div class="q-row expanded">
+                <div class="q-id">D-0451</div>
+                <div class="q-recipient">
+                  <span class="name">Sarah Chen</span>
+                  <span class="email">sarah@northwindlabs.io</span>
+                </div>
+                <div class="q-subject">
+                  Re: Your trial has 2 days left — let's hop on a quick call
+                </div>
+                <div><span class="pill pending">▣ Pending · 02h 14m</span></div>
+                <div><span class="countdown urgent">02:14:31</span></div>
+                <div>
+                  <span class="conf">
+                    <span class="conf-bar" style="--w: 92%"></span>
+                    <span class="conf-num">0.92</span>
+                  </span>
+                </div>
+                <div style="font-family: var(--t-mono); font-size: 10px; color: var(--ink-soft)">
+                  TRIAL-EXP-T2
+                </div>
+
+                <!-- expanded body -->
+                <div class="q-expanded-body">
+                  <div class="body-preview">
+                    <div class="meta-row">
+                      DRAFT-0451 / FIG-B / SCALE 1:1 / FROM ria@acme.io · TO
+                      sarah@northwindlabs.io
+                    </div>
+                    <p>Hi Sarah,</p>
+                    <p>
+                      Quick note — your Northwind workspace trial wraps on
+                      Friday. I noticed you've shipped four flow templates and
+                      invited two engineers, which usually means a team is
+                      ready to move beyond the sandbox.
+                    </p>
+                    <p>
+                      Worth a fifteen-minute call this week? I'd like to walk
+                      through the migration path for your existing cron jobs
+                      and confirm pricing fits the seat count you mentioned in
+                      the kick-off form.
+                    </p>
+                    <p class="signoff">
+                      — Ria, Founder, Acme.io<br />
+                      ⌗ Composed by AI Revenue Manager · 09:14 UTC
+                    </p>
+                  </div>
+                  <div class="body-side">
+                    <div class="side-card">
+                      <h4>◇ Retrieval Sources · k=4</h4>
+                      <div class="kv">
+                        <span>kb/pricing-2026.md</span><b>0.88</b>
+                      </div>
+                      <div class="kv">
+                        <span>kb/migration-cron.md</span><b>0.81</b>
+                      </div>
+                      <div class="kv"><span>events/seat.added</span><b>0.74</b></div>
+                      <div class="kv">
+                        <span>kb/trial-policy.md</span><b>0.69</b>
+                      </div>
+                    </div>
+                    <div class="side-card">
+                      <h4>◇ Hallucination guard</h4>
+                      <div class="kv">
+                        <span>Grounded</span><b style="color: var(--moss)">PASS</b>
+                      </div>
+                      <div class="kv"><span>Tone</span><b>warm-direct</b></div>
+                      <div class="kv">
+                        <span>PII redaction</span><b style="color: var(--moss)">OK</b>
+                      </div>
+                    </div>
+                    <div class="body-actions">
+                      <button class="btn primary">Approve & send</button>
+                      <button class="btn">Edit</button>
+                      <button class="btn ghost">Skip</button>
+                    </div>
+                  </div>
+                </div>
+              </div>
+
+              <!-- Row 2 -->
+              <div class="q-row">
+                <div class="q-id">D-0452</div>
+                <div class="q-recipient">
+                  <span class="name">Marcus Vellner</span>
+                  <span class="email">marcus@payloadworks.dev</span>
+                </div>
+                <div class="q-subject">
+                  Three teammates joined this week — here's how to set up role permissions
+                </div>
+                <div><span class="pill auto">◉ Auto-sent</span></div>
+                <div><span class="countdown">— 18m ago</span></div>
+                <div>
+                  <span class="conf">
+                    <span class="conf-bar" style="--w: 88%"></span>
+                    <span class="conf-num">0.88</span>
+                  </span>
+                </div>
+                <div style="font-family: var(--t-mono); font-size: 10px; color: var(--ink-soft)">
+                  SEAT-GROWTH
+                </div>
+              </div>
+
+              <!-- Row 3 -->
+              <div class="q-row">
+                <div class="q-id">D-0453</div>
+                <div class="q-recipient">
+                  <span class="name">Priya Ramanathan</span>
+                  <span class="email">priya@kestrel.systems</span>
+                </div>
+                <div class="q-subject">
+                  Picking up where you left off — your draft API key is still unused
+                </div>
+                <div><span class="pill pending">▣ Pending</span></div>
+                <div><span class="countdown">06:42:09</span></div>
+                <div>
+                  <span class="conf">
+                    <span class="conf-bar" style="--w: 76%"></span>
+                    <span class="conf-num">0.76</span>
+                  </span>
+                </div>
+                <div style="font-family: var(--t-mono); font-size: 10px; color: var(--ink-soft)">
+                  DORMANT-7D
+                </div>
+              </div>
+
+              <!-- Row 4 -->
+              <div class="q-row">
+                <div class="q-id">D-0454</div>
+                <div class="q-recipient">
+                  <span class="name">Dmitri Volkov</span>
+                  <span class="email">dmitri@meadow.app</span>
+                </div>
+                <div class="q-subject">
+                  Pricing changes for the Pro tier — locked in your current rate through Q4
+                </div>
+                <div><span class="pill appr">✓ Approved</span></div>
+                <div><span class="countdown">Sending 14:00</span></div>
+                <div>
+                  <span class="conf">
+                    <span class="conf-bar" style="--w: 95%"></span>
+                    <span class="conf-num">0.95</span>
+                  </span>
+                </div>
+                <div style="font-family: var(--t-mono); font-size: 10px; color: var(--ink-soft)">
+                  ANNOUNCE
+                </div>
+              </div>
+
+              <!-- Row 5 -->
+              <div class="q-row">
+                <div class="q-id">D-0455</div>
+                <div class="q-recipient">
+                  <span class="name">Helena Brouwer</span>
+                  <span class="email">helena@joist.studio</span>
+                </div>
+                <div class="q-subject">
+                  Your invoice for April is ready — and a quick note on usage trends
+                </div>
+                <div><span class="pill draft">⌁ Draft · review</span></div>
+                <div><span class="countdown">11:50:00</span></div>
+                <div>
+                  <span class="conf">
+                    <span class="conf-bar" style="--w: 64%"></span>
+                    <span class="conf-num">0.64</span>
+                  </span>
+                </div>
+                <div style="font-family: var(--t-mono); font-size: 10px; color: var(--ink-soft)">
+                  BILLING-MO
+                </div>
+              </div>
+
+              <!-- Row 6 -->
+              <div class="q-row">
+                <div class="q-id">D-0456</div>
+                <div class="q-recipient">
+                  <span class="name">Theo Aldridge</span>
+                  <span class="email">theo@pinegrove.tools</span>
+                </div>
+                <div class="q-subject">
+                  Re: cancelling — would a thirty-day pause work better right now?
+                </div>
+                <div><span class="pill skip">Skipped</span></div>
+                <div><span class="countdown">— manual</span></div>
+                <div>
+                  <span class="conf">
+                    <span class="conf-bar" style="--w: 41%"></span>
+                    <span class="conf-num">0.41</span>
+                  </span>
+                </div>
+                <div style="font-family: var(--t-mono); font-size: 10px; color: var(--ink-soft)">
+                  CHURN-RISK
+                </div>
+              </div>
+            </div>
+
+            <!-- DIM LINE -->
+            <div class="dim-line" style="margin-top: var(--s-5)">
+              <svg viewBox="0 0 1100 22" preserveAspectRatio="none">
+                <line
+                  x1="0"
+                  y1="11"
+                  x2="1100"
+                  y2="11"
+                  stroke="var(--ink-line)"
+                  stroke-width="0.5"
+                  stroke-dasharray="3 2"
+                />
+                <line x1="0" y1="2" x2="0" y2="20" stroke="var(--ink-line)" stroke-width="1" />
+                <line
+                  x1="1100"
+                  y1="2"
+                  x2="1100"
+                  y2="20"
+                  stroke="var(--ink-line)"
+                  stroke-width="1"
+                />
+              </svg>
+              <span class="dim-label">QUEUE-CAP ─ 20 / HOUR ─ THROTTLE LINE</span>
+            </div>
+
+            <!-- ============ SECTION 02 : REPLY + SETTINGS (TWO COL) ============ -->
+            <div class="sec-head">
+              <span class="sec-num">§ 02.00 / FIG-R · D</span>
+              <h2 class="sec-title">Inbound reply &amp; sending domain</h2>
+              <span class="sec-rev">REV.02 · A1</span>
+            </div>
+            <div class="sec-rule"></div>
+
+            <div class="two-col">
+              <!-- REPLY DETAIL -->
+              <div class="reply">
+                <div class="reply-head">
+                  <div class="reply-from">
+                    <div class="name">Owen Rasheed</div>
+                    <div class="meta">
+                      OWEN@HARRIER.IO · MSG-ID 8841 · 11:04 UTC
+                    </div>
+                  </div>
+                  <span class="tone-badge">▼ NEGATIVE · 0.81</span>
+                </div>
+                <div class="reply-body">
+                  <p>Ria,</p>
+                  <p>
+                    I appreciate the follow-up but please stop emailing me about
+                    upgrading. I told the rep last month that we're consolidating
+                    tooling and Acme didn't make the cut for this fiscal year.
+                  </p>
+                  <p>
+                    Happy to revisit in Q1 next year if our roadmap changes. In
+                    the meantime, can you take me off the lifecycle sequence?
+                  </p>
+                  <p>— O.</p>
+                </div>
+                <div class="reply-action">
+                  <h3>Auto-pause further sends to this user</h3>
+                  <p>
+                    Tone classifier flagged negative intent at 0.81. Per project
+                    policy <b>NWL-04</b>, sends to owen@harrier.io will be paused
+                    until you reinstate them. Reply routes to your inbox at
+                    ria@acme.io.
+                  </p>
+                  <div class="actions">
+                    <button class="btn primary">Pause user</button>
+                    <button class="btn">Open thread</button>
+                    <button class="btn ghost">Mark mis-classified</button>
+                  </div>
+                </div>
+              </div>
+
+              <!-- DOMAIN SETTINGS -->
+              <div class="domain">
+                <div class="domain-head">
+                  <div>
+                    <div class="domain-name">acme<span>.io</span></div>
+                    <div
+                      style="font-family: var(--t-mono); font-size: 10px; color: var(--ink-soft); margin-top: 2px; letter-spacing: 0.1em"
+                    >
+                      SENDING DOMAIN · DRG-DM-04
+                    </div>
+                  </div>
+                  <div class="domain-status">◉ DKIM VERIFIED · 13 APR</div>
+                </div>
+
+                <div class="dns-rec verified">
+                  <div class="dns-rec-head">
+                    <span class="dns-type"
+                      ><b>TXT</b>DKIM ─ aifu._domainkey</span
+                    >
+                    <span class="dns-badge">VERIFIED</span>
+                  </div>
+                  <div class="dns-value">
+                    v=DKIM1; k=rsa; p=MIGfMA0GCSqGSIb3DQEBAQUAA4GNADCBiQKBgQ…
+                    <button class="copy-btn">⎘ COPY</button>
+                  </div>
+                </div>
+
+                <div class="dns-rec verified">
+                  <div class="dns-rec-head">
+                    <span class="dns-type"><b>CNAME</b>RETURN-PATH ─ pm-bounces</span>
+                    <span class="dns-badge">VERIFIED</span>
+                  </div>
+                  <div class="dns-value">
+                    pm.mtasv.net
+                    <button class="copy-btn">⎘ COPY</button>
+                  </div>
+                </div>
+
+                <div class="dns-rec pending">
+                  <div class="dns-rec-head">
+                    <span class="dns-type"><b>TXT</b>DMARC ─ _dmarc</span>
+                    <span class="dns-badge">PENDING · 01h 22m</span>
+                  </div>
+                  <div class="dns-value">
+                    v=DMARC1; p=quarantine; rua=mailto:dmarc@acme.io; pct=100
+                    <button class="copy-btn">⎘ COPY</button>
+                  </div>
+                </div>
+
+                <div
+                  style="margin-top: var(--s-4); padding-top: var(--s-3); border-top: var(--hair) dashed var(--ink-faint); display: flex; justify-content: space-between; align-items: center"
+                >
+                  <div
+                    style="font-family: var(--t-mono); font-size: 9px; letter-spacing: 0.16em; color: var(--ink-soft)"
+                  >
+                    AUTO-RECHECK EVERY 60s · NEXT 11:42
+                  </div>
+                  <button class="btn">Re-verify now</button>
+                </div>
+              </div>
+            </div>
+
+            <!-- ============ SECTION 03 : ONBOARDING + EMPTY ============ -->
+            <div class="sec-head">
+              <span class="sec-num">§ 03.00 / FIG-O · E</span>
+              <h2 class="sec-title">Onboarding step &amp; empty state</h2>
+              <span class="sec-rev">REV.02 · A1</span>
+            </div>
+            <div class="sec-rule"></div>
+
+            <div class="two-col">
+              <!-- ONBOARDING -->
+              <div class="onboard">
+                <div class="onb-progress">
+                  <div class="onb-step done"></div>
+                  <div class="onb-step done"></div>
+                  <div class="onb-step done"></div>
+                  <div class="onb-step active"></div>
+                  <div class="onb-step"></div>
+                  <div class="onb-step"></div>
+                  <div class="onb-step"></div>
+                  <div class="onb-step"></div>
+                </div>
+                <div class="onb-step-label">▸ STEP 04 / 08 — SENDING CADENCE</div>
+                <h2 class="onb-h">How aggressively should we follow up?</h2>
+                <p class="onb-sub">
+                  Pick a baseline. You can override per-trigger later from
+                  Settings → Cadence. We'll respect quiet hours (22:00–08:00 in
+                  the recipient's timezone) regardless of preset.
+                </p>
+
+                <div class="freq-grid">
+                  <div class="freq-card">
+                    <div class="freq-name">Conservative</div>
+                    <div class="freq-stat">≈ 2 / WK · DEADLINE 8H</div>
+                    <div class="freq-desc">
+                      One follow-up per high-intent event, eight-hour review
+                      window. Best for design-led brands and low-volume B2B.
+                    </div>
+                  </div>
+                  <div class="freq-card selected">
+                    <div class="freq-name">Balanced</div>
+                    <div class="freq-stat">≈ 4 / WK · DEADLINE 3H</div>
+                    <div class="freq-desc">
+                      Recommended. Three-hour review window, two follow-ups per
+                      thread, full eight-trigger evaluation. Suits most SaaS.
+                    </div>
+                  </div>
+                  <div class="freq-card">
+                    <div class="freq-name">Aggressive</div>
+                    <div class="freq-stat">≈ 8 / WK · DEADLINE 1H</div>
+                    <div class="freq-desc">
+                      One-hour review, three follow-ups per thread, all triggers
+                      enabled. For high-velocity PLG funnels with short cycles.
+                    </div>
+                  </div>
+                </div>
+
+                <div class="onb-actions">
+                  <button class="btn ghost">← Back</button>
+                  <div style="display: flex; gap: var(--s-2)">
+                    <button class="btn">Skip step</button>
+                    <button class="btn primary">Save &amp; continue →</button>
+                  </div>
+                </div>
+              </div>
+
+              <!-- EMPTY STATE -->
+              <div class="empty">
+                <div class="empty-tag">⌗ FIG-E · EMPTY-STATE / REPLIES</div>
+                <svg
+                  class="empty-icon"
+                  viewBox="0 0 72 72"
+                  fill="none"
+                  stroke="var(--ink-line)"
+                >
+                  <rect
+                    x="8"
+                    y="20"
+                    width="56"
+                    height="36"
+                    stroke-width="1"
+                    fill="var(--paper-warm)"
+                  />
+                  <line x1="8" y1="20" x2="36" y2="42" stroke-width="1" />
+                  <line x1="64" y1="20" x2="36" y2="42" stroke-width="1" />
+                  <line
+                    x1="8"
+                    y1="56"
+                    x2="36"
+                    y2="42"
+                    stroke-width="0.5"
+                    stroke-dasharray="2 2"
+                  />
+                  <line
+                    x1="64"
+                    y1="56"
+                    x2="36"
+                    y2="42"
+                    stroke-width="0.5"
+                    stroke-dasharray="2 2"
+                  />
+                  <circle
+                    cx="36"
+                    cy="42"
+                    r="3"
+                    fill="var(--rust)"
+                    class="pulse-dot"
+                  />
+                </svg>
+                <h3>No replies in the last 7 days.</h3>
+                <p>
+                  When a recipient hits reply, the message lands at
+                  <b>ria@acme.io</b> and a tone-classified copy appears here.
+                  Quiet sky for now.
+                </p>
+                <div
+                  style="font-family: var(--t-mono); font-size: 10px; letter-spacing: 0.18em; color: var(--ink-soft); border-top: var(--hair) dashed var(--ink-faint); padding-top: var(--s-3); margin-top: var(--s-3)"
+                >
+                  WATCHING · POSTMARK INBOUND · MX OK
+                </div>
+              </div>
+            </div>
+
+            <!-- FOOTER -->
+            <div class="footer">
+              <div>DRAWN · K. TSOY · KAONSTUDIO</div>
+              <div>SCALE 1:1 · A1 SHEET · 1 OF 4</div>
+              <div>© 2026 — ARM-019 · CONFIDENTIAL DRAFT</div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <div class="corner-badge">19 — Architectural Blueprint</div>
+  </body>
+</html>

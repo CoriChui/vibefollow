@@ -1,0 +1,953 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Add DNS Records — AI Revenue Manager</title>
+
+  <!-- Fonts -->
+  <link rel="preconnect" href="https://api.fontshare.com" />
+  <link href="https://api.fontshare.com/v2/css?f[]=editorial-new@400,500&display=swap" rel="stylesheet" />
+  <link href="https://api.fontshare.com/v2/css?f[]=switzer@400,500,600&display=swap" rel="stylesheet" />
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet" />
+
+  <style>
+    /* ─── Reset ─────────────────────────────────────────────── */
+    *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+    html { scroll-behavior: smooth; }
+
+    /* ─── Design Tokens ──────────────────────────────────────── */
+    :root {
+      --cream:        #F4EFE6;
+      --cream-light:  #F8F5EF;
+      --cream-mid:    #EDE7DC;
+      --warm-rule:    #D8D0C4;
+      --charcoal:     #2A2520;
+      --charcoal-mid: #4A4540;
+      --charcoal-muted: #7A7268;
+      --mono-data:    #6B6258;
+      --oxblood:      #5A1B23;
+      --oxblood-faint: rgba(90,27,35,0.06);
+
+      --font-display: 'Editorial New', Georgia, serif;
+      --font-body:    'Switzer', 'Helvetica Neue', sans-serif;
+      --font-mono:    'JetBrains Mono', 'Courier New', monospace;
+
+      --step-rail-w: 200px;
+      --content-max: 860px;
+      --gutter:      64px;
+    }
+
+    /* ─── Base ───────────────────────────────────────────────── */
+    body {
+      font-family: var(--font-body);
+      font-size: 13px;
+      line-height: 1.6;
+      color: var(--charcoal);
+      background-color: var(--cream);
+      background-image:
+        radial-gradient(ellipse 140% 90% at 15% 0%,   #F9F6F0 0%, transparent 60%),
+        radial-gradient(ellipse 100% 80% at 90% 100%,  #E8E0D2 0%, transparent 65%),
+        radial-gradient(ellipse 70% 60%  at 55% 45%,   #F2EDE3 0%, transparent 50%);
+      min-height: 100vh;
+      overflow-x: hidden;
+    }
+
+    /* ─── Animations ─────────────────────────────────────────── */
+    @keyframes headingReveal {
+      0%   { clip-path: inset(100% 0 0 0); opacity: 0; transform: translateY(12px); }
+      100% { clip-path: inset(0% 0 0 0);   opacity: 1; transform: translateY(0); }
+    }
+    @keyframes headingReveal2 {
+      0%   { clip-path: inset(100% 0 0 0); opacity: 0; transform: translateY(16px); }
+      100% { clip-path: inset(0% 0 0 0);   opacity: 1; transform: translateY(0); }
+    }
+    @keyframes fadeSlideUp {
+      0%   { opacity: 0; transform: translateY(10px); }
+      100% { opacity: 1; transform: translateY(0); }
+    }
+    @keyframes fadeIn {
+      0%   { opacity: 0; }
+      100% { opacity: 1; }
+    }
+    @keyframes ruleGrow {
+      0%   { transform: scaleX(0); transform-origin: left; }
+      100% { transform: scaleX(1); transform-origin: left; }
+    }
+    @keyframes oxbloodPulse {
+      0%, 100% { opacity: 0.7; }
+      50%       { opacity: 1; }
+    }
+
+    /* ─── Page Shell ─────────────────────────────────────────── */
+    .page {
+      display: flex;
+      min-height: 100vh;
+    }
+
+    /* ─── Step Rail (Left) ───────────────────────────────────── */
+    .step-rail {
+      width: var(--step-rail-w);
+      flex-shrink: 0;
+      padding: 56px 0 56px 32px;
+      position: relative;
+      animation: fadeIn 600ms ease both;
+      animation-delay: 1600ms;
+    }
+
+    /* The oxblood vertical rule */
+    .step-rail::after {
+      content: '';
+      position: absolute;
+      top: 0;
+      right: 0;
+      width: 1px;
+      height: 100%;
+      background: linear-gradient(
+        to bottom,
+        transparent 0%,
+        var(--oxblood) 8%,
+        var(--oxblood) 92%,
+        transparent 100%
+      );
+      animation: fadeIn 800ms ease both;
+      animation-delay: 400ms;
+    }
+
+    .step-rail-label {
+      font-family: var(--font-body);
+      font-size: 9px;
+      font-weight: 600;
+      letter-spacing: 0.18em;
+      text-transform: uppercase;
+      color: var(--charcoal-muted);
+      margin-bottom: 28px;
+    }
+
+    .step-list {
+      list-style: none;
+      display: flex;
+      flex-direction: column;
+      gap: 0;
+    }
+
+    .step-item {
+      display: flex;
+      align-items: baseline;
+      gap: 8px;
+      padding: 7px 0;
+      border-bottom: 1px solid transparent;
+      position: relative;
+      cursor: default;
+    }
+    .step-item:first-child {
+      border-top: 1px solid var(--warm-rule);
+    }
+    .step-item {
+      border-bottom: 1px solid var(--warm-rule);
+    }
+
+    .step-num {
+      font-family: var(--font-display);
+      font-size: 10px;
+      color: var(--charcoal-muted);
+      min-width: 14px;
+      flex-shrink: 0;
+      line-height: 1;
+      position: relative;
+      top: -1px;
+    }
+
+    .step-name {
+      font-family: var(--font-body);
+      font-size: 11px;
+      font-weight: 400;
+      color: var(--charcoal-muted);
+      letter-spacing: 0.01em;
+      line-height: 1.3;
+    }
+
+    .step-item.active .step-num {
+      color: var(--oxblood);
+      font-weight: 500;
+    }
+    .step-item.active .step-name {
+      color: var(--charcoal);
+      font-weight: 600;
+      font-size: 11px;
+    }
+    .step-item.active::before {
+      content: '';
+      position: absolute;
+      left: -16px;
+      top: 50%;
+      transform: translateY(-50%);
+      width: 4px;
+      height: 4px;
+      border-radius: 50%;
+      background: var(--oxblood);
+      animation: oxbloodPulse 2s ease-in-out infinite;
+    }
+
+    .step-item.completed .step-num,
+    .step-item.completed .step-name {
+      color: var(--charcoal-muted);
+      opacity: 0.55;
+    }
+
+    /* ─── Main Content ───────────────────────────────────────── */
+    .content {
+      flex: 1;
+      padding: 56px var(--gutter) 80px calc(var(--gutter) + 24px);
+      max-width: calc(var(--content-max) + var(--gutter) + 24px);
+      position: relative;
+    }
+
+    /* ─── Top bar ────────────────────────────────────────────── */
+    .top-bar {
+      display: flex;
+      justify-content: flex-end;
+      align-items: flex-start;
+      margin-bottom: 0;
+      padding-bottom: 48px;
+      animation: fadeIn 500ms ease both;
+      animation-delay: 1800ms;
+    }
+
+    .cta-area {
+      text-align: right;
+    }
+
+    .cta-link {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      font-family: var(--font-body);
+      font-size: 13px;
+      font-weight: 500;
+      color: var(--charcoal);
+      text-decoration: none;
+      letter-spacing: 0.01em;
+      border: none;
+      background: none;
+      cursor: pointer;
+      padding: 0;
+      position: relative;
+      transition: color 300ms ease;
+    }
+    .cta-link::after {
+      content: '';
+      position: absolute;
+      bottom: -2px;
+      left: 0;
+      width: 0;
+      height: 1px;
+      background: var(--charcoal);
+      transition: width 350ms ease;
+    }
+    .cta-link:hover::after { width: 100%; }
+    .cta-link:hover { color: var(--oxblood); }
+    .cta-link:hover .cta-arrow { transform: translateX(3px); }
+
+    .cta-arrow {
+      display: inline-block;
+      transition: transform 300ms ease;
+      font-size: 15px;
+      line-height: 1;
+    }
+
+    .cta-caption {
+      display: block;
+      font-family: var(--font-body);
+      font-size: 11px;
+      color: var(--charcoal-muted);
+      margin-top: 5px;
+      letter-spacing: 0.02em;
+    }
+
+    /* ─── Heading Block ──────────────────────────────────────── */
+    .heading-block {
+      margin-bottom: 16px;
+      overflow: hidden;
+    }
+
+    .heading-line-1 {
+      display: block;
+      font-family: var(--font-display);
+      font-size: clamp(72px, 9vw, 118px);
+      font-weight: 400;
+      line-height: 0.95;
+      letter-spacing: -0.03em;
+      color: var(--charcoal);
+      animation: headingReveal 900ms cubic-bezier(0.16, 1, 0.3, 1) both;
+      animation-delay: 100ms;
+    }
+
+    .heading-line-2 {
+      display: block;
+      font-family: var(--font-display);
+      font-size: clamp(72px, 9vw, 118px);
+      font-style: italic;
+      font-weight: 400;
+      line-height: 0.95;
+      letter-spacing: -0.04em;
+      color: var(--charcoal);
+      /* One character off-axis: subtle skew on the "D" via a span */
+      animation: headingReveal2 900ms cubic-bezier(0.16, 1, 0.3, 1) both;
+      animation-delay: 220ms;
+    }
+
+    /* The artful off-axis character */
+    .heading-line-2 .off-axis {
+      display: inline-block;
+      transform: rotate(-1.8deg) translateY(2px);
+      transform-origin: bottom left;
+      margin-right: -0.01em;
+    }
+
+    .heading-numeral {
+      color: var(--oxblood);
+    }
+
+    .subtitle {
+      font-family: var(--font-body);
+      font-size: 13px;
+      font-weight: 400;
+      color: var(--charcoal-muted);
+      letter-spacing: 0.01em;
+      padding-top: 20px;
+      animation: fadeSlideUp 700ms ease both;
+      animation-delay: 560ms;
+    }
+
+    /* ─── Horizontal Oxblood Rule ────────────────────────────── */
+    .oxblood-rule {
+      height: 1px;
+      background: var(--oxblood);
+      margin: 36px 0;
+      animation: ruleGrow 600ms cubic-bezier(0.16, 1, 0.3, 1) both;
+      animation-delay: 640ms;
+    }
+
+    /* ─── Warning Banner ──────────────────────────────────────── */
+    .warning-banner {
+      padding: 20px 0;
+      border-top: 1px solid var(--warm-rule);
+      border-bottom: 1px solid var(--warm-rule);
+      margin-bottom: 52px;
+      animation: fadeSlideUp 600ms ease both;
+      animation-delay: 780ms;
+    }
+
+    .warning-text {
+      font-family: var(--font-display);
+      font-style: italic;
+      font-size: 18px;
+      font-weight: 400;
+      color: var(--charcoal-mid);
+      letter-spacing: -0.01em;
+      line-height: 1.4;
+    }
+
+    .warning-icon {
+      font-style: normal;
+      color: var(--oxblood);
+      margin-right: 8px;
+    }
+
+    /* ─── Records Section ─────────────────────────────────────── */
+    .records-section {
+      animation: fadeSlideUp 600ms ease both;
+      animation-delay: 920ms;
+    }
+
+    .records-section-label {
+      font-family: var(--font-body);
+      font-size: 9px;
+      font-weight: 600;
+      letter-spacing: 0.2em;
+      text-transform: uppercase;
+      color: var(--charcoal-muted);
+      margin-bottom: 0;
+    }
+
+    /* ─── Record Card ─────────────────────────────────────────── */
+    .record-card {
+      border-top: 1px solid var(--warm-rule);
+      padding: 32px 0;
+    }
+    .record-card:last-of-type {
+      border-bottom: 1px solid var(--warm-rule);
+    }
+
+    .record-type-label {
+      font-family: var(--font-body);
+      font-size: 9px;
+      font-weight: 600;
+      letter-spacing: 0.22em;
+      text-transform: uppercase;
+      color: var(--oxblood);
+      margin-bottom: 20px;
+    }
+
+    .record-fields {
+      display: flex;
+      flex-direction: column;
+      gap: 16px;
+    }
+
+    .record-field {
+      display: grid;
+      grid-template-columns: 80px 1fr;
+      gap: 16px;
+      align-items: start;
+    }
+
+    .field-label {
+      font-family: var(--font-body);
+      font-size: 11px;
+      font-weight: 500;
+      color: var(--charcoal-muted);
+      letter-spacing: 0.06em;
+      text-transform: uppercase;
+      padding-top: 2px;
+    }
+
+    .field-value-row {
+      display: flex;
+      align-items: flex-start;
+      gap: 12px;
+      min-width: 0;
+    }
+
+    .field-value {
+      font-family: var(--font-mono);
+      font-size: 12px;
+      font-weight: 400;
+      color: var(--mono-data);
+      line-height: 1.55;
+      letter-spacing: -0.01em;
+      flex: 1;
+      min-width: 0;
+      word-break: break-all;
+    }
+
+    /* Truncated value */
+    .field-value.truncated {
+      display: -webkit-box;
+      -webkit-line-clamp: 1;
+      -webkit-box-orient: vertical;
+      overflow: hidden;
+      white-space: nowrap;
+      text-overflow: ellipsis;
+    }
+    .field-value.expanded {
+      display: block;
+      white-space: pre-wrap;
+      word-break: break-all;
+      -webkit-line-clamp: unset;
+      overflow: visible;
+    }
+
+    .field-actions {
+      display: flex;
+      align-items: center;
+      gap: 12px;
+      flex-shrink: 0;
+      padding-top: 1px;
+    }
+
+    .action-btn {
+      font-family: var(--font-body);
+      font-size: 11px;
+      font-weight: 500;
+      color: var(--charcoal-muted);
+      background: none;
+      border: none;
+      cursor: pointer;
+      padding: 0;
+      letter-spacing: 0.04em;
+      position: relative;
+      transition: color 250ms ease;
+      white-space: nowrap;
+    }
+    .action-btn::after {
+      content: '';
+      position: absolute;
+      bottom: -1px;
+      left: 0;
+      width: 0;
+      height: 1px;
+      background: var(--charcoal);
+      transition: width 300ms ease;
+    }
+    .action-btn:hover { color: var(--charcoal); }
+    .action-btn:hover::after { width: 100%; }
+
+    .action-btn.copied {
+      color: var(--oxblood);
+    }
+
+    /* ─── Disclosure ──────────────────────────────────────────── */
+    .disclosure {
+      margin-top: 24px;
+      animation: fadeSlideUp 600ms ease both;
+      animation-delay: 1060ms;
+    }
+
+    .disclosure-trigger {
+      display: inline-flex;
+      align-items: center;
+      gap: 8px;
+      font-family: var(--font-body);
+      font-size: 12px;
+      font-weight: 400;
+      color: var(--charcoal-muted);
+      background: none;
+      border: none;
+      cursor: pointer;
+      padding: 0;
+      letter-spacing: 0.01em;
+      transition: color 250ms ease;
+    }
+    .disclosure-trigger:hover { color: var(--charcoal); }
+
+    .disclosure-arrow {
+      display: inline-block;
+      font-size: 9px;
+      transition: transform 300ms ease;
+      line-height: 1;
+    }
+    .disclosure-trigger[aria-expanded="true"] .disclosure-arrow {
+      transform: rotate(90deg);
+    }
+
+    .disclosure-body {
+      overflow: hidden;
+      max-height: 0;
+      transition: max-height 400ms cubic-bezier(0.16, 1, 0.3, 1),
+                  opacity 300ms ease,
+                  padding 300ms ease;
+      opacity: 0;
+      padding-left: 20px;
+    }
+    .disclosure-body.open {
+      max-height: 400px;
+      opacity: 1;
+      padding-top: 16px;
+      padding-bottom: 4px;
+    }
+
+    .dmarc-record {
+      border-top: 1px solid var(--warm-rule);
+      padding: 24px 0;
+    }
+
+    /* ─── Footer ──────────────────────────────────────────────── */
+    .footer {
+      margin-top: 64px;
+      display: flex;
+      justify-content: flex-end;
+      flex-direction: column;
+      align-items: flex-end;
+      gap: 8px;
+      animation: fadeSlideUp 500ms ease both;
+      animation-delay: 1200ms;
+    }
+
+    .footer-rule {
+      width: 100%;
+      height: 1px;
+      background: var(--warm-rule);
+      margin-bottom: 24px;
+    }
+
+    .footer-link {
+      font-family: var(--font-body);
+      font-size: 13px;
+      font-weight: 400;
+      color: var(--charcoal-mid);
+      text-decoration: none;
+      letter-spacing: 0.01em;
+      position: relative;
+      transition: color 250ms ease;
+    }
+    .footer-link::after {
+      content: '';
+      position: absolute;
+      bottom: -1px;
+      left: 0;
+      width: 0;
+      height: 1px;
+      background: var(--charcoal-mid);
+      transition: width 300ms ease;
+    }
+    .footer-link:hover { color: var(--charcoal); }
+    .footer-link:hover::after { width: 100%; }
+
+    .footer-caption {
+      font-family: var(--font-body);
+      font-size: 11px;
+      color: var(--charcoal-muted);
+      letter-spacing: 0.02em;
+      opacity: 0.7;
+    }
+
+    /* ─── Atmospheric Corner Mark ─────────────────────────────── */
+    .corner-mark {
+      position: fixed;
+      bottom: 40px;
+      left: 32px;
+      font-family: var(--font-display);
+      font-size: 9px;
+      letter-spacing: 0.16em;
+      text-transform: uppercase;
+      color: var(--charcoal-muted);
+      opacity: 0.35;
+      writing-mode: vertical-rl;
+      text-orientation: mixed;
+      transform: rotate(180deg);
+      animation: fadeIn 800ms ease both;
+      animation-delay: 2000ms;
+      pointer-events: none;
+      user-select: none;
+    }
+
+    /* ─── Responsive ──────────────────────────────────────────── */
+    @media (max-width: 900px) {
+      :root {
+        --step-rail-w: 160px;
+        --gutter: 40px;
+      }
+    }
+
+    @media (max-width: 720px) {
+      .page { flex-direction: column; }
+      .step-rail {
+        width: 100%;
+        padding: 24px 24px 0;
+        overflow-x: auto;
+      }
+      .step-rail::after { display: none; }
+      .step-list {
+        flex-direction: row;
+        gap: 0;
+        overflow-x: auto;
+        padding-bottom: 16px;
+      }
+      .step-item {
+        flex-direction: column;
+        gap: 2px;
+        padding: 0 10px;
+        border: none;
+        border-right: 1px solid var(--warm-rule);
+        min-width: 56px;
+      }
+      .step-item.active::before { display: none; }
+      .content {
+        padding: 32px 24px 60px;
+      }
+      .heading-line-1,
+      .heading-line-2 {
+        font-size: clamp(52px, 13vw, 90px);
+      }
+      .record-field {
+        grid-template-columns: 64px 1fr;
+        gap: 12px;
+      }
+    }
+  </style>
+</head>
+
+<body>
+  <div class="page">
+
+    <!-- ── Step Rail ──────────────────────────────────────── -->
+    <nav class="step-rail" aria-label="Setup wizard steps">
+      <p class="step-rail-label">Setup</p>
+      <ol class="step-list">
+        <li class="step-item completed">
+          <span class="step-num">1</span>
+          <span class="step-name">Project</span>
+        </li>
+        <li class="step-item completed">
+          <span class="step-num">2</span>
+          <span class="step-name">Site</span>
+        </li>
+        <li class="step-item completed">
+          <span class="step-num">3</span>
+          <span class="step-name">Knowledge</span>
+        </li>
+        <li class="step-item completed">
+          <span class="step-num">4</span>
+          <span class="step-name">Key Actions</span>
+        </li>
+        <li class="step-item completed">
+          <span class="step-num">5</span>
+          <span class="step-name">Frequency</span>
+        </li>
+        <li class="step-item active" aria-current="step">
+          <span class="step-num">6</span>
+          <span class="step-name">Email domain</span>
+        </li>
+        <li class="step-item">
+          <span class="step-num">7</span>
+          <span class="step-name">API Key</span>
+        </li>
+        <li class="step-item">
+          <span class="step-num">8</span>
+          <span class="step-name">Test Email</span>
+        </li>
+      </ol>
+    </nav>
+
+    <!-- ── Main Content ────────────────────────────────────── -->
+    <main class="content" role="main" aria-labelledby="page-heading">
+
+      <!-- Top bar: CTA -->
+      <div class="top-bar">
+        <div class="cta-area">
+          <button class="cta-link" aria-label="Send a test email before configuring DNS">
+            <span>✉ Send a test email</span>
+            <span class="cta-arrow" aria-hidden="true">→</span>
+          </button>
+          <span class="cta-caption">See it work before touching DNS</span>
+        </div>
+      </div>
+
+      <!-- Heading -->
+      <header class="heading-block">
+        <h1 id="page-heading">
+          <span class="heading-line-1">Add <span class="heading-numeral">2</span></span>
+          <span class="heading-line-2"><span class="off-axis">D</span>NS records</span>
+        </h1>
+        <p class="subtitle">
+          For vibereception.com. We'll check automatically every 30 seconds.
+        </p>
+      </header>
+
+      <!-- Oxblood accent rule -->
+      <div class="oxblood-rule" role="separator" aria-hidden="true"></div>
+
+      <!-- Warning Banner -->
+      <div class="warning-banner" role="alert" aria-live="polite">
+        <p class="warning-text">
+          <span class="warning-icon" aria-hidden="true">⚠</span>Verification taking longer than expected —&nbsp;re-check the records below.
+        </p>
+      </div>
+
+      <!-- Records Section -->
+      <section class="records-section" aria-label="DNS records to add">
+        <p class="records-section-label">DNS Records</p>
+
+        <!-- Record 1: DKIM -->
+        <div class="record-card" aria-labelledby="dkim-label">
+          <p class="record-type-label" id="dkim-label">DKIM (TXT)</p>
+
+          <div class="record-fields">
+            <!-- Host -->
+            <div class="record-field">
+              <span class="field-label">Host</span>
+              <div class="field-value-row">
+                <span class="field-value" id="dkim-host">20260430121253pm._domainkey.vibereception.com</span>
+                <div class="field-actions">
+                  <button
+                    class="action-btn"
+                    aria-label="Copy DKIM host value"
+                    onclick="copyField('dkim-host', this)"
+                  >Copy</button>
+                </div>
+              </div>
+            </div>
+
+            <!-- Value -->
+            <div class="record-field">
+              <span class="field-label">Value</span>
+              <div class="field-value-row">
+                <span
+                  class="field-value truncated"
+                  id="dkim-value"
+                  aria-label="DKIM TXT record value, truncated"
+                >k=rsa; p=MIGfMA0GCSqGSIb3DQEBAQUAA4GNADCBiQKBgQCxlNSu0vuvsX+bJdtk4FSMaH+uFCMXBTZv0xL435i/rwOy88lbQwPDbjo7lQPNJLNJ3ALAMKV4HMN1A4GNADCBiQKBgQCxlNSu0vuvsX+bJdtk4FSMaH+uFCMXBTZv0xL435i/rwOy88lbQ==</span>
+                <div class="field-actions">
+                  <button
+                    class="action-btn"
+                    aria-label="Show or hide full DKIM value"
+                    aria-expanded="false"
+                    onclick="toggleExpand('dkim-value', this)"
+                  >Show full</button>
+                  <button
+                    class="action-btn"
+                    aria-label="Copy full DKIM value"
+                    onclick="copyField('dkim-value', this)"
+                  >Copy</button>
+                </div>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <!-- Record 2: Return-Path -->
+        <div class="record-card" aria-labelledby="cname-label">
+          <p class="record-type-label" id="cname-label">Return-Path (CNAME)</p>
+
+          <div class="record-fields">
+            <!-- Host -->
+            <div class="record-field">
+              <span class="field-label">Host</span>
+              <div class="field-value-row">
+                <span class="field-value" id="cname-host">pm-bounces.vibereception.com</span>
+                <div class="field-actions">
+                  <button
+                    class="action-btn"
+                    aria-label="Copy Return-Path host value"
+                    onclick="copyField('cname-host', this)"
+                  >Copy</button>
+                </div>
+              </div>
+            </div>
+
+            <!-- Target -->
+            <div class="record-field">
+              <span class="field-label">Target</span>
+              <div class="field-value-row">
+                <span class="field-value" id="cname-target">pm.mtasv.net</span>
+                <div class="field-actions">
+                  <button
+                    class="action-btn"
+                    aria-label="Copy Return-Path target value"
+                    onclick="copyField('cname-target', this)"
+                  >Copy</button>
+                </div>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <!-- Disclosure: DMARC -->
+        <div class="disclosure">
+          <button
+            class="disclosure-trigger"
+            aria-expanded="false"
+            aria-controls="dmarc-body"
+            onclick="toggleDisclosure(this)"
+          >
+            <span class="disclosure-arrow" aria-hidden="true">▸</span>
+            <span>Optional: DMARC record (improves deliverability)</span>
+          </button>
+
+          <div class="disclosure-body" id="dmarc-body" aria-hidden="true">
+            <div class="dmarc-record" aria-label="DMARC DNS record">
+              <p class="record-type-label">DMARC (TXT)</p>
+              <div class="record-fields">
+                <div class="record-field">
+                  <span class="field-label">Host</span>
+                  <div class="field-value-row">
+                    <span class="field-value" id="dmarc-host">_dmarc.vibereception.com</span>
+                    <div class="field-actions">
+                      <button class="action-btn" aria-label="Copy DMARC host" onclick="copyField('dmarc-host', this)">Copy</button>
+                    </div>
+                  </div>
+                </div>
+                <div class="record-field">
+                  <span class="field-label">Value</span>
+                  <div class="field-value-row">
+                    <span class="field-value" id="dmarc-value">v=DMARC1; p=none; rua=mailto:dmarc@vibereception.com</span>
+                    <div class="field-actions">
+                      <button class="action-btn" aria-label="Copy DMARC value" onclick="copyField('dmarc-value', this)">Copy</button>
+                    </div>
+                  </div>
+                </div>
+              </div>
+            </div>
+          </div>
+        </div>
+
+      </section>
+
+      <!-- Footer -->
+      <footer class="footer" aria-label="Page footer">
+        <div class="footer-rule" role="separator" aria-hidden="true"></div>
+        <a href="#" class="footer-link" aria-label="Finish DNS setup later, email won't auto-send until verified">
+          Finish DNS setup later
+        </a>
+        <p class="footer-caption">Email won't auto-send until verified.</p>
+      </footer>
+
+    </main>
+
+  </div>
+
+  <!-- Atmospheric corner mark -->
+  <p class="corner-mark" aria-hidden="true">AI Revenue Manager — Step 6 of 8</p>
+
+  <script>
+    /* ── Copy to clipboard ──────────────────────────────────── */
+    function copyField(fieldId, btn) {
+      const el = document.getElementById(fieldId);
+      if (!el) return;
+
+      const text = el.textContent.trim();
+      navigator.clipboard.writeText(text).then(() => {
+        const orig = btn.textContent;
+        btn.textContent = 'Copied';
+        btn.classList.add('copied');
+        btn.setAttribute('aria-label', btn.getAttribute('aria-label').replace('Copy', 'Copied'));
+        setTimeout(() => {
+          btn.textContent = orig;
+          btn.classList.remove('copied');
+        }, 1800);
+      }).catch(() => {
+        // Fallback
+        const range = document.createRange();
+        range.selectNodeContents(el);
+        const sel = window.getSelection();
+        sel.removeAllRanges();
+        sel.addRange(range);
+        document.execCommand('copy');
+        sel.removeAllRanges();
+      });
+    }
+
+    /* ── Toggle expand for long values ─────────────────────── */
+    function toggleExpand(fieldId, btn) {
+      const el = document.getElementById(fieldId);
+      if (!el) return;
+
+      const isExpanded = btn.getAttribute('aria-expanded') === 'true';
+      if (isExpanded) {
+        el.classList.remove('expanded');
+        el.classList.add('truncated');
+        btn.textContent = 'Show full';
+        btn.setAttribute('aria-expanded', 'false');
+        el.setAttribute('aria-label', 'DKIM TXT record value, truncated');
+      } else {
+        el.classList.remove('truncated');
+        el.classList.add('expanded');
+        btn.textContent = 'Collapse';
+        btn.setAttribute('aria-expanded', 'true');
+        el.setAttribute('aria-label', 'DKIM TXT record value, full');
+      }
+    }
+
+    /* ── Toggle disclosure ──────────────────────────────────── */
+    function toggleDisclosure(trigger) {
+      const bodyId = trigger.getAttribute('aria-controls');
+      const body = document.getElementById(bodyId);
+      if (!body) return;
+
+      const isOpen = trigger.getAttribute('aria-expanded') === 'true';
+      trigger.setAttribute('aria-expanded', String(!isOpen));
+      body.setAttribute('aria-hidden', String(isOpen));
+
+      if (!isOpen) {
+        body.classList.add('open');
+      } else {
+        body.classList.remove('open');
+      }
+    }
+  </script>
+</body>
+</html>

@@ -1,0 +1,1051 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Add DNS Records — AI Revenue Manager</title>
+
+  <!-- Fonts: Recoleta (display) + Switzer (body) via Fontshare -->
+  <link rel="preconnect" href="https://api.fontshare.com" />
+  <link href="https://api.fontshare.com/v2/css?f[]=recoleta@400,500,600&f[]=switzer@400,500,600&display=swap" rel="stylesheet" />
+  <!-- JetBrains Mono for code fields -->
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet" />
+
+  <style>
+    /* ─── Reset ─────────────────────────────────────────────────── */
+    *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+    html { scroll-behavior: smooth; }
+
+    /* ─── Design Tokens ──────────────────────────────────────────── */
+    :root {
+      /* Palette — pale lavender base, one strawberry accent */
+      --bg-base:        #F0EBFF;
+      --bg-mid:         #E8E1F8;
+      --bg-deep:        #DDD4F5;
+      --glass-white:    rgba(255, 255, 255, 0.62);
+      --glass-border:   rgba(255, 255, 255, 0.85);
+      --glass-shadow-1: rgba(160, 140, 220, 0.07);
+      --glass-shadow-2: rgba(150, 130, 210, 0.10);
+      --glass-shadow-3: rgba(140, 120, 200, 0.07);
+      --inner-glow:     rgba(255, 255, 255, 0.90);
+
+      --ink:            #1E1740;
+      --ink-mid:        #4A4070;
+      --ink-muted:      #8077A8;
+      --ink-faint:      #B0A8CC;
+
+      --accent:         #FF4D6D;       /* strawberry */
+      --accent-soft:    rgba(255, 77, 109, 0.10);
+      --accent-mid:     rgba(255, 77, 109, 0.22);
+
+      --ok-green:       #34C97A;
+      --ok-green-soft:  rgba(52, 201, 122, 0.12);
+
+      --warn-peach:     #FFF0E8;
+      --warn-border:    rgba(255, 160, 100, 0.35);
+      --warn-ink:       #7A4020;
+
+      --pill-active-a:  #7B5CF5;
+      --pill-active-b:  #C77DFF;
+      --pill-done:      rgba(123, 92, 245, 0.18);
+      --pill-todo:      rgba(255,255,255,0.55);
+
+      --font-display:   'Recoleta', Georgia, serif;
+      --font-body:      'Switzer', 'Helvetica Neue', sans-serif;
+      --font-mono:      'JetBrains Mono', 'Courier New', monospace;
+
+      --r-card:         20px;
+      --r-btn:          14px;
+      --r-pill:         100px;
+      --r-inner:        12px;
+
+      --bounce:         cubic-bezier(0.34, 1.56, 0.64, 1);
+      --ease-out:       cubic-bezier(0.22, 1, 0.36, 1);
+    }
+
+    /* ─── Base ───────────────────────────────────────────────────── */
+    body {
+      font-family: var(--font-body);
+      font-size: 14px;
+      line-height: 1.6;
+      color: var(--ink);
+      background-color: var(--bg-base);
+      min-height: 100vh;
+      overflow-x: hidden;
+      -webkit-font-smoothing: antialiased;
+    }
+
+    /* ─── Atmospheric Background ─────────────────────────────────── */
+    .bg-mesh {
+      position: fixed;
+      inset: 0;
+      pointer-events: none;
+      z-index: 0;
+      background:
+        radial-gradient(ellipse 80% 70% at 10% 5%,   #E4DBFF 0%, transparent 55%),
+        radial-gradient(ellipse 65% 55% at 92% 8%,   #FFE0EC 0%, transparent 50%),
+        radial-gradient(ellipse 55% 60% at 50% 90%,  #D8EDFF 0%, transparent 55%),
+        radial-gradient(ellipse 40% 40% at 78% 55%,  #F0E0FF 0%, transparent 50%),
+        #F0EBFF;
+    }
+
+    /* Floating blobs */
+    .blob {
+      position: fixed;
+      border-radius: 50%;
+      filter: blur(80px);
+      pointer-events: none;
+      z-index: 0;
+      animation: blobFloat var(--dur, 10s) ease-in-out infinite alternate;
+    }
+    .blob-1 {
+      width: 480px; height: 480px;
+      background: rgba(200, 160, 255, 0.18);
+      top: -120px; left: -80px;
+      --dur: 11s;
+    }
+    .blob-2 {
+      width: 360px; height: 360px;
+      background: rgba(255, 160, 180, 0.14);
+      top: 60px; right: -60px;
+      --dur: 13s;
+    }
+    .blob-3 {
+      width: 300px; height: 300px;
+      background: rgba(160, 200, 255, 0.16);
+      bottom: 80px; left: 30%;
+      --dur: 9s;
+    }
+
+    @keyframes blobFloat {
+      0%   { transform: translate(0, 0) scale(1); }
+      100% { transform: translate(20px, 30px) scale(1.06); }
+    }
+
+    /* ─── Page Shell ─────────────────────────────────────────────── */
+    .page {
+      position: relative;
+      z-index: 1;
+      min-height: 100vh;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      padding: 36px 24px 72px;
+    }
+
+    /* ─── Step Breadcrumb ────────────────────────────────────────── */
+    .wizard-nav {
+      width: 100%;
+      max-width: 900px;
+      margin-bottom: 48px;
+    }
+
+    .steps-track {
+      display: flex;
+      align-items: center;
+      gap: 0;
+      position: relative;
+    }
+
+    .step-item {
+      display: flex;
+      align-items: center;
+      flex: 1;
+      animation: fadeSlideUp 0.5s var(--ease-out) both;
+      animation-delay: calc(var(--i, 0) * 55ms);
+    }
+
+    .step-pill {
+      display: inline-flex;
+      align-items: center;
+      gap: 5px;
+      padding: 5px 11px 5px 8px;
+      border-radius: var(--r-pill);
+      font-family: var(--font-body);
+      font-size: 11.5px;
+      font-weight: 500;
+      white-space: nowrap;
+      letter-spacing: 0.01em;
+      transition: transform 0.25s var(--bounce), box-shadow 0.25s ease;
+      cursor: default;
+    }
+
+    /* done steps */
+    .step-item.done .step-pill {
+      background: var(--pill-done);
+      color: var(--pill-active-a);
+      box-shadow: 0 2px 8px rgba(123,92,245,0.10);
+    }
+    .step-item.done .step-num {
+      background: var(--pill-active-a);
+      color: #fff;
+    }
+
+    /* active step */
+    .step-item.active .step-pill {
+      background: linear-gradient(135deg, var(--pill-active-a), var(--pill-active-b));
+      color: #fff;
+      box-shadow:
+        0 2px 6px rgba(123,92,245,0.20),
+        0 8px 24px rgba(123,92,245,0.18),
+        inset 0 1px 0 rgba(255,255,255,0.25);
+      transform: scale(1.04);
+    }
+    .step-item.active .step-num {
+      background: rgba(255,255,255,0.28);
+      color: #fff;
+    }
+
+    /* future steps */
+    .step-item.todo .step-pill {
+      background: var(--pill-todo);
+      color: var(--ink-muted);
+      box-shadow: 0 1px 4px rgba(150,130,210,0.08);
+      backdrop-filter: blur(8px);
+    }
+    .step-item.todo .step-num {
+      background: rgba(160,140,210,0.15);
+      color: var(--ink-muted);
+    }
+
+    .step-num {
+      width: 18px; height: 18px;
+      border-radius: 50%;
+      display: flex; align-items: center; justify-content: center;
+      font-size: 10px;
+      font-weight: 600;
+      flex-shrink: 0;
+    }
+
+    /* connector line */
+    .step-connector {
+      flex: 1;
+      height: 2px;
+      background: linear-gradient(90deg, rgba(160,140,220,0.25), rgba(180,160,230,0.10));
+      min-width: 8px;
+      max-width: 24px;
+      border-radius: 2px;
+      margin: 0 2px;
+    }
+    .step-item.done + .step-connector,
+    .step-item.done ~ .step-item.active .step-connector {
+      background: linear-gradient(90deg, rgba(123,92,245,0.35), rgba(199,125,255,0.20));
+    }
+
+    /* ─── Content ────────────────────────────────────────────────── */
+    .content-area {
+      width: 100%;
+      max-width: 900px;
+    }
+
+    /* ─── Page header row ────────────────────────────────────────── */
+    .header-row {
+      display: flex;
+      align-items: flex-start;
+      justify-content: space-between;
+      gap: 24px;
+      margin-bottom: 24px;
+      animation: fadeSlideUp 0.55s var(--ease-out) 0.35s both;
+    }
+
+    .heading-group {}
+
+    .page-heading {
+      font-family: var(--font-display);
+      font-size: clamp(26px, 4vw, 34px);
+      font-weight: 600;
+      color: var(--ink);
+      letter-spacing: -0.02em;
+      line-height: 1.15;
+      margin-bottom: 7px;
+    }
+
+    .page-subtitle {
+      font-size: 14px;
+      color: var(--ink-muted);
+      font-weight: 400;
+      letter-spacing: 0.005em;
+    }
+
+    /* ─── CTA button ─────────────────────────────────────────────── */
+    .cta-wrap {
+      display: flex;
+      flex-direction: column;
+      align-items: flex-end;
+      gap: 5px;
+      flex-shrink: 0;
+    }
+
+    .btn-primary {
+      display: inline-flex;
+      align-items: center;
+      gap: 7px;
+      padding: 11px 20px;
+      border-radius: var(--r-btn);
+      border: none;
+      background: var(--accent);
+      color: #fff;
+      font-family: var(--font-body);
+      font-size: 13.5px;
+      font-weight: 600;
+      letter-spacing: 0.01em;
+      cursor: pointer;
+      box-shadow:
+        0 1px 2px rgba(255,77,109,0.10),
+        0 4px 14px rgba(255,77,109,0.28),
+        0 12px 32px rgba(255,77,109,0.14),
+        inset 0 1px 0 rgba(255,255,255,0.22);
+      transition:
+        transform 0.25s var(--bounce),
+        box-shadow 0.25s ease,
+        background 0.2s ease;
+      position: relative;
+      overflow: hidden;
+    }
+
+    .btn-primary::before {
+      content: '';
+      position: absolute;
+      inset: 0;
+      background: linear-gradient(135deg, rgba(255,255,255,0.15) 0%, transparent 60%);
+      border-radius: inherit;
+    }
+
+    .btn-primary:hover {
+      transform: translateY(-2px) scale(1.03);
+      box-shadow:
+        0 2px 4px rgba(255,77,109,0.12),
+        0 8px 20px rgba(255,77,109,0.34),
+        0 18px 42px rgba(255,77,109,0.18),
+        inset 0 1px 0 rgba(255,255,255,0.28);
+      background: #FF3660;
+    }
+
+    .btn-primary:active {
+      transform: translateY(0) scale(0.98);
+    }
+
+    .cta-caption {
+      font-size: 11px;
+      color: var(--ink-faint);
+      font-style: italic;
+      font-weight: 400;
+    }
+
+    /* ─── Warning banner ─────────────────────────────────────────── */
+    .banner-warn {
+      display: flex;
+      align-items: flex-start;
+      gap: 10px;
+      background: linear-gradient(135deg, #FFF3EC 0%, #FFEAE8 100%);
+      border: 1px solid var(--warn-border);
+      border-radius: var(--r-inner);
+      padding: 12px 16px;
+      margin-bottom: 24px;
+      box-shadow:
+        0 1px 2px rgba(255,140,80,0.06),
+        0 4px 14px rgba(255,140,80,0.06);
+      animation: fadeSlideUp 0.5s var(--ease-out) 0.45s both;
+    }
+
+    .banner-icon {
+      font-size: 16px;
+      line-height: 1.4;
+      flex-shrink: 0;
+    }
+
+    .banner-text {
+      font-size: 13px;
+      color: var(--warn-ink);
+      line-height: 1.5;
+      font-weight: 500;
+    }
+
+    .banner-text strong {
+      font-weight: 600;
+    }
+
+    /* ─── Cards ──────────────────────────────────────────────────── */
+    .cards-stack {
+      display: flex;
+      flex-direction: column;
+      gap: 16px;
+      margin-bottom: 16px;
+    }
+
+    .record-card {
+      background: var(--glass-white);
+      border: 1px solid var(--glass-border);
+      border-radius: var(--r-card);
+      padding: 22px 24px 20px;
+      backdrop-filter: blur(12px);
+      -webkit-backdrop-filter: blur(12px);
+      box-shadow:
+        0 1px 2px var(--glass-shadow-1),
+        0 8px 24px var(--glass-shadow-2),
+        0 24px 60px var(--glass-shadow-3),
+        inset 0 1px 0 var(--inner-glow);
+      animation: fadeSlideUp 0.55s var(--ease-out) both;
+      transition: transform 0.3s var(--bounce), box-shadow 0.3s ease;
+    }
+
+    .record-card:nth-child(1) { animation-delay: 0.50s; }
+    .record-card:nth-child(2) { animation-delay: 0.62s; }
+
+    .record-card:hover {
+      transform: translateY(-2px);
+      box-shadow:
+        0 2px 4px var(--glass-shadow-1),
+        0 12px 32px rgba(150,130,210,0.13),
+        0 32px 80px rgba(140,120,200,0.09),
+        inset 0 1px 0 var(--inner-glow);
+    }
+
+    /* Card header */
+    .card-header {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      margin-bottom: 18px;
+    }
+
+    .card-icon {
+      width: 32px; height: 32px;
+      border-radius: 10px;
+      display: flex; align-items: center; justify-content: center;
+      flex-shrink: 0;
+    }
+
+    .card-icon-dkim {
+      background: linear-gradient(135deg, rgba(123,92,245,0.14), rgba(199,125,255,0.10));
+      box-shadow: inset 0 1px 0 rgba(255,255,255,0.6);
+    }
+
+    .card-icon-cname {
+      background: linear-gradient(135deg, rgba(52,201,122,0.14), rgba(60,220,180,0.10));
+      box-shadow: inset 0 1px 0 rgba(255,255,255,0.6);
+    }
+
+    .card-title {
+      font-family: var(--font-body);
+      font-size: 13.5px;
+      font-weight: 600;
+      color: var(--ink);
+      letter-spacing: 0.005em;
+    }
+
+    .card-type-badge {
+      font-size: 10.5px;
+      font-weight: 600;
+      letter-spacing: 0.06em;
+      text-transform: uppercase;
+      padding: 2px 7px;
+      border-radius: 6px;
+      margin-left: auto;
+    }
+
+    .badge-txt {
+      background: rgba(123,92,245,0.12);
+      color: var(--pill-active-a);
+    }
+
+    .badge-cname {
+      background: rgba(52,201,122,0.12);
+      color: #1A8A52;
+    }
+
+    /* Record rows */
+    .record-rows {
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+    }
+
+    .record-row {
+      display: grid;
+      grid-template-columns: 80px 1fr auto;
+      gap: 10px;
+      align-items: center;
+    }
+
+    .row-label {
+      font-size: 11px;
+      font-weight: 600;
+      text-transform: uppercase;
+      letter-spacing: 0.07em;
+      color: var(--ink-muted);
+    }
+
+    .row-value-wrap {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      background: rgba(255,255,255,0.55);
+      border: 1px solid rgba(200,190,235,0.45);
+      border-radius: var(--r-inner);
+      padding: 8px 12px;
+      min-width: 0;
+      box-shadow: inset 0 1px 2px rgba(150,130,200,0.04);
+    }
+
+    .row-value {
+      font-family: var(--font-mono);
+      font-size: 12px;
+      color: var(--ink-mid);
+      overflow: hidden;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+      flex: 1;
+      min-width: 0;
+    }
+
+    .show-full-btn {
+      font-size: 11px;
+      font-weight: 500;
+      color: var(--pill-active-a);
+      background: none;
+      border: none;
+      cursor: pointer;
+      padding: 0 2px;
+      white-space: nowrap;
+      flex-shrink: 0;
+      transition: color 0.2s ease;
+      text-decoration: none;
+    }
+
+    .show-full-btn:hover { color: var(--accent); }
+
+    /* Copy button */
+    .copy-btn {
+      display: inline-flex;
+      align-items: center;
+      gap: 5px;
+      padding: 7px 13px;
+      border-radius: 10px;
+      border: 1px solid rgba(200,190,235,0.55);
+      background: rgba(255,255,255,0.70);
+      color: var(--ink-mid);
+      font-family: var(--font-body);
+      font-size: 11.5px;
+      font-weight: 600;
+      cursor: pointer;
+      white-space: nowrap;
+      flex-shrink: 0;
+      backdrop-filter: blur(6px);
+      box-shadow: 0 1px 3px rgba(150,130,200,0.08), inset 0 1px 0 rgba(255,255,255,0.90);
+      transition: transform 0.2s var(--bounce), background 0.2s ease, box-shadow 0.2s ease;
+      position: relative;
+    }
+
+    .copy-btn:hover {
+      transform: scale(1.05);
+      background: rgba(255,255,255,0.88);
+      box-shadow: 0 2px 8px rgba(150,130,200,0.14), inset 0 1px 0 rgba(255,255,255,1);
+    }
+
+    .copy-btn:active {
+      transform: scale(0.95);
+    }
+
+    .copy-btn.copied {
+      background: var(--ok-green-soft);
+      border-color: rgba(52,201,122,0.40);
+      color: #1A8A52;
+    }
+
+    /* ─── DMARC Disclosure ───────────────────────────────────────── */
+    .dmarc-wrap {
+      animation: fadeSlideUp 0.5s var(--ease-out) 0.74s both;
+    }
+
+    .dmarc-toggle {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      background: var(--glass-white);
+      border: 1px solid var(--glass-border);
+      border-radius: var(--r-inner);
+      padding: 12px 16px;
+      cursor: pointer;
+      backdrop-filter: blur(10px);
+      -webkit-backdrop-filter: blur(10px);
+      box-shadow:
+        0 1px 2px var(--glass-shadow-1),
+        0 4px 14px rgba(150,130,210,0.06),
+        inset 0 1px 0 var(--inner-glow);
+      transition: transform 0.2s var(--bounce), box-shadow 0.2s ease;
+      list-style: none;
+      width: 100%;
+    }
+
+    .dmarc-toggle:hover {
+      transform: translateY(-1px);
+      box-shadow:
+        0 2px 4px var(--glass-shadow-1),
+        0 8px 20px rgba(150,130,210,0.10),
+        inset 0 1px 0 var(--inner-glow);
+    }
+
+    .dmarc-arrow {
+      font-size: 11px;
+      color: var(--ink-muted);
+      transition: transform 0.2s var(--ease-out);
+      flex-shrink: 0;
+    }
+
+    details[open] .dmarc-arrow { transform: rotate(90deg); }
+
+    .dmarc-label {
+      font-size: 13px;
+      font-weight: 500;
+      color: var(--ink-mid);
+      flex: 1;
+    }
+
+    .dmarc-badge {
+      font-size: 10.5px;
+      font-weight: 600;
+      letter-spacing: 0.05em;
+      text-transform: uppercase;
+      padding: 2px 8px;
+      border-radius: 6px;
+      background: rgba(255,184,0,0.14);
+      color: #8A6000;
+    }
+
+    .dmarc-body {
+      background: rgba(255,255,255,0.45);
+      border: 1px solid rgba(200,190,235,0.35);
+      border-top: none;
+      border-radius: 0 0 var(--r-inner) var(--r-inner);
+      padding: 14px 16px;
+      font-size: 12.5px;
+      color: var(--ink-muted);
+      backdrop-filter: blur(8px);
+    }
+
+    /* ─── Footer ─────────────────────────────────────────────────── */
+    .footer-row {
+      display: flex;
+      justify-content: flex-end;
+      align-items: flex-end;
+      flex-direction: column;
+      gap: 5px;
+      margin-top: 28px;
+      animation: fadeSlideUp 0.5s var(--ease-out) 0.82s both;
+    }
+
+    .footer-link {
+      font-size: 13px;
+      font-weight: 500;
+      color: var(--ink-muted);
+      text-decoration: none;
+      padding: 4px 0;
+      border-bottom: 1px solid transparent;
+      transition: color 0.2s ease, border-color 0.2s ease;
+    }
+
+    .footer-link:hover {
+      color: var(--ink-mid);
+      border-bottom-color: var(--ink-faint);
+    }
+
+    .footer-caption {
+      font-size: 11.5px;
+      color: var(--ink-faint);
+      font-style: italic;
+    }
+
+    /* ─── Animations ─────────────────────────────────────────────── */
+    @keyframes fadeSlideUp {
+      0%   { opacity: 0; transform: translateY(12px); }
+      100% { opacity: 1; transform: translateY(0); }
+    }
+
+    /* ─── Toast (copy feedback) ──────────────────────────────────── */
+    .toast {
+      position: fixed;
+      bottom: 32px;
+      right: 32px;
+      background: var(--ink);
+      color: rgba(255,255,255,0.92);
+      font-family: var(--font-body);
+      font-size: 13px;
+      font-weight: 500;
+      padding: 10px 18px;
+      border-radius: 12px;
+      box-shadow: 0 4px 20px rgba(30,23,64,0.22);
+      pointer-events: none;
+      z-index: 1000;
+      opacity: 0;
+      transform: translateY(8px);
+      transition: opacity 0.25s var(--ease-out), transform 0.25s var(--ease-out);
+    }
+
+    .toast.show {
+      opacity: 1;
+      transform: translateY(0);
+    }
+
+    /* ─── Responsive ─────────────────────────────────────────────── */
+    @media (max-width: 680px) {
+      .record-row {
+        grid-template-columns: 1fr;
+        gap: 6px;
+      }
+      .row-label { font-size: 10px; }
+      .header-row { flex-direction: column; }
+      .cta-wrap { align-items: flex-start; }
+      .steps-track { flex-wrap: wrap; gap: 6px; }
+      .step-connector { display: none; }
+    }
+  </style>
+</head>
+<body>
+
+  <!-- Atmospheric background -->
+  <div class="bg-mesh" aria-hidden="true"></div>
+  <div class="blob blob-1" aria-hidden="true"></div>
+  <div class="blob blob-2" aria-hidden="true"></div>
+  <div class="blob blob-3" aria-hidden="true"></div>
+
+  <main class="page" role="main">
+
+    <!-- ── Step breadcrumb ───────────────────────────────────────── -->
+    <nav class="wizard-nav" aria-label="Onboarding wizard progress">
+      <div class="steps-track" role="list">
+
+        <!-- 1 Project -->
+        <div class="step-item done" style="--i:0" role="listitem">
+          <div class="step-pill" aria-label="Step 1: Project, completed">
+            <span class="step-num">1</span>
+            Project
+          </div>
+        </div>
+        <div class="step-connector" aria-hidden="true"></div>
+
+        <!-- 2 Site -->
+        <div class="step-item done" style="--i:1" role="listitem">
+          <div class="step-pill" aria-label="Step 2: Site, completed">
+            <span class="step-num">2</span>
+            Site
+          </div>
+        </div>
+        <div class="step-connector" aria-hidden="true"></div>
+
+        <!-- 3 Knowledge -->
+        <div class="step-item done" style="--i:2" role="listitem">
+          <div class="step-pill" aria-label="Step 3: Knowledge, completed">
+            <span class="step-num">3</span>
+            Knowledge
+          </div>
+        </div>
+        <div class="step-connector" aria-hidden="true"></div>
+
+        <!-- 4 Key Actions -->
+        <div class="step-item done" style="--i:3" role="listitem">
+          <div class="step-pill" aria-label="Step 4: Key Actions, completed">
+            <span class="step-num">4</span>
+            Key Actions
+          </div>
+        </div>
+        <div class="step-connector" aria-hidden="true"></div>
+
+        <!-- 5 Frequency -->
+        <div class="step-item done" style="--i:4" role="listitem">
+          <div class="step-pill" aria-label="Step 5: Frequency, completed">
+            <span class="step-num">5</span>
+            Frequency
+          </div>
+        </div>
+        <div class="step-connector" aria-hidden="true"></div>
+
+        <!-- 6 Email domain — ACTIVE -->
+        <div class="step-item active" style="--i:5" role="listitem" aria-current="step">
+          <div class="step-pill" aria-label="Step 6: Email domain, current step">
+            <span class="step-num">6</span>
+            Email domain
+          </div>
+        </div>
+        <div class="step-connector" aria-hidden="true"></div>
+
+        <!-- 7 API Key -->
+        <div class="step-item todo" style="--i:6" role="listitem">
+          <div class="step-pill" aria-label="Step 7: API Key, not yet reached">
+            <span class="step-num">7</span>
+            API Key
+          </div>
+        </div>
+        <div class="step-connector" aria-hidden="true"></div>
+
+        <!-- 8 Test Email -->
+        <div class="step-item todo" style="--i:7" role="listitem">
+          <div class="step-pill" aria-label="Step 8: Test Email, not yet reached">
+            <span class="step-num">8</span>
+            Test Email
+          </div>
+        </div>
+
+      </div>
+    </nav>
+
+    <!-- ── Content ───────────────────────────────────────────────── -->
+    <div class="content-area">
+
+      <!-- Header row -->
+      <div class="header-row">
+        <div class="heading-group">
+          <h1 class="page-heading">Add 2 DNS records</h1>
+          <p class="page-subtitle">For <strong>vibereception.com</strong> — we'll check automatically every 30 seconds.</p>
+        </div>
+
+        <div class="cta-wrap">
+          <button class="btn-primary" aria-label="Send a test email to see it work before touching DNS">
+            <!-- envelope icon -->
+            <svg width="15" height="15" viewBox="0 0 16 16" fill="none" aria-hidden="true">
+              <rect x="1.5" y="3.5" width="13" height="9" rx="2" stroke="rgba(255,255,255,0.85)" stroke-width="1.4" fill="none"/>
+              <path d="M1.5 5.5L8 9.5L14.5 5.5" stroke="rgba(255,255,255,0.85)" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round"/>
+            </svg>
+            Send a test email
+          </button>
+          <span class="cta-caption">See it work before touching DNS</span>
+        </div>
+      </div>
+
+      <!-- Warning banner -->
+      <div class="banner-warn" role="alert" aria-live="polite">
+        <span class="banner-icon" aria-hidden="true">⏳</span>
+        <p class="banner-text">
+          <strong>Hmm, this is taking a little longer than usual.</strong>
+          DNS can be slow to propagate — re-check the records below and you should be good.
+        </p>
+      </div>
+
+      <!-- Record cards -->
+      <div class="cards-stack">
+
+        <!-- DKIM card -->
+        <article class="record-card" aria-label="DKIM TXT record">
+          <div class="card-header">
+            <!-- Two-tone DKIM icon -->
+            <div class="card-icon card-icon-dkim" aria-hidden="true">
+              <svg width="17" height="17" viewBox="0 0 20 20" fill="none">
+                <path d="M10 3C6.13 3 3 6.13 3 10s3.13 7 7 7 7-3.13 7-7-3.13-7-7-7z" fill="rgba(123,92,245,0.20)"/>
+                <path d="M10 3C6.13 3 3 6.13 3 10s3.13 7 7 7 7-3.13 7-7-3.13-7-7-7z" stroke="#7B5CF5" stroke-width="1.3" fill="none"/>
+                <path d="M7.5 10.5L9 12l3.5-4" stroke="#7B5CF5" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/>
+              </svg>
+            </div>
+            <span class="card-title">DKIM</span>
+            <span class="card-type-badge badge-txt" aria-label="Record type: TXT">TXT</span>
+          </div>
+
+          <div class="record-rows">
+            <!-- Host row -->
+            <div class="record-row">
+              <span class="row-label" id="dkim-host-label">Host</span>
+              <div class="row-value-wrap" role="group" aria-labelledby="dkim-host-label">
+                <span class="row-value" title="20260430121253pm._domainkey.vibereception.com">
+                  20260430121253pm._domainkey.vibereception.com
+                </span>
+              </div>
+              <button
+                class="copy-btn"
+                aria-label="Copy DKIM host value"
+                onclick="copyValue(this, '20260430121253pm._domainkey.vibereception.com')"
+              >
+                <svg width="12" height="12" viewBox="0 0 14 14" fill="none" aria-hidden="true">
+                  <rect x="3.5" y="3.5" width="7.5" height="7.5" rx="1.5" stroke="currentColor" stroke-width="1.3" fill="none"/>
+                  <path d="M3.5 3.5V2.5A1 1 0 0 1 4.5 1.5h6a1 1 0 0 1 1 1v6a1 1 0 0 1-1 1H10" stroke="currentColor" stroke-width="1.3" stroke-linecap="round"/>
+                </svg>
+                Copy
+              </button>
+            </div>
+
+            <!-- Value row -->
+            <div class="record-row">
+              <span class="row-label" id="dkim-val-label">Value</span>
+              <div class="row-value-wrap" role="group" aria-labelledby="dkim-val-label">
+                <span class="row-value" title="k=rsa; p=MIGfMA0GCSqGSIb3DQEBAQUAA4GNADCBiQKBgQCxlNSu0vuvsX+bJdtk4FSMaH+uFCMXBTZv0xL435i/rwOy88lbQwPDbjo7lQPNJLNJ3ALAMKV4HMN1A...">
+                  k=rsa; p=MIGfMA0GCSqGSIb3DQEBAQUAA4GNADCBiQKBgQCxlNSu0vuvsX+bJ…
+                </span>
+                <button class="show-full-btn" aria-label="Show full DKIM value" onclick="toggleFull(this)">Show full</button>
+              </div>
+              <button
+                class="copy-btn"
+                aria-label="Copy DKIM value"
+                onclick="copyValue(this, 'k=rsa; p=MIGfMA0GCSqGSIb3DQEBAQUAA4GNADCBiQKBgQCxlNSu0vuvsX+bJdtk4FSMaH+uFCMXBTZv0xL435i/rwOy88lbQwPDbjo7lQPNJLNJ3ALAMKV4HMN1A')"
+              >
+                <svg width="12" height="12" viewBox="0 0 14 14" fill="none" aria-hidden="true">
+                  <rect x="3.5" y="3.5" width="7.5" height="7.5" rx="1.5" stroke="currentColor" stroke-width="1.3" fill="none"/>
+                  <path d="M3.5 3.5V2.5A1 1 0 0 1 4.5 1.5h6a1 1 0 0 1 1 1v6a1 1 0 0 1-1 1H10" stroke="currentColor" stroke-width="1.3" stroke-linecap="round"/>
+                </svg>
+                Copy
+              </button>
+            </div>
+          </div>
+        </article>
+
+        <!-- Return-Path card -->
+        <article class="record-card" aria-label="Return-Path CNAME record">
+          <div class="card-header">
+            <!-- Two-tone CNAME icon -->
+            <div class="card-icon card-icon-cname" aria-hidden="true">
+              <svg width="17" height="17" viewBox="0 0 20 20" fill="none">
+                <path d="M4 10 C 4 6.5, 8 4, 10 4 C 12 4, 16 6.5, 16 10 C 16 13.5, 12 16, 10 16" fill="rgba(52,201,122,0.18)"/>
+                <path d="M4 10 C 4 6.5, 8 4, 10 4 C 12 4, 16 6.5, 16 10" stroke="#34C97A" stroke-width="1.3" fill="none" stroke-linecap="round"/>
+                <path d="M7 13 L10 16 L13 13" stroke="#34C97A" stroke-width="1.3" stroke-linecap="round" stroke-linejoin="round"/>
+              </svg>
+            </div>
+            <span class="card-title">Return-Path</span>
+            <span class="card-type-badge badge-cname" aria-label="Record type: CNAME">CNAME</span>
+          </div>
+
+          <div class="record-rows">
+            <!-- Host row -->
+            <div class="record-row">
+              <span class="row-label" id="cname-host-label">Host</span>
+              <div class="row-value-wrap" role="group" aria-labelledby="cname-host-label">
+                <span class="row-value" title="pm-bounces.vibereception.com">
+                  pm-bounces.vibereception.com
+                </span>
+              </div>
+              <button
+                class="copy-btn"
+                aria-label="Copy Return-Path host value"
+                onclick="copyValue(this, 'pm-bounces.vibereception.com')"
+              >
+                <svg width="12" height="12" viewBox="0 0 14 14" fill="none" aria-hidden="true">
+                  <rect x="3.5" y="3.5" width="7.5" height="7.5" rx="1.5" stroke="currentColor" stroke-width="1.3" fill="none"/>
+                  <path d="M3.5 3.5V2.5A1 1 0 0 1 4.5 1.5h6a1 1 0 0 1 1 1v6a1 1 0 0 1-1 1H10" stroke="currentColor" stroke-width="1.3" stroke-linecap="round"/>
+                </svg>
+                Copy
+              </button>
+            </div>
+
+            <!-- Target row -->
+            <div class="record-row">
+              <span class="row-label" id="cname-target-label">Target</span>
+              <div class="row-value-wrap" role="group" aria-labelledby="cname-target-label">
+                <span class="row-value" title="pm.mtasv.net">
+                  pm.mtasv.net
+                </span>
+              </div>
+              <button
+                class="copy-btn"
+                aria-label="Copy Return-Path target value"
+                onclick="copyValue(this, 'pm.mtasv.net')"
+              >
+                <svg width="12" height="12" viewBox="0 0 14 14" fill="none" aria-hidden="true">
+                  <rect x="3.5" y="3.5" width="7.5" height="7.5" rx="1.5" stroke="currentColor" stroke-width="1.3" fill="none"/>
+                  <path d="M3.5 3.5V2.5A1 1 0 0 1 4.5 1.5h6a1 1 0 0 1 1 1v6a1 1 0 0 1-1 1H10" stroke="currentColor" stroke-width="1.3" stroke-linecap="round"/>
+                </svg>
+                Copy
+              </button>
+            </div>
+          </div>
+        </article>
+
+      </div><!-- /cards-stack -->
+
+      <!-- DMARC disclosure -->
+      <div class="dmarc-wrap">
+        <details>
+          <summary class="dmarc-toggle" aria-expanded="false">
+            <span class="dmarc-arrow" aria-hidden="true">▶</span>
+            <span class="dmarc-label">Optional: DMARC record</span>
+            <span class="dmarc-badge">Improves deliverability</span>
+          </summary>
+          <div class="dmarc-body" role="region" aria-label="DMARC record details">
+            Adding a DMARC record tells receiving mail servers how to handle emails that fail SPF or DKIM checks — reducing the chance your messages end up in spam.
+            <br><br>
+            <strong>Type:</strong> TXT &nbsp;·&nbsp; <strong>Host:</strong> <code style="font-family: var(--font-mono); font-size: 11.5px; background: rgba(150,130,200,0.10); padding: 1px 5px; border-radius: 4px;">_dmarc.vibereception.com</code>
+            <br><br>
+            <strong>Value:</strong> <code style="font-family: var(--font-mono); font-size: 11.5px; background: rgba(150,130,200,0.10); padding: 1px 5px; border-radius: 4px;">v=DMARC1; p=none; rua=mailto:dmarc@vibereception.com</code>
+          </div>
+        </details>
+      </div>
+
+      <!-- Footer -->
+      <div class="footer-row">
+        <a href="#" class="footer-link" aria-label="Finish DNS setup later and come back to this step">
+          Finish DNS setup later
+        </a>
+        <span class="footer-caption">Email won't auto-send until verified.</span>
+      </div>
+
+    </div><!-- /content-area -->
+
+  </main>
+
+  <!-- Toast notification -->
+  <div class="toast" id="toast" role="status" aria-live="polite">Copied to clipboard</div>
+
+  <script>
+    /* ── Copy to clipboard ─────────────────────────────────────── */
+    let toastTimer = null;
+
+    function copyValue(btn, text) {
+      navigator.clipboard.writeText(text).then(() => {
+        // Visual feedback on button
+        btn.classList.add('copied');
+        const originalHTML = btn.innerHTML;
+        btn.innerHTML = `
+          <svg width="12" height="12" viewBox="0 0 14 14" fill="none" aria-hidden="true">
+            <path d="M2.5 7.5L5.5 10.5L11.5 4" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/>
+          </svg>
+          Copied
+        `;
+        // Show toast
+        const toast = document.getElementById('toast');
+        toast.classList.add('show');
+        clearTimeout(toastTimer);
+        toastTimer = setTimeout(() => {
+          toast.classList.remove('show');
+          btn.classList.remove('copied');
+          btn.innerHTML = originalHTML;
+        }, 2000);
+      }).catch(() => {
+        // Fallback: select text
+        const ta = document.createElement('textarea');
+        ta.value = text;
+        ta.style.position = 'fixed';
+        ta.style.opacity = '0';
+        document.body.appendChild(ta);
+        ta.select();
+        document.execCommand('copy');
+        document.body.removeChild(ta);
+      });
+    }
+
+    /* ── Show/hide full DKIM value ─────────────────────────────── */
+    const DKIM_FULL = 'k=rsa; p=MIGfMA0GCSqGSIb3DQEBAQUAA4GNADCBiQKBgQCxlNSu0vuvsX+bJdtk4FSMaH+uFCMXBTZv0xL435i/rwOy88lbQwPDbjo7lQPNJLNJ3ALAMKV4HMN1A';
+    const DKIM_SHORT = 'k=rsa; p=MIGfMA0GCSqGSIb3DQEBAQUAA4GNADCBiQKBgQCxlNSu0vuvsX+bJ…';
+
+    function toggleFull(btn) {
+      const valueSpan = btn.previousElementSibling;
+      if (btn.textContent.trim() === 'Show full') {
+        valueSpan.textContent = DKIM_FULL;
+        valueSpan.style.whiteSpace = 'normal';
+        valueSpan.style.wordBreak = 'break-all';
+        btn.textContent = 'Collapse';
+        btn.setAttribute('aria-label', 'Collapse DKIM value');
+      } else {
+        valueSpan.textContent = DKIM_SHORT;
+        valueSpan.style.whiteSpace = 'nowrap';
+        valueSpan.style.wordBreak = 'normal';
+        btn.textContent = 'Show full';
+        btn.setAttribute('aria-label', 'Show full DKIM value');
+      }
+    }
+
+    /* ── DMARC summary aria toggle ─────────────────────────────── */
+    document.querySelector('.dmarc-toggle').addEventListener('click', function() {
+      const isOpen = this.closest('details').open;
+      this.setAttribute('aria-expanded', String(!isOpen));
+    });
+  </script>
+
+</body>
+</html>

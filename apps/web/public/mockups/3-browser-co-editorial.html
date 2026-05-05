@@ -1,0 +1,1011 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Add DNS Records — Email Domain Setup</title>
+
+  <!-- Editorial New (display) -->
+  <link rel="preconnect" href="https://api.fontshare.com" />
+  <link
+    href="https://api.fontshare.com/v2/css?f[]=editorial-new@400,500&display=swap"
+    rel="stylesheet"
+  />
+  <!-- Switzer (body) -->
+  <link
+    href="https://api.fontshare.com/v2/css?f[]=switzer@400,500,600&display=swap"
+    rel="stylesheet"
+  />
+  <!-- JetBrains Mono (monospace data) -->
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link
+    href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;500&display=swap"
+    rel="stylesheet"
+  />
+
+  <style>
+    /* ─── Reset ─────────────────────────────────────────── */
+    *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+    html { font-size: 16px; }
+
+    /* ─── Root tokens ────────────────────────────────────── */
+    :root {
+      --cream:        #F6F1E7;
+      --cream-mid:    #EDE7D9;
+      --cream-dark:   #E3DBCA;
+      --charcoal:     #1C1916;
+      --charcoal-mid: #3A342E;
+      --charcoal-soft:#6B6258;
+      --oxblood:      #8C2A27;
+      --oxblood-dark: #6E1F1D;
+      --amber:        #C97A1A;
+      --amber-bg:     #F4C66A;
+      --amber-bg2:    #EDBA55;
+      --border:       #D8D0BF;
+      --font-display: 'editorial-new', Georgia, serif;
+      --font-body:    'Switzer', Helvetica, sans-serif;
+      --font-mono:    'JetBrains Mono', 'Courier New', monospace;
+      --sidebar-w:    68px;
+    }
+
+    /* ─── Page shell ─────────────────────────────────────── */
+    body {
+      background: var(--cream);
+      color: var(--charcoal);
+      font-family: var(--font-body);
+      min-height: 100vh;
+      display: flex;
+      overflow-x: hidden;
+    }
+
+    /* ─── Oxblood sidebar spine ──────────────────────────── */
+    .sidebar-spine {
+      position: fixed;
+      top: 0; left: 0;
+      width: var(--sidebar-w);
+      height: 100%;
+      background: var(--oxblood);
+      z-index: 100;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: space-between;
+      padding: 28px 0 28px;
+    }
+
+    .sidebar-spine .spine-logo {
+      writing-mode: vertical-rl;
+      text-orientation: mixed;
+      transform: rotate(180deg);
+      font-family: var(--font-display);
+      font-size: 10px;
+      letter-spacing: 0.22em;
+      color: rgba(246, 241, 231, 0.55);
+      text-transform: uppercase;
+      user-select: none;
+    }
+
+    .sidebar-spine .spine-step-indicator {
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 6px;
+    }
+
+    .spine-pip {
+      width: 5px;
+      height: 5px;
+      border-radius: 50%;
+      background: rgba(246,241,231,0.25);
+      transition: background 0.3s;
+    }
+    .spine-pip.active {
+      background: rgba(246,241,231,0.9);
+      width: 5px;
+      height: 14px;
+      border-radius: 3px;
+    }
+    .spine-pip.done {
+      background: rgba(246,241,231,0.5);
+    }
+
+    .sidebar-spine .spine-step-num {
+      font-family: var(--font-mono);
+      font-size: 9px;
+      color: rgba(246,241,231,0.45);
+      letter-spacing: 0.08em;
+      margin-top: 4px;
+    }
+
+    /* ─── Main scroll area ───────────────────────────────── */
+    .main-wrap {
+      margin-left: var(--sidebar-w);
+      flex: 1;
+      min-height: 100vh;
+      display: flex;
+      flex-direction: column;
+    }
+
+    /* ─── Top nav strip ──────────────────────────────────── */
+    .top-nav {
+      position: sticky;
+      top: 0;
+      z-index: 50;
+      background: var(--cream);
+      border-bottom: 1px solid var(--border);
+      padding: 0 48px;
+      height: 52px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+    }
+
+    .breadcrumb {
+      display: flex;
+      align-items: center;
+      gap: 0;
+      list-style: none;
+      overflow-x: auto;
+      scrollbar-width: none;
+    }
+    .breadcrumb::-webkit-scrollbar { display: none; }
+
+    .breadcrumb li {
+      display: flex;
+      align-items: center;
+      font-family: var(--font-body);
+      font-size: 11.5px;
+      font-weight: 500;
+      color: var(--charcoal-soft);
+      white-space: nowrap;
+      letter-spacing: 0.01em;
+    }
+
+    .breadcrumb li.active {
+      color: var(--charcoal);
+      font-weight: 600;
+      position: relative;
+    }
+
+    .breadcrumb li.active::after {
+      content: '';
+      position: absolute;
+      bottom: -18px;
+      left: 0;
+      right: 0;
+      height: 2px;
+      background: var(--oxblood);
+    }
+
+    .breadcrumb li.done {
+      color: var(--charcoal-soft);
+    }
+
+    .breadcrumb-sep {
+      margin: 0 8px;
+      color: var(--border);
+      font-size: 10px;
+      user-select: none;
+    }
+
+    /* ─── Content area ───────────────────────────────────── */
+    .content {
+      flex: 1;
+      padding: 0 48px 80px;
+      max-width: 1020px;
+      width: 100%;
+    }
+
+    /* ─── Heading zone ───────────────────────────────────── */
+    .heading-zone {
+      display: grid;
+      grid-template-columns: 1fr auto;
+      align-items: start;
+      gap: 32px;
+      padding-top: 64px;
+      padding-bottom: 48px;
+    }
+
+    .heading-left {}
+
+    /* Vintage ornament */
+    .ornament {
+      font-size: 13px;
+      color: var(--oxblood);
+      opacity: 0.7;
+      margin-bottom: 16px;
+      letter-spacing: 0.12em;
+      font-family: var(--font-body);
+      font-weight: 400;
+      display: block;
+      user-select: none;
+    }
+
+    .page-heading {
+      font-family: var(--font-display);
+      font-size: clamp(60px, 7vw, 92px);
+      font-weight: 400;
+      font-style: italic;
+      line-height: 0.95;
+      color: var(--charcoal);
+      letter-spacing: -0.025em;
+      margin-bottom: 20px;
+      /* Optical adjustment: pull left slightly */
+      margin-left: -3px;
+    }
+
+    .page-heading em {
+      font-style: normal;
+      color: var(--oxblood);
+    }
+
+    .page-subtitle {
+      font-family: var(--font-body);
+      font-size: 14.5px;
+      font-weight: 400;
+      color: var(--charcoal-soft);
+      line-height: 1.5;
+      max-width: 420px;
+    }
+
+    .page-subtitle strong {
+      font-weight: 600;
+      color: var(--charcoal-mid);
+    }
+
+    /* ─── CTA float block ────────────────────────────────── */
+    .cta-float {
+      display: flex;
+      flex-direction: column;
+      align-items: flex-end;
+      gap: 8px;
+      /* Deliberately offset: push it down a bit */
+      padding-top: 22px;
+      flex-shrink: 0;
+    }
+
+    .btn-primary {
+      display: inline-flex;
+      align-items: center;
+      gap: 9px;
+      background: var(--oxblood);
+      color: #F6F1E7;
+      font-family: var(--font-body);
+      font-size: 14px;
+      font-weight: 600;
+      letter-spacing: 0.01em;
+      padding: 14px 24px;
+      border: none;
+      border-radius: 8px;
+      cursor: pointer;
+      transition: background 0.15s, transform 0.08s;
+      white-space: nowrap;
+      box-shadow: 0 1px 3px rgba(28,25,22,0.15);
+    }
+
+    .btn-primary:hover {
+      background: var(--oxblood-dark);
+    }
+
+    .btn-primary:active {
+      transform: translateY(2px) scale(0.985);
+      box-shadow: 0 0 0 rgba(28,25,22,0.15);
+    }
+
+    .btn-primary .btn-icon {
+      font-size: 15px;
+    }
+
+    .cta-caption {
+      font-family: var(--font-body);
+      font-size: 11.5px;
+      color: var(--charcoal-soft);
+      font-style: italic;
+      text-align: right;
+      letter-spacing: 0.01em;
+    }
+
+    /* ─── Warning banner ─────────────────────────────────── */
+    .warning-banner {
+      background: var(--amber-bg);
+      border-left: 4px solid var(--amber);
+      border-radius: 8px;
+      padding: 16px 22px;
+      display: flex;
+      align-items: center;
+      gap: 12px;
+      margin-bottom: 40px;
+    }
+
+    .warning-banner .warn-icon {
+      font-size: 18px;
+      flex-shrink: 0;
+      line-height: 1;
+    }
+
+    .warning-banner .warn-text {
+      font-family: var(--font-body);
+      font-size: 14px;
+      font-weight: 600;
+      color: #3D2800;
+      line-height: 1.4;
+    }
+
+    /* ─── Records section ────────────────────────────────── */
+    .records-section {
+      background: var(--cream-mid);
+      border-radius: 12px;
+      padding: 32px 32px 28px;
+      margin-bottom: 28px;
+    }
+
+    .records-section-label {
+      font-family: var(--font-body);
+      font-size: 10.5px;
+      font-weight: 600;
+      letter-spacing: 0.13em;
+      text-transform: uppercase;
+      color: var(--charcoal-soft);
+      margin-bottom: 20px;
+    }
+
+    /* ─── Record card ────────────────────────────────────── */
+    .record-card {
+      background: var(--cream);
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      padding: 24px 24px 20px;
+      margin-bottom: 16px;
+      transform: rotate(0.3deg);
+      transition: transform 0.25s ease, box-shadow 0.25s ease;
+    }
+
+    .record-card:last-child {
+      margin-bottom: 0;
+      transform: rotate(-0.3deg);
+    }
+
+    .record-card:hover {
+      transform: rotate(0deg) translateY(-2px);
+      box-shadow: 0 6px 24px rgba(28,25,22,0.08);
+    }
+
+    .record-card-header {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      margin-bottom: 18px;
+    }
+
+    .record-type-badge {
+      display: inline-flex;
+      align-items: center;
+      gap: 7px;
+      font-family: var(--font-body);
+      font-size: 12px;
+      font-weight: 600;
+      letter-spacing: 0.05em;
+      text-transform: uppercase;
+      color: var(--oxblood);
+    }
+
+    .record-type-badge .badge-dot {
+      width: 6px;
+      height: 6px;
+      border-radius: 50%;
+      background: var(--oxblood);
+      opacity: 0.6;
+    }
+
+    .record-status-check {
+      width: 22px;
+      height: 22px;
+      border-radius: 50%;
+      border: 1.5px solid var(--border);
+      background: transparent;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+    }
+
+    .record-field {
+      margin-bottom: 14px;
+    }
+
+    .record-field:last-child {
+      margin-bottom: 0;
+    }
+
+    .record-field-label {
+      font-family: var(--font-body);
+      font-size: 10.5px;
+      font-weight: 600;
+      letter-spacing: 0.1em;
+      text-transform: uppercase;
+      color: var(--charcoal-soft);
+      margin-bottom: 5px;
+    }
+
+    .record-field-row {
+      display: flex;
+      align-items: flex-start;
+      gap: 10px;
+    }
+
+    .record-value {
+      font-family: var(--font-mono);
+      font-size: 13px;
+      font-weight: 400;
+      color: var(--charcoal);
+      line-height: 1.5;
+      word-break: break-all;
+      flex: 1;
+      padding: 8px 10px;
+      background: var(--cream-dark);
+      border-radius: 5px;
+      border: 1px solid var(--border);
+    }
+
+    .record-value.truncated {
+      position: relative;
+    }
+
+    .record-value-inner {
+      display: inline;
+    }
+
+    .record-value-hidden {
+      display: none;
+    }
+
+    .record-value.expanded .record-value-ellipsis { display: none; }
+    .record-value.expanded .record-value-hidden { display: inline; }
+    .record-value.expanded .show-toggle { display: none; }
+
+    .record-value-ellipsis {
+      color: var(--charcoal-soft);
+      user-select: none;
+    }
+
+    .show-toggle {
+      display: inline-block;
+      font-family: var(--font-body);
+      font-size: 11px;
+      font-weight: 600;
+      color: var(--oxblood);
+      cursor: pointer;
+      text-decoration: underline;
+      text-underline-offset: 2px;
+      margin-left: 4px;
+      white-space: nowrap;
+    }
+
+    .copy-btn {
+      display: inline-flex;
+      align-items: center;
+      gap: 5px;
+      font-family: var(--font-body);
+      font-size: 11.5px;
+      font-weight: 600;
+      color: var(--charcoal-mid);
+      background: var(--cream-mid);
+      border: 1px solid var(--border);
+      border-radius: 6px;
+      padding: 7px 12px;
+      cursor: pointer;
+      white-space: nowrap;
+      flex-shrink: 0;
+      transition: background 0.12s, color 0.12s, transform 0.08s;
+      letter-spacing: 0.01em;
+      margin-top: 1px;
+    }
+
+    .copy-btn:hover {
+      background: var(--oxblood);
+      color: #F6F1E7;
+      border-color: var(--oxblood);
+    }
+
+    .copy-btn:active {
+      transform: scale(0.96);
+    }
+
+    .copy-btn.copied {
+      background: #2A6B45;
+      color: #F6F1E7;
+      border-color: #2A6B45;
+    }
+
+    /* ─── Disclosure / DMARC ─────────────────────────────── */
+    .dmarc-disclosure {
+      margin-top: 4px;
+    }
+
+    .dmarc-summary {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      font-family: var(--font-body);
+      font-size: 13.5px;
+      font-weight: 500;
+      color: var(--charcoal-mid);
+      cursor: pointer;
+      user-select: none;
+      padding: 12px 16px;
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      background: var(--cream);
+      list-style: none;
+      transition: background 0.15s;
+    }
+
+    .dmarc-summary:hover {
+      background: var(--cream-mid);
+    }
+
+    .dmarc-summary::marker { display: none; }
+    .dmarc-summary::-webkit-details-marker { display: none; }
+
+    details[open] .dmarc-summary {
+      border-bottom-left-radius: 0;
+      border-bottom-right-radius: 0;
+      border-bottom-color: transparent;
+    }
+
+    .dmarc-arrow {
+      display: inline-block;
+      transition: transform 0.2s;
+      color: var(--charcoal-soft);
+      font-size: 11px;
+    }
+
+    details[open] .dmarc-arrow {
+      transform: rotate(90deg);
+    }
+
+    .dmarc-content {
+      background: var(--cream);
+      border: 1px solid var(--border);
+      border-top: none;
+      border-radius: 0 0 8px 8px;
+      padding: 16px 16px 14px;
+    }
+
+    .dmarc-hint {
+      font-family: var(--font-body);
+      font-size: 13px;
+      color: var(--charcoal-soft);
+      line-height: 1.55;
+      margin-bottom: 12px;
+    }
+
+    /* ─── Footer ─────────────────────────────────────────── */
+    .page-footer {
+      display: flex;
+      flex-direction: column;
+      align-items: flex-end;
+      gap: 5px;
+      margin-top: 36px;
+    }
+
+    .footer-link {
+      font-family: var(--font-body);
+      font-size: 13.5px;
+      font-weight: 500;
+      color: var(--charcoal-mid);
+      text-decoration: underline;
+      text-underline-offset: 3px;
+      text-decoration-color: var(--border);
+      cursor: pointer;
+      transition: color 0.15s, text-decoration-color 0.15s;
+      background: none;
+      border: none;
+    }
+
+    .footer-link:hover {
+      color: var(--charcoal);
+      text-decoration-color: var(--charcoal-soft);
+    }
+
+    .footer-note {
+      font-family: var(--font-body);
+      font-size: 11.5px;
+      color: var(--charcoal-soft);
+      font-style: italic;
+    }
+
+    /* ─── Stagger animation ──────────────────────────────── */
+    .anim-child {
+      opacity: 0;
+      transform: translateY(40px);
+      animation: slideUp 400ms cubic-bezier(0.25, 0.46, 0.45, 0.94) forwards;
+    }
+
+    @keyframes slideUp {
+      to {
+        opacity: 1;
+        transform: translateY(0);
+      }
+    }
+
+    .anim-child:nth-child(1) { animation-delay: 60ms; }
+    .anim-child:nth-child(2) { animation-delay: 140ms; }
+    .anim-child:nth-child(3) { animation-delay: 220ms; }
+    .anim-child:nth-child(4) { animation-delay: 300ms; }
+    .anim-child:nth-child(5) { animation-delay: 380ms; }
+    .anim-child:nth-child(6) { animation-delay: 460ms; }
+    .anim-child:nth-child(7) { animation-delay: 540ms; }
+    .anim-child:nth-child(8) { animation-delay: 620ms; }
+
+    /* Parallax: applied via JS */
+    .parallax-card {
+      will-change: transform;
+    }
+
+    /* ─── Pulse on auto-check ────────────────────────────── */
+    .checking-dot {
+      display: inline-block;
+      width: 6px;
+      height: 6px;
+      border-radius: 50%;
+      background: var(--amber);
+      margin-left: 8px;
+      vertical-align: middle;
+      animation: pulse-dot 2s ease-in-out infinite;
+    }
+
+    @keyframes pulse-dot {
+      0%, 100% { opacity: 1; transform: scale(1); }
+      50% { opacity: 0.4; transform: scale(0.7); }
+    }
+
+    /* ─── Scrollbar ──────────────────────────────────────── */
+    ::-webkit-scrollbar { width: 6px; }
+    ::-webkit-scrollbar-track { background: var(--cream); }
+    ::-webkit-scrollbar-thumb { background: var(--border); border-radius: 3px; }
+  </style>
+</head>
+<body>
+
+  <!-- ─── Sidebar spine ────────────────────────────────── -->
+  <aside class="sidebar-spine" aria-label="Progress sidebar">
+    <span class="spine-logo" aria-hidden="true">AI Revenue Manager</span>
+
+    <nav class="sidebar-spine__steps" aria-label="Step progress">
+      <div class="sidebar-spine .spine-step-indicator">
+        <div class="spine-pip done" title="Project"></div>
+        <div class="spine-pip done" title="Site"></div>
+        <div class="spine-pip done" title="Knowledge"></div>
+        <div class="spine-pip done" title="Key Actions"></div>
+        <div class="spine-pip done" title="Frequency"></div>
+        <div class="spine-pip active" title="Email domain (current)"></div>
+        <div class="spine-pip" title="API Key"></div>
+        <div class="spine-pip" title="Test Email"></div>
+      </div>
+      <div class="spine-step-num">6/8</div>
+    </nav>
+
+    <div aria-hidden="true" style="width:24px;height:24px;opacity:0.3;">
+      <!-- bottom ornament placeholder -->
+    </div>
+  </aside>
+
+  <!-- ─── Main content ─────────────────────────────────── -->
+  <div class="main-wrap" role="main">
+
+    <!-- Top nav / breadcrumb -->
+    <header class="top-nav" role="banner">
+      <nav aria-label="Setup wizard steps">
+        <ol class="breadcrumb" role="list">
+          <li class="done" aria-label="Step 1: Project, complete">
+            <span>1 Project</span>
+          </li>
+          <li aria-hidden="true"><span class="breadcrumb-sep">·</span></li>
+          <li class="done" aria-label="Step 2: Site, complete">
+            <span>2 Site</span>
+          </li>
+          <li aria-hidden="true"><span class="breadcrumb-sep">·</span></li>
+          <li class="done" aria-label="Step 3: Knowledge, complete">
+            <span>3 Knowledge</span>
+          </li>
+          <li aria-hidden="true"><span class="breadcrumb-sep">·</span></li>
+          <li class="done" aria-label="Step 4: Key Actions, complete">
+            <span>4 Key Actions</span>
+          </li>
+          <li aria-hidden="true"><span class="breadcrumb-sep">·</span></li>
+          <li class="done" aria-label="Step 5: Frequency, complete">
+            <span>5 Frequency</span>
+          </li>
+          <li aria-hidden="true"><span class="breadcrumb-sep">·</span></li>
+          <li class="active" aria-current="step" aria-label="Step 6: Email domain, current">
+            <span>6 Email domain</span>
+          </li>
+          <li aria-hidden="true"><span class="breadcrumb-sep">·</span></li>
+          <li aria-label="Step 7: API Key, upcoming">
+            <span>7 API Key</span>
+          </li>
+          <li aria-hidden="true"><span class="breadcrumb-sep">·</span></li>
+          <li aria-label="Step 8: Test Email, upcoming">
+            <span>8 Test Email</span>
+          </li>
+        </ol>
+      </nav>
+    </header>
+
+    <!-- Scrollable content body -->
+    <div class="content" id="main-content">
+
+      <!-- Heading zone -->
+      <section class="heading-zone anim-child" style="animation-delay:40ms;" aria-labelledby="page-title">
+        <div class="heading-left">
+          <span class="ornament" aria-hidden="true">✦ Step 6 of 8</span>
+          <h1 class="page-heading" id="page-title">
+            Add <em>2</em><br>DNS records
+          </h1>
+          <p class="page-subtitle">
+            For <strong>vibereception.com</strong>. We'll check automatically every 30 seconds.<span class="checking-dot" aria-hidden="true"></span>
+          </p>
+        </div>
+
+        <div class="cta-float" aria-label="Primary action">
+          <button class="btn-primary" type="button" aria-label="Send a test email to preview before DNS setup">
+            <span class="btn-icon" aria-hidden="true">✉</span>
+            Send a test email
+          </button>
+          <p class="cta-caption">See it work before touching DNS</p>
+        </div>
+      </section>
+
+      <!-- Warning banner -->
+      <div
+        class="warning-banner anim-child"
+        style="animation-delay:120ms;"
+        role="alert"
+        aria-live="polite"
+        aria-label="Verification warning"
+      >
+        <span class="warn-icon" aria-hidden="true">⚠</span>
+        <span class="warn-text">
+          Verification taking longer than expected — re-check the records below.
+        </span>
+      </div>
+
+      <!-- Records section -->
+      <section
+        class="records-section anim-child"
+        style="animation-delay:200ms;"
+        aria-label="DNS records to add"
+      >
+        <p class="records-section-label" aria-hidden="true">Records to add</p>
+
+        <!-- Card 1: DKIM -->
+        <article
+          class="record-card parallax-card anim-child"
+          style="animation-delay:280ms;"
+          aria-label="DKIM TXT record"
+        >
+          <header class="record-card-header">
+            <span class="record-type-badge">
+              <span class="badge-dot" aria-hidden="true"></span>
+              DKIM (TXT)
+            </span>
+            <div class="record-status-check" aria-label="Not yet verified" title="Pending verification"></div>
+          </header>
+
+          <!-- Host -->
+          <div class="record-field">
+            <p class="record-field-label">Host</p>
+            <div class="record-field-row">
+              <code class="record-value" id="dkim-host">20260430121253pm._domainkey.vibereception.com</code>
+              <button
+                class="copy-btn"
+                type="button"
+                aria-label="Copy DKIM host value"
+                data-copy-target="dkim-host"
+              >
+                <span aria-hidden="true">⎘</span> Copy
+              </button>
+            </div>
+          </div>
+
+          <!-- Value (truncated) -->
+          <div class="record-field">
+            <p class="record-field-label">Value</p>
+            <div class="record-field-row">
+              <code class="record-value truncated" id="dkim-value" aria-label="DKIM TXT value">
+                <span class="record-value-inner">k=rsa; p=MIGfMA0GCSqGSIb3DQEBAQUAA4GNADCBiQKBgQCxlNSu0vuvsX+bJdtk4FSMaH+uFCMXBTZv0xL435i/rwOy88lbQwPDbjo7lQPNJLNJ3ALAMKV4HMN1A</span><span class="record-value-ellipsis">…</span><span class="record-value-hidden">dmHgqQKBIDAQAB</span>
+                <span class="show-toggle" role="button" tabindex="0" aria-expanded="false" aria-label="Show full DKIM value">Show full</span>
+              </code>
+              <button
+                class="copy-btn"
+                type="button"
+                aria-label="Copy DKIM TXT value"
+                data-copy-value="k=rsa; p=MIGfMA0GCSqGSIb3DQEBAQUAA4GNADCBiQKBgQCxlNSu0vuvsX+bJdtk4FSMaH+uFCMXBTZv0xL435i/rwOy88lbQwPDbjo7lQPNJLNJ3ALAMKv4HMN1AdmHgqQKBIDAQAB"
+              >
+                <span aria-hidden="true">⎘</span> Copy
+              </button>
+            </div>
+          </div>
+        </article>
+
+        <!-- Card 2: Return-Path CNAME -->
+        <article
+          class="record-card parallax-card anim-child"
+          style="animation-delay:360ms;"
+          aria-label="Return-Path CNAME record"
+        >
+          <header class="record-card-header">
+            <span class="record-type-badge">
+              <span class="badge-dot" aria-hidden="true"></span>
+              Return-Path (CNAME)
+            </span>
+            <div class="record-status-check" aria-label="Not yet verified" title="Pending verification"></div>
+          </header>
+
+          <!-- Host -->
+          <div class="record-field">
+            <p class="record-field-label">Host</p>
+            <div class="record-field-row">
+              <code class="record-value" id="cname-host">pm-bounces.vibereception.com</code>
+              <button
+                class="copy-btn"
+                type="button"
+                aria-label="Copy Return-Path host"
+                data-copy-target="cname-host"
+              >
+                <span aria-hidden="true">⎘</span> Copy
+              </button>
+            </div>
+          </div>
+
+          <!-- Target -->
+          <div class="record-field">
+            <p class="record-field-label">Target</p>
+            <div class="record-field-row">
+              <code class="record-value" id="cname-target">pm.mtasv.net</code>
+              <button
+                class="copy-btn"
+                type="button"
+                aria-label="Copy Return-Path target"
+                data-copy-target="cname-target"
+              >
+                <span aria-hidden="true">⎘</span> Copy
+              </button>
+            </div>
+          </div>
+        </article>
+      </section>
+
+      <!-- DMARC disclosure -->
+      <details
+        class="dmarc-disclosure anim-child"
+        style="animation-delay:440ms;"
+        aria-label="Optional DMARC record"
+      >
+        <summary class="dmarc-summary">
+          <span class="dmarc-arrow" aria-hidden="true">▶</span>
+          Optional: DMARC record
+          <span style="color:var(--charcoal-soft);font-weight:400;margin-left:6px;">(improves deliverability)</span>
+        </summary>
+        <div class="dmarc-content">
+          <p class="dmarc-hint">
+            A DMARC policy lets receiving mail servers know how to handle messages that fail authentication. It's not required to start sending, but it strengthens your sender reputation over time.
+          </p>
+          <div class="record-field">
+            <p class="record-field-label">Suggested TXT value</p>
+            <div class="record-field-row">
+              <code class="record-value" id="dmarc-value">v=DMARC1; p=none; rua=mailto:dmarc@vibereception.com</code>
+              <button
+                class="copy-btn"
+                type="button"
+                aria-label="Copy DMARC value"
+                data-copy-target="dmarc-value"
+              >
+                <span aria-hidden="true">⎘</span> Copy
+              </button>
+            </div>
+          </div>
+        </div>
+      </details>
+
+      <!-- Footer -->
+      <footer class="page-footer anim-child" style="animation-delay:520ms;">
+        <button class="footer-link" type="button" aria-label="Skip DNS setup and finish later">
+          Finish DNS setup later
+        </button>
+        <p class="footer-note">Email won't auto-send until verified.</p>
+      </footer>
+
+    </div><!-- /content -->
+  </div><!-- /main-wrap -->
+
+  <script>
+    // ─── Copy buttons ─────────────────────────────────────────
+    document.querySelectorAll('.copy-btn').forEach(btn => {
+      btn.addEventListener('click', () => {
+        let text = '';
+
+        // Copy from data-copy-target (reads element text)
+        const targetId = btn.getAttribute('data-copy-target');
+        if (targetId) {
+          const el = document.getElementById(targetId);
+          if (el) {
+            // Get full text content, stripping the "Show full" toggle text
+            text = el.textContent.replace('Show full', '').replace(/\s+/g, ' ').trim();
+          }
+        }
+
+        // Copy from data-copy-value (literal string)
+        const directValue = btn.getAttribute('data-copy-value');
+        if (directValue) text = directValue;
+
+        if (text) {
+          navigator.clipboard.writeText(text).then(() => {
+            const orig = btn.innerHTML;
+            btn.innerHTML = '<span aria-hidden="true">✓</span> Copied';
+            btn.classList.add('copied');
+            setTimeout(() => {
+              btn.innerHTML = orig;
+              btn.classList.remove('copied');
+            }, 2000);
+          }).catch(() => {
+            // Fallback: select range
+            const el = document.getElementById(targetId);
+            if (el) {
+              const range = document.createRange();
+              range.selectNodeContents(el);
+              window.getSelection().removeAllRanges();
+              window.getSelection().addRange(range);
+            }
+          });
+        }
+      });
+    });
+
+    // ─── Show full toggle ─────────────────────────────────────
+    document.querySelectorAll('.show-toggle').forEach(toggle => {
+      function activate() {
+        const valueEl = toggle.closest('.record-value');
+        if (valueEl) {
+          valueEl.classList.add('expanded');
+          toggle.setAttribute('aria-expanded', 'true');
+        }
+      }
+      toggle.addEventListener('click', activate);
+      toggle.addEventListener('keydown', e => {
+        if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); activate(); }
+      });
+    });
+
+    // ─── Scroll parallax on record cards ─────────────────────
+    const cards = document.querySelectorAll('.parallax-card');
+    let ticking = false;
+
+    function applyParallax() {
+      const scrollY = window.scrollY;
+      cards.forEach((card, i) => {
+        const rect = card.getBoundingClientRect();
+        const mid = rect.top + rect.height / 2;
+        const viewMid = window.innerHeight / 2;
+        const dist = mid - viewMid;
+        // Subtle: max ±6px offset
+        const offset = Math.max(-6, Math.min(6, dist * 0.022));
+        const baseRot = i % 2 === 0 ? 0.3 : -0.3;
+        card.style.transform = `rotate(${baseRot}deg) translateY(${offset}px)`;
+      });
+      ticking = false;
+    }
+
+    window.addEventListener('scroll', () => {
+      if (!ticking) {
+        requestAnimationFrame(applyParallax);
+        ticking = true;
+      }
+    }, { passive: true });
+
+    // Run once on load to set initial state
+    applyParallax();
+  </script>
+</body>
+</html>

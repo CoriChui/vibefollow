@@ -1,0 +1,700 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Add DNS Records — AI Revenue Manager</title>
+
+  <!-- Cormorant Garamond: display serif -->
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Cormorant+Garamond:ital,wght@0,300;0,400;1,300;1,400&family=IBM+Plex+Mono:wght@300;400&display=swap" rel="stylesheet" />
+  <!-- Switzer: body sans -->
+  <link rel="preconnect" href="https://api.fontshare.com" />
+  <link href="https://api.fontshare.com/v2/css?f[]=switzer@300,400&display=swap" rel="stylesheet" />
+
+  <style>
+    /* ─── Tokens ────────────────────────────────────────── */
+    :root {
+      --rice:        #F5F2ED;
+      --parchment:   #EDE9E2;
+      --ink:         #1F1A14;
+      --ink-mid:     #4A4438;
+      --ink-faint:   #8C8278;
+      --ink-ghost:   #C2BBB0;
+      --vermilion:   #9D1E1A;   /* single accent — used once */
+      --mono:        'IBM Plex Mono', monospace;
+      --serif:       'Cormorant Garamond', Georgia, serif;
+      --sans:        'Switzer', system-ui, sans-serif;
+    }
+
+    *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+
+    html, body {
+      height: 100%;
+      background: var(--rice);
+      color: var(--ink);
+      font-family: var(--sans);
+      font-weight: 300;
+      -webkit-font-smoothing: antialiased;
+      overflow-x: hidden;
+    }
+
+    /* Washi-paper grain overlay */
+    body::before {
+      content: '';
+      position: fixed;
+      inset: 0;
+      pointer-events: none;
+      z-index: 0;
+      background-image:
+        url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='400' height='400'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.75' numOctaves='4' stitchTiles='stitch'/%3E%3CfeColorMatrix type='saturate' values='0'/%3E%3C/filter%3E%3Crect width='400' height='400' filter='url(%23n)' opacity='0.028'/%3E%3C/svg%3E");
+      opacity: 1;
+    }
+
+    /* Ink-wash gradient — top-right corner atmosphere */
+    body::after {
+      content: '';
+      position: fixed;
+      top: -120px;
+      right: -120px;
+      width: 520px;
+      height: 520px;
+      background: radial-gradient(ellipse at center, rgba(31,26,20,0.055) 0%, transparent 70%);
+      pointer-events: none;
+      z-index: 0;
+      border-radius: 50%;
+    }
+
+    /* ─── Layout ─────────────────────────────────────────── */
+    .shell {
+      position: relative;
+      z-index: 1;
+      min-height: 100vh;
+      display: grid;
+      grid-template-columns: 72px 1fr;
+      grid-template-rows: 1fr;
+      animation: pageIn 1200ms cubic-bezier(0.16, 1, 0.3, 1) both;
+    }
+
+    @keyframes pageIn {
+      from { opacity: 0; }
+      to   { opacity: 1; }
+    }
+
+    /* ─── Sidebar (step breadcrumb) ──────────────────────── */
+    .sidebar {
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      padding: 72px 0 72px;
+      gap: 0;
+      border-right: 1px solid rgba(31,26,20,0.08);
+    }
+
+    .step-list {
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 28px;
+      list-style: none;
+      position: relative;
+    }
+
+    .step-item {
+      position: relative;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      width: 28px;
+      height: 28px;
+    }
+
+    .step-num {
+      font-family: var(--serif);
+      font-style: italic;
+      font-weight: 300;
+      font-size: 13px;
+      color: var(--ink-ghost);
+      line-height: 1;
+      transition: color 600ms ease;
+      cursor: default;
+      user-select: none;
+    }
+
+    .step-item.done .step-num {
+      color: var(--ink-faint);
+    }
+
+    .step-item.active .step-num {
+      color: var(--ink);
+      font-weight: 400;
+    }
+
+    /* Brush stroke active marker */
+    .step-item.active::before {
+      content: '';
+      position: absolute;
+      left: -18px;
+      top: 50%;
+      transform: translateY(-50%);
+      width: 10px;
+      height: 10px;
+    }
+
+    /* SVG brush mark sits next to step 6 */
+    .brush-mark {
+      position: absolute;
+      left: -26px;
+      top: 50%;
+      transform: translateY(-52%);
+      width: 18px;
+      height: 18px;
+      pointer-events: none;
+    }
+
+    /* ─── Main content area ──────────────────────────────── */
+    .main {
+      padding: 72px 0 96px 80px;
+      max-width: 660px;
+    }
+
+    /* Heading: slightly rotated, offset — imperfect by hand */
+    .heading-area {
+      margin-bottom: 56px;
+      transform: rotate(-0.4deg);
+      transform-origin: left top;
+    }
+
+    .heading {
+      font-family: var(--serif);
+      font-style: italic;
+      font-weight: 300;
+      font-size: clamp(36px, 4.5vw, 52px);
+      line-height: 1.1;
+      letter-spacing: -0.01em;
+      color: var(--ink);
+      margin-bottom: 14px;
+    }
+
+    .subheading {
+      font-family: var(--sans);
+      font-weight: 300;
+      font-size: 13px;
+      color: var(--ink-faint);
+      letter-spacing: 0.02em;
+      line-height: 1.6;
+    }
+
+    /* ─── Top CTA (primary) ───────────────────────────────── */
+    .cta-area {
+      position: fixed;
+      top: 40px;
+      right: 52px;
+      z-index: 10;
+      display: flex;
+      flex-direction: column;
+      align-items: flex-end;
+      gap: 6px;
+      animation: pageIn 1400ms cubic-bezier(0.16, 1, 0.3, 1) both;
+    }
+
+    .cta-btn {
+      display: inline-flex;
+      align-items: center;
+      gap: 9px;
+      background: none;
+      border: none;
+      cursor: pointer;
+      padding: 0;
+      color: var(--ink);
+      font-family: var(--sans);
+      font-weight: 400;
+      font-size: 13px;
+      letter-spacing: 0.03em;
+      text-decoration: none;
+    }
+
+    /* Ink-stamp red square — the single vermilion usage */
+    .ink-stamp {
+      display: inline-block;
+      width: 8px;
+      height: 8px;
+      background: var(--vermilion);
+      flex-shrink: 0;
+      transform: rotate(3deg);
+    }
+
+    .cta-btn span {
+      border-bottom: 0.5px solid var(--ink);
+      padding-bottom: 1px;
+    }
+
+    .cta-caption {
+      font-family: var(--sans);
+      font-weight: 300;
+      font-size: 11px;
+      color: var(--ink-ghost);
+      letter-spacing: 0.02em;
+    }
+
+    /* ─── Warning banner ─────────────────────────────────── */
+    .warning {
+      margin-bottom: 52px;
+      padding-top: 16px;
+      border-top: 0.5px solid var(--ink-faint);
+    }
+
+    .warning-text {
+      font-family: var(--sans);
+      font-weight: 300;
+      font-size: 12px;
+      font-style: italic;
+      color: var(--ink-mid);
+      letter-spacing: 0.01em;
+      line-height: 1.5;
+    }
+
+    /* ─── Horizontal divider (brush-stroke style) ──────── */
+    .brush-rule {
+      margin: 0 0 52px 0;
+      height: 1px;
+      position: relative;
+      overflow: visible;
+    }
+
+    /* ─── Record blocks ──────────────────────────────────── */
+    .records {
+      display: flex;
+      flex-direction: column;
+      gap: 56px;
+    }
+
+    .record {
+      border-top: 0.5px solid rgba(31,26,20,0.15);
+      padding-top: 24px;
+    }
+
+    .record-type {
+      font-family: var(--serif);
+      font-style: italic;
+      font-weight: 300;
+      font-size: 11px;
+      letter-spacing: 0.12em;
+      text-transform: uppercase;
+      color: var(--ink-faint);
+      margin-bottom: 24px;
+    }
+
+    .record-field {
+      margin-bottom: 20px;
+    }
+
+    .field-label {
+      font-family: var(--sans);
+      font-weight: 300;
+      font-size: 10px;
+      letter-spacing: 0.1em;
+      text-transform: uppercase;
+      color: var(--ink-ghost);
+      margin-bottom: 8px;
+    }
+
+    .field-row {
+      display: flex;
+      align-items: flex-start;
+      gap: 16px;
+    }
+
+    .field-value {
+      font-family: var(--mono);
+      font-weight: 300;
+      font-size: 11.5px;
+      color: var(--ink-mid);
+      line-height: 1.7;
+      letter-spacing: 0.01em;
+      word-break: break-all;
+      flex: 1;
+    }
+
+    .copy-btn {
+      background: none;
+      border: none;
+      cursor: pointer;
+      font-family: var(--sans);
+      font-weight: 300;
+      font-size: 10px;
+      letter-spacing: 0.06em;
+      color: var(--ink-ghost);
+      text-transform: uppercase;
+      border-bottom: 0.5px solid var(--ink-ghost);
+      padding: 0 0 1px 0;
+      white-space: nowrap;
+      flex-shrink: 0;
+      margin-top: 3px;
+      transition: color 300ms ease, border-color 300ms ease;
+    }
+
+    .copy-btn:hover {
+      color: var(--ink);
+      border-color: var(--ink);
+    }
+
+    .copy-btn:focus-visible {
+      outline: 1px solid var(--ink);
+      outline-offset: 3px;
+    }
+
+    .show-full {
+      margin-top: 10px;
+      background: none;
+      border: none;
+      cursor: pointer;
+      font-family: var(--sans);
+      font-weight: 300;
+      font-size: 10px;
+      letter-spacing: 0.06em;
+      color: var(--ink-ghost);
+      text-transform: uppercase;
+      border-bottom: 0.5px solid transparent;
+      padding: 0;
+      transition: color 300ms ease, border-color 300ms ease;
+    }
+
+    .show-full:hover {
+      color: var(--ink-faint);
+      border-color: var(--ink-ghost);
+    }
+
+    /* Full value (hidden by default) */
+    .full-value {
+      display: none;
+    }
+
+    .full-value.visible {
+      display: block;
+      margin-top: 8px;
+      font-family: var(--mono);
+      font-weight: 300;
+      font-size: 10px;
+      color: var(--ink-faint);
+      line-height: 1.8;
+      letter-spacing: 0.01em;
+      word-break: break-all;
+      padding-top: 8px;
+      border-top: 0.5px solid var(--parchment);
+    }
+
+    /* ─── Disclosure (DMARC) ─────────────────────────────── */
+    .disclosure {
+      margin-top: 56px;
+      border-top: 0.5px solid rgba(31,26,20,0.08);
+      padding-top: 20px;
+    }
+
+    .disclosure-toggle {
+      background: none;
+      border: none;
+      cursor: pointer;
+      display: inline-flex;
+      align-items: center;
+      gap: 10px;
+      font-family: var(--sans);
+      font-weight: 300;
+      font-size: 12px;
+      color: var(--ink-faint);
+      letter-spacing: 0.02em;
+      padding: 0;
+      transition: color 300ms ease;
+    }
+
+    .disclosure-toggle:hover { color: var(--ink-mid); }
+
+    .disclosure-arrow {
+      font-size: 9px;
+      transition: transform 300ms ease;
+      display: inline-block;
+    }
+
+    .disclosure-toggle[aria-expanded="true"] .disclosure-arrow {
+      transform: rotate(90deg);
+    }
+
+    .disclosure-body {
+      display: none;
+      padding-top: 20px;
+    }
+
+    .disclosure-body.open {
+      display: block;
+    }
+
+    .disclosure-note {
+      font-family: var(--sans);
+      font-weight: 300;
+      font-size: 12px;
+      color: var(--ink-faint);
+      font-style: italic;
+      line-height: 1.7;
+    }
+
+    /* ─── Footer ─────────────────────────────────────────── */
+    .footer {
+      margin-top: 80px;
+      padding-top: 20px;
+      border-top: 0.5px solid rgba(31,26,20,0.08);
+      display: flex;
+      flex-direction: column;
+      align-items: flex-end;
+      gap: 6px;
+    }
+
+    .footer-skip {
+      background: none;
+      border: none;
+      cursor: pointer;
+      font-family: var(--sans);
+      font-weight: 300;
+      font-size: 12px;
+      color: var(--ink-faint);
+      letter-spacing: 0.02em;
+      border-bottom: 0.5px solid var(--ink-ghost);
+      padding: 0 0 1px 0;
+      transition: color 300ms ease;
+    }
+
+    .footer-skip:hover { color: var(--ink); }
+
+    .footer-caption {
+      font-family: var(--sans);
+      font-weight: 300;
+      font-size: 11px;
+      color: var(--ink-ghost);
+      letter-spacing: 0.02em;
+    }
+
+    /* ─── Copy feedback ──────────────────────────────────── */
+    .copy-btn.copied {
+      color: var(--ink-mid);
+      border-color: var(--ink-mid);
+    }
+
+    /* ─── Responsive spacer ──────────────────────────────── */
+    @media (max-width: 680px) {
+      .main {
+        padding: 56px 24px 80px 24px;
+      }
+      .shell {
+        grid-template-columns: 52px 1fr;
+      }
+      .cta-area {
+        right: 20px;
+        top: 24px;
+      }
+    }
+  </style>
+</head>
+<body>
+
+<div class="shell">
+
+  <!-- ─── Vertical step sidebar ─────────────────────── -->
+  <nav class="sidebar" aria-label="Onboarding steps">
+    <ol class="step-list">
+
+      <li class="step-item done" aria-label="Step 1: Project, completed">
+        <span class="step-num">1</span>
+      </li>
+      <li class="step-item done" aria-label="Step 2: Site, completed">
+        <span class="step-num">2</span>
+      </li>
+      <li class="step-item done" aria-label="Step 3: Knowledge, completed">
+        <span class="step-num">3</span>
+      </li>
+      <li class="step-item done" aria-label="Step 4: Key Actions, completed">
+        <span class="step-num">4</span>
+      </li>
+      <li class="step-item done" aria-label="Step 5: Frequency, completed">
+        <span class="step-num">5</span>
+      </li>
+
+      <!-- Step 6 — active, with brush-stroke marker -->
+      <li class="step-item active" aria-current="step" aria-label="Step 6: Email domain, current">
+        <!-- Inline brush stroke SVG — the single graphic accent -->
+        <svg class="brush-mark" aria-hidden="true" viewBox="0 0 18 18" fill="none" xmlns="http://www.w3.org/2000/svg">
+          <path
+            d="M3 9.5 C4.2 7.8 6.5 5.2 9.1 5.8 C11.4 6.3 13 8.4 13.5 10.2 C14 12.1 13.1 14 11.2 14.3 C9.6 14.6 8 13.4 7.5 11.8"
+            stroke="#1F1A14"
+            stroke-width="1.1"
+            stroke-linecap="round"
+            stroke-linejoin="round"
+            fill="none"
+          />
+        </svg>
+        <span class="step-num">6</span>
+      </li>
+
+      <li class="step-item" aria-label="Step 7: API Key">
+        <span class="step-num">7</span>
+      </li>
+      <li class="step-item" aria-label="Step 8: Test Email">
+        <span class="step-num">8</span>
+      </li>
+
+    </ol>
+  </nav>
+
+  <!-- ─── Main content ──────────────────────────────── -->
+  <main class="main" role="main">
+
+    <!-- Top-right CTA (position:fixed relative to viewport) -->
+    <div class="cta-area">
+      <button class="cta-btn" aria-label="Send a test email to see it work before touching DNS">
+        <span class="ink-stamp" aria-hidden="true"></span>
+        <span>&#9993;&nbsp; Send a test email</span>
+      </button>
+      <p class="cta-caption">See it work before touching DNS.</p>
+    </div>
+
+    <!-- Heading -->
+    <div class="heading-area">
+      <h1 class="heading">Add 2 DNS records</h1>
+      <p class="subheading">For vibereception.com. We&rsquo;ll check automatically every 30 seconds.</p>
+    </div>
+
+    <!-- Warning banner -->
+    <aside class="warning" role="note" aria-label="Verification warning">
+      <p class="warning-text">&#9888;&nbsp; Verification taking longer than expected &mdash; re-check the records below.</p>
+    </aside>
+
+    <!-- Brush-rule divider -->
+    <div class="brush-rule" aria-hidden="true">
+      <svg width="100%" height="12" viewBox="0 0 520 12" preserveAspectRatio="none" fill="none" xmlns="http://www.w3.org/2000/svg">
+        <path
+          d="M0 6.4 C28 5.1 72 7.2 140 6.1 C208 5.0 290 7.8 380 5.9 C440 4.8 490 6.5 520 6.0"
+          stroke="#1F1A14"
+          stroke-width="0.7"
+          stroke-linecap="round"
+          opacity="0.22"
+        />
+      </svg>
+    </div>
+
+    <!-- Records -->
+    <section class="records" aria-label="DNS records to add">
+
+      <!-- DKIM record -->
+      <article class="record" aria-label="DKIM TXT record">
+        <p class="record-type">DKIM &mdash; TXT</p>
+
+        <div class="record-field">
+          <p class="field-label">Host</p>
+          <div class="field-row">
+            <span class="field-value" id="dkim-host">20260430121253pm._domainkey.vibereception.com</span>
+            <button class="copy-btn" aria-label="Copy DKIM host value" data-copy="20260430121253pm._domainkey.vibereception.com">Copy</button>
+          </div>
+        </div>
+
+        <div class="record-field">
+          <p class="field-label">Value</p>
+          <div class="field-row">
+            <span class="field-value" id="dkim-value-short" aria-describedby="dkim-value-full">k=rsa;&nbsp; p=MIGfMA0GCSqGSIb3DQEBAQUAA4GNADCBiQKBgQCxlNSu0vuvsX+bJdtk4FSMaH+uFCMXBTZv0xL435i/rwOy88lbQwPDb&hellip;</span>
+            <button class="copy-btn" aria-label="Copy full DKIM value" data-copy="k=rsa; p=MIGfMA0GCSqGSIb3DQEBAQUAA4GNADCBiQKBgQCxlNSu0vuvsX+bJdtk4FSMaH+uFCMXBTZv0xL435i/rwOy88lbQwPDbjo7lQPNJLNJ3ALAMKV4HMN1A">Copy</button>
+          </div>
+          <button class="show-full" aria-expanded="false" aria-controls="dkim-value-full" onclick="toggleFull(this)">Show full</button>
+          <span class="full-value" id="dkim-value-full" role="region" aria-label="Full DKIM value">k=rsa; p=MIGfMA0GCSqGSIb3DQEBAQUAA4GNADCBiQKBgQCxlNSu0vuvsX+bJdtk4FSMaH+uFCMXBTZv0xL435i/rwOy88lbQwPDbjo7lQPNJLNJ3ALAMKV4HMN1A</span>
+        </div>
+      </article>
+
+      <!-- Return-Path record -->
+      <article class="record" aria-label="Return-Path CNAME record">
+        <p class="record-type">Return-Path &mdash; CNAME</p>
+
+        <div class="record-field">
+          <p class="field-label">Host</p>
+          <div class="field-row">
+            <span class="field-value" id="rp-host">pm-bounces.vibereception.com</span>
+            <button class="copy-btn" aria-label="Copy Return-Path host value" data-copy="pm-bounces.vibereception.com">Copy</button>
+          </div>
+        </div>
+
+        <div class="record-field">
+          <p class="field-label">Target</p>
+          <div class="field-row">
+            <span class="field-value" id="rp-target">pm.mtasv.net</span>
+            <button class="copy-btn" aria-label="Copy Return-Path target value" data-copy="pm.mtasv.net">Copy</button>
+          </div>
+        </div>
+      </article>
+
+    </section>
+
+    <!-- DMARC disclosure -->
+    <div class="disclosure">
+      <button
+        class="disclosure-toggle"
+        aria-expanded="false"
+        aria-controls="dmarc-body"
+        onclick="toggleDisclosure(this)"
+      >
+        <span class="disclosure-arrow" aria-hidden="true">&#9656;</span>
+        Optional: DMARC record (improves deliverability)
+      </button>
+      <div class="disclosure-body" id="dmarc-body" role="region" aria-label="Optional DMARC record details">
+        <p class="disclosure-note">Adding a DMARC TXT record at <code style="font-family:var(--mono);font-size:11px;">_dmarc.vibereception.com</code> with value <code style="font-family:var(--mono);font-size:11px;">v=DMARC1; p=none; rua=mailto:dmarc@vibereception.com</code> tells receiving servers how to handle emails that fail DKIM or SPF checks — typically improving inbox placement over time.</p>
+      </div>
+    </div>
+
+    <!-- Footer -->
+    <footer class="footer">
+      <button class="footer-skip" aria-label="Finish DNS setup later — email will not auto-send until verified">
+        Finish DNS setup later
+      </button>
+      <p class="footer-caption">Email won&rsquo;t auto-send until verified.</p>
+    </footer>
+
+  </main>
+
+</div>
+
+<script>
+  /* Copy buttons */
+  document.querySelectorAll('.copy-btn').forEach(btn => {
+    btn.addEventListener('click', async () => {
+      const text = btn.dataset.copy;
+      if (!text) return;
+      try {
+        await navigator.clipboard.writeText(text);
+        const original = btn.textContent;
+        btn.textContent = 'Copied';
+        btn.classList.add('copied');
+        setTimeout(() => {
+          btn.textContent = original;
+          btn.classList.remove('copied');
+        }, 1800);
+      } catch (_) {}
+    });
+  });
+
+  /* Show full value toggle */
+  function toggleFull(btn) {
+    const targetId = btn.getAttribute('aria-controls');
+    const target = document.getElementById(targetId);
+    const isExpanded = btn.getAttribute('aria-expanded') === 'true';
+    btn.setAttribute('aria-expanded', String(!isExpanded));
+    target.classList.toggle('visible', !isExpanded);
+    btn.textContent = isExpanded ? 'Show full' : 'Hide';
+  }
+
+  /* DMARC disclosure toggle */
+  function toggleDisclosure(btn) {
+    const bodyId = btn.getAttribute('aria-controls');
+    const body = document.getElementById(bodyId);
+    const isExpanded = btn.getAttribute('aria-expanded') === 'true';
+    btn.setAttribute('aria-expanded', String(!isExpanded));
+    body.classList.toggle('open', !isExpanded);
+  }
+</script>
+
+</body>
+</html>

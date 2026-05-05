@@ -1,0 +1,1064 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Add DNS Records — AI Revenue Manager · Swiss International</title>
+
+  <!-- General Sans: display headings -->
+  <!-- Switzer: body text -->
+  <link rel="preconnect" href="https://api.fontshare.com" />
+  <link
+    href="https://api.fontshare.com/v2/css?f[]=general-sans@400,500,600,700&f[]=switzer@400,500,600,700&display=swap"
+    rel="stylesheet"
+  />
+  <!-- JetBrains Mono: monospace data strings -->
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link
+    href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;500&display=swap"
+    rel="stylesheet"
+  />
+
+  <style>
+    /* ═══════════════════════════════════════════════════════════════════════
+       SWISS INTERNATIONAL STYLE — Josef Müller-Brockmann / SBB Grid System
+       Pure white · Black ink · Single Vignelli red
+    ═══════════════════════════════════════════════════════════════════════ */
+
+    :root {
+      /* Palette — hard modernism */
+      --white:        #FFFFFF;
+      --black:        #000000;
+      --red:          #E10000;        /* Vignelli red */
+      --red-hover:    #C40000;
+      --gray-100:     #F4F4F4;
+      --gray-200:     #E8E8E8;
+      --gray-300:     #CCCCCC;
+      --gray-400:     #999999;
+      --gray-500:     #666666;
+      --gray-700:     #333333;
+
+      /* Amber warning — single concession to color beyond red */
+      --amber-bg:     #FFFBEB;
+      --amber-border: #F59E0B;
+      --amber-text:   #78350F;
+
+      /* Grid system — 12-column, 80px col + 20px gutter on 1200px container */
+      --col:          80px;
+      --gutter:       20px;
+      --grid-cols:    12;
+
+      /* Typography */
+      --display:      'General Sans', 'Helvetica Neue', Helvetica, Arial, sans-serif;
+      --body:         'Switzer', 'Helvetica Neue', Helvetica, Arial, sans-serif;
+      --mono:         'JetBrains Mono', 'Courier New', monospace;
+
+      /* Motion — precise, mechanical */
+      --ease:         cubic-bezier(0.4, 0, 0.2, 1);
+      --dur-fast:     150ms;
+      --dur-std:      200ms;
+    }
+
+    /* ── Reset ─────────────────────────────────────────────────────────── */
+    *, *::before, *::after {
+      box-sizing: border-box;
+      margin: 0;
+      padding: 0;
+    }
+
+    html {
+      font-size: 16px;
+      -webkit-font-smoothing: antialiased;
+      -moz-osx-font-smoothing: grayscale;
+      text-rendering: optimizeLegibility;
+    }
+
+    body {
+      background-color: var(--white);
+      color: var(--black);
+      font-family: var(--body);
+      font-size: 14px;
+      line-height: 1.5;
+      min-height: 100vh;
+      position: relative;
+      overflow-x: hidden;
+    }
+
+    /* ── 12-column grid overlay (6% opacity vertical lines) ──────────── */
+    body::before {
+      content: '';
+      position: fixed;
+      inset: 0;
+      pointer-events: none;
+      z-index: 0;
+      /* Vertical grid columns at 8.333% intervals */
+      background-image: repeating-linear-gradient(
+        to right,
+        rgba(0, 0, 0, 0.06) 0px,
+        rgba(0, 0, 0, 0.06) 1px,
+        transparent 1px,
+        transparent calc(8.333% - 0px)
+      );
+      background-size: 8.333% 100%;
+    }
+
+    /* ── Top rule bar ──────────────────────────────────────────────────── */
+    .top-bar {
+      position: relative;
+      z-index: 10;
+      height: 4px;
+      background: var(--black);
+      width: 100%;
+    }
+
+    .top-bar::after {
+      content: '';
+      display: block;
+      height: 1px;
+      background: var(--red);
+      margin-top: 3px;
+    }
+
+    /* ── Page shell ────────────────────────────────────────────────────── */
+    .page {
+      position: relative;
+      z-index: 1;
+      display: grid;
+      grid-template-columns: 72px 1fr;
+      grid-template-rows: auto 1fr auto;
+      min-height: calc(100vh - 8px);
+    }
+
+    /* ── Left rail: rotated breadcrumb ────────────────────────────────── */
+    .breadcrumb-rail {
+      grid-column: 1;
+      grid-row: 1 / -1;
+      border-right: 1px solid var(--gray-200);
+      position: relative;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      padding-top: 40px;
+      background: var(--white);
+    }
+
+    .breadcrumb-rail::after {
+      content: '';
+      position: absolute;
+      right: -1px;
+      top: 0;
+      bottom: 0;
+      width: 1px;
+      background: var(--gray-200);
+    }
+
+    /* Step label — rotated 90deg, bottom to top */
+    .step-item {
+      writing-mode: vertical-rl;
+      text-orientation: mixed;
+      transform: rotate(180deg);
+      font-family: var(--display);
+      font-size: 9px;
+      font-weight: 600;
+      letter-spacing: 0.12em;
+      text-transform: uppercase;
+      color: var(--gray-400);
+      margin-bottom: 20px;
+      cursor: default;
+      line-height: 1;
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      padding: 0 4px;
+      transition: color var(--dur-fast) var(--ease);
+    }
+
+    .step-item .step-num {
+      font-family: var(--mono);
+      font-size: 8px;
+      color: var(--gray-300);
+    }
+
+    .step-item.active {
+      color: var(--black);
+    }
+
+    .step-item.active .step-num {
+      color: var(--red);
+      font-weight: 500;
+    }
+
+    .step-item.done {
+      color: var(--gray-400);
+    }
+
+    .step-item.done .step-num {
+      color: var(--gray-300);
+    }
+
+    /* Active step marker — red left stripe on the right side of rail */
+    .step-item.active::before {
+      content: '';
+      position: absolute;
+      right: -1px;
+      width: 3px;
+      height: 28px;
+      background: var(--red);
+    }
+
+    /* ── Main content area ──────────────────────────────────────────────── */
+    .main {
+      grid-column: 2;
+      grid-row: 1 / -1;
+      padding: 40px 48px 80px;
+      max-width: 960px;
+    }
+
+    /* ── Header row ─────────────────────────────────────────────────────── */
+    .header-row {
+      display: grid;
+      grid-template-columns: 1fr auto;
+      align-items: start;
+      gap: 32px;
+      margin-bottom: 0;
+      padding-bottom: 24px;
+      border-bottom: 3px solid var(--black);
+    }
+
+    .header-row::after {
+      display: none; /* using border-bottom on the element itself */
+    }
+
+    /* Headline block */
+    .headline-block {}
+
+    .step-label {
+      font-family: var(--mono);
+      font-size: 10px;
+      font-weight: 400;
+      letter-spacing: 0.14em;
+      text-transform: uppercase;
+      color: var(--red);
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      margin-bottom: 8px;
+    }
+
+    .step-label::before {
+      content: '';
+      display: inline-block;
+      width: 16px;
+      height: 1px;
+      background: var(--red);
+    }
+
+    h1 {
+      font-family: var(--display);
+      font-size: clamp(32px, 4vw, 48px);
+      font-weight: 700;
+      line-height: 0.95;
+      letter-spacing: -0.025em;
+      text-transform: uppercase;
+      color: var(--black);
+      margin-bottom: 10px;
+    }
+
+    .subtitle {
+      font-family: var(--body);
+      font-size: 13px;
+      font-weight: 400;
+      color: var(--gray-500);
+      letter-spacing: 0.01em;
+      line-height: 1.4;
+    }
+
+    /* ── Primary CTA block ──────────────────────────────────────────────── */
+    .cta-block {
+      display: flex;
+      flex-direction: column;
+      align-items: flex-end;
+      gap: 6px;
+      flex-shrink: 0;
+    }
+
+    .btn-primary {
+      display: inline-flex;
+      align-items: center;
+      gap: 8px;
+      background: var(--black);
+      color: var(--white);
+      font-family: var(--display);
+      font-size: 11px;
+      font-weight: 600;
+      letter-spacing: 0.1em;
+      text-transform: uppercase;
+      border: none;
+      cursor: pointer;
+      padding: 12px 20px;
+      white-space: nowrap;
+      transition: background var(--dur-fast) var(--ease),
+                  opacity var(--dur-fast) var(--ease);
+    }
+
+    .btn-primary:hover {
+      background: var(--red);
+    }
+
+    .btn-primary:active {
+      opacity: 0.85;
+    }
+
+    .cta-caption {
+      font-family: var(--mono);
+      font-size: 9px;
+      color: var(--gray-400);
+      letter-spacing: 0.06em;
+      text-align: right;
+    }
+
+    /* ── Warning banner ─────────────────────────────────────────────────── */
+    .warning-banner {
+      margin-top: 20px;
+      display: grid;
+      grid-template-columns: auto 1fr;
+      align-items: start;
+      gap: 12px;
+      padding: 14px 16px;
+      border-left: 3px solid var(--amber-border);
+      background: var(--amber-bg);
+    }
+
+    .warning-icon {
+      font-size: 14px;
+      line-height: 1.4;
+      flex-shrink: 0;
+      margin-top: 1px;
+    }
+
+    .warning-text {
+      font-family: var(--body);
+      font-size: 12px;
+      font-weight: 500;
+      color: var(--amber-text);
+      letter-spacing: 0.01em;
+      line-height: 1.5;
+    }
+
+    /* ── Section divider — thick+thin double rule ───────────────────────── */
+    .section-rule {
+      margin: 28px 0 24px;
+      border: none;
+    }
+
+    .section-rule::before {
+      content: '';
+      display: block;
+      height: 2px;
+      background: var(--black);
+      margin-bottom: 2px;
+    }
+
+    .section-rule::after {
+      content: '';
+      display: block;
+      height: 1px;
+      background: var(--gray-300);
+    }
+
+    /* ── Records grid ───────────────────────────────────────────────────── */
+    .records-grid {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 0 1px;
+      background: var(--gray-200);
+      border: 1px solid var(--gray-200);
+    }
+
+    /* ── Record card ────────────────────────────────────────────────────── */
+    .record-card {
+      background: var(--white);
+      padding: 0;
+    }
+
+    /* Card header row */
+    .card-header {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      padding: 12px 16px;
+      border-bottom: 1px solid var(--gray-200);
+      background: var(--gray-100);
+    }
+
+    .record-type-label {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+    }
+
+    .record-type-badge {
+      font-family: var(--mono);
+      font-size: 9px;
+      font-weight: 500;
+      letter-spacing: 0.1em;
+      text-transform: uppercase;
+      background: var(--black);
+      color: var(--white);
+      padding: 3px 7px;
+    }
+
+    .record-name {
+      font-family: var(--display);
+      font-size: 11px;
+      font-weight: 600;
+      letter-spacing: 0.06em;
+      text-transform: uppercase;
+      color: var(--gray-700);
+    }
+
+    /* Card body — tabular rows */
+    .card-body {
+      padding: 0;
+    }
+
+    .field-row {
+      display: grid;
+      grid-template-columns: 64px 1fr auto;
+      align-items: start;
+      gap: 0;
+      padding: 0;
+      border-bottom: 1px solid var(--gray-200);
+    }
+
+    .field-row:last-child {
+      border-bottom: none;
+    }
+
+    .field-label {
+      font-family: var(--mono);
+      font-size: 9px;
+      font-weight: 500;
+      letter-spacing: 0.1em;
+      text-transform: uppercase;
+      color: var(--gray-400);
+      padding: 14px 12px 14px 16px;
+      border-right: 1px solid var(--gray-200);
+      align-self: stretch;
+      display: flex;
+      align-items: flex-start;
+      padding-top: 14px;
+    }
+
+    .field-value-wrap {
+      padding: 10px 12px;
+      min-width: 0;
+    }
+
+    .field-value {
+      font-family: var(--mono);
+      font-size: 10px;
+      font-weight: 400;
+      color: var(--black);
+      word-break: break-all;
+      line-height: 1.5;
+      letter-spacing: 0.01em;
+    }
+
+    .field-value.truncated {
+      display: -webkit-box;
+      -webkit-line-clamp: 1;
+      -webkit-box-orient: vertical;
+      overflow: hidden;
+      white-space: nowrap;
+      text-overflow: ellipsis;
+    }
+
+    .field-actions {
+      display: flex;
+      flex-direction: column;
+      gap: 0;
+      flex-shrink: 0;
+      border-left: 1px solid var(--gray-200);
+    }
+
+    /* ── Copy / action buttons ──────────────────────────────────────────── */
+    .btn-action {
+      display: inline-flex;
+      align-items: center;
+      gap: 5px;
+      background: transparent;
+      color: var(--black);
+      font-family: var(--mono);
+      font-size: 9px;
+      font-weight: 500;
+      letter-spacing: 0.1em;
+      text-transform: uppercase;
+      border: none;
+      cursor: pointer;
+      padding: 10px 12px;
+      white-space: nowrap;
+      transition: background var(--dur-fast) var(--ease),
+                  color var(--dur-fast) var(--ease);
+      border-bottom: 1px solid var(--gray-200);
+    }
+
+    .btn-action:last-child {
+      border-bottom: none;
+    }
+
+    .btn-action:hover {
+      background: var(--black);
+      color: var(--white);
+    }
+
+    .btn-action.copied {
+      background: var(--red);
+      color: var(--white);
+    }
+
+    /* ── Show full link ─────────────────────────────────────────────────── */
+    .btn-show-full {
+      display: inline-flex;
+      align-items: center;
+      gap: 4px;
+      background: none;
+      border: none;
+      font-family: var(--mono);
+      font-size: 9px;
+      font-weight: 500;
+      letter-spacing: 0.1em;
+      text-transform: uppercase;
+      color: var(--red);
+      cursor: pointer;
+      padding: 0;
+      margin-top: 4px;
+      transition: opacity var(--dur-fast) var(--ease);
+    }
+
+    .btn-show-full:hover {
+      opacity: 0.65;
+    }
+
+    /* ── DMARC disclosure ───────────────────────────────────────────────── */
+    .dmarc-section {
+      margin-top: 1px;
+      background: var(--white);
+      border: 1px solid var(--gray-200);
+    }
+
+    .dmarc-toggle {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      padding: 14px 16px;
+      cursor: pointer;
+      background: none;
+      border: none;
+      width: 100%;
+      text-align: left;
+      font-family: var(--display);
+      font-size: 11px;
+      font-weight: 600;
+      letter-spacing: 0.08em;
+      text-transform: uppercase;
+      color: var(--gray-500);
+      transition: color var(--dur-fast) var(--ease);
+    }
+
+    .dmarc-toggle:hover {
+      color: var(--black);
+    }
+
+    .dmarc-toggle .toggle-arrow {
+      font-family: var(--mono);
+      font-size: 10px;
+      transition: transform var(--dur-std) var(--ease);
+    }
+
+    .dmarc-toggle[aria-expanded="true"] .toggle-arrow {
+      transform: rotate(90deg);
+    }
+
+    .dmarc-body {
+      display: none;
+      padding: 0 0 16px;
+      border-top: 1px solid var(--gray-200);
+    }
+
+    .dmarc-body.open {
+      display: block;
+    }
+
+    .dmarc-note {
+      font-family: var(--body);
+      font-size: 12px;
+      color: var(--gray-500);
+      padding: 12px 16px;
+      line-height: 1.5;
+      border-bottom: 1px solid var(--gray-200);
+    }
+
+    /* ── Footer ─────────────────────────────────────────────────────────── */
+    .footer-rule {
+      margin: 36px 0 0;
+      height: 2px;
+      background: var(--black);
+      border: none;
+    }
+
+    .footer-rule::after {
+      content: '';
+      display: block;
+      height: 1px;
+      background: var(--gray-300);
+      margin-top: 2px;
+    }
+
+    .footer {
+      margin-top: 20px;
+      display: flex;
+      justify-content: flex-end;
+      align-items: flex-start;
+      gap: 8px;
+    }
+
+    .footer-inner {
+      display: flex;
+      flex-direction: column;
+      align-items: flex-end;
+      gap: 4px;
+    }
+
+    .btn-ghost {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      background: none;
+      color: var(--gray-500);
+      font-family: var(--display);
+      font-size: 10px;
+      font-weight: 600;
+      letter-spacing: 0.1em;
+      text-transform: uppercase;
+      border: 1px solid var(--gray-300);
+      cursor: pointer;
+      padding: 10px 16px;
+      transition: border-color var(--dur-fast) var(--ease),
+                  color var(--dur-fast) var(--ease);
+    }
+
+    .btn-ghost:hover {
+      border-color: var(--black);
+      color: var(--black);
+    }
+
+    .footer-caption {
+      font-family: var(--mono);
+      font-size: 9px;
+      color: var(--gray-300);
+      letter-spacing: 0.06em;
+      text-align: right;
+    }
+
+    /* ── Tooltip (copy feedback) ────────────────────────────────────────── */
+    .copy-toast {
+      position: fixed;
+      bottom: 28px;
+      left: 50%;
+      transform: translateX(-50%);
+      background: var(--black);
+      color: var(--white);
+      font-family: var(--mono);
+      font-size: 10px;
+      letter-spacing: 0.1em;
+      text-transform: uppercase;
+      padding: 10px 20px;
+      opacity: 0;
+      pointer-events: none;
+      z-index: 9999;
+      transition: opacity var(--dur-std) var(--ease);
+    }
+
+    .copy-toast.visible {
+      opacity: 1;
+    }
+
+    /* ── Breadcrumb row helper label ─────────────────────────────────────  */
+    .rail-label {
+      writing-mode: vertical-rl;
+      text-orientation: mixed;
+      transform: rotate(180deg);
+      font-family: var(--mono);
+      font-size: 8px;
+      letter-spacing: 0.14em;
+      text-transform: uppercase;
+      color: var(--gray-300);
+      margin-bottom: 32px;
+    }
+
+    /* ── Entrance animation ──────────────────────────────────────────────  */
+    @keyframes fadeIn {
+      from { opacity: 0; }
+      to   { opacity: 1; }
+    }
+
+    .main {
+      animation: fadeIn var(--dur-std) var(--ease) both;
+    }
+
+    /* ── Responsive: collapse left rail on narrow viewports ─────────────  */
+    @media (max-width: 700px) {
+      .page {
+        grid-template-columns: 1fr;
+      }
+      .breadcrumb-rail {
+        display: none;
+      }
+      .main {
+        padding: 24px 20px 64px;
+      }
+      .records-grid {
+        grid-template-columns: 1fr;
+      }
+    }
+  </style>
+</head>
+<body>
+
+  <!-- ── Top rule bar ── -->
+  <div class="top-bar" aria-hidden="true"></div>
+
+  <!-- ── Page grid ── -->
+  <div class="page">
+
+    <!-- ══════════════════════════════════════════════════════════════════
+         LEFT RAIL — rotated step breadcrumb
+    ══════════════════════════════════════════════════════════════════ -->
+    <nav
+      class="breadcrumb-rail"
+      aria-label="Setup wizard steps"
+      role="navigation"
+    >
+      <span class="rail-label" aria-hidden="true">Steps</span>
+
+      <div class="step-item done"  aria-label="Step 1: Project, completed">
+        <span class="step-num">01</span>
+        <span>Project</span>
+      </div>
+      <div class="step-item done"  aria-label="Step 2: Site, completed">
+        <span class="step-num">02</span>
+        <span>Site</span>
+      </div>
+      <div class="step-item done"  aria-label="Step 3: Knowledge, completed">
+        <span class="step-num">03</span>
+        <span>Knowledge</span>
+      </div>
+      <div class="step-item done"  aria-label="Step 4: Key Actions, completed">
+        <span class="step-num">04</span>
+        <span>Key Actions</span>
+      </div>
+      <div class="step-item done"  aria-label="Step 5: Frequency, completed">
+        <span class="step-num">05</span>
+        <span>Frequency</span>
+      </div>
+      <div class="step-item active" aria-current="step" aria-label="Step 6: Email Domain, current">
+        <span class="step-num">06</span>
+        <span>Email Domain</span>
+      </div>
+      <div class="step-item"  aria-label="Step 7: API Key, upcoming">
+        <span class="step-num">07</span>
+        <span>API Key</span>
+      </div>
+      <div class="step-item"  aria-label="Step 8: Test Email, upcoming">
+        <span class="step-num">08</span>
+        <span>Test Email</span>
+      </div>
+    </nav>
+
+    <!-- ══════════════════════════════════════════════════════════════════
+         MAIN CONTENT
+    ══════════════════════════════════════════════════════════════════ -->
+    <main class="main" id="main-content">
+
+      <!-- ── Header row ── -->
+      <header class="header-row">
+        <div class="headline-block">
+          <div class="step-label" aria-hidden="true">Step 06 / 08 — DNS Configuration</div>
+          <h1>Add 2 DNS<br>Records</h1>
+          <p class="subtitle">
+            For <strong>vibereception.com.</strong>&ensp;We'll check automatically every 30 seconds.
+          </p>
+        </div>
+
+        <!-- ── Primary CTA ── -->
+        <div class="cta-block">
+          <button
+            class="btn-primary"
+            aria-label="Send a test email to see the setup working before touching DNS"
+            onclick="this.style.background='var(--red)'"
+          >
+            <span aria-hidden="true">✉</span>
+            <span>Send a Test Email</span>
+          </button>
+          <span class="cta-caption">See it work before touching DNS.</span>
+        </div>
+      </header>
+
+      <!-- ── Warning banner ── -->
+      <div
+        class="warning-banner"
+        role="alert"
+        aria-live="polite"
+        aria-label="Verification taking longer than expected"
+      >
+        <span class="warning-icon" aria-hidden="true">⚠</span>
+        <span class="warning-text">
+          Verification taking longer than expected — re-check the records below.
+        </span>
+      </div>
+
+      <!-- ── Section rule ── -->
+      <hr class="section-rule" aria-hidden="true" />
+
+      <!-- ── DNS record cards ── -->
+      <section aria-label="DNS records to add">
+        <div class="records-grid" role="list">
+
+          <!-- ── Card 1: DKIM TXT ── -->
+          <article class="record-card" role="listitem" aria-label="DKIM TXT record">
+            <div class="card-header">
+              <div class="record-type-label">
+                <span class="record-type-badge" aria-label="Record type: TXT">TXT</span>
+                <span class="record-name">DKIM</span>
+              </div>
+            </div>
+            <div class="card-body">
+
+              <!-- Host row -->
+              <div class="field-row">
+                <span class="field-label" aria-label="Field: Host">Host</span>
+                <div class="field-value-wrap">
+                  <span
+                    class="field-value"
+                    id="dkim-host"
+                    aria-label="DKIM host value"
+                  >20260430121253pm._domainkey.vibereception.com</span>
+                </div>
+                <div class="field-actions">
+                  <button
+                    class="btn-action"
+                    aria-label="Copy DKIM host value"
+                    data-copy-target="dkim-host"
+                    onclick="copyField(this, 'dkim-host')"
+                  >Copy</button>
+                </div>
+              </div>
+
+              <!-- Value row -->
+              <div class="field-row">
+                <span class="field-label" aria-label="Field: Value">Value</span>
+                <div class="field-value-wrap">
+                  <span
+                    class="field-value truncated"
+                    id="dkim-value"
+                    aria-label="DKIM value"
+                    title="k=rsa; p=MIGfMA0GCSqGSIb3DQEBAQUAA4GNADCBiQKBgQCxlNSu0vuvsX+bJdtk4FSMaH+uFCMXBTZv0xL435i/rwOy88lbQwPDbjo7lQPNJLNJ3ALAMKV4HMN1A..."
+                  >k=rsa; p=MIGfMA0GCSqGSIb3DQEBAQUAA4GNADCBiQKBgQCxlNSu0vuvsX+bJdtk4FSMaH+uFCMXBTZv0xL435i/rwOy88lbQwPDbjo7lQPNJLNJ3ALAMKV4HMN1A...</span>
+                  <button
+                    class="btn-show-full"
+                    aria-expanded="false"
+                    aria-controls="dkim-value"
+                    onclick="toggleFull(this)"
+                  >
+                    <span class="toggle-arrow" aria-hidden="true">▸</span>
+                    Show full
+                  </button>
+                </div>
+                <div class="field-actions">
+                  <button
+                    class="btn-action"
+                    aria-label="Copy DKIM value"
+                    onclick="copyField(this, 'dkim-value')"
+                  >Copy</button>
+                </div>
+              </div>
+
+            </div>
+          </article>
+
+          <!-- ── Card 2: Return-Path CNAME ── -->
+          <article class="record-card" role="listitem" aria-label="Return-Path CNAME record">
+            <div class="card-header">
+              <div class="record-type-label">
+                <span class="record-type-badge" aria-label="Record type: CNAME">CNAME</span>
+                <span class="record-name">Return-Path</span>
+              </div>
+            </div>
+            <div class="card-body">
+
+              <!-- Host row -->
+              <div class="field-row">
+                <span class="field-label" aria-label="Field: Host">Host</span>
+                <div class="field-value-wrap">
+                  <span
+                    class="field-value"
+                    id="cname-host"
+                    aria-label="Return-Path host value"
+                  >pm-bounces.vibereception.com</span>
+                </div>
+                <div class="field-actions">
+                  <button
+                    class="btn-action"
+                    aria-label="Copy Return-Path host value"
+                    onclick="copyField(this, 'cname-host')"
+                  >Copy</button>
+                </div>
+              </div>
+
+              <!-- Target row -->
+              <div class="field-row">
+                <span class="field-label" aria-label="Field: Target">Target</span>
+                <div class="field-value-wrap">
+                  <span
+                    class="field-value"
+                    id="cname-target"
+                    aria-label="Return-Path target value"
+                  >pm.mtasv.net</span>
+                </div>
+                <div class="field-actions">
+                  <button
+                    class="btn-action"
+                    aria-label="Copy Return-Path target value"
+                    onclick="copyField(this, 'cname-target')"
+                  >Copy</button>
+                </div>
+              </div>
+
+            </div>
+          </article>
+
+        </div><!-- /records-grid -->
+      </section>
+
+      <!-- ── DMARC disclosure ── -->
+      <div class="dmarc-section" aria-label="Optional DMARC record">
+        <button
+          class="dmarc-toggle"
+          aria-expanded="false"
+          aria-controls="dmarc-body"
+          id="dmarc-toggle"
+          onclick="toggleDmarc()"
+        >
+          <span class="toggle-arrow" aria-hidden="true">▸</span>
+          <span>Optional: DMARC record</span>
+          <span style="font-family: var(--body); font-weight: 400; text-transform: none; letter-spacing: 0; font-size: 11px; color: var(--gray-400); margin-left: 4px;">(improves deliverability)</span>
+        </button>
+        <div
+          class="dmarc-body"
+          id="dmarc-body"
+          role="region"
+          aria-labelledby="dmarc-toggle"
+        >
+          <p class="dmarc-note">
+            Adding a DMARC record signals mailbox providers that your domain actively manages
+            authentication. Recommended policy: <code style="font-family: var(--mono); font-size: 11px;">v=DMARC1; p=none; rua=mailto:dmarc@vibereception.com</code>.
+            Not required for sending — DNS verification checks only DKIM and Return-Path.
+          </p>
+        </div>
+      </div>
+
+      <!-- ── Footer ── -->
+      <hr class="footer-rule" aria-hidden="true" />
+
+      <footer class="footer">
+        <div class="footer-inner">
+          <button
+            class="btn-ghost"
+            aria-label="Finish DNS setup later — email will not auto-send until verified"
+          >
+            Finish DNS Setup Later
+          </button>
+          <span class="footer-caption">Email won't auto-send until verified.</span>
+        </div>
+      </footer>
+
+    </main><!-- /main -->
+  </div><!-- /page -->
+
+  <!-- ── Copy toast ── -->
+  <div
+    class="copy-toast"
+    id="copy-toast"
+    role="status"
+    aria-live="polite"
+    aria-atomic="true"
+  >Copied</div>
+
+  <script>
+    /* ── Copy to clipboard ── */
+    function copyField(btn, targetId) {
+      const el = document.getElementById(targetId);
+      if (!el) return;
+
+      // Get the full text, not the truncated display
+      const text = el.getAttribute('title') || el.textContent.trim();
+
+      navigator.clipboard.writeText(text).then(() => {
+        // Button flash
+        btn.classList.add('copied');
+        const original = btn.textContent;
+        btn.textContent = 'Copied';
+        setTimeout(() => {
+          btn.classList.remove('copied');
+          btn.textContent = original;
+        }, 1400);
+
+        // Toast
+        const toast = document.getElementById('copy-toast');
+        toast.classList.add('visible');
+        clearTimeout(toast._t);
+        toast._t = setTimeout(() => toast.classList.remove('visible'), 1600);
+      }).catch(() => {
+        // Fallback
+        const range = document.createRange();
+        range.selectNodeContents(el);
+        window.getSelection().removeAllRanges();
+        window.getSelection().addRange(range);
+        document.execCommand('copy');
+        window.getSelection().removeAllRanges();
+      });
+    }
+
+    /* ── Toggle full DKIM value ── */
+    function toggleFull(btn) {
+      const target = document.getElementById('dkim-value');
+      const expanded = btn.getAttribute('aria-expanded') === 'true';
+
+      if (expanded) {
+        target.classList.add('truncated');
+        btn.setAttribute('aria-expanded', 'false');
+        btn.querySelector('.toggle-arrow').textContent = '▸';
+        btn.querySelector('span:last-child') && (btn.lastChild.textContent = 'Show full');
+        btn.innerHTML = '<span class="toggle-arrow" aria-hidden="true">▸</span> Show full';
+      } else {
+        target.classList.remove('truncated');
+        target.style.whiteSpace = 'normal';
+        btn.setAttribute('aria-expanded', 'true');
+        btn.innerHTML = '<span class="toggle-arrow" aria-hidden="true" style="transform:rotate(90deg);display:inline-block;">▸</span> Hide';
+      }
+    }
+
+    /* ── DMARC disclosure toggle ── */
+    function toggleDmarc() {
+      const btn = document.getElementById('dmarc-toggle');
+      const body = document.getElementById('dmarc-body');
+      const expanded = btn.getAttribute('aria-expanded') === 'true';
+
+      btn.setAttribute('aria-expanded', String(!expanded));
+      body.classList.toggle('open', !expanded);
+    }
+  </script>
+</body>
+</html>

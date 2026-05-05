@@ -1,0 +1,1212 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Add DNS Records — AI Revenue Manager · Financial Edition</title>
+
+  <!-- Newsreader: display + body serif (Fontshare doesn't carry Tiempos; Newsreader is the closest available) -->
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Newsreader:ital,opsz,wght@0,6..72,300;0,6..72,400;0,6..72,500;0,6..72,600;0,6..72,700;1,6..72,300;1,6..72,400;1,6..72,500;1,6..72,600;1,6..72,700&family=PT+Serif:ital,wght@0,400;0,700;1,400;1,700&family=Courier+Prime:ital,wght@0,400;0,700;1,400&display=swap" rel="stylesheet" />
+
+  <style>
+    /* ═══════════════════════════════════════════════════════════════════
+       DESIGN TOKENS — Financial Times Broadsheet
+    ═══════════════════════════════════════════════════════════════════ */
+    :root {
+      /* The FT salmon. Non-negotiable. */
+      --ft-pink:        #FFF1E5;
+      --ft-pink-deep:   #FFE4CA;
+      --ft-pink-border: #D6B99A;
+      --ft-pink-hover:  #FFD9A8;
+
+      /* Ink */
+      --ink:            #1A0F00;
+      --ink-mid:        #3D2B14;
+      --ink-mute:       #7A5C3A;
+      --ink-faint:      #A88C6E;
+      --ink-hairline:   #C9A882;
+
+      /* Burgundy accent — the one secondary tone */
+      --burgundy:       #6B1E2E;
+      --burgundy-light: #8C2D3F;
+      --burgundy-bg:    #F9EBE8;
+
+      /* Warning amber — stop-press notice */
+      --notice-bg:      #FDF6E3;
+      --notice-border:  #C4933F;
+      --notice-text:    #6B4A0A;
+
+      /* Typography */
+      --display:     'Newsreader', 'Times New Roman', Georgia, serif;
+      --body:        'PT Serif', Georgia, 'Times New Roman', serif;
+      --mono:        'Courier Prime', 'Courier New', Courier, monospace;
+
+      /* Spacing rhythm (baseline: 6px) */
+      --line: 6px;
+    }
+
+    /* ═══════════════════════════════════════════════════════════════════
+       RESET & BASE
+    ═══════════════════════════════════════════════════════════════════ */
+    *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+
+    html {
+      font-size: 16px;
+      -webkit-font-smoothing: antialiased;
+      -moz-osx-font-smoothing: grayscale;
+      text-rendering: optimizeLegibility;
+    }
+
+    body {
+      background-color: var(--ft-pink);
+      color: var(--ink);
+      font-family: var(--body);
+      font-size: 15px;
+      line-height: 1.6;
+      min-height: 100vh;
+      /* Subtle paper grain — very light since the pink provides character */
+      background-image:
+        url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='300' height='300'%3E%3Cfilter id='noise'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.9' numOctaves='4' stitchTiles='stitch'/%3E%3CfeColorMatrix type='saturate' values='0'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23noise)' opacity='0.025'/%3E%3C/svg%3E");
+    }
+
+    /* ═══════════════════════════════════════════════════════════════════
+       PAGE FOLD ENTRANCE ANIMATION
+    ═══════════════════════════════════════════════════════════════════ */
+    @keyframes pageFold {
+      0%   { clip-path: inset(0 0 100% 0); opacity: 0; }
+      60%  { clip-path: inset(0 0 0% 0);   opacity: 1; }
+      100% { clip-path: inset(0 0 0% 0);   opacity: 1; }
+    }
+
+    @keyframes fadeIn {
+      from { opacity: 0; transform: translateY(8px); }
+      to   { opacity: 1; transform: translateY(0); }
+    }
+
+    @keyframes ruleSlide {
+      from { transform: scaleX(0); transform-origin: left; }
+      to   { transform: scaleX(1); transform-origin: left; }
+    }
+
+    /* ═══════════════════════════════════════════════════════════════════
+       MASTHEAD
+    ═══════════════════════════════════════════════════════════════════ */
+    .masthead {
+      background: var(--ink);
+      color: var(--ft-pink);
+      padding: 0;
+      position: relative;
+      overflow: hidden;
+      animation: pageFold 0.9s cubic-bezier(0.22, 1, 0.36, 1) both;
+    }
+
+    .masthead-inner {
+      max-width: 960px;
+      margin: 0 auto;
+      padding: 14px 32px 12px;
+      display: flex;
+      align-items: baseline;
+      justify-content: space-between;
+      gap: 24px;
+    }
+
+    .masthead-title {
+      font-family: var(--display);
+      font-size: 28px;
+      font-weight: 700;
+      letter-spacing: 0.18em;
+      text-transform: uppercase;
+      font-variant: small-caps;
+      line-height: 1;
+      color: var(--ft-pink);
+      white-space: nowrap;
+    }
+
+    .masthead-meta {
+      display: flex;
+      flex-direction: column;
+      align-items: flex-end;
+      gap: 2px;
+    }
+
+    .masthead-date {
+      font-family: var(--body);
+      font-size: 10px;
+      letter-spacing: 0.12em;
+      text-transform: uppercase;
+      color: var(--ft-pink-border);
+      opacity: 0.85;
+    }
+
+    .masthead-section {
+      font-family: var(--display);
+      font-size: 11px;
+      font-style: italic;
+      color: var(--ft-pink);
+      opacity: 0.7;
+      letter-spacing: 0.05em;
+    }
+
+    /* Thin ornamental rule under masthead */
+    .masthead-rule {
+      height: 3px;
+      background: linear-gradient(to right, var(--burgundy) 0%, var(--burgundy) 30%, transparent 100%);
+    }
+
+    /* ═══════════════════════════════════════════════════════════════════
+       BREADCRUMB — Table of Contents style
+    ═══════════════════════════════════════════════════════════════════ */
+    .toc-bar {
+      background: var(--ink);
+      border-bottom: 1px solid var(--ink-mid);
+      animation: pageFold 0.9s cubic-bezier(0.22, 1, 0.36, 1) both;
+    }
+
+    .toc-inner {
+      max-width: 960px;
+      margin: 0 auto;
+      padding: 8px 32px;
+      display: flex;
+      align-items: center;
+      gap: 0;
+      overflow-x: auto;
+      scrollbar-width: none;
+    }
+    .toc-inner::-webkit-scrollbar { display: none; }
+
+    .toc-step {
+      display: flex;
+      align-items: center;
+      gap: 0;
+      white-space: nowrap;
+      flex-shrink: 0;
+    }
+
+    .toc-step-label {
+      font-family: var(--body);
+      font-size: 10px;
+      letter-spacing: 0.08em;
+      text-transform: uppercase;
+      color: var(--ink-faint);
+      padding: 2px 10px;
+      line-height: 1.2;
+      position: relative;
+    }
+
+    .toc-step.active .toc-step-label {
+      color: var(--ft-pink);
+      font-weight: 700;
+    }
+
+    .toc-step.active .toc-step-num {
+      color: var(--ft-pink);
+      background: var(--burgundy);
+      border-radius: 0;
+    }
+
+    .toc-step-num {
+      font-family: var(--display);
+      font-size: 9px;
+      font-weight: 600;
+      letter-spacing: 0.05em;
+      color: var(--ink-faint);
+      display: inline-block;
+      margin-right: 4px;
+    }
+
+    .toc-divider {
+      width: 1px;
+      height: 14px;
+      background: var(--ink-mid);
+      flex-shrink: 0;
+    }
+
+    .toc-step.done .toc-step-label {
+      color: var(--ink-mute);
+    }
+
+    /* ═══════════════════════════════════════════════════════════════════
+       PAGE WRAPPER
+    ═══════════════════════════════════════════════════════════════════ */
+    .page-wrapper {
+      max-width: 960px;
+      margin: 0 auto;
+      padding: 0 32px 60px;
+    }
+
+    /* ═══════════════════════════════════════════════════════════════════
+       HEADER SECTION — Newspaper front page heading
+    ═══════════════════════════════════════════════════════════════════ */
+    .page-header {
+      padding: 36px 0 0;
+      border-bottom: 3px double var(--ink);
+      padding-bottom: 24px;
+      margin-bottom: 0;
+      animation: fadeIn 0.7s 0.3s cubic-bezier(0.22, 1, 0.36, 1) both;
+    }
+
+    .header-top-row {
+      display: flex;
+      align-items: flex-start;
+      justify-content: space-between;
+      gap: 24px;
+    }
+
+    .header-title-block {
+      flex: 1;
+    }
+
+    /* Thick rule above the heading — newspaper convention */
+    .rule-thick {
+      height: 4px;
+      background: var(--ink);
+      margin-bottom: 14px;
+      animation: ruleSlide 0.5s 0.1s cubic-bezier(0.22, 1, 0.36, 1) both;
+    }
+
+    .page-heading {
+      font-family: var(--display);
+      font-size: clamp(36px, 5vw, 52px);
+      font-weight: 700;
+      line-height: 1.05;
+      color: var(--ink);
+      letter-spacing: -0.01em;
+      margin-bottom: 18px;
+    }
+
+    /* Drop cap on subtitle — PT Serif italic, drops 3 lines */
+    .page-subtitle {
+      font-family: var(--body);
+      font-size: 16px;
+      line-height: 1.55;
+      color: var(--ink-mid);
+      font-style: italic;
+      position: relative;
+    }
+
+    .page-subtitle::first-letter {
+      font-family: var(--display);
+      font-size: 74px;
+      font-weight: 700;
+      font-style: italic;
+      line-height: 0.78;
+      float: left;
+      margin-right: 6px;
+      margin-top: 6px;
+      color: var(--ink);
+      /* Hang into the margin slightly */
+      margin-left: -2px;
+    }
+
+    /* Primary CTA — top right */
+    .cta-block {
+      flex-shrink: 0;
+      text-align: right;
+      padding-top: 26px; /* align with heading */
+    }
+
+    .btn-primary {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      background: var(--ink);
+      color: var(--ft-pink);
+      font-family: var(--display);
+      font-size: 13px;
+      font-weight: 600;
+      letter-spacing: 0.04em;
+      padding: 10px 18px;
+      border: 2px solid var(--ink);
+      cursor: pointer;
+      text-decoration: none;
+      transition: background 0.18s, color 0.18s;
+      white-space: nowrap;
+    }
+
+    .btn-primary:hover {
+      background: var(--burgundy);
+      border-color: var(--burgundy);
+      color: #FFF8F2;
+    }
+
+    .btn-primary .arrow {
+      font-size: 14px;
+      display: inline-block;
+      transition: transform 0.18s;
+    }
+
+    .btn-primary:hover .arrow {
+      transform: translateX(3px);
+    }
+
+    .cta-caption {
+      font-family: var(--body);
+      font-size: 11px;
+      font-style: italic;
+      color: var(--ink-faint);
+      margin-top: 6px;
+      text-align: right;
+    }
+
+    /* ═══════════════════════════════════════════════════════════════════
+       ORNAMENTAL DIVIDER
+    ═══════════════════════════════════════════════════════════════════ */
+    .ornament {
+      display: flex;
+      align-items: center;
+      gap: 12px;
+      padding: 20px 0 16px;
+      animation: fadeIn 0.6s 0.45s cubic-bezier(0.22, 1, 0.36, 1) both;
+    }
+
+    .ornament-rule {
+      flex: 1;
+      height: 1px;
+      background: var(--ink-hairline);
+    }
+
+    .ornament-glyph {
+      font-size: 13px;
+      color: var(--ink-faint);
+      letter-spacing: 8px;
+      font-family: var(--display);
+      flex-shrink: 0;
+    }
+
+    /* ═══════════════════════════════════════════════════════════════════
+       STOP-PRESS NOTICE (status banner)
+    ═══════════════════════════════════════════════════════════════════ */
+    .stop-press {
+      border-top: 2px solid var(--notice-border);
+      border-bottom: 2px solid var(--notice-border);
+      background: var(--notice-bg);
+      padding: 14px 20px;
+      margin-bottom: 0;
+      display: flex;
+      align-items: baseline;
+      gap: 12px;
+      animation: fadeIn 0.6s 0.5s cubic-bezier(0.22, 1, 0.36, 1) both;
+      position: relative;
+    }
+
+    /* Double hairline rules above/below */
+    .stop-press::before {
+      content: '';
+      position: absolute;
+      top: 4px;
+      left: 0; right: 0;
+      height: 1px;
+      background: var(--notice-border);
+      opacity: 0.45;
+    }
+
+    .stop-press::after {
+      content: '';
+      position: absolute;
+      bottom: 4px;
+      left: 0; right: 0;
+      height: 1px;
+      background: var(--notice-border);
+      opacity: 0.45;
+    }
+
+    .stop-press-label {
+      font-family: var(--display);
+      font-size: 11px;
+      font-weight: 700;
+      letter-spacing: 0.18em;
+      text-transform: uppercase;
+      color: var(--notice-border);
+      white-space: nowrap;
+      flex-shrink: 0;
+    }
+
+    .stop-press-divider {
+      width: 1px;
+      height: 14px;
+      background: var(--notice-border);
+      flex-shrink: 0;
+      align-self: center;
+      opacity: 0.5;
+    }
+
+    .stop-press-text {
+      font-family: var(--body);
+      font-size: 13px;
+      font-style: italic;
+      color: var(--notice-text);
+      line-height: 1.45;
+    }
+
+    /* ═══════════════════════════════════════════════════════════════════
+       MAIN CONTENT — Two-column newspaper layout
+    ═══════════════════════════════════════════════════════════════════ */
+    .content-area {
+      padding-top: 24px;
+      animation: fadeIn 0.7s 0.55s cubic-bezier(0.22, 1, 0.36, 1) both;
+    }
+
+    .content-columns {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 32px;
+      align-items: start;
+    }
+
+    /* Column separator rule */
+    .column-sep {
+      position: relative;
+    }
+
+    .column-sep::before {
+      content: '';
+      position: absolute;
+      left: -16px;
+      top: 0;
+      bottom: 0;
+      width: 1px;
+      background: var(--ink-hairline);
+    }
+
+    /* ═══════════════════════════════════════════════════════════════════
+       RECORD CARDS — Classified-ad style entries
+    ═══════════════════════════════════════════════════════════════════ */
+    .record-section-heading {
+      font-family: var(--display);
+      font-size: 11px;
+      font-weight: 700;
+      letter-spacing: 0.2em;
+      text-transform: uppercase;
+      color: var(--ink-mute);
+      border-bottom: 2px solid var(--ink);
+      padding-bottom: 6px;
+      margin-bottom: 16px;
+    }
+
+    .classified-ad {
+      border: 1px solid var(--ink-hairline);
+      border-top: 3px solid var(--ink);
+      background: var(--ft-pink);
+      padding: 16px 18px 14px;
+      position: relative;
+      /* Faint inner shadow for paper depth */
+      box-shadow: inset 0 1px 0 rgba(255,255,255,0.6), 2px 2px 0 var(--ft-pink-border);
+    }
+
+    .classified-ad + .classified-ad {
+      margin-top: 20px;
+    }
+
+    .ad-type-badge {
+      display: inline-block;
+      font-family: var(--display);
+      font-size: 10px;
+      font-weight: 700;
+      letter-spacing: 0.15em;
+      text-transform: uppercase;
+      color: var(--ft-pink);
+      background: var(--ink);
+      padding: 2px 8px;
+      margin-bottom: 12px;
+    }
+
+    .ad-type-badge.cname {
+      background: var(--burgundy);
+    }
+
+    .ad-field {
+      margin-bottom: 10px;
+    }
+
+    .ad-field:last-child { margin-bottom: 0; }
+
+    .ad-field-label {
+      font-family: var(--display);
+      font-size: 9.5px;
+      font-weight: 700;
+      letter-spacing: 0.18em;
+      text-transform: uppercase;
+      color: var(--ink-mute);
+      margin-bottom: 3px;
+      display: block;
+    }
+
+    .ad-field-value-row {
+      display: flex;
+      align-items: flex-start;
+      gap: 8px;
+    }
+
+    .ad-field-value {
+      font-family: var(--mono);
+      font-size: 11.5px;
+      line-height: 1.5;
+      color: var(--ink);
+      word-break: break-all;
+      flex: 1;
+      letter-spacing: 0.01em;
+    }
+
+    .ad-field-value.truncated {
+      /* Show ~60 chars then fade */
+      max-width: 100%;
+      overflow: hidden;
+      white-space: nowrap;
+      text-overflow: clip;
+      position: relative;
+      mask-image: linear-gradient(to right, black 70%, transparent 100%);
+      -webkit-mask-image: linear-gradient(to right, black 70%, transparent 100%);
+    }
+
+    /* Copy button — minimal, rectangular, newspaper-style */
+    .copy-btn {
+      display: inline-flex;
+      align-items: center;
+      gap: 4px;
+      font-family: var(--body);
+      font-size: 10px;
+      font-weight: 700;
+      letter-spacing: 0.1em;
+      text-transform: uppercase;
+      color: var(--ink-mid);
+      background: transparent;
+      border: 1px solid var(--ink-hairline);
+      padding: 3px 8px;
+      cursor: pointer;
+      flex-shrink: 0;
+      transition: background 0.14s, color 0.14s, border-color 0.14s;
+      white-space: nowrap;
+      margin-top: 1px;
+    }
+
+    .copy-btn:hover {
+      background: var(--ink);
+      color: var(--ft-pink);
+      border-color: var(--ink);
+    }
+
+    .copy-btn.copied {
+      background: var(--ink);
+      color: var(--ft-pink);
+      border-color: var(--ink);
+    }
+
+    /* Show full toggle */
+    .show-full-btn {
+      display: inline-flex;
+      align-items: center;
+      gap: 4px;
+      font-family: var(--body);
+      font-size: 10px;
+      font-style: italic;
+      color: var(--burgundy);
+      background: none;
+      border: none;
+      cursor: pointer;
+      padding: 0;
+      margin-top: 4px;
+      text-decoration: underline;
+      text-underline-offset: 2px;
+      text-decoration-color: var(--burgundy);
+      opacity: 0.8;
+    }
+
+    .show-full-btn:hover { opacity: 1; }
+
+    .full-value {
+      display: none;
+      font-family: var(--mono);
+      font-size: 11px;
+      line-height: 1.55;
+      color: var(--ink-mid);
+      word-break: break-all;
+      margin-top: 6px;
+      padding: 8px 10px;
+      background: var(--ft-pink-deep);
+      border-left: 3px solid var(--ink-hairline);
+    }
+
+    .full-value.visible {
+      display: block;
+    }
+
+    /* Hairline ornamental rule between records */
+    .ad-separator {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      margin: 16px 0;
+    }
+
+    .ad-separator-rule {
+      flex: 1;
+      height: 1px;
+      background: var(--ink-hairline);
+    }
+
+    .ad-separator-glyph {
+      font-size: 10px;
+      color: var(--ink-hairline);
+      letter-spacing: 4px;
+    }
+
+    /* ═══════════════════════════════════════════════════════════════════
+       DMARC DISCLOSURE — Collapsed classified notice
+    ═══════════════════════════════════════════════════════════════════ */
+    .dmarc-disclosure {
+      margin-top: 24px;
+    }
+
+    .disclosure-toggle {
+      display: flex;
+      align-items: baseline;
+      gap: 8px;
+      cursor: pointer;
+      font-family: var(--body);
+      font-size: 13px;
+      font-style: italic;
+      color: var(--ink-mid);
+      border: none;
+      background: none;
+      padding: 0;
+      text-align: left;
+      width: 100%;
+      list-style: none;
+    }
+
+    .disclosure-toggle::-webkit-details-marker { display: none; }
+
+    details[open] .disclosure-arrow { transform: rotate(90deg); }
+
+    .disclosure-arrow {
+      font-style: normal;
+      font-size: 11px;
+      color: var(--ink-mute);
+      display: inline-block;
+      transition: transform 0.2s;
+      font-family: var(--display);
+    }
+
+    .disclosure-inner {
+      margin-top: 12px;
+      border: 1px dashed var(--ink-hairline);
+      padding: 12px 16px;
+      background: rgba(255,241,229,0.5);
+    }
+
+    .disclosure-inner-label {
+      font-family: var(--display);
+      font-size: 10px;
+      font-weight: 700;
+      letter-spacing: 0.15em;
+      text-transform: uppercase;
+      color: var(--ink-faint);
+      margin-bottom: 6px;
+    }
+
+    .disclosure-inner-text {
+      font-family: var(--body);
+      font-size: 12px;
+      font-style: italic;
+      color: var(--ink-mute);
+      line-height: 1.5;
+    }
+
+    /* ═══════════════════════════════════════════════════════════════════
+       SIDEBAR — Typographic annotations column
+    ═══════════════════════════════════════════════════════════════════ */
+    .sidebar-annotation {
+      font-family: var(--body);
+      font-size: 12px;
+      font-style: italic;
+      color: var(--ink-mute);
+      line-height: 1.55;
+      border-left: 2px solid var(--ink-hairline);
+      padding-left: 14px;
+      margin-bottom: 20px;
+    }
+
+    .sidebar-annotation strong {
+      font-style: normal;
+      font-weight: 700;
+      color: var(--ink-mid);
+      font-family: var(--display);
+      font-size: 11px;
+      letter-spacing: 0.08em;
+      text-transform: uppercase;
+      display: block;
+      margin-bottom: 4px;
+    }
+
+    .sidebar-pull-quote {
+      font-family: var(--display);
+      font-size: 20px;
+      font-weight: 600;
+      font-style: italic;
+      color: var(--ink);
+      line-height: 1.25;
+      border-top: 3px double var(--ink);
+      border-bottom: 1px solid var(--ink);
+      padding: 16px 0 14px;
+      margin: 24px 0;
+    }
+
+    /* ═══════════════════════════════════════════════════════════════════
+       SECTION HEADER (within columns)
+    ═══════════════════════════════════════════════════════════════════ */
+    .column-section-head {
+      font-family: var(--display);
+      font-size: 13px;
+      font-weight: 700;
+      letter-spacing: 0.08em;
+      text-transform: uppercase;
+      color: var(--ink);
+      border-bottom: 2px solid var(--ink);
+      padding-bottom: 5px;
+      margin-bottom: 14px;
+    }
+
+    /* ═══════════════════════════════════════════════════════════════════
+       FOOTER
+    ═══════════════════════════════════════════════════════════════════ */
+    .page-footer {
+      margin-top: 40px;
+      padding-top: 16px;
+      border-top: 3px double var(--ink);
+      display: flex;
+      justify-content: flex-end;
+      align-items: baseline;
+      gap: 20px;
+      animation: fadeIn 0.6s 0.75s cubic-bezier(0.22, 1, 0.36, 1) both;
+    }
+
+    .footer-link {
+      font-family: var(--display);
+      font-size: 13px;
+      font-style: italic;
+      color: var(--burgundy);
+      text-decoration: underline;
+      text-underline-offset: 3px;
+      text-decoration-color: var(--burgundy);
+      cursor: pointer;
+      background: none;
+      border: none;
+      padding: 0;
+    }
+
+    .footer-link:hover {
+      color: var(--ink);
+      text-decoration-color: var(--ink);
+    }
+
+    .footer-caption {
+      font-family: var(--body);
+      font-size: 11px;
+      font-style: italic;
+      color: var(--ink-faint);
+    }
+
+    .footer-ornament {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      margin-top: 20px;
+      padding-bottom: 12px;
+    }
+
+    .footer-ornament-rule {
+      flex: 1;
+      height: 1px;
+      background: var(--ink-hairline);
+    }
+
+    .footer-ornament-text {
+      font-family: var(--display);
+      font-size: 10px;
+      letter-spacing: 0.12em;
+      text-transform: uppercase;
+      color: var(--ink-faint);
+      font-style: italic;
+    }
+
+    /* ═══════════════════════════════════════════════════════════════════
+       RESPONSIVE
+    ═══════════════════════════════════════════════════════════════════ */
+    @media (max-width: 700px) {
+      .page-wrapper { padding: 0 18px 48px; }
+      .masthead-inner { padding: 12px 18px; }
+      .toc-inner { padding: 8px 18px; }
+      .content-columns { grid-template-columns: 1fr; gap: 0; }
+      .column-sep::before { display: none; }
+      .header-top-row { flex-direction: column; gap: 16px; }
+      .cta-block { padding-top: 0; text-align: left; }
+      .cta-caption { text-align: left; }
+      .masthead-title { font-size: 20px; }
+      .page-heading { font-size: 30px; }
+    }
+
+    /* ═══════════════════════════════════════════════════════════════════
+       COPY FEEDBACK
+    ═══════════════════════════════════════════════════════════════════ */
+    .copy-toast {
+      position: fixed;
+      bottom: 28px;
+      right: 28px;
+      background: var(--ink);
+      color: var(--ft-pink);
+      font-family: var(--body);
+      font-size: 12px;
+      font-style: italic;
+      padding: 8px 16px;
+      border-left: 3px solid var(--burgundy);
+      opacity: 0;
+      pointer-events: none;
+      transition: opacity 0.2s;
+      z-index: 999;
+    }
+
+    .copy-toast.visible {
+      opacity: 1;
+    }
+  </style>
+</head>
+
+<body>
+
+  <!-- ═══════════════════════════════════════════════════════════════════
+       NEWSPAPER MASTHEAD
+  ═══════════════════════════════════════════════════════════════════ -->
+  <header class="masthead" role="banner">
+    <div class="masthead-inner">
+      <div class="masthead-title" aria-label="AI Revenue Manager">AI Revenue Manager</div>
+      <div class="masthead-meta">
+        <div class="masthead-date">Tuesday, 29 April 2026 · Late Edition</div>
+        <div class="masthead-section">Vol. I — Domain Authentication</div>
+      </div>
+    </div>
+    <div class="masthead-rule" aria-hidden="true"></div>
+  </header>
+
+  <!-- ═══════════════════════════════════════════════════════════════════
+       BREADCRUMB — Newspaper Table of Contents
+  ═══════════════════════════════════════════════════════════════════ -->
+  <nav class="toc-bar" aria-label="Setup progress">
+    <div class="toc-inner" role="list">
+
+      <div class="toc-step done" role="listitem">
+        <span class="toc-step-label"><span class="toc-step-num" aria-hidden="true">I.</span>Project</span>
+      </div>
+      <div class="toc-divider" aria-hidden="true"></div>
+
+      <div class="toc-step done" role="listitem">
+        <span class="toc-step-label"><span class="toc-step-num" aria-hidden="true">II.</span>Site</span>
+      </div>
+      <div class="toc-divider" aria-hidden="true"></div>
+
+      <div class="toc-step done" role="listitem">
+        <span class="toc-step-label"><span class="toc-step-num" aria-hidden="true">III.</span>Knowledge</span>
+      </div>
+      <div class="toc-divider" aria-hidden="true"></div>
+
+      <div class="toc-step done" role="listitem">
+        <span class="toc-step-label"><span class="toc-step-num" aria-hidden="true">IV.</span>Key Actions</span>
+      </div>
+      <div class="toc-divider" aria-hidden="true"></div>
+
+      <div class="toc-step done" role="listitem">
+        <span class="toc-step-label"><span class="toc-step-num" aria-hidden="true">V.</span>Frequency</span>
+      </div>
+      <div class="toc-divider" aria-hidden="true"></div>
+
+      <div class="toc-step active" role="listitem" aria-current="step">
+        <span class="toc-step-label"><span class="toc-step-num" aria-hidden="true">VI.</span>Email Domain</span>
+      </div>
+      <div class="toc-divider" aria-hidden="true"></div>
+
+      <div class="toc-step" role="listitem">
+        <span class="toc-step-label"><span class="toc-step-num" aria-hidden="true">VII.</span>API Key</span>
+      </div>
+      <div class="toc-divider" aria-hidden="true"></div>
+
+      <div class="toc-step" role="listitem">
+        <span class="toc-step-label"><span class="toc-step-num" aria-hidden="true">VIII.</span>Test Email</span>
+      </div>
+
+    </div>
+  </nav>
+
+  <!-- ═══════════════════════════════════════════════════════════════════
+       MAIN PAGE
+  ═══════════════════════════════════════════════════════════════════ -->
+  <main class="page-wrapper" role="main">
+
+    <!-- Header section -->
+    <div class="page-header">
+      <div class="header-top-row">
+        <div class="header-title-block">
+          <div class="rule-thick" aria-hidden="true"></div>
+          <h1 class="page-heading">Add 2 DNS Records</h1>
+          <p class="page-subtitle" id="page-subtitle">
+            For vibereception.com. We'll check automatically every 30&nbsp;seconds.
+          </p>
+        </div>
+
+        <div class="cta-block">
+          <button class="btn-primary" type="button" aria-label="Send a test email to see DNS working">
+            ✉&thinsp;Send a Test Email <span class="arrow" aria-hidden="true">→</span>
+          </button>
+          <p class="cta-caption">See it work before touching DNS</p>
+        </div>
+      </div>
+    </div>
+
+    <!-- Ornamental break -->
+    <div class="ornament" aria-hidden="true">
+      <div class="ornament-rule"></div>
+      <span class="ornament-glyph">❦ ◆ ❦</span>
+      <div class="ornament-rule"></div>
+    </div>
+
+    <!-- Stop-press notice (status banner) -->
+    <aside class="stop-press" role="alert" aria-live="polite">
+      <span class="stop-press-label">Notice.</span>
+      <div class="stop-press-divider" aria-hidden="true"></div>
+      <p class="stop-press-text">
+        Verification taking longer than expected — re-check the records below.
+      </p>
+    </aside>
+
+    <!-- Ornamental break -->
+    <div class="ornament" aria-hidden="true" style="padding-top:16px; padding-bottom:12px;">
+      <div class="ornament-rule"></div>
+      <span class="ornament-glyph">✦ ※ ✦</span>
+      <div class="ornament-rule"></div>
+    </div>
+
+    <!-- Two-column content -->
+    <div class="content-area">
+      <div class="content-columns">
+
+        <!-- LEFT COLUMN: DKIM Record -->
+        <div class="column-left">
+          <div class="column-section-head">Required Records</div>
+
+          <!-- DKIM classified ad -->
+          <article class="classified-ad" aria-labelledby="dkim-heading">
+            <div class="ad-type-badge" id="dkim-heading">DKIM &mdash; TXT Record</div>
+
+            <div class="ad-field">
+              <span class="ad-field-label">Host</span>
+              <div class="ad-field-value-row">
+                <span class="ad-field-value" id="dkim-host-val">20260430121253pm._domainkey.vibereception.com</span>
+                <button
+                  class="copy-btn"
+                  type="button"
+                  aria-label="Copy DKIM host value"
+                  data-copy="20260430121253pm._domainkey.vibereception.com"
+                >Copy</button>
+              </div>
+            </div>
+
+            <div class="ad-field">
+              <span class="ad-field-label">Value</span>
+              <div class="ad-field-value-row">
+                <span class="ad-field-value truncated" id="dkim-value-val" aria-label="DKIM TXT record value, truncated. Use Show full to expand.">k=rsa; p=MIGfMA0GCSqGSIb3DQEBAQUAA4GNADCBiQKBgQCxlNSu0vuvsX+bJdtk4FSMaH+uFCMX...</span>
+                <button
+                  class="copy-btn"
+                  type="button"
+                  aria-label="Copy full DKIM value"
+                  data-copy="k=rsa; p=MIGfMA0GCSqGSIb3DQEBAQUAA4GNADCBiQKBgQCxlNSu0vuvsX+bJdtk4FSMaH+uFCMXBTZv0xL435i/rwOy88lbQwPDbjo7lQPNJLNJ3ALAMKV4HMN1A"
+                >Copy</button>
+              </div>
+              <button class="show-full-btn" type="button" onclick="toggleFullValue(this)" aria-expanded="false" aria-controls="dkim-full">
+                ▸ Show full value
+              </button>
+              <div id="dkim-full" class="full-value" role="region" aria-label="Full DKIM value">k=rsa; p=MIGfMA0GCSqGSIb3DQEBAQUAA4GNADCBiQKBgQCxlNSu0vuvsX+bJdtk4FSMaH+uFCMXBTZv0xL435i/rwOy88lbQwPDbjo7lQPNJLNJ3ALAMKV4HMN1A</div>
+            </div>
+          </article>
+
+          <!-- Ornament between ads -->
+          <div class="ad-separator" aria-hidden="true">
+            <div class="ad-separator-rule"></div>
+            <span class="ad-separator-glyph">◆</span>
+            <div class="ad-separator-rule"></div>
+          </div>
+
+          <!-- Return-Path classified ad -->
+          <article class="classified-ad" aria-labelledby="cname-heading">
+            <div class="ad-type-badge cname" id="cname-heading">Return-Path &mdash; CNAME Record</div>
+
+            <div class="ad-field">
+              <span class="ad-field-label">Host</span>
+              <div class="ad-field-value-row">
+                <span class="ad-field-value" id="cname-host-val">pm-bounces.vibereception.com</span>
+                <button
+                  class="copy-btn"
+                  type="button"
+                  aria-label="Copy Return-Path host value"
+                  data-copy="pm-bounces.vibereception.com"
+                >Copy</button>
+              </div>
+            </div>
+
+            <div class="ad-field">
+              <span class="ad-field-label">Target</span>
+              <div class="ad-field-value-row">
+                <span class="ad-field-value" id="cname-target-val">pm.mtasv.net</span>
+                <button
+                  class="copy-btn"
+                  type="button"
+                  aria-label="Copy Return-Path target value"
+                  data-copy="pm.mtasv.net"
+                >Copy</button>
+              </div>
+            </div>
+          </article>
+
+          <!-- DMARC disclosure -->
+          <div class="dmarc-disclosure">
+            <details>
+              <summary class="disclosure-toggle" aria-label="Optional DMARC record, improves deliverability">
+                <span class="disclosure-arrow" aria-hidden="true">▸</span>
+                <span>Optional: DMARC record (improves deliverability)</span>
+              </summary>
+              <div class="disclosure-inner">
+                <div class="disclosure-inner-label">DMARC &mdash; TXT</div>
+                <p class="disclosure-inner-text">
+                  Add a DMARC policy record at <span style="font-family: var(--mono); font-size: 11px; font-style: normal;">_dmarc.vibereception.com</span> to instruct receiving mail servers on how to handle failed authentication. Recommended value: <span style="font-family: var(--mono); font-size: 11px; font-style: normal;">v=DMARC1; p=none; rua=mailto:dmarc@vibereception.com</span>
+                </p>
+              </div>
+            </details>
+          </div>
+        </div>
+
+        <!-- RIGHT COLUMN: Annotations / editorial commentary -->
+        <div class="column-right column-sep">
+
+          <div class="column-section-head">Guidance</div>
+
+          <div class="sidebar-annotation">
+            <strong>Why DKIM matters</strong>
+            A TXT record signed with your private key tells receiving servers that this
+            message was authorised by vibereception.com's infrastructure. Without it,
+            campaigns route to spam — or are rejected outright.
+          </div>
+
+          <div class="sidebar-pull-quote">
+            "Verification checks run every&nbsp;30 seconds — most DNS providers propagate within&nbsp;minutes."
+          </div>
+
+          <div class="sidebar-annotation">
+            <strong>Return-Path &amp; Bounce Handling</strong>
+            The CNAME record delegates bounce receipt to Postmark's infrastructure.
+            Hard bounces are suppressed automatically; your sender reputation is
+            protected without any additional configuration on your end.
+          </div>
+
+          <div class="sidebar-annotation">
+            <strong>Where to find these settings</strong>
+            Log in to your domain registrar (Cloudflare, Namecheap, Route&nbsp;53, etc.)
+            and locate the DNS management panel. Add both records exactly as shown.
+            Propagation is global within one to two hours for most providers.
+          </div>
+
+          <div class="sidebar-annotation" style="margin-top: 28px; border-left-color: var(--burgundy); border-left-width: 3px;">
+            <strong>Verification status</strong>
+            The system polls automatically. This page will advance once both records
+            resolve correctly. You may leave and return — progress is saved.
+          </div>
+
+        </div>
+
+      </div><!-- end content-columns -->
+    </div><!-- end content-area -->
+
+    <!-- Footer -->
+    <footer class="page-footer">
+      <button class="footer-link" type="button" aria-label="Finish DNS setup later, email will not auto-send until verified">
+        Finish DNS setup later
+      </button>
+      <span class="footer-caption">Email won't auto-send until verified.</span>
+    </footer>
+
+    <!-- Colophon ornament -->
+    <div class="footer-ornament" aria-hidden="true">
+      <div class="footer-ornament-rule"></div>
+      <span class="footer-ornament-text">AI Revenue Manager · Vol. I</span>
+      <div class="footer-ornament-rule"></div>
+    </div>
+
+  </main>
+
+  <!-- Copy toast -->
+  <div class="copy-toast" id="copyToast" role="status" aria-live="polite" aria-atomic="true"></div>
+
+  <script>
+    /* ── Copy-to-clipboard ─────────────────────────────────────────── */
+    const toast = document.getElementById('copyToast');
+    let toastTimer = null;
+
+    function showToast(msg) {
+      toast.textContent = msg;
+      toast.classList.add('visible');
+      clearTimeout(toastTimer);
+      toastTimer = setTimeout(() => toast.classList.remove('visible'), 2200);
+    }
+
+    document.querySelectorAll('.copy-btn').forEach(btn => {
+      btn.addEventListener('click', () => {
+        const text = btn.dataset.copy;
+        if (!text) return;
+
+        navigator.clipboard.writeText(text).then(() => {
+          btn.textContent = 'Copied';
+          btn.classList.add('copied');
+          showToast('Copied to clipboard.');
+          setTimeout(() => {
+            btn.textContent = 'Copy';
+            btn.classList.remove('copied');
+          }, 2000);
+        }).catch(() => {
+          /* Fallback for non-secure contexts */
+          const ta = document.createElement('textarea');
+          ta.value = text;
+          ta.style.position = 'fixed';
+          ta.style.opacity = '0';
+          document.body.appendChild(ta);
+          ta.select();
+          document.execCommand('copy');
+          document.body.removeChild(ta);
+          btn.textContent = 'Copied';
+          btn.classList.add('copied');
+          showToast('Copied to clipboard.');
+          setTimeout(() => {
+            btn.textContent = 'Copy';
+            btn.classList.remove('copied');
+          }, 2000);
+        });
+      });
+    });
+
+    /* ── Show full DKIM value ──────────────────────────────────────── */
+    function toggleFullValue(btn) {
+      const targetId = btn.getAttribute('aria-controls');
+      const target = document.getElementById(targetId);
+      const isOpen = target.classList.contains('visible');
+
+      if (isOpen) {
+        target.classList.remove('visible');
+        btn.textContent = '▸ Show full value';
+        btn.setAttribute('aria-expanded', 'false');
+      } else {
+        target.classList.add('visible');
+        btn.textContent = '▾ Hide full value';
+        btn.setAttribute('aria-expanded', 'true');
+      }
+    }
+  </script>
+
+</body>
+</html>
