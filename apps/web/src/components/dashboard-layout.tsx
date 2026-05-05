@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react';
 import { Link, NavLink, Outlet, useNavigate } from 'react-router';
 import { useAuth } from '../lib/auth-context';
 import { getProjects } from '../lib/auth-client';
+import { useChatLauncher } from '../lib/chat-launcher';
 import { AtomMark } from './icons/atom-mark';
 import { cn } from '../lib/utils';
 import {
@@ -41,6 +42,7 @@ function deriveInitials(name: string | null, email: string): string {
 export function DashboardLayout() {
   const { logout, founder } = useAuth();
   const navigate = useNavigate();
+  const { openChat } = useChatLauncher();
   const [projectName, setProjectName] = useState<string | null>(null);
   const [projectInitial, setProjectInitial] = useState<string>('?');
 
@@ -102,6 +104,27 @@ export function DashboardLayout() {
               ▾
             </span>
           </Link>
+        </div>
+
+        {/* — Ask AI pill: discoverability for the ⌘K chat slide-over — */}
+        <div className="px-3 pt-4">
+          <button
+            type="button"
+            onClick={openChat}
+            aria-label="Ask anything (Cmd+K)"
+            className="w-full flex items-center gap-2 px-3 py-2 border-[1.5px] border-charcoal bg-paper rounded-pill text-charcoal hover:bg-cream-warm transition-colors"
+          >
+            <span aria-hidden="true" className="text-base leading-none">
+              💬
+            </span>
+            <span className="flex-1 text-left text-sm text-charcoal-soft">Ask anything…</span>
+            <kbd
+              className="font-mono text-[10px] leading-none px-1.5 py-1 border border-line rounded text-charcoal-soft"
+              aria-hidden="true"
+            >
+              ⌘K
+            </kbd>
+          </button>
         </div>
 
         {/* — Middle zone: operational nav — */}

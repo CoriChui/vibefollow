@@ -1,9 +1,6 @@
 import { useEffect, useState } from 'react';
 import { useNavigate } from 'react-router';
 import { createApiKey } from '@/lib/onboarding-client';
-import { sendTestEmail } from '@/lib/settings-client';
-import { get } from '@/lib/email-domain-client';
-import type { EmailDomain } from '@/lib/email-domain-client';
 import { useWizardState } from '@/lib/use-wizard-state';
 import { Eyebrow } from '@/components/ui/eyebrow';
 import { Button } from '@/components/ui/button';
@@ -13,34 +10,30 @@ import { EventVerificationPanel } from '@/components/onboarding/event-verificati
 const ACTIVE_PROJECT_KEY = 'arm.activeProjectId';
 
 /**
- * Step 4 of the 5-step onboarding flow — combines the old API-key reveal +
- * live event verification (legacy step 7) with the test-email send
- * (legacy step 8). One screen, two parallel proofs:
+ * Step 4 of the 5-step onboarding flow — API-key reveal + live
+ * `user_signed_up` event verification (legacy step 7).
  *
- *   1. Backend integration is wired up → confirmed by the live event panel.
- *   2. Outbound email stack works → confirmed by the test-email button.
+ * The outbound test-email button lives on step 3 (sending domain) where it
+ * uses the trial subdomain to prove deliverability before DNS is verified —
+ * keeping it there avoids duplication and lets step 4 focus on the backend-
+ * integration proof.
  *
- * The key is shown exactly once. After "Continue" (only enabled once
- * the founder has copied it), the token is wiped from wizard scratch and
- * the flow advances to step 5 (Review defaults).
+ * The key is shown exactly once. After "Continue" (only enabled once the
+ * founder has copied it AND a `user_signed_up` event has been seen), the
+ * token is wiped from wizard scratch and the flow advances to step 5
+ * (Review defaults).
  */
 export function Step4Connect() {
   const navigate = useNavigate();
   const projectId = localStorage.getItem(ACTIVE_PROJECT_KEY) ?? '';
   const { state, patchScratch, setStep } = useWizardState(projectId);
 
-  // ── API key state (legacy step 7) ───────────────────────────────────────
+  // ── API key state ───────────────────────────────────────────────────────
   const [issuing, setIssuing] = useState(false);
   const [keyError, setKeyError] = useState<string | null>(null);
   const [copied, setCopied] = useState(false);
   const [signupVerified, setSignupVerified] = useState(false);
   const token = state.scratch.apiKeyToken;
-
-  // ── Test-email state (legacy step 8) ────────────────────────────────────
-  const [domain, setDomain] = useState<EmailDomain | null>(null);
-  const [sending, setSending] = useState(false);
-  const [sent, setSent] = useState(false);
-  const [sendError, setSendError] = useState<string | null>(null);
 
   // Auto-issue the API key on mount (only when there isn't one in scratch).
   useEffect(() => {
@@ -58,12 +51,6 @@ export function Step4Connect() {
       .finally(() => setIssuing(false));
   }, [projectId]); // patchScratch is stable
 
-  // Load domain status so the test-email success copy can be domain-aware.
-  useEffect(() => {
-    if (!projectId) return;
-    void get(projectId).then(setDomain);
-  }, [projectId]);
-
   async function handleCopy() {
     if (!token) return;
     try {
@@ -72,30 +59,6 @@ export function Step4Connect() {
     } catch {
       setCopied(true);
     }
-  }
-
-  async function handleSendTest() {
-    setSendError(null);
-    setSending(true);
-    try {
-      await sendTestEmail(projectId);
-      setSent(true);
-    } catch (err) {
-      setSendError(err instanceof Error ? err.message : 'Failed to send test email');
-    } finally {
-      setSending(false);
-    }
-  }
-
-  function buildTestSuccessMessage(): string {
-    if (!domain) return 'Test email sent successfully.';
-    if (domain.dkimVerified) {
-      return `Your domain is live — emails are now sending from hello@${domain.name}.`;
-    }
-    if (domain.transientSendActive) {
-      return 'Test sent via the trial subdomain. Once your DNS verifies, real sends will use your domain.';
-    }
-    return 'Test email sent successfully.';
   }
 
   function handleContinue() {
@@ -217,45 +180,6 @@ export function Step4Connect() {
           apiKey={token}
           onSignupSeen={() => setSignupVerified(true)}
         />
-      </div>
-
-      {/* ── Test email send ────────────────────────────────────────────── */}
-      <div className="mt-8 border-t-[1.5px] border-line pt-6">
-        <Eyebrow tone="rust" prefix="arrow" className="mb-2">
-          Outbound test
-        </Eyebrow>
-        <h3 className="font-serif text-[22px] font-bold text-charcoal mb-2 [font-variation-settings:'opsz'_22,'SOFT'_50]">
-          Send one to yourself
-        </h3>
-        <p className="text-charcoal-soft text-sm mb-4 max-w-[540px]">
-          Fire a real draft against your founder email so you can see exactly what your customers
-          will receive.
-        </p>
-        <div className="flex flex-col gap-3">
-          <div className="flex gap-3 items-center">
-            <Button
-              type="button"
-              variant="default"
-              onClick={() => {
-                void handleSendTest();
-              }}
-              disabled={sending}
-              aria-label="Send test email"
-            >
-              {sending ? 'Sending…' : sent ? 'Send another' : 'Send test email'}
-            </Button>
-            {sent && (
-              <span className="text-sm text-teal-deep font-medium" role="status">
-                ✓ {buildTestSuccessMessage()}
-              </span>
-            )}
-          </div>
-          {sendError && (
-            <p className="text-sm text-rust" role="alert">
-              {sendError}
-            </p>
-          )}
-        </div>
       </div>
 
       <footer className="flex flex-col gap-3 pt-6 mt-8 border-t-[1.5px] border-line">

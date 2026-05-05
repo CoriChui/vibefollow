@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useState } from 'react';
 import { Sheet, SheetContent, SheetHeader, SheetTitle, SheetClose } from '@/components/ui/sheet';
 import { useChatContext } from '@/lib/chat-context';
 import { useChatStream } from '@/hooks/useChatStream';
@@ -27,33 +27,35 @@ export function ChatSlideOver({ open, onOpenChange }: ChatSlideOverProps) {
     clearConfirmation,
   } = useChatStream();
   const [sessionId, setSessionId] = useState<string | null>(null);
+  const [sessionError, setSessionError] = useState<string | null>(null);
   const [projectName] = useState<string>('Project');
 
-  // Resolve or create a session when the slide-over opens
-  useEffect(() => {
-    if (!open) return;
-
+  // Lazy-create the session on first send so the input is usable
+  // immediately. Pre-creating on open caused a "Connecting to chat…"
+  // dead state when the chat-session endpoint was slow / unauthorized.
+  async function ensureSession(): Promise<string | null> {
+    if (sessionId) return sessionId;
     const projectId = localStorage.getItem(ACTIVE_PROJECT_KEY);
-    if (!projectId) return;
-
-    void (async () => {
-      try {
-        const existing = await getActiveSession(projectId);
-        if (existing) {
-          setSessionId(existing.id);
-        } else {
-          const created = await createSession(projectId);
-          setSessionId(created.id);
-        }
-      } catch {
-        // Silently handled — user will see error on send
-      }
-    })();
-  }, [open]);
+    if (!projectId) {
+      setSessionError('No active project — pick one from the project switcher first.');
+      return null;
+    }
+    setSessionError(null);
+    try {
+      const existing = await getActiveSession(projectId);
+      const session = existing ?? (await createSession(projectId));
+      setSessionId(session.id);
+      return session.id;
+    } catch (err) {
+      setSessionError(err instanceof Error ? err.message : 'Failed to start chat session.');
+      return null;
+    }
+  }
 
   async function handleSend(text: string) {
-    if (!sessionId) return;
-    await send(sessionId, text, pageContext);
+    const id = await ensureSession();
+    if (!id) return;
+    await send(id, text, pageContext);
   }
 
   async function handleNewChat() {
@@ -69,24 +71,36 @@ export function ChatSlideOver({ open, onOpenChange }: ChatSlideOverProps) {
   }
 
   async function handleConfirm() {
-    if (!sessionId || !pendingConfirmation) return;
-    await postConfirmation(sessionId, pendingConfirmation.token);
+    if (!pendingConfirmation) return;
+    const id = await ensureSession();
+    if (!id) return;
+    await postConfirmation(id, pendingConfirmation.token);
     clearConfirmation();
-    await send(sessionId, 'Yes, please proceed with the action.', pageContext);
+    await send(id, 'Yes, please proceed with the action.', pageContext);
   }
 
   function handleDismiss() {
     clearConfirmation();
-    if (sessionId) {
-      void send(sessionId, 'Cancel that action.', pageContext);
-    }
+    void (async () => {
+      const id = await ensureSession();
+      if (!id) return;
+      await send(id, 'Cancel that action.', pageContext);
+    })();
   }
 
   const isCapExceeded = error?.code === 'cap_exceeded';
 
   return (
-    <Sheet open={open} onOpenChange={onOpenChange}>
-      <SheetContent id="chat-slide-over" data-open={open ? 'true' : undefined}>
+    <Sheet open={open} onOpenChange={onOpenChange} modal={false}>
+      <SheetContent
+        id="chat-slide-over"
+        data-open={open ? 'true' : undefined}
+        modal={false}
+        onInteractOutside={(e) => {
+          // Keep the panel open while the founder uses sidebar / nav / page UI.
+          e.preventDefault();
+        }}
+      >
         {/* Header */}
         <SheetHeader>
           <div className="flex items-center gap-3 flex-1 min-w-0">
@@ -133,6 +147,16 @@ export function ChatSlideOver({ open, onOpenChange }: ChatSlideOverProps) {
           </div>
         )}
 
+        {/* Session-creation error banner */}
+        {sessionError && (
+          <div
+            className="px-5 py-2.5 bg-rust/10 border-b border-rust/30 text-[12px] text-rust font-mono"
+            role="alert"
+          >
+            {sessionError}
+          </div>
+        )}
+
         {/* Page context indicator */}
         {pageContext.kind !== 'none' && (
           <div className="px-5 py-1.5 bg-cream-warm border-b border-line shrink-0">
@@ -164,7 +188,10 @@ export function ChatSlideOver({ open, onOpenChange }: ChatSlideOverProps) {
           onSubmit={(text) => {
             void handleSend(text);
           }}
-          disabled={isStreaming || isCapExceeded || !sessionId}
+          disabled={isStreaming || isCapExceeded}
+          disabledPlaceholder={
+            isCapExceeded ? 'Monthly chat budget reached' : 'Waiting for response…'
+          }
         />
       </SheetContent>
     </Sheet>

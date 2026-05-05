@@ -26,19 +26,31 @@ const SheetOverlay = React.forwardRef<
 ));
 SheetOverlay.displayName = DialogPrimitive.Overlay.displayName;
 
+interface SheetContentProps extends React.ComponentPropsWithoutRef<typeof DialogPrimitive.Content> {
+  /**
+   * When `false`, render WITHOUT the dark backdrop overlay so the rest of
+   * the page (sidebar, nav) stays visible and interactive — the panel sits
+   * alongside the page rather than over it. Pair with `modal={false}` on
+   * the parent `<Sheet>`. Default `true` (modal dialog behavior).
+   */
+  modal?: boolean;
+}
+
 const SheetContent = React.forwardRef<
   React.ElementRef<typeof DialogPrimitive.Content>,
-  React.ComponentPropsWithoutRef<typeof DialogPrimitive.Content>
->(({ className, children, ...props }, ref) => (
+  SheetContentProps
+>(({ className, children, modal = true, ...props }, ref) => (
   <SheetPortal>
-    <SheetOverlay />
+    {modal && <SheetOverlay />}
     <DialogPrimitive.Content
       ref={ref}
       className={cn(
         // Right-anchored, fixed, full-height
         'fixed right-0 top-0 z-50 h-full w-full sm:max-w-[480px]',
-        // Background and border
-        'bg-background border-l border-charcoal shadow-xl',
+        // Background and border. `bg-cream` is the project's solid surface
+        // token; the shadcn-default `bg-background` is not registered in
+        // tailwind.config.ts so it produces no CSS rule (panel renders transparent).
+        'bg-cream border-l border-charcoal shadow-xl',
         // Slide-in / slide-out animations
         'duration-300',
         'data-[state=open]:animate-in data-[state=closed]:animate-out',

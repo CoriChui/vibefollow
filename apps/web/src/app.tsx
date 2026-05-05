@@ -1,7 +1,7 @@
 import { createBrowserRouter, Navigate, RouterProvider } from 'react-router';
-import { useState, useCallback } from 'react';
 import { AuthProvider, useAuth } from './lib/auth-context';
 import { ChatContextProvider } from './lib/chat-context';
+import { ChatLauncherProvider, useChatLauncher } from './lib/chat-launcher';
 import { ChatSlideOver } from './components/chat/ChatSlideOver';
 import { useCmdK } from './hooks/useCmdK';
 import { Login } from './routes/auth/login';
@@ -135,14 +135,13 @@ const router = createBrowserRouter([
 ]);
 
 function ChatShell({ children }: { children: React.ReactNode }) {
-  const [chatOpen, setChatOpen] = useState(false);
-  const toggleChat = useCallback(() => setChatOpen((o) => !o), []);
-  useCmdK(toggleChat);
+  const { open, setOpen, toggle } = useChatLauncher();
+  useCmdK(toggle);
 
   return (
     <>
       {children}
-      <ChatSlideOver open={chatOpen} onOpenChange={setChatOpen} />
+      <ChatSlideOver open={open} onOpenChange={setOpen} />
     </>
   );
 }
@@ -151,9 +150,11 @@ export function App() {
   return (
     <AuthProvider>
       <ChatContextProvider>
-        <ChatShell>
-          <RouterProvider router={router} />
-        </ChatShell>
+        <ChatLauncherProvider>
+          <ChatShell>
+            <RouterProvider router={router} />
+          </ChatShell>
+        </ChatLauncherProvider>
       </ChatContextProvider>
     </AuthProvider>
   );

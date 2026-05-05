@@ -3,9 +3,18 @@ import { useRef, type KeyboardEvent } from 'react';
 interface MessageInputProps {
   onSubmit: (text: string) => void;
   disabled: boolean;
+  /**
+   * Placeholder shown when the input is disabled. Lets callers
+   * distinguish session-loading from a streaming response.
+   */
+  disabledPlaceholder?: string;
 }
 
-export function MessageInput({ onSubmit, disabled }: MessageInputProps) {
+export function MessageInput({
+  onSubmit,
+  disabled,
+  disabledPlaceholder = 'Waiting for response…',
+}: MessageInputProps) {
   const ref = useRef<HTMLTextAreaElement>(null);
 
   function handleKeyDown(e: KeyboardEvent<HTMLTextAreaElement>) {
@@ -30,7 +39,7 @@ export function MessageInput({ onSubmit, disabled }: MessageInputProps) {
           rows={2}
           disabled={disabled}
           onKeyDown={handleKeyDown}
-          placeholder={disabled ? 'Waiting for response…' : 'Ask about your pipeline…'}
+          placeholder={disabled ? disabledPlaceholder : 'Ask about your pipeline…'}
           className="flex-1 resize-none rounded-[10px] border-[1.5px] border-charcoal bg-cream px-3 py-2 text-[13px] text-charcoal placeholder:text-charcoal-soft focus:outline-none focus:ring-2 focus:ring-orange disabled:opacity-50 disabled:cursor-not-allowed"
           aria-label="Chat message input"
         />
