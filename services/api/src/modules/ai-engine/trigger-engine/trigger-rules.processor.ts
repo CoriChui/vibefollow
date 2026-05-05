@@ -92,6 +92,9 @@ export class TriggerRulesProcessor extends WorkerHost {
       try {
         const survivors = await this.evaluator.evaluateProject(projectId);
 
+        let draftsSkipped = 0;
+        let draftsRejected = 0;
+
         for (const { trackedUserId, rule, templateId } of survivors) {
           try {
             const result = await this.orchestrator.run({
@@ -102,6 +105,10 @@ export class TriggerRulesProcessor extends WorkerHost {
             });
             if (result.action === 'persisted') {
               draftsEmitted++;
+            } else if (result.action === 'skipped') {
+              draftsSkipped++;
+            } else if (result.action === 'rejected') {
+              draftsRejected++;
             }
           } catch (userErr) {
             this.logger.warn(
@@ -121,7 +128,16 @@ export class TriggerRulesProcessor extends WorkerHost {
         });
 
         totalDraftsEmitted += draftsEmitted;
-        this.logger.log({ projectId, draftsEmitted }, 'project tick completed');
+        this.logger.log(
+          {
+            projectId,
+            survivors: survivors.length,
+            draftsEmitted,
+            draftsSkipped,
+            draftsRejected,
+          },
+          'project tick completed',
+        );
       } catch (err) {
         const errorMessage = err instanceof Error ? err.message : String(err);
         await this.prisma.triggerRuleRun.update({

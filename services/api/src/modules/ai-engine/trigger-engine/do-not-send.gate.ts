@@ -47,6 +47,8 @@ export interface SettingSnapshot {
 export interface DoNotSendResult {
   pass: boolean;
   reason?: string;
+  /** Populated only when `reason === 'gate_error'` — the underlying error message for diagnosis. */
+  error?: string;
 }
 
 /**
@@ -127,7 +129,11 @@ export async function doNotSendGate(
     }
 
     return { pass: true };
-  } catch {
-    return { pass: false, reason: 'gate_error' };
+  } catch (err) {
+    return {
+      pass: false,
+      reason: 'gate_error',
+      error: err instanceof Error ? err.message : String(err),
+    };
   }
 }

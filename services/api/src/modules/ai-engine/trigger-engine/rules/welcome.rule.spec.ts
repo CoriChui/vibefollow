@@ -3,8 +3,11 @@
  * TZ=UTC enforced by jest.setup.cjs.
  */
 
+import { DateTime } from 'luxon';
 import { welcomeRule } from './welcome.rule.js';
 import { defaultPredicateFor } from './predicate-types.js';
+
+const FIXED_NOW = new Date('2024-06-05T10:00:00.000Z');
 
 function makePrisma(users: Array<{ id: string }>) {
   return {
@@ -17,7 +20,13 @@ function makePrisma(users: Array<{ id: string }>) {
 const defaultPredicate = defaultPredicateFor('welcome');
 
 describe('welcomeRule', () => {
-  beforeEach(() => jest.clearAllMocks());
+  beforeEach(() => {
+    jest.useFakeTimers();
+    jest.setSystemTime(FIXED_NOW);
+    jest.clearAllMocks();
+  });
+
+  afterEach(() => jest.useRealTimers());
 
   it('returns matching users with signed_up stage and no welcome draft', async () => {
     const prisma = makePrisma([{ id: 'user-1' }, { id: 'user-2' }]);
@@ -35,6 +44,7 @@ describe('welcomeRule', () => {
           where: {
             projectId: string;
             lifecycleStage: { in: string[] };
+            events: { some: { name: string; occurredAt: { gte: Date } } };
             drafts: { none: { triggerRule: string } };
           };
         },
@@ -44,6 +54,14 @@ describe('welcomeRule', () => {
     // Welcome targets both signed_up AND trial — products that fire trial_started
     // near signup transition users into 'trial' before this hourly cron runs.
     expect(firstCallArgs[0].where.lifecycleStage).toEqual({ in: ['signed_up', 'trial'] });
+    // The withinHours predicate (default 24) is applied as a temporal lower
+    // bound on the signup event — the matcher is event-based, not row-insert-based.
+    const expectedCutoff = DateTime.fromJSDate(FIXED_NOW).minus({ hours: 24 }).toJSDate();
+    expect(firstCallArgs[0].where.events.some.name).toBe('signup');
+    expect(firstCallArgs[0].where.events.some.occurredAt.gte.getTime()).toBeCloseTo(
+      expectedCutoff.getTime(),
+      -2,
+    );
     expect(firstCallArgs[0].where.drafts).toEqual({ none: { triggerRule: 'welcome' } });
 
     expect(result).toHaveLength(2);

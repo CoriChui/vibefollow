@@ -112,6 +112,21 @@ export class LifecycleService {
     const env = parseEnv(process.env);
     const activationThreshold = env.LIFECYCLE_ACTIVATION_THRESHOLD;
 
+    // Fallback heuristic — when a project hasn't defined any KeyActions yet,
+    // approximate "did meaningful work" by counting distinct non-`signup` event
+    // names. Without this fallback, every project starts in a deadlock where
+    // `keyActionsDone.length` is permanently 0, which means `onboarding →
+    // activated` never fires and the entire downstream funnel (activation,
+    // conversion, at_risk, churn) is unreachable. Once the founder defines a
+    // single KeyAction, the explicit definition takes precedence.
+    const distinctNonSignupEventCount = Array.from(allTimeCountByName.keys()).filter(
+      (name) => name !== 'signup',
+    ).length;
+    const activationSatisfied =
+      keyActions.length === 0
+        ? distinctNonSignupEventCount >= activationThreshold
+        : keyActionsDone.length >= activationThreshold;
+
     // State machine — forward monotonic with at_risk → activated reverse edge.
     // The subscription/billing transitions (trial, past_due, cancelled) are
     // layered on AFTER the engagement-score computation below — that ordering
@@ -119,11 +134,9 @@ export class LifecycleService {
     // groups the new third event query with its consumers.
     let nextStage: LifecycleStageType = user.lifecycleStage;
     if (nextStage === 'signed_up') nextStage = 'onboarding';
-    if (nextStage === 'onboarding' && keyActionsDone.length >= activationThreshold)
-      nextStage = 'activated';
+    if (nextStage === 'onboarding' && activationSatisfied) nextStage = 'activated';
     if (nextStage === 'activated' && hasConversion) nextStage = 'converted';
-    if (nextStage === 'at_risk' && keyActionsDone.length >= activationThreshold)
-      nextStage = 'activated';
+    if (nextStage === 'at_risk' && activationSatisfied) nextStage = 'activated';
     // Note: do NOT downgrade activated/converted to onboarding; transitions are otherwise monotonic.
 
     // engagement_score: rolling ENGAGEMENT_WINDOW_DAYS days.

@@ -181,6 +181,49 @@ describe('LifecycleService', () => {
       expect(result.keyActionsMissing).toHaveLength(0);
     });
 
+    it('onboarding → activated via fallback heuristic when no KeyActions are defined', async () => {
+      const tx = makeTx();
+      const user = makeUser({ lifecycleStage: 'onboarding', engagementScore: 0 });
+      tx.trackedUser.findUnique.mockResolvedValue(user);
+      // Project has zero KeyAction rows — without the fallback, activation would
+      // be permanently unreachable. With the fallback, a single distinct
+      // non-`signup` event satisfies the default activation threshold of 1.
+      tx.keyAction.findMany.mockResolvedValue([]);
+      tx.event.groupBy
+        .mockResolvedValueOnce([
+          { name: 'signup', _count: { _all: 1 } },
+          { name: 'workspace_created', _count: { _all: 1 } },
+        ])
+        .mockResolvedValueOnce([
+          { name: 'signup', _count: { _all: 1 } },
+          { name: 'workspace_created', _count: { _all: 1 } },
+        ]);
+
+      const result = await service.recomputeForUser(asTx(tx), PROJECT_ID, USER_ID, {
+        now: DateTime.fromISO(NOW_ISO),
+      });
+
+      expect(result.stage).toBe('activated');
+      expect(result.changed).toBe(true);
+    });
+
+    it('fallback heuristic does NOT promote when only `signup` is present', async () => {
+      const tx = makeTx();
+      const user = makeUser({ lifecycleStage: 'onboarding', engagementScore: 0 });
+      tx.trackedUser.findUnique.mockResolvedValue(user);
+      tx.keyAction.findMany.mockResolvedValue([]);
+      // Only signup — `signup` is excluded from the fallback count by design.
+      tx.event.groupBy
+        .mockResolvedValueOnce([{ name: 'signup', _count: { _all: 1 } }])
+        .mockResolvedValueOnce([{ name: 'signup', _count: { _all: 1 } }]);
+
+      const result = await service.recomputeForUser(asTx(tx), PROJECT_ID, USER_ID, {
+        now: DateTime.fromISO(NOW_ISO),
+      });
+
+      expect(result.stage).toBe('onboarding');
+    });
+
     it('activated → converted when isConversion KeyAction satisfies', async () => {
       const tx = makeTx();
       const user = makeUser({ lifecycleStage: 'activated', engagementScore: 5 });

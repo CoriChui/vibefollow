@@ -1,5 +1,5 @@
-import { Injectable, NotFoundException } from '@nestjs/common';
-import { Project, Prisma } from '@prisma/client';
+import { Injectable, Logger, NotFoundException } from '@nestjs/common';
+import { Project, ProjectStatus, Prisma } from '@prisma/client';
 import { PrismaService } from '../../database/prisma.service.js';
 import { CreateProjectDto } from './dto/create-project.dto.js';
 import {
@@ -10,6 +10,8 @@ import { TriggerRuleKind } from '@ai-revenue-manager/shared';
 
 @Injectable()
 export class ProjectsService {
+  private readonly logger = new Logger(ProjectsService.name);
+
   constructor(private readonly prisma: PrismaService) {}
 
   async create(founderId: string, dto: CreateProjectDto): Promise<Project> {
@@ -53,6 +55,38 @@ export class ProjectsService {
     }
 
     return project;
+  }
+
+  /**
+   * Manual pause / resume by the founder. Allowed transitions: active ↔ paused_manual.
+   * `paused_bounce` and `paused_spam` are reserved for webhook handlers and cannot be
+   * set via this path; this is enforced by `UpdateProjectStatusDto`.
+   *
+   * The trigger-rules processor filters on `status='active'`, so flipping to
+   * paused_manual stops new drafts within the next tick.
+   */
+  async updateStatus(
+    founderId: string,
+    projectId: string,
+    status: typeof ProjectStatus.active | typeof ProjectStatus.paused_manual,
+  ): Promise<Project> {
+    const before = await this.getOwned(founderId, projectId);
+
+    if (before.status === status) {
+      return before;
+    }
+
+    const updated = await this.prisma.project.update({
+      where: { id: projectId },
+      data: { status },
+    });
+
+    this.logger.log(
+      { projectId, founderId, from: before.status, to: status },
+      'project status changed via REST',
+    );
+
+    return updated;
   }
 
   /**

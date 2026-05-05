@@ -21,6 +21,7 @@ describe('ProjectsService', () => {
       findMany: jest.Mock;
       count: jest.Mock;
       findFirst: jest.Mock;
+      update: jest.Mock;
     };
     triggerRuleConfig: {
       findFirst: jest.Mock;
@@ -35,6 +36,7 @@ describe('ProjectsService', () => {
         findMany: jest.fn(),
         count: jest.fn(),
         findFirst: jest.fn(),
+        update: jest.fn(),
       },
       // Seed-related mocks: no existing rule configs, so create is called for each kind.
       triggerRuleConfig: {
@@ -131,6 +133,40 @@ describe('ProjectsService', () => {
         where: { id: 'proj-uuid-1', founderId: 'founder-uuid-1' },
       });
       expect(result).toEqual(FAKE_PROJECT);
+    });
+  });
+
+  describe('updateStatus', () => {
+    it('flips an active project to paused_manual', async () => {
+      prisma.project.findFirst.mockResolvedValue(FAKE_PROJECT);
+      prisma.project.update.mockResolvedValue({ ...FAKE_PROJECT, status: 'paused_manual' });
+
+      const result = await service.updateStatus('founder-uuid-1', 'proj-uuid-1', 'paused_manual');
+
+      expect(prisma.project.update).toHaveBeenCalledWith({
+        where: { id: 'proj-uuid-1' },
+        data: { status: 'paused_manual' },
+      });
+      expect(result.status).toBe('paused_manual');
+    });
+
+    it('is a no-op when status already matches', async () => {
+      prisma.project.findFirst.mockResolvedValue(FAKE_PROJECT);
+
+      const result = await service.updateStatus('founder-uuid-1', 'proj-uuid-1', 'active');
+
+      expect(prisma.project.update).not.toHaveBeenCalled();
+      expect(result).toEqual(FAKE_PROJECT);
+    });
+
+    it('refuses to mutate a project owned by another founder', async () => {
+      prisma.project.findFirst.mockResolvedValue(null);
+
+      await expect(
+        service.updateStatus('founder-uuid-1', 'proj-uuid-other', 'paused_manual'),
+      ).rejects.toThrow(NotFoundException);
+
+      expect(prisma.project.update).not.toHaveBeenCalled();
     });
   });
 });

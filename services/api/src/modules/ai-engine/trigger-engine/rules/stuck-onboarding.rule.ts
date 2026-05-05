@@ -3,8 +3,13 @@
  *
  * Matches TrackedUsers who:
  *   - lifecycle_stage = 'onboarding'
- *   - signed up >= minStallHours ago (createdAt <= now - minStallHours)
+ *   - earliest `signup` event occurred >= minStallHours ago
  *   - key_actions_done < maxKeyActions (v0: read from traits.key_actions_done; defaults to 0 if absent)
+ *
+ * Why event-based, not TrackedUser.createdAt: row insertion time reflects when
+ * the user record was created in our DB, which is "today" for any backfilled or
+ * migrated cohort. The signup event's occurredAt is the real-world signup time
+ * supplied by the client.
  *
  * v0 stand-in: `key_actions_done` is expected in `TrackedUser.traits` as a numeric field.
  * A future feature may derive this from the Event + KeyAction tables directly.
@@ -37,7 +42,12 @@ export async function stuckOnboardingRule(ctx: StuckOnboardingMatcherCtx): Promi
       projectId,
       lifecycleStage: 'onboarding',
       manuallyDisabled: false,
-      createdAt: { lte: cutoff },
+      events: {
+        some: {
+          name: 'signup',
+          occurredAt: { lte: cutoff },
+        },
+      },
     },
     select: { id: true, traits: true },
   });

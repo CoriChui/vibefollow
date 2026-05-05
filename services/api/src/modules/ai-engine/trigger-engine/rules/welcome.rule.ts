@@ -1,14 +1,17 @@
 /**
  * WelcomeRule matcher.
  *
- * Matches TrackedUsers who have signed up (lifecycle_stage = 'signed_up')
- * and have NOT yet received a welcome draft.
+ * Matches TrackedUsers who have signed up (lifecycle_stage = 'signed_up' or 'trial'),
+ * whose earliest `signup` event occurred within the last `withinHours` hours, and
+ * have NOT yet received a welcome draft.
  *
  * Predicate fields:
- *   withinHours — reserved for a future DB-side filter; accepted but not yet applied
- *                 to the query (behavior identical to the original hardcoded version).
+ *   withinHours — temporal upper bound on the signup event's occurredAt. Default 24.
+ *                 Without this bound, Welcome would fire for any signed_up/trial
+ *                 user regardless of how long ago they signed up.
  */
 
+import { DateTime } from 'luxon';
 import { PrismaService } from '../../../../database/prisma.service.js';
 import { TriggerRule } from '@ai-revenue-manager/shared';
 import { WelcomePredicate } from './predicate-types.js';
@@ -25,7 +28,10 @@ export interface WelcomeMatcherCtx {
 }
 
 export async function welcomeRule(ctx: WelcomeMatcherCtx): Promise<RuleMatch[]> {
-  const { projectId, prisma } = ctx;
+  const { projectId, predicate, prisma } = ctx;
+  const { withinHours } = predicate;
+
+  const cutoff = DateTime.utc().minus({ hours: withinHours }).toJSDate();
 
   // Find new users (signed_up OR trial — products that fire trial_started near
   // signup transition users into 'trial' before this hourly cron runs, so
@@ -35,6 +41,12 @@ export async function welcomeRule(ctx: WelcomeMatcherCtx): Promise<RuleMatch[]> 
       projectId,
       lifecycleStage: { in: ['signed_up', 'trial'] },
       manuallyDisabled: false,
+      events: {
+        some: {
+          name: 'signup',
+          occurredAt: { gte: cutoff },
+        },
+      },
       drafts: {
         none: {
           triggerRule: 'welcome',

@@ -1,9 +1,20 @@
-import { Body, Controller, Get, HttpCode, Param, ParseUUIDPipe, Post, Query } from '@nestjs/common';
+import {
+  Body,
+  Controller,
+  Get,
+  HttpCode,
+  Param,
+  ParseUUIDPipe,
+  Patch,
+  Post,
+  Query,
+} from '@nestjs/common';
 import { FounderWithoutPassword } from '../auth/strategies/jwt.strategy.js';
 import { CurrentFounder } from '../auth/decorators/current-founder.decorator.js';
 import { ProjectsService } from './projects.service.js';
 import { CreateProjectDto } from './dto/create-project.dto.js';
 import { ListProjectsQueryDto } from './dto/list-projects.query.dto.js';
+import { UpdateProjectStatusDto } from './dto/update-project-status.dto.js';
 
 @Controller('projects')
 export class ProjectsController {
@@ -30,5 +41,14 @@ export class ProjectsController {
     @Param('id', new ParseUUIDPipe()) id: string,
   ) {
     return { data: await this.projectsService.getOwned(founder.id, id) };
+  }
+
+  @Patch(':id')
+  async updateStatus(
+    @CurrentFounder() founder: FounderWithoutPassword,
+    @Param('id', new ParseUUIDPipe()) id: string,
+    @Body() dto: UpdateProjectStatusDto,
+  ) {
+    return { data: await this.projectsService.updateStatus(founder.id, id, dto.status) };
   }
 }

@@ -139,7 +139,7 @@ describe('doNotSendGate', () => {
 
     const result = await doNotSendGate(BASE_USER, BASE_SETTINGS, fakePrisma);
 
-    expect(result).toEqual({ pass: false, reason: 'gate_error' });
+    expect(result).toEqual({ pass: false, reason: 'gate_error', error: 'env parse failed' });
   });
 
   it('passes when lastEventAt is null (user never fired an event)', async () => {

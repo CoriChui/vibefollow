@@ -75,7 +75,7 @@ describe('stuckOnboardingRule', () => {
     expect(result).toHaveLength(1);
   });
 
-  it('queries prisma with correct cutoff date (48h ago) and lifecycle=onboarding', async () => {
+  it('queries prisma with signup-event cutoff (48h ago) and lifecycle=onboarding', async () => {
     const prisma = makePrisma([]);
 
     await stuckOnboardingRule({
@@ -85,11 +85,18 @@ describe('stuckOnboardingRule', () => {
     });
 
     const expectedCutoff = DateTime.fromJSDate(FIXED_NOW).minus({ hours: 48 }).toJSDate();
-    const [firstCallArgs] = prisma.trackedUser.findMany.mock.calls as [
-      [{ where: { lifecycleStage: string; createdAt: { lte: Date } } }],
-    ];
+    type Where = {
+      lifecycleStage: string;
+      events: { some: { name: string; occurredAt: { lte: Date } } };
+    };
+    const [firstCallArgs] = prisma.trackedUser.findMany.mock.calls as [[{ where: Where }]];
     expect(firstCallArgs[0].where.lifecycleStage).toBe('onboarding');
-    expect(firstCallArgs[0].where.createdAt.lte.getTime()).toBeCloseTo(
+    // The query filters by the historical signup event's occurredAt — NOT
+    // TrackedUser.createdAt — so backfilled / migrated users with row-insert
+    // time of "today" still match if their signup event is older than the
+    // cutoff.
+    expect(firstCallArgs[0].where.events.some.name).toBe('signup');
+    expect(firstCallArgs[0].where.events.some.occurredAt.lte.getTime()).toBeCloseTo(
       expectedCutoff.getTime(),
       -2,
     );

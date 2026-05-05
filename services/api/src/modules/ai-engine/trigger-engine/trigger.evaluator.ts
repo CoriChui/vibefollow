@@ -149,8 +149,14 @@ export class TriggerEvaluator {
         // Apply do-not-send gate.
         const dnsResult = await doNotSendGate(snapshot, settingSnapshot, this.prisma);
         if (!dnsResult.pass) {
-          this.logger.debug(
-            { projectId, trackedUserId, kind, reason: dnsResult.reason },
+          this.logger.log(
+            {
+              projectId,
+              trackedUserId,
+              kind,
+              reason: dnsResult.reason,
+              ...(dnsResult.error ? { error: dnsResult.error } : {}),
+            },
             'do-not-send gate blocked user',
           );
           continue;
@@ -162,7 +168,7 @@ export class TriggerEvaluator {
           this.prisma,
         );
         if (!freqResult.pass) {
-          this.logger.debug(
+          this.logger.log(
             { projectId, trackedUserId, kind, reason: freqResult.reason },
             'frequency-preset gate blocked user',
           );

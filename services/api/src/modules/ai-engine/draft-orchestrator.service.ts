@@ -138,8 +138,13 @@ export class DraftOrchestrator implements DraftOrchestratorContract {
 
     const dnsResult = await doNotSendGate(snapshot, settingSnapshot, this.prisma);
     if (!dnsResult.pass) {
-      this.logger.debug(
-        { projectId, trackedUserId, reason: dnsResult.reason },
+      this.logger.log(
+        {
+          projectId,
+          trackedUserId,
+          reason: dnsResult.reason,
+          ...(dnsResult.error ? { error: dnsResult.error } : {}),
+        },
         'do-not-send gate blocked user in orchestrator',
       );
       return { action: 'skipped', reason: dnsResult.reason ?? 'gate_blocked' };
