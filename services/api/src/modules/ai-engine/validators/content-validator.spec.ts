@@ -73,6 +73,38 @@ describe('validateDraftContent', () => {
     expect(codes).toContain('multiple_ctas');
   });
 
+  // Regression: a normal single-CTA email used to be rejected because:
+  //   - the validator scanned body_html AND body_text and summed counts,
+  //   - and the same anchor tag contributed both an href match (1) and a
+  //     phrase match ("Get started", another 1).
+  // A clean email with one button now reads as 1 CTA — distinct hrefs only.
+  it('accepts a single-CTA draft whose body_text is a plain-text equivalent', () => {
+    const body_html =
+      '<p>Hi Jane,</p><p>Welcome aboard. ' +
+      '<a href="https://example.com/onboarding">Get started</a></p>';
+    const body_text = 'Hi Jane,\n\nWelcome aboard. Get started: https://example.com/onboarding';
+    const result = validateDraftContent(
+      buildValidDraft({ body_html, body_text }),
+      buildChunks(),
+      [],
+    );
+    const codes = result.violations.map((v) => v.code);
+    expect(codes).not.toContain('multiple_ctas');
+  });
+
+  it('treats two anchors that share the same href as a single CTA', () => {
+    const body_html =
+      '<p><a href="https://example.com/x">Start</a> or ' +
+      '<a href="https://example.com/x">click here</a> to begin.</p>';
+    const result = validateDraftContent(
+      buildValidDraft({ body_html, body_text: 'Start or click here.' }),
+      buildChunks(),
+      [],
+    );
+    const codes = result.violations.map((v) => v.code);
+    expect(codes).not.toContain('multiple_ctas');
+  });
+
   // Case 5: Competitor mention — case-insensitive ('mailchimp' in list, body says 'Mailchimp')
   it('flags competitor_mention case-insensitively', () => {
     const body_text = 'Unlike Mailchimp, our product is simpler.';

@@ -26,58 +26,55 @@ export interface ValidationResult {
 /**
  * CTA heuristic.
  *
- * A "call to action" is detected by looking for:
- *   1. Explicit href attributes — `href="..."` or `href='...'`
- *   2. Common CTA button/link phrases (case-insensitive):
- *      "click here", "get started", "learn more", "sign up", "start now",
- *      "try it", "book a demo", "schedule a call", "view details",
- *      "upgrade now", "download", "claim offer".
+ * A "call to action" is anchored on the email's link targets (hrefs). A typical
+ * follow-up email has exactly one href: the primary CTA button. We count
+ * **distinct hrefs** in `body_html` — duplicates (e.g. the anchor text and the
+ * button both linking to the same URL) collapse to one CTA. If the draft has
+ * no hrefs at all, we fall back to counting CTA phrases in `body_text` only;
+ * scanning both fields would double-count because `body_text` is intended to
+ * be a plain-text equivalent of `body_html`.
  *
- * We count unique matches and flag when > 1 distinct CTA-like construct is
- * found. The heuristic is intentionally conservative: a false negative (missed
- * second CTA) is preferred over a false positive (rejecting a clean draft).
- *
- * NOTE: `body_text` and `body_html` are both scanned and counts are combined.
- * CTA phrases that appear in both fields are deduplicated by position within
- * the combined scan — but since the same phrase in two fields counts once each,
- * the combined count may overcount for dual-format emails. Callers should pass
- * a `body_text` that is a plain-text equivalent of `body_html` to minimise
- * double-counting.
+ * The previous implementation summed (a) every href occurrence, (b) every CTA
+ * phrase match in body_html, AND (c) every CTA phrase match in body_text.
+ * A clean single-button email like `<a href="x">Get started</a>` plus a
+ * matching plain-text version showed up as 3-4 "CTA-like constructs" and got
+ * rejected. The new logic counts the same email as 1.
  */
+const CTA_PHRASES: readonly RegExp[] = [
+  /click here/i,
+  /get started/i,
+  /learn more/i,
+  /sign up/i,
+  /start now/i,
+  /try it/i,
+  /book a demo/i,
+  /schedule a call/i,
+  /view details/i,
+  /upgrade now/i,
+  /\bdownload\b/i,
+  /claim offer/i,
+];
+
 function countCtas(bodyText: string, bodyHtml: string): number {
-  const combined = `${bodyText}\n${bodyHtml}`;
-
-  let count = 0;
-
-  // 1. href attributes (each distinct href = one CTA)
-  const hrefPattern = /href\s*=\s*["'][^"']+["']/gi;
-  const hrefs = combined.match(hrefPattern) ?? [];
-  count += hrefs.length;
-
-  // 2. Explicit CTA phrases (case-insensitive; each occurrence = one CTA)
-  const ctaPhrases = [
-    /click here/i,
-    /get started/i,
-    /learn more/i,
-    /sign up/i,
-    /start now/i,
-    /try it/i,
-    /book a demo/i,
-    /schedule a call/i,
-    /view details/i,
-    /upgrade now/i,
-    /\bdownload\b/i,
-    /claim offer/i,
-  ];
-
-  for (const phrase of ctaPhrases) {
-    const matches = combined.match(new RegExp(phrase.source, `g${phrase.flags.replace('g', '')}`));
-    if (matches) {
-      count += matches.length;
-    }
+  // Primary signal: distinct href targets in body_html.
+  const hrefPattern = /href\s*=\s*["']([^"']+)["']/gi;
+  const hrefTargets = new Set<string>();
+  for (const match of bodyHtml.matchAll(hrefPattern)) {
+    hrefTargets.add(match[1].trim());
   }
 
-  return count;
+  if (hrefTargets.size > 0) {
+    return hrefTargets.size;
+  }
+
+  // Fallback for hrefless drafts (rare for HTML email, common for plain-text).
+  // Scan body_text only; body_html is empty of hrefs at this point.
+  let phraseCount = 0;
+  for (const phrase of CTA_PHRASES) {
+    const matches = bodyText.match(new RegExp(phrase.source, `g${phrase.flags.replace('g', '')}`));
+    if (matches) phraseCount += matches.length;
+  }
+  return phraseCount;
 }
 
 /**
