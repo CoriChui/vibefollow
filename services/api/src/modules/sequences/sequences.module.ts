@@ -23,7 +23,7 @@ import { AgentActionWriter } from '../chat/agent-action-writer.service.js';
 import { QueueName } from '../../queues/queue-names.js';
 import { SequencesController } from './sequences.controller.js';
 import { SequencesService } from './sequences.service.js';
-import { SequenceEnrollmentService } from './sequence-enrollment.service.js';
+import { SequenceEnrollmentModule } from './sequence-enrollment.module.js';
 import { SequenceTickProcessor } from './sequence-tick.processor.js';
 import { SequenceTickScheduler } from './sequence-tick.scheduler.js';
 
@@ -31,16 +31,11 @@ import { SequenceTickScheduler } from './sequence-tick.scheduler.js';
   imports: [
     ProjectsModule,
     AiEngineModule,
+    SequenceEnrollmentModule,
     BullModule.registerQueue({ name: QueueName.SequenceTick }),
   ],
   controllers: [SequencesController],
-  providers: [
-    SequencesService,
-    SequenceEnrollmentService,
-    SequenceTickProcessor,
-    SequenceTickScheduler,
-    AgentActionWriter,
-  ],
-  exports: [SequencesService, SequenceEnrollmentService],
+  providers: [SequencesService, SequenceTickProcessor, SequenceTickScheduler, AgentActionWriter],
+  exports: [SequencesService, SequenceEnrollmentModule],
 })
 export class SequencesModule {}

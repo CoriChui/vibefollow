@@ -37,6 +37,7 @@ import { AI_ENGINE_DRAFT_ORCHESTRATOR } from './trigger-engine/trigger-engine.co
 
 // Trigger-rules DSL module (Stage B)
 import { TriggerRulesModule } from '../trigger-rules/trigger-rules.module.js';
+import { SequenceEnrollmentModule } from '../sequences/sequence-enrollment.module.js';
 
 @Module({
   imports: [
@@ -49,6 +50,10 @@ import { TriggerRulesModule } from '../trigger-rules/trigger-rules.module.js';
     BullModule.registerQueue({ name: QueueName.TriggerRules }),
     // DSL compiler + DryRunCountService (Stage B — custom_segment support).
     TriggerRulesModule,
+    // Lets the trigger-rules processor enrol survivors into a Sequence when
+    // the rule's TriggerRuleConfig has one attached, instead of single-shot
+    // draft generation. Narrow module — no AI deps to circular-reference.
+    SequenceEnrollmentModule,
   ],
   providers: [
     // Anthropic / LLM

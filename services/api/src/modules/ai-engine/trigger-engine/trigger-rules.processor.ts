@@ -5,6 +5,7 @@ import { DateTime } from 'luxon';
 import { QueueName } from '../../../queues/queue-names.js';
 import { PrismaService } from '../../../database/prisma.service.js';
 import { TriggerEvaluator } from './trigger.evaluator.js';
+import { SequenceEnrollmentService } from '../../sequences/sequence-enrollment.service.js';
 import {
   AI_ENGINE_DRAFT_ORCHESTRATOR,
   TRIGGER_RULES_JOB_NAME,
@@ -48,6 +49,7 @@ export class TriggerRulesProcessor extends WorkerHost {
   constructor(
     private readonly prisma: PrismaService,
     private readonly evaluator: TriggerEvaluator,
+    private readonly enrolment: SequenceEnrollmentService,
     @Optional() @Inject(AI_ENGINE_DRAFT_ORCHESTRATOR) orchestrator?: DraftOrchestrator,
   ) {
     super();
@@ -92,11 +94,61 @@ export class TriggerRulesProcessor extends WorkerHost {
       try {
         const survivors = await this.evaluator.evaluateProject(projectId);
 
+        // Bulk-load the Sequence rows attached to ANY of this tick's matching
+        // rule configs in one query. A rule with an attached sequence triggers
+        // an enrolment instead of single-shot draft generation; the
+        // SequenceTickProcessor handles the per-step delay + send. A rule
+        // without a sequence keeps the legacy single-shot path.
+        const ruleConfigIds = Array.from(new Set(survivors.map((s) => s.triggerRuleConfigId)));
+        const sequencesByRuleConfigId = new Map<string, { id: string }>();
+        if (ruleConfigIds.length > 0) {
+          const rows = await this.prisma.sequence.findMany({
+            where: {
+              projectId,
+              triggerRuleConfigId: { in: ruleConfigIds },
+              status: 'active',
+            },
+            select: { id: true, triggerRuleConfigId: true },
+          });
+          for (const row of rows) {
+            if (row.triggerRuleConfigId) {
+              sequencesByRuleConfigId.set(row.triggerRuleConfigId, { id: row.id });
+            }
+          }
+        }
+
         let draftsSkipped = 0;
         let draftsRejected = 0;
+        let sequenceEnrolments = 0;
 
-        for (const { trackedUserId, rule, templateId } of survivors) {
+        for (const { trackedUserId, rule, triggerRuleConfigId, templateId } of survivors) {
           try {
+            const sequence = sequencesByRuleConfigId.get(triggerRuleConfigId);
+            if (sequence) {
+              // Multi-touch path. enroll() is idempotent: if the user already
+              // has an active enrolment in any sequence (BR-1: one active per
+              // user per project), it returns `already_enrolled` and we skip.
+              const enrolResult = await this.enrolment.enroll({
+                projectId,
+                sequenceId: sequence.id,
+                trackedUserId,
+              });
+              if (enrolResult.result === 'enrolled') {
+                sequenceEnrolments++;
+                this.logger.log(
+                  {
+                    projectId,
+                    trackedUserId,
+                    rule,
+                    sequenceId: sequence.id,
+                    enrolmentId: enrolResult.enrollmentId,
+                  },
+                  'survivor enrolled into sequence',
+                );
+              }
+              continue;
+            }
+
             const result = await this.orchestrator.run({
               projectId,
               trackedUserId,
@@ -135,6 +187,7 @@ export class TriggerRulesProcessor extends WorkerHost {
             draftsEmitted,
             draftsSkipped,
             draftsRejected,
+            sequenceEnrolments,
           },
           'project tick completed',
         );

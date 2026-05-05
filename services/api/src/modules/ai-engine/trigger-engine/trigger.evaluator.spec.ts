@@ -139,7 +139,9 @@ describe('TriggerEvaluator', () => {
     const survivors = await evaluator.evaluateProject('project-1');
 
     expect(survivors).toHaveLength(1);
-    expect(survivors[0]).toEqual({ trackedUserId: 'user-1', rule: 'welcome' });
+    expect(survivors[0]?.trackedUserId).toBe('user-1');
+    expect(survivors[0]?.rule).toBe('welcome');
+    expect(typeof survivors[0]?.triggerRuleConfigId).toBe('string');
   });
 
   it('blocks users that fail the do-not-send gate', async () => {

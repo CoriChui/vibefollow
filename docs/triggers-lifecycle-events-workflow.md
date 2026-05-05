@@ -304,7 +304,7 @@ The product name promises *expansion*, not just retention. The expansion-axis ga
 | Renewal reminder (30/7/1 day cadence) | Encharge ships 14 templates; quasi-mandatory under FTC + California auto-renewal laws | **Shipped (single window)** — `renewal_reminder` rule with configurable `daysBefore`; multi-window cadence (30 d / 7 d / 1 d as separate triggers) is a future cloning exercise |
 | Seat-invite / team-expansion | Pocus playbook category; drives 25-40% of ARR for per-seat SaaS | P2 |
 | New-feature announcement | Encharge ships 13 templates; founder expectation | P2 |
-| Multi-touch sequences as a rule-level default (currently a separate `sequences` module bolted on) | Industry: trial sequences add 20-30% conversion | P1 |
+| Multi-touch sequences as a rule-level default | Industry: trial sequences add 20-30% conversion | **Shipped (auto-enrol path)** — when a `TriggerRuleConfig` has an attached `Sequence` (`Sequence.triggerRuleConfigId`), survivors of that rule are enrolled into the sequence (idempotent on the one-active-per-user constraint) instead of single-shot draft generation. Rules without an attached sequence keep the legacy single-shot path. Founders compose sequences via the existing CRUD; no new authoring surface in this sprint. |
 | Weekly / monthly value digest | Userlist: "single most underrated retention email" | P3 |
 | NPS / CSAT trigger with detractor routing | Gainsight: 1 h follow-up recovers 58% of detractors vs 14% at 48 h | P3 |
 
@@ -321,6 +321,11 @@ The product name promises *expansion*, not just retention. The expansion-axis ga
 ### 6.4 Recently shipped
 
 Most recent:
+- Multi-touch sequences are now the rule-level path: any `TriggerRuleConfig` with an attached `Sequence` enrols survivors instead of firing a single draft. Rules without a sequence keep the original single-shot behaviour. The trigger-rules tick log now reports `sequenceEnrolments` alongside `draftsEmitted/Skipped/Rejected`.
+- Postmark sends now distinguish definite rejection (4xx, auth, inactive recipient) from ambiguous failure (5xx, network timeout). Definite rejections compensate; ambiguous failures keep the EmailSendLog in place so the deadline scheduler does not re-send and risk a duplicate. Each rendered message carries a stable `metadata.idempotencyKey = draft-${id}` for future Postmark-side reconciliation.
+- `cancelled → churned` and `* → unsubscribed` lifecycle promotions now have writers (sweeper + suppression service respectively).
+- Bounce / spam auto-pause: per-project rolling-24h rate check after every Postmark webhook flips `project.status` to `paused_bounce`/`paused_spam` past threshold.
+- Event dedupe is now backed by a Postgres unique index on `(project_id, tracked_user_id, name, occurred_at)` — Redis TTL stays as the fast pre-filter.
 - Two new expansion-axis rules — `plan_limit_upsell` (default: fires at 80% of plan cap, configurable event name + threshold + cooldown) and `renewal_reminder` (default: 7 days before `renewal_at`, 30-day cooldown). Both target `activated ∪ converted`.
 - Removed the do-not-send gate's global block on `lifecycleStage === 'converted'`. Engagement with paying customers is now a per-rule decision via the rule's `lifecycleStage` filter.
 

@@ -25,6 +25,13 @@ import { compilePredicate } from '../../trigger-rules/dsl/compile-predicate.js';
 export interface EvaluatorSurvivor {
   trackedUserId: string;
   rule: TriggerRule;
+  /**
+   * The TriggerRuleConfig row id that produced the match. Used by the
+   * processor to look up an attached Sequence (Sequence.triggerRuleConfigId)
+   * and decide whether to enrol the user into a multi-touch sequence
+   * instead of single-shot draft generation.
+   */
+  triggerRuleConfigId: string;
   /** Optional templateId from TriggerRuleConfig — forwarded to DraftOrchestrator for custom rules. */
   templateId?: string;
 }
@@ -179,6 +186,7 @@ export class TriggerEvaluator {
         survivors.push({
           trackedUserId,
           rule: kind,
+          triggerRuleConfigId: config.id,
           ...(config.templateId != null ? { templateId: config.templateId } : {}),
         });
       }

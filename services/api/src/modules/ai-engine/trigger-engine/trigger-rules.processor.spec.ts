@@ -7,6 +7,7 @@ import { Test, TestingModule } from '@nestjs/testing';
 import { TriggerRulesProcessor } from './trigger-rules.processor.js';
 import { TriggerEvaluator } from './trigger.evaluator.js';
 import { PrismaService } from '../../../database/prisma.service.js';
+import { SequenceEnrollmentService } from '../../sequences/sequence-enrollment.service.js';
 import { AI_ENGINE_DRAFT_ORCHESTRATOR } from './trigger-engine.constants.js';
 import type { DraftOrchestrator } from './trigger-rules.processor.js';
 
@@ -25,6 +26,15 @@ function makePrismaMock() {
       create: jest.fn(),
       update: jest.fn(),
     },
+    sequence: {
+      findMany: jest.fn().mockResolvedValue([]),
+    },
+  };
+}
+
+function makeEnrolmentMock() {
+  return {
+    enroll: jest.fn(),
   };
 }
 
@@ -44,6 +54,7 @@ describe('TriggerRulesProcessor', () => {
   let processor: TriggerRulesProcessor;
   let prisma: ReturnType<typeof makePrismaMock>;
   let evaluator: ReturnType<typeof makeEvaluatorMock>;
+  let enrolment: ReturnType<typeof makeEnrolmentMock>;
   let orchestrator: DraftOrchestrator;
 
   const runRecord = { id: 'run-1' };
@@ -55,6 +66,7 @@ describe('TriggerRulesProcessor', () => {
 
     prisma = makePrismaMock();
     evaluator = makeEvaluatorMock();
+    enrolment = makeEnrolmentMock();
     orchestrator = makeOrchestratorMock();
 
     prisma.triggerRuleRun.create.mockResolvedValue(runRecord);
@@ -65,6 +77,7 @@ describe('TriggerRulesProcessor', () => {
         TriggerRulesProcessor,
         { provide: PrismaService, useValue: prisma },
         { provide: TriggerEvaluator, useValue: evaluator },
+        { provide: SequenceEnrollmentService, useValue: enrolment },
         { provide: AI_ENGINE_DRAFT_ORCHESTRATOR, useValue: orchestrator },
       ],
     }).compile();
@@ -98,8 +111,8 @@ describe('TriggerRulesProcessor', () => {
     it('writes TriggerRuleRun with status=completed and drafts_emitted count on success', async () => {
       prisma.project.findMany.mockResolvedValue([{ id: 'project-1' }]);
       evaluator.evaluateProject.mockResolvedValue([
-        { trackedUserId: 'user-1', rule: 'welcome' },
-        { trackedUserId: 'user-2', rule: 'onboarding_stall' },
+        { trackedUserId: 'user-1', rule: 'welcome', triggerRuleConfigId: 'cfg-1' },
+        { trackedUserId: 'user-2', rule: 'onboarding_stall', triggerRuleConfigId: 'cfg-2' },
       ]);
       (orchestrator.run as jest.Mock).mockResolvedValue({ action: 'persisted' });
 
@@ -165,7 +178,12 @@ describe('TriggerRulesProcessor', () => {
     it('forwards templateId to DraftOrchestrator.run when survivor has templateId set', async () => {
       prisma.project.findMany.mockResolvedValue([{ id: 'project-custom' }]);
       evaluator.evaluateProject.mockResolvedValue([
-        { trackedUserId: 'user-custom', rule: 'custom_segment', templateId: 'tmpl-abc' },
+        {
+          trackedUserId: 'user-custom',
+          rule: 'custom_segment',
+          triggerRuleConfigId: 'cfg-c',
+          templateId: 'tmpl-abc',
+        },
       ]);
       (orchestrator.run as jest.Mock).mockResolvedValue({ action: 'persisted' });
 
@@ -182,7 +200,9 @@ describe('TriggerRulesProcessor', () => {
 
     it('omits templateId from DraftOrchestrator.run when survivor has no templateId', async () => {
       prisma.project.findMany.mockResolvedValue([{ id: 'project-1' }]);
-      evaluator.evaluateProject.mockResolvedValue([{ trackedUserId: 'user-1', rule: 'welcome' }]);
+      evaluator.evaluateProject.mockResolvedValue([
+        { trackedUserId: 'user-1', rule: 'welcome', triggerRuleConfigId: 'cfg-1' },
+      ]);
       (orchestrator.run as jest.Mock).mockResolvedValue({ action: 'persisted' });
 
       await processor.process(makeJob('trigger-rules-hourly'));
@@ -192,6 +212,58 @@ describe('TriggerRulesProcessor', () => {
       const firstCall = runMock.mock.calls[0] as unknown[];
       const callArg = firstCall[0] as Record<string, unknown>;
       expect(callArg.templateId).toBeUndefined();
+    });
+
+    it('enrols survivors into a Sequence when the rule config has one attached', async () => {
+      prisma.project.findMany.mockResolvedValue([{ id: 'project-seq' }]);
+      evaluator.evaluateProject.mockResolvedValue([
+        { trackedUserId: 'user-1', rule: 'welcome', triggerRuleConfigId: 'cfg-with-seq' },
+        { trackedUserId: 'user-2', rule: 'onboarding_stall', triggerRuleConfigId: 'cfg-no-seq' },
+      ]);
+      // Only cfg-with-seq has a linked active sequence.
+      prisma.sequence.findMany.mockResolvedValue([
+        { id: 'seq-uuid-1', triggerRuleConfigId: 'cfg-with-seq' },
+      ]);
+      enrolment.enroll.mockResolvedValue({
+        result: 'enrolled',
+        enrollmentId: 'enrol-1',
+        firstSendAt: new Date(),
+      });
+      (orchestrator.run as jest.Mock).mockResolvedValue({ action: 'persisted' });
+
+      await processor.process(makeJob('trigger-rules-hourly'));
+
+      // Survivor 1 enrols, does not call orchestrator.
+      expect(enrolment.enroll).toHaveBeenCalledWith({
+        projectId: 'project-seq',
+        sequenceId: 'seq-uuid-1',
+        trackedUserId: 'user-1',
+      });
+      // Survivor 2 falls through to single-shot orchestrator (legacy path).
+      expect(orchestrator.run).toHaveBeenCalledTimes(1);
+      const runMock = orchestrator.run as jest.Mock;
+      const calls = runMock.mock.calls as Array<[{ trackedUserId: string }]>;
+      expect(calls[0]?.[0].trackedUserId).toBe('user-2');
+    });
+
+    it('does not enrol when enroll() returns already_enrolled (idempotent)', async () => {
+      prisma.project.findMany.mockResolvedValue([{ id: 'project-seq' }]);
+      evaluator.evaluateProject.mockResolvedValue([
+        { trackedUserId: 'user-1', rule: 'welcome', triggerRuleConfigId: 'cfg-with-seq' },
+      ]);
+      prisma.sequence.findMany.mockResolvedValue([
+        { id: 'seq-uuid-1', triggerRuleConfigId: 'cfg-with-seq' },
+      ]);
+      enrolment.enroll.mockResolvedValue({
+        result: 'already_enrolled',
+        conflictingSequenceId: 'other-seq',
+      });
+
+      await processor.process(makeJob('trigger-rules-hourly'));
+
+      // Single attempt; no fallback to orchestrator.
+      expect(enrolment.enroll).toHaveBeenCalledTimes(1);
+      expect(orchestrator.run).not.toHaveBeenCalled();
     });
   });
 });
