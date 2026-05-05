@@ -31,6 +31,7 @@ import { ExtractionReview } from '@/components/knowledge-base/extraction-review'
 import type { ExtractionResult, CommitResult } from '@/lib/kb-upload-client';
 import { ApiKeysSection } from '@/components/api-keys-section';
 import { McpKeysSection } from '@/components/mcp-keys-section';
+import { Tabs, type TabDef } from '@/components/ui/tabs';
 import { ClaudeActivityTimeline } from '@/components/claude-activity-timeline';
 import { BrandProfileSection } from '@/components/brand-profile/brand-profile-section';
 import { TemplatesGrid } from '@/components/templates/TemplatesGrid';
@@ -89,7 +90,7 @@ function SettingsSection({
   children: React.ReactNode;
 }) {
   return (
-    <Card variant="paper" className="p-8 lg:p-10 space-y-7">
+    <Card variant="paper" className="p-6 lg:p-7 space-y-5">
       <div className="space-y-1">
         <Eyebrow tone="rust" prefix="arrow">
           {eyebrow}
@@ -196,7 +197,7 @@ function SendingDomainSection({ projectId }: { projectId: string }) {
         : 'DKIM pending verification';
 
   return (
-    <Card variant="paper" className="p-8 lg:p-10 space-y-7">
+    <Card variant="paper" className="p-6 lg:p-7 space-y-5">
       {/* Domain header */}
       <div className="flex items-start justify-between gap-4">
         <div className="space-y-1">
@@ -775,7 +776,7 @@ export function Settings() {
   }
 
   return (
-    <div className="py-12 px-8 lg:px-12 space-y-12">
+    <div className="py-8 px-8 lg:px-12 space-y-6">
       {/* SectionHead spans full width so the sub right-aligns to screen edge */}
       <SectionHead
         eyebrow="§ 05 — Settings"
@@ -785,236 +786,278 @@ export function Settings() {
           </>
         }
         sub="Email sending, frequency, quiet hours, and domain verification."
+        className="mb-2"
       />
 
-      <div className="space-y-12 max-w-[960px]">
-        {/* Sending domain */}
-        {projectId && <SendingDomainSection projectId={projectId} />}
+      <div className="max-w-[960px]">
+        <Tabs tabs={SETTINGS_TABS} hashSync legacyHashAliases={LEGACY_ANCHOR_TO_TAB}>
+          {(active) => (
+            <>
+              {/* ── Sending tab ─────────────────────────────────────────── */}
+              {active === 'sending' && (
+                <div className="space-y-6">
+                  {projectId && <SendingDomainSection projectId={projectId} />}
+                  <form
+                    onSubmit={(e) => {
+                      void handleSubmit(e);
+                    }}
+                    className="space-y-6"
+                    aria-label="Settings form"
+                  >
+                    {/* Auto-send toggle */}
+                    <SettingsSection eyebrow="Sending" title="Auto-send">
+                      <div className="flex items-center gap-3">
+                        <input
+                          id="auto-send"
+                          type="checkbox"
+                          checked={form.autoSendEnabled}
+                          onChange={(e) => handleChange('autoSendEnabled', e.target.checked)}
+                          className="h-4 w-4 rounded border-charcoal accent-orange focus:ring-orange"
+                          aria-label="Auto-send enabled"
+                        />
+                        <Label htmlFor="auto-send" className="text-sm font-medium text-charcoal">
+                          Enable auto-send
+                        </Label>
+                      </div>
+                      <p className="text-[13px] text-charcoal-soft">
+                        When enabled, approved drafts are sent automatically before the deadline.
+                      </p>
+                    </SettingsSection>
 
-        {/* Key actions */}
-        {projectId && <KeyActionsSection projectId={projectId} />}
+                    {/* Frequency preset */}
+                    <SettingsSection eyebrow="Frequency" title="Email frequency">
+                      <div className="space-y-3">
+                        {FREQUENCY_PRESETS.map((preset) => (
+                          <label
+                            key={preset.value}
+                            className="flex items-start gap-3 cursor-pointer"
+                            aria-label={`Frequency preset: ${preset.label}`}
+                          >
+                            <input
+                              type="radio"
+                              name="frequencyPreset"
+                              value={preset.value}
+                              checked={form.frequencyPreset === preset.value}
+                              onChange={() => handleChange('frequencyPreset', preset.value)}
+                              className="mt-0.5 h-4 w-4 accent-orange border-charcoal focus:ring-orange"
+                            />
+                            <div>
+                              <p className="text-sm font-medium text-charcoal">{preset.label}</p>
+                              <p className="text-[13px] text-charcoal-soft">{preset.description}</p>
+                            </div>
+                          </label>
+                        ))}
+                      </div>
+                    </SettingsSection>
 
-        {/* Knowledge base */}
-        {projectId && <KnowledgeBaseSection projectId={projectId} />}
+                    {/* Deadline and quiet hours */}
+                    <SettingsSection eyebrow="Timing" title="Timing">
+                      <div>
+                        <Label
+                          htmlFor="deadline-hours"
+                          className="text-[11px] font-mono uppercase tracking-[0.1em] text-charcoal-soft"
+                        >
+                          Deadline (hours)
+                        </Label>
+                        <Input
+                          id="deadline-hours"
+                          type="number"
+                          min={1}
+                          max={72}
+                          value={form.deadlineHours}
+                          onChange={(e) => handleChange('deadlineHours', Number(e.target.value))}
+                          className="mt-1.5 w-32 font-mono"
+                          aria-label="Deadline hours"
+                        />
+                        <p className="mt-1 text-[11px] font-mono text-charcoal-soft">
+                          Hours before a pending draft expires (1–72).
+                        </p>
+                      </div>
 
-        {/* Brand profile */}
-        {projectId && (
-          <SettingsSection
-            eyebrow="Brand profile"
-            title="Brand profile"
-            description="Visual and voice DNA captured from your landing page. Re-scan to update, or edit fields manually."
-          >
-            <BrandProfileSection projectId={projectId} />
-          </SettingsSection>
-        )}
+                      <div className="flex gap-4">
+                        <div>
+                          <Label
+                            htmlFor="quiet-start"
+                            className="text-[11px] font-mono uppercase tracking-[0.1em] text-charcoal-soft"
+                          >
+                            Quiet hours start
+                          </Label>
+                          <Input
+                            id="quiet-start"
+                            type="number"
+                            min={0}
+                            max={23}
+                            value={form.quietHoursStart}
+                            onChange={(e) =>
+                              handleChange('quietHoursStart', Number(e.target.value))
+                            }
+                            className="mt-1.5 w-24 font-mono"
+                            aria-label="Quiet hours start"
+                          />
+                        </div>
+                        <div>
+                          <Label
+                            htmlFor="quiet-end"
+                            className="text-[11px] font-mono uppercase tracking-[0.1em] text-charcoal-soft"
+                          >
+                            Quiet hours end
+                          </Label>
+                          <Input
+                            id="quiet-end"
+                            type="number"
+                            min={0}
+                            max={23}
+                            value={form.quietHoursEnd}
+                            onChange={(e) => handleChange('quietHoursEnd', Number(e.target.value))}
+                            className="mt-1.5 w-24 font-mono"
+                            aria-label="Quiet hours end"
+                          />
+                        </div>
+                      </div>
+                      <p className="text-[11px] font-mono text-charcoal-soft">
+                        Emails will not be sent during this window (in the project timezone).
+                      </p>
+                    </SettingsSection>
 
-        {/* Templates */}
-        {projectId && (
-          <section id="brand-profile">
-            <SettingsSection
-              eyebrow="Templates"
-              title="Email templates"
-              description="Brand-aware MJML templates generated from your profile. Preview each layout and set one as the default for outgoing emails."
-            >
-              <TemplatesGrid projectId={projectId} />
-            </SettingsSection>
-          </section>
-        )}
+                    {/* Reply-to */}
+                    <SettingsSection
+                      eyebrow="Reply-to"
+                      title="Reply-to address"
+                      description="Where replies should land. Leave blank to use your sending domain."
+                    >
+                      <div>
+                        <Label
+                          htmlFor="reply-to"
+                          className="text-[11px] font-mono uppercase tracking-[0.1em] text-charcoal-soft"
+                        >
+                          Reply-to
+                        </Label>
+                        <Input
+                          id="reply-to"
+                          type="email"
+                          value={form.replyTo}
+                          onChange={(e) => handleChange('replyTo', e.target.value)}
+                          placeholder="support@yourdomain.com"
+                          className="mt-1.5"
+                          aria-label="Reply-to address"
+                        />
+                      </div>
+                    </SettingsSection>
 
-        {/* Trigger rules */}
-        {projectId && (
-          <section id="trigger-rules">
-            <SettingsSection
-              eyebrow="Trigger rules"
-              title="Trigger rules"
-              description="Standard and custom rules that determine when follow-up emails are generated. Standard rules can only be toggled; custom rules can be deleted or refreshed."
-            >
-              <TriggerRulesSection projectId={projectId} />
-            </SettingsSection>
-          </section>
-        )}
+                    {/* Submit */}
+                    <div className="flex items-center gap-4 pt-2">
+                      <Button
+                        type="submit"
+                        variant="primary"
+                        disabled={saving}
+                        aria-label="Save settings"
+                      >
+                        {saving ? 'Saving…' : 'Save settings'}
+                      </Button>
+                      {submitSuccess && (
+                        <p className="text-sm text-teal-deep font-mono">Settings saved.</p>
+                      )}
+                      {submitError && (
+                        <p className="text-sm text-rust" role="alert">
+                          {submitError}
+                        </p>
+                      )}
+                    </div>
+                  </form>
+                </div>
+              )}
 
-        {/* Ingest API keys */}
-        {projectId && (
-          <section id="api-keys">
-            <ApiKeysSection projectId={projectId} />
-          </section>
-        )}
+              {/* ── Targeting tab ──────────────────────────────────────── */}
+              {active === 'targeting' && (
+                <div className="space-y-6">
+                  {projectId && (
+                    <section id="trigger-rules">
+                      <SettingsSection
+                        eyebrow="Trigger rules"
+                        title="Trigger rules"
+                        description="Standard and custom rules that determine when follow-up emails are generated. Standard rules can only be toggled; custom rules can be deleted or refreshed."
+                      >
+                        <TriggerRulesSection projectId={projectId} />
+                      </SettingsSection>
+                    </section>
+                  )}
+                  {projectId && <KeyActionsSection projectId={projectId} />}
+                </div>
+              )}
 
-        {/* MCP keys */}
-        {projectId && (
-          <section id="mcp-keys">
-            <McpKeysSection projectId={projectId} />
-          </section>
-        )}
+              {/* ── Content tab ────────────────────────────────────────── */}
+              {active === 'content' && (
+                <div className="space-y-6">
+                  {projectId && (
+                    <section id="brand-profile">
+                      <SettingsSection
+                        eyebrow="Brand profile"
+                        title="Brand profile"
+                        description="Visual and voice DNA captured from your landing page. Re-scan to update, or edit fields manually."
+                      >
+                        <BrandProfileSection projectId={projectId} />
+                      </SettingsSection>
+                    </section>
+                  )}
+                  {projectId && (
+                    <SettingsSection
+                      eyebrow="Templates"
+                      title="Email templates"
+                      description="Brand-aware MJML templates generated from your profile. Preview each layout and set one as the default for outgoing emails."
+                    >
+                      <TemplatesGrid projectId={projectId} />
+                    </SettingsSection>
+                  )}
+                  {projectId && <KnowledgeBaseSection projectId={projectId} />}
+                </div>
+              )}
 
-        {/* Claude activity timeline */}
-        {projectId && (
-          <section id="claude-activity">
-            <ClaudeActivityTimeline projectId={projectId} />
-          </section>
-        )}
-
-        {/* Settings form */}
-        <form
-          onSubmit={(e) => {
-            void handleSubmit(e);
-          }}
-          className="space-y-8"
-          aria-label="Settings form"
-        >
-          {/* Auto-send toggle */}
-          <SettingsSection eyebrow="Sending" title="Auto-send">
-            <div className="flex items-center gap-3">
-              <input
-                id="auto-send"
-                type="checkbox"
-                checked={form.autoSendEnabled}
-                onChange={(e) => handleChange('autoSendEnabled', e.target.checked)}
-                className="h-4 w-4 rounded border-charcoal accent-orange focus:ring-orange"
-                aria-label="Auto-send enabled"
-              />
-              <Label htmlFor="auto-send" className="text-sm font-medium text-charcoal">
-                Enable auto-send
-              </Label>
-            </div>
-            <p className="text-[13px] text-charcoal-soft">
-              When enabled, approved drafts are sent automatically before the deadline.
-            </p>
-          </SettingsSection>
-
-          {/* Frequency preset */}
-          <SettingsSection eyebrow="Frequency" title="Email frequency">
-            <div className="space-y-3">
-              {FREQUENCY_PRESETS.map((preset) => (
-                <label
-                  key={preset.value}
-                  className="flex items-start gap-3 cursor-pointer"
-                  aria-label={`Frequency preset: ${preset.label}`}
-                >
-                  <input
-                    type="radio"
-                    name="frequencyPreset"
-                    value={preset.value}
-                    checked={form.frequencyPreset === preset.value}
-                    onChange={() => handleChange('frequencyPreset', preset.value)}
-                    className="mt-0.5 h-4 w-4 accent-orange border-charcoal focus:ring-orange"
-                  />
-                  <div>
-                    <p className="text-sm font-medium text-charcoal">{preset.label}</p>
-                    <p className="text-[13px] text-charcoal-soft">{preset.description}</p>
-                  </div>
-                </label>
-              ))}
-            </div>
-          </SettingsSection>
-
-          {/* Deadline and quiet hours */}
-          <SettingsSection eyebrow="Timing" title="Timing">
-            <div>
-              <Label
-                htmlFor="deadline-hours"
-                className="text-[11px] font-mono uppercase tracking-[0.1em] text-charcoal-soft"
-              >
-                Deadline (hours)
-              </Label>
-              <Input
-                id="deadline-hours"
-                type="number"
-                min={1}
-                max={72}
-                value={form.deadlineHours}
-                onChange={(e) => handleChange('deadlineHours', Number(e.target.value))}
-                className="mt-1.5 w-32 font-mono"
-                aria-label="Deadline hours"
-              />
-              <p className="mt-1 text-[11px] font-mono text-charcoal-soft">
-                Hours before a pending draft expires (1–72).
-              </p>
-            </div>
-
-            <div className="flex gap-4">
-              <div>
-                <Label
-                  htmlFor="quiet-start"
-                  className="text-[11px] font-mono uppercase tracking-[0.1em] text-charcoal-soft"
-                >
-                  Quiet hours start
-                </Label>
-                <Input
-                  id="quiet-start"
-                  type="number"
-                  min={0}
-                  max={23}
-                  value={form.quietHoursStart}
-                  onChange={(e) => handleChange('quietHoursStart', Number(e.target.value))}
-                  className="mt-1.5 w-24 font-mono"
-                  aria-label="Quiet hours start"
-                />
-              </div>
-              <div>
-                <Label
-                  htmlFor="quiet-end"
-                  className="text-[11px] font-mono uppercase tracking-[0.1em] text-charcoal-soft"
-                >
-                  Quiet hours end
-                </Label>
-                <Input
-                  id="quiet-end"
-                  type="number"
-                  min={0}
-                  max={23}
-                  value={form.quietHoursEnd}
-                  onChange={(e) => handleChange('quietHoursEnd', Number(e.target.value))}
-                  className="mt-1.5 w-24 font-mono"
-                  aria-label="Quiet hours end"
-                />
-              </div>
-            </div>
-            <p className="text-[11px] font-mono text-charcoal-soft">
-              Emails will not be sent during this window (in the project timezone).
-            </p>
-          </SettingsSection>
-
-          {/* Reply-to */}
-          <SettingsSection
-            eyebrow="Reply-to"
-            title="Reply-to address"
-            description="Where replies should land. Leave blank to use your sending domain."
-          >
-            <div>
-              <Label
-                htmlFor="reply-to"
-                className="text-[11px] font-mono uppercase tracking-[0.1em] text-charcoal-soft"
-              >
-                Reply-to
-              </Label>
-              <Input
-                id="reply-to"
-                type="email"
-                value={form.replyTo}
-                onChange={(e) => handleChange('replyTo', e.target.value)}
-                placeholder="support@yourdomain.com"
-                className="mt-1.5"
-                aria-label="Reply-to address"
-              />
-            </div>
-          </SettingsSection>
-
-          {/* Submit */}
-          <div className="flex items-center gap-4 pt-2">
-            <Button type="submit" variant="primary" disabled={saving} aria-label="Save settings">
-              {saving ? 'Saving…' : 'Save settings'}
-            </Button>
-            {submitSuccess && <p className="text-sm text-teal-deep font-mono">Settings saved.</p>}
-            {submitError && (
-              <p className="text-sm text-rust" role="alert">
-                {submitError}
-              </p>
-            )}
-          </div>
-        </form>
+              {/* ── Integrations tab ───────────────────────────────────── */}
+              {active === 'integrations' && (
+                <div className="space-y-6">
+                  {projectId && (
+                    <section id="api-keys">
+                      <ApiKeysSection projectId={projectId} />
+                    </section>
+                  )}
+                  {projectId && (
+                    <section id="mcp-keys">
+                      <McpKeysSection projectId={projectId} />
+                    </section>
+                  )}
+                  {projectId && (
+                    <section id="claude-activity">
+                      <ClaudeActivityTimeline projectId={projectId} />
+                    </section>
+                  )}
+                </div>
+              )}
+            </>
+          )}
+        </Tabs>
       </div>
     </div>
   );
 }
+
+// ── Tab definitions ──────────────────────────────────────────────────────────
+
+const SETTINGS_TABS: TabDef[] = [
+  { value: 'sending', label: 'Sending' },
+  { value: 'targeting', label: 'Targeting' },
+  { value: 'content', label: 'Content' },
+  { value: 'integrations', label: 'Integrations' },
+];
+
+// Older deep links into individual sections still resolve to the tab that
+// now contains them. The Tabs component reads the hash on mount and on
+// `hashchange`, so a `/projects/settings#trigger-rules` link selects the
+// Targeting tab automatically; the inner anchor scroll behaviour still works
+// because the section's `id` survived the move.
+const LEGACY_ANCHOR_TO_TAB: Record<string, string> = {
+  'trigger-rules': 'targeting',
+  'brand-profile': 'content',
+  'api-keys': 'integrations',
+  'mcp-keys': 'integrations',
+  'claude-activity': 'integrations',
+};

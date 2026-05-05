@@ -125,7 +125,23 @@ describe('Settings route', () => {
     _localStorageMock.setItem('arm.activeProjectId', 'proj-1');
     // Default: domain GET resolves to a registered domain so the SendingDomainSection renders.
     vi.mocked(emailDomainClientMock.get).mockResolvedValue(makeDomain());
+    // Reset the URL hash between tests; Settings reads it on mount to pick
+    // the active tab and sets it on tab switches via replaceState.
+    if (typeof window !== 'undefined') {
+      window.history.replaceState(null, '', window.location.pathname + window.location.search);
+    }
   });
+
+  /**
+   * The Settings route is now tabbed (Sending / Targeting / Content / Integrations).
+   * Tests that assert on content nested under a non-default tab need to navigate
+   * there first — either by clicking the tab button or by pre-seeding the URL hash.
+   */
+  async function openTab(label: string): Promise<void> {
+    const user = userEvent.setup();
+    const tab = await screen.findByRole('tab', { name: new RegExp(`^${label}$`, 'i') });
+    await user.click(tab);
+  }
 
   afterEach(() => {
     vi.clearAllMocks();
@@ -329,6 +345,7 @@ describe('Settings route', () => {
         </MemoryRouter>,
       );
 
+      await openTab('Integrations');
       await waitFor(() => {
         expect(screen.getByText('MCP keys (Claude Desktop)')).toBeInTheDocument();
       });
@@ -343,6 +360,7 @@ describe('Settings route', () => {
         </MemoryRouter>,
       );
 
+      await openTab('Integrations');
       await waitFor(() => {
         expect(screen.getByText('Claude activity timeline')).toBeInTheDocument();
       });
@@ -357,6 +375,7 @@ describe('Settings route', () => {
         </MemoryRouter>,
       );
 
+      await openTab('Integrations');
       await waitFor(() => {
         expect(document.getElementById('mcp-keys')).toBeInTheDocument();
         expect(document.getElementById('claude-activity')).toBeInTheDocument();
@@ -374,6 +393,7 @@ describe('Settings route', () => {
         </MemoryRouter>,
       );
 
+      await openTab('Content');
       await waitFor(() => {
         expect(screen.getByRole('button', { name: /upload document/i })).toBeInTheDocument();
       });
@@ -388,6 +408,7 @@ describe('Settings route', () => {
         </MemoryRouter>,
       );
 
+      await openTab('Content');
       await waitFor(() => {
         expect(screen.getByText(/deleting documents from the KB/i)).toBeInTheDocument();
       });
@@ -425,8 +446,10 @@ describe('Settings route', () => {
         </MemoryRouter>,
       );
 
-      // Wait for settings to load.
-      await waitFor(() => screen.getByLabelText('Save settings'));
+      await openTab('Content');
+
+      // Wait for the KB section's drop zone to render.
+      await waitFor(() => screen.getByRole('button', { name: /upload document/i }));
 
       // Upload a file via the hidden input.
       const fileInput = document.querySelector('input[type="file"]') as HTMLInputElement;
@@ -459,6 +482,7 @@ describe('Settings route', () => {
         </MemoryRouter>,
       );
 
+      await openTab('Content');
       await waitFor(() => {
         expect(screen.getByText('Email templates')).toBeInTheDocument();
       });
@@ -474,6 +498,7 @@ describe('Settings route', () => {
         </MemoryRouter>,
       );
 
+      await openTab('Content');
       await waitFor(() => {
         expect(
           screen.getByText(/No templates yet — they appear after your brand profile is captured/i),
@@ -481,7 +506,7 @@ describe('Settings route', () => {
       });
     });
 
-    it('renders the #brand-profile anchor wrapping the Templates section', async () => {
+    it('renders the #brand-profile anchor wrapping the Brand profile section', async () => {
       vi.mocked(settingsClientMock.getSettings).mockResolvedValue(makeSettings());
 
       render(
@@ -490,8 +515,9 @@ describe('Settings route', () => {
         </MemoryRouter>,
       );
 
+      await openTab('Content');
       await waitFor(() => {
-        // The section element with id="brand-profile" wraps the Templates section
+        // The section element with id="brand-profile" wraps the Brand profile section
         const section = document.getElementById('brand-profile');
         expect(section).toBeInTheDocument();
       });
