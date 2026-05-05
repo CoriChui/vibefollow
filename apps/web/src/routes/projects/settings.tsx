@@ -29,6 +29,7 @@ import { SectionHead } from '@/components/ui/section-head';
 import { DocumentUpload } from '@/components/knowledge-base/document-upload';
 import { ExtractionReview } from '@/components/knowledge-base/extraction-review';
 import type { ExtractionResult, CommitResult } from '@/lib/kb-upload-client';
+import { ApiKeysSection } from '@/components/api-keys-section';
 import { McpKeysSection } from '@/components/mcp-keys-section';
 import { ClaudeActivityTimeline } from '@/components/claude-activity-timeline';
 import { BrandProfileSection } from '@/components/brand-profile/brand-profile-section';
@@ -830,6 +831,13 @@ export function Settings() {
             >
               <TriggerRulesSection projectId={projectId} />
             </SettingsSection>
+          </section>
+        )}
+
+        {/* Ingest API keys */}
+        {projectId && (
+          <section id="api-keys">
+            <ApiKeysSection projectId={projectId} />
           </section>
         )}
 

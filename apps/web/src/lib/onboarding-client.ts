@@ -275,3 +275,48 @@ export async function createApiKey(projectId: string, name: string): Promise<Api
   });
   return handleResponse<ApiKey>(res);
 }
+
+/** Row shape returned by `GET /projects/:id/api-keys` (covers both ingest + mcp keys). */
+export interface ApiKeyListItem {
+  id: string;
+  name: string;
+  last4: string;
+  keyType: 'ingest' | 'mcp';
+  scopes: string[];
+  status: 'active' | 'revoked';
+  lastUsedAt: string | null;
+  createdAt: string;
+  revokedAt: string | null;
+}
+
+/** List API keys for a project. Caller filters by `keyType` as needed. */
+export async function listApiKeys(projectId: string): Promise<ApiKeyListItem[]> {
+  const res = await fetch(`${API_URL}/projects/${projectId}/api-keys`, {
+    method: 'GET',
+    credentials: 'include',
+    headers: makeHeaders(),
+  });
+  return handleResponse<ApiKeyListItem[]>(res);
+}
+
+/** Revoke an API key (status flips to `revoked`; not deleted). */
+export async function revokeApiKey(projectId: string, keyId: string): Promise<void> {
+  const res = await fetch(`${API_URL}/projects/${projectId}/api-keys/${keyId}`, {
+    method: 'DELETE',
+    credentials: 'include',
+    headers: makeHeaders(),
+  });
+  if (!res.ok) {
+    let body: unknown;
+    try {
+      body = await res.json();
+    } catch {
+      throw new Error(`HTTP ${res.status}`);
+    }
+    const errBody = body as ApiErrors;
+    if (errBody?.errors?.length) {
+      throw new Error(errBody.errors[0].message);
+    }
+    throw new Error(`HTTP ${res.status}`);
+  }
+}

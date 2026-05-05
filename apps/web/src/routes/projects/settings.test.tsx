@@ -52,6 +52,9 @@ vi.mock('@/lib/onboarding-client', () => ({
   createKeyAction: vi.fn(),
   updateKeyAction: vi.fn(),
   deleteKeyAction: vi.fn(),
+  listApiKeys: vi.fn().mockResolvedValue([]),
+  createApiKey: vi.fn(),
+  revokeApiKey: vi.fn(),
 }));
 
 vi.mock('@/lib/env', () => ({
