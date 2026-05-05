@@ -34,6 +34,8 @@ export const TriggerRule = z.enum([
   'churned_reactivation',
   'trial_expiring',
   'payment_failed',
+  'plan_limit_upsell',
+  'renewal_reminder',
   'custom_segment',
 ]);
 

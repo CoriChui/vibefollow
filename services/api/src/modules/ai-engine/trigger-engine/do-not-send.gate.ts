@@ -68,17 +68,19 @@ export async function doNotSendGate(
     const env = parseEnv(process.env);
     const minInactiveHours = env.AI_ENGINE_MIN_RECENT_INACTIVE_HOURS;
 
-    // Rule 1: user must not be converted (lifecycle guard — converted = active paying customer
-    // who doesn't need further onboarding nudges; they may still receive other rules, but
-    // the current gate interprets "converted" as opted-out of the trigger-rule outreach for now).
-    if (trackedUser.lifecycleStage === 'converted') {
-      return { pass: false, reason: 'user_converted' };
-    }
-
-    // Rule 2: user must not be unsubscribed.
+    // Rule 1: user must not be unsubscribed (terminal stage — never engage again).
     if (trackedUser.lifecycleStage === 'unsubscribed') {
       return { pass: false, reason: 'user_unsubscribed' };
     }
+
+    // The previous version of this gate also blocked `lifecycleStage === 'converted'`
+    // wholesale. That blanket-blocked every paying customer from every rule — a
+    // direct contradiction of the Revenue Manager positioning, since expansion-
+    // axis rules (plan-limit upsell, renewal reminders, seat invites, etc.)
+    // explicitly target converted users. The check has been moved to each rule's
+    // per-stage `lifecycleStage` filter, where it belongs: rules that should NOT
+    // engage paying customers list only pre-conversion stages; rules that SHOULD
+    // include them in the filter.
 
     // Rule 3: no negative reply.
     //   Primary:  trackedUser.negativelyRepliedAt is set by ToneAnalyserService.

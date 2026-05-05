@@ -61,6 +61,31 @@ export interface ChurnedReactivationPredicate {
   minDaysSinceCancel: number;
 }
 
+export interface PlanLimitUpsellPredicate {
+  /**
+   * Event name the client backend emits when a user approaches a plan cap.
+   * Default: 'usage_warning'. The matcher expects the event's `properties` to
+   * carry a numeric `usagePercent` field.
+   */
+  usageEventName: string;
+  /** Fire when the most recent matching event's `usagePercent` ≥ this value. Default: 80. */
+  usagePercentThreshold: number;
+  /** How far back to look for the warning event. Default: 168 (7 days). */
+  lookbackHours: number;
+  /** Suppression window — don't fire again within N days of the last upsell draft. Default: 30. */
+  cooldownDays: number;
+}
+
+export interface RenewalReminderPredicate {
+  /**
+   * Fire when a `subscription_changed` event carries a `renewal_at` ISO timestamp
+   * that falls within this many days from now. Default: 7.
+   */
+  daysBefore: number;
+  /** Suppression window — don't fire again within N days of the last reminder. Default: 30. */
+  cooldownDays: number;
+}
+
 // ---------------------------------------------------------------------------
 // Discriminated union
 // ---------------------------------------------------------------------------
@@ -73,7 +98,9 @@ export type StandardPredicate =
   | { kind: 'trial_expiring'; predicate: TrialExpiringPredicate }
   | { kind: 'at_risk_winback'; predicate: AtRiskWinbackPredicate }
   | { kind: 'payment_failed'; predicate: PaymentFailedPredicate }
-  | { kind: 'churned_reactivation'; predicate: ChurnedReactivationPredicate };
+  | { kind: 'churned_reactivation'; predicate: ChurnedReactivationPredicate }
+  | { kind: 'plan_limit_upsell'; predicate: PlanLimitUpsellPredicate }
+  | { kind: 'renewal_reminder'; predicate: RenewalReminderPredicate };
 
 // ---------------------------------------------------------------------------
 // Default predicate factory — reproduces today's hardcoded constants
@@ -91,6 +118,13 @@ const DEFAULTS: Record<
   at_risk_winback: { minDaysInactive: 3 } satisfies AtRiskWinbackPredicate,
   payment_failed: { eventWindowHours: 24 } satisfies PaymentFailedPredicate,
   churned_reactivation: { minDaysSinceCancel: 7 } satisfies ChurnedReactivationPredicate,
+  plan_limit_upsell: {
+    usageEventName: 'usage_warning',
+    usagePercentThreshold: 80,
+    lookbackHours: 168,
+    cooldownDays: 30,
+  } satisfies PlanLimitUpsellPredicate,
+  renewal_reminder: { daysBefore: 7, cooldownDays: 30 } satisfies RenewalReminderPredicate,
 };
 
 /**
@@ -108,6 +142,8 @@ export function defaultPredicateFor(kind: 'trial_expiring'): TrialExpiringPredic
 export function defaultPredicateFor(kind: 'at_risk_winback'): AtRiskWinbackPredicate;
 export function defaultPredicateFor(kind: 'payment_failed'): PaymentFailedPredicate;
 export function defaultPredicateFor(kind: 'churned_reactivation'): ChurnedReactivationPredicate;
+export function defaultPredicateFor(kind: 'plan_limit_upsell'): PlanLimitUpsellPredicate;
+export function defaultPredicateFor(kind: 'renewal_reminder'): RenewalReminderPredicate;
 export function defaultPredicateFor(
   kind: Exclude<TriggerRuleKind, 'custom_segment'>,
 ): StandardPredicate['predicate'];

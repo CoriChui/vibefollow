@@ -380,6 +380,8 @@ enum TriggerRule {
   churned_reactivation
   trial_expiring
   payment_failed
+  plan_limit_upsell
+  renewal_reminder
   custom_segment
 
   @@map("trigger_rule")
@@ -466,6 +468,8 @@ enum TriggerRuleKind {
   at_risk_winback
   payment_failed
   churned_reactivation
+  plan_limit_upsell
+  renewal_reminder
   custom_segment
 
   @@map("trigger_rule_kind")

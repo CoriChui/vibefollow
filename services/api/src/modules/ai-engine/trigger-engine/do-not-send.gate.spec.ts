@@ -59,15 +59,15 @@ describe('doNotSendGate', () => {
     expect(result).toEqual({ pass: true });
   });
 
-  it('Rule 1: fails when user is converted', async () => {
+  it('passes when user is converted (the gate no longer blocks paying customers; per-rule stage filters control eligibility)', async () => {
     const user: TrackedUserSnapshot = { ...BASE_USER, lifecycleStage: 'converted' };
 
     const result = await doNotSendGate(user, BASE_SETTINGS, fakePrisma);
 
-    expect(result).toEqual({ pass: false, reason: 'user_converted' });
+    expect(result).toEqual({ pass: true });
   });
 
-  it('Rule 2: fails when user is unsubscribed', async () => {
+  it('Rule 1: fails when user is unsubscribed', async () => {
     const user: TrackedUserSnapshot = { ...BASE_USER, lifecycleStage: 'unsubscribed' };
 
     const result = await doNotSendGate(user, BASE_SETTINGS, fakePrisma);

@@ -7,6 +7,8 @@ export const TRIGGER_RULE_KINDS = [
   'at_risk_winback',
   'payment_failed',
   'churned_reactivation',
+  'plan_limit_upsell',
+  'renewal_reminder',
   'custom_segment',
 ] as const;
 export type TriggerRuleKind = (typeof TRIGGER_RULE_KINDS)[number];

@@ -127,7 +127,7 @@ This is what lets the same code run for a CRM (where "first deal created" is act
 
 ## 3. Trigger rules: the decision layer
 
-### 3.1 The 8 standard rule kinds
+### 3.1 The 10 standard rule kinds
 
 | Kind | Fires when... | Stage filter |
 |---|---|---|
@@ -139,6 +139,8 @@ This is what lets the same code run for a CRM (where "first deal created" is act
 | `at_risk_winback` | Engaged user silent ≥ 3 days | at_risk |
 | `payment_failed` | Payment failed (dunning) | past_due |
 | `churned_reactivation` | Cancelled ≥ 7 days ago | churned |
+| `plan_limit_upsell` | Most recent `usage_warning` event has `usagePercent ≥ 80` (configurable) within last 7 days, and no upsell draft sent in 30 days | activated / converted |
+| `renewal_reminder` | Latest `subscription_changed` event's `renewal_at` is within 7 days from now (configurable), no reminder sent in 30 days | activated / converted |
 
 The schema reserves a 9th kind, `custom_segment`, for founder-authored predicates (Stage B; expected to ship next).
 
@@ -173,12 +175,13 @@ flowchart TB
 
 1. **Project status filter** — the evaluator only loads projects with `status='active'`; `paused_manual / paused_bounce / paused_spam` are skipped entirely.
 2. **Rule-specific predicate** — each matcher's Prisma query (signup window, lifecycle stage, KeyAction counts, etc.).
-3. **Do-not-send gate** — 6 conditions, all must pass:
-   - Lifecycle stage not in `{converted, unsubscribed}`
+3. **Do-not-send gate** — 5 universal conditions, all must pass:
+   - Lifecycle stage ≠ `unsubscribed` (terminal — never engage again)
    - User has no recent negative reply (sentiment-classified by ToneAnalyser)
    - User's `lastEventAt` ≥ `MIN_RECENT_INACTIVE_HOURS` ago (default 4 h) — prevents spamming someone mid-session
    - User not manually disabled
    - Email not on the project's suppression list (status: unsubscribed / bounced / spam)
+   - **Note:** the gate no longer blocks `lifecycleStage === 'converted'`. Whether each rule should engage paying customers is a per-rule decision, expressed in the matcher's stage filter. Without this, expansion-axis rules (`plan_limit_upsell`, `renewal_reminder`) couldn't function.
 4. **Frequency-preset gate** — `conservative / balanced / aggressive` caps how often any one user can receive a draft.
 5. **Throttle** — max 20 drafts/hour/project, prioritised by engagement score (top-N pick, not token bucket).
 6. **Quiet hours** — 22:00-08:00 in client timezone; deadlines that fall inside the window are pushed forward.
@@ -293,12 +296,12 @@ Compliance + autonomous-mode safety (REQ-101 transactional audit, RFC 8058 unsub
 
 ### 6.2 What's thin vs the "Revenue Manager" positioning
 
-The product name promises *expansion*, not just retention. The current rule set is light on expansion triggers:
+The product name promises *expansion*, not just retention. The expansion-axis gaps are still being closed:
 
-| Gap | Industry baseline | Priority |
+| Gap | Industry baseline | Status |
 |---|---|---|
-| Plan-limit / usage-cap upsell (>80% quota) | Encharge, MadKudu, Pocus, Inflection | P1 |
-| Renewal reminder (30/7/1 day cadence) | Encharge ships 14 templates; quasi-mandatory under FTC + California auto-renewal laws | P1 |
+| Plan-limit / usage-cap upsell (>80% quota) | Encharge, MadKudu, Pocus, Inflection | **Shipped** — `plan_limit_upsell` rule + post-conversion gate redesign |
+| Renewal reminder (30/7/1 day cadence) | Encharge ships 14 templates; quasi-mandatory under FTC + California auto-renewal laws | **Shipped (single window)** — `renewal_reminder` rule with configurable `daysBefore`; multi-window cadence (30 d / 7 d / 1 d as separate triggers) is a future cloning exercise |
 | Seat-invite / team-expansion | Pocus playbook category; drives 25-40% of ARR for per-seat SaaS | P2 |
 | New-feature announcement | Encharge ships 13 templates; founder expectation | P2 |
 | Multi-touch sequences as a rule-level default (currently a separate `sequences` module bolted on) | Industry: trial sequences add 20-30% conversion | P1 |
@@ -307,7 +310,7 @@ The product name promises *expansion*, not just retention. The current rule set 
 
 ### 6.3 Known structural issues
 
-- **`do-not-send` gate blocks all `converted` users from every rule.** No programmatic engagement with paying customers anywhere in the system. Direct contradiction of the Revenue Manager framing — needs a "post-conversion lane" that opts paying users into expansion-axis rules.
+- ~~**`do-not-send` gate blocks all `converted` users from every rule.**~~ Resolved: the global converted-block has been removed; per-rule stage filters now decide who qualifies. The two new expansion rules above explicitly include `activated ∪ converted`.
 - **`cancelled → churned` transition has no writer.** The `churned_reactivation` rule is structurally unreachable.
 - **`* → unsubscribed` transition has no writer.** The stage exists but never gets set.
 - **Bounce / spam doesn't auto-pause a project.** The `paused_bounce` and `paused_spam` enum values exist but no code writes them. Reputation risk.
@@ -317,7 +320,11 @@ The product name promises *expansion*, not just retention. The current rule set 
 
 ### 6.4 Recently shipped
 
-In the last sprint:
+Most recent:
+- Two new expansion-axis rules — `plan_limit_upsell` (default: fires at 80% of plan cap, configurable event name + threshold + cooldown) and `renewal_reminder` (default: 7 days before `renewal_at`, 30-day cooldown). Both target `activated ∪ converted`.
+- Removed the do-not-send gate's global block on `lifecycleStage === 'converted'`. Engagement with paying customers is now a per-rule decision via the rule's `lifecycleStage` filter.
+
+Previously:
 - Promoted gate-decision logging from `debug` to `info` so refusals are visible at the default log level.
 - Fixed the stuck-onboarding matcher to filter on the historical signup event's `occurredAt` instead of `TrackedUser.createdAt` (backfilled / migrated users now match).
 - Wired the Welcome rule's `withinHours` predicate (was declared in the schema but never read).
