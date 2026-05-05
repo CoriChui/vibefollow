@@ -81,8 +81,16 @@ export interface SequenceWithSteps extends Sequence {
   steps: SequenceStep[];
 }
 
+export interface SequenceEnrolmentCounts {
+  active: number;
+  byStep: Array<{ stepIndex: number; count: number }>;
+  completed: number;
+  exitedEarly: number;
+}
+
 export interface SequenceDetail extends SequenceWithSteps {
   enrollmentCount: number;
+  enrolmentCounts: SequenceEnrolmentCounts;
 }
 
 export interface CreateSequenceStepInput {

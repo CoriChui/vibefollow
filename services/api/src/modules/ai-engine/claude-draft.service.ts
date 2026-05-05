@@ -47,6 +47,18 @@ export interface DraftGenInput {
     plan_mrr?: number | null;
   };
   triggerRule: TriggerRule;
+  /**
+   * When generating a draft as step N of a multi-touch sequence, pass the
+   * step position so the prompt can instruct Claude to vary the email
+   * instead of repeating itself touch over touch. Omitted for single-shot
+   * rules.
+   */
+  sequenceStep?: {
+    stepNumber: number;
+    totalSteps: number;
+    previousSubject?: string | null;
+    hoursSincePreviousStep?: number | null;
+  };
 }
 
 export interface DraftGenResult {
@@ -106,6 +118,7 @@ export class ClaudeDraftService {
       plan_name: input.trackedUser.plan_name ?? null,
       plan_interval: input.trackedUser.plan_interval ?? null,
       plan_mrr: input.trackedUser.plan_mrr ?? null,
+      ...(input.sequenceStep ? { sequence_step: input.sequenceStep } : {}),
     });
 
     let rawResponse: Anthropic.Message;

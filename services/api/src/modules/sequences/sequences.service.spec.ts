@@ -25,6 +25,7 @@ const mockPrisma = {
   sequenceEnrollment: {
     count: jest.fn(),
     updateMany: jest.fn(),
+    groupBy: jest.fn().mockResolvedValue([]),
   },
   $transaction: jest.fn(),
 };
@@ -131,14 +132,31 @@ describe('SequencesService', () => {
       await expect(service.getDetail('proj-1', 'seq-missing')).rejects.toThrow(NotFoundException);
     });
 
-    it('returns sequence with steps and enrollmentCount', async () => {
+    it('returns sequence with steps, enrollmentCount, and per-step + outcome counts', async () => {
       const seq = { id: 'seq-1', projectId: 'proj-1', steps: [{ id: 'step-1' }] };
       mockPrisma.sequence.findFirst.mockResolvedValue(seq);
-      mockPrisma.sequenceEnrollment.count.mockResolvedValue(42);
+      mockPrisma.sequenceEnrollment.count
+        // total
+        .mockResolvedValueOnce(42)
+        // completed
+        .mockResolvedValueOnce(10)
+        // exitedEarly
+        .mockResolvedValueOnce(2);
+      mockPrisma.sequenceEnrollment.groupBy.mockResolvedValue([
+        { currentStep: 0, _count: { _all: 5 } },
+        { currentStep: 1, _count: { _all: 25 } },
+      ]);
 
       const result = await service.getDetail('proj-1', 'seq-1');
       expect(result.enrollmentCount).toBe(42);
       expect(result.steps).toEqual([{ id: 'step-1' }]);
+      expect(result.enrolmentCounts.active).toBe(30);
+      expect(result.enrolmentCounts.byStep).toEqual([
+        { stepIndex: 0, count: 5 },
+        { stepIndex: 1, count: 25 },
+      ]);
+      expect(result.enrolmentCounts.completed).toBe(10);
+      expect(result.enrolmentCounts.exitedEarly).toBe(2);
     });
   });
 

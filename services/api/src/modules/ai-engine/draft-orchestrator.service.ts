@@ -167,6 +167,19 @@ export class DraftOrchestrator implements DraftOrchestratorContract {
       DateTime.utc().diff(DateTime.fromJSDate(createdAt, { zone: 'UTC' }), 'days').days,
     );
 
+    // ── Step 3.5: Sequence-step context (only when generating a sequence step) ─
+    //
+    // Without this Claude has no idea it's writing email N of M. The result is
+    // every step in a 3-step welcome sequence reading like "welcome, getting
+    // started?" — which makes multi-touch worse than single-shot. Look up:
+    //   - the step's 1-indexed position + total step count of the parent
+    //     sequence
+    //   - the most-recent prior Draft for the same enrolment so the next
+    //     email can reference / vary from the previous subject and pacing.
+    const sequenceStep = sequenceStepId
+      ? await this.loadSequenceStepContext(sequenceStepId, sequenceEnrollmentId ?? null)
+      : null;
+
     let claudeResult: Awaited<ReturnType<ClaudeDraftService['generateDraft']>>;
     try {
       claudeResult = await this.claude.generateDraft({
@@ -188,6 +201,7 @@ export class DraftOrchestrator implements DraftOrchestratorContract {
           plan_mrr: trackedUser.planMrr,
         },
         triggerRule: triggerRule as TriggerRule,
+        ...(sequenceStep ? { sequenceStep } : {}),
       });
     } catch (err) {
       if (err instanceof DraftGenerationError) {
@@ -285,5 +299,61 @@ export class DraftOrchestrator implements DraftOrchestratorContract {
       draftId: draft.id,
       status: draftStatus,
     };
+  }
+
+  /**
+   * Resolve the runtime context for a sequence step so the LLM can vary its
+   * output across consecutive emails in the same enrolment.
+   *
+   * Returns null on any unexpected lookup failure (missing step, parent
+   * sequence not found, etc.) so the orchestrator silently falls back to
+   * "no sequence context" — the email still gets sent, it just lacks the
+   * "do not repeat the previous opener" guidance.
+   */
+  private async loadSequenceStepContext(
+    sequenceStepId: string,
+    sequenceEnrollmentId: string | null,
+  ): Promise<{
+    stepNumber: number;
+    totalSteps: number;
+    previousSubject?: string | null;
+    hoursSincePreviousStep?: number | null;
+  } | null> {
+    try {
+      const step = await this.prisma.sequenceStep.findUnique({
+        where: { id: sequenceStepId },
+        select: {
+          position: true,
+          sequence: { select: { id: true, _count: { select: { steps: true } } } },
+        },
+      });
+      if (!step) return null;
+
+      const stepNumber = step.position + 1; // schema is 0-indexed; humans want 1-indexed.
+      const totalSteps = step.sequence._count.steps;
+
+      let previousSubject: string | null = null;
+      let hoursSincePreviousStep: number | null = null;
+      if (sequenceEnrollmentId && stepNumber > 1) {
+        const previous = await this.prisma.draft.findFirst({
+          where: { sequenceEnrollmentId },
+          orderBy: { createdAt: 'desc' },
+          select: { subject: true, createdAt: true },
+        });
+        if (previous) {
+          previousSubject = previous.subject;
+          const ms = Date.now() - previous.createdAt.getTime();
+          hoursSincePreviousStep = Math.round(ms / 3_600_000);
+        }
+      }
+
+      return { stepNumber, totalSteps, previousSubject, hoursSincePreviousStep };
+    } catch (err) {
+      this.logger.warn(
+        { sequenceStepId, sequenceEnrollmentId, err: String(err) },
+        'failed to load sequence step context — proceeding without it',
+      );
+      return null;
+    }
   }
 }

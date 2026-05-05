@@ -28,6 +28,26 @@ export interface UserPromptContext {
   plan_interval?: string | null;
   /** Cents. */
   plan_mrr?: number | null;
+  /**
+   * When the draft is being generated as part of a multi-touch sequence,
+   * carry the position so Claude can vary the email instead of repeating
+   * the same opener / CTA. Omitted entirely for single-shot rules.
+   */
+  sequence_step?: {
+    /** 1-indexed position within the sequence (e.g. step 2 of 3). */
+    stepNumber: number;
+    totalSteps: number;
+    /**
+     * Subject line of the previous step's email (if any). Lets Claude
+     * deliberately differ from the previous touch.
+     */
+    previousSubject?: string | null;
+    /**
+     * Hours since the previous step was sent. Helps the model judge
+     * "send this as a quick follow-up" vs "this lands days later".
+     */
+    hoursSincePreviousStep?: number | null;
+  };
 }
 
 /**
@@ -78,13 +98,42 @@ export function buildAssistantUserPrompt(ctx: UserPromptContext): string {
 
   const recentActivityBlock = recentActivitySection ? `\n\n## ${recentActivitySection}` : '';
 
+  // When this draft is step N of a sequence, tell Claude explicitly so it can
+  // vary the opener / CTA / framing rather than repeating itself touch over
+  // touch. Omitted for single-shot rules so the prompt stays minimal.
+  const sequenceBlock = ctx.sequence_step
+    ? (() => {
+        const lines: string[] = [
+          '',
+          '## Sequence position',
+          '',
+          `This is email ${ctx.sequence_step.stepNumber} of ${ctx.sequence_step.totalSteps} in an ongoing follow-up sequence.`,
+        ];
+        if (ctx.sequence_step.previousSubject) {
+          lines.push(
+            `The previous email's subject was: "${ctx.sequence_step.previousSubject}"${
+              typeof ctx.sequence_step.hoursSincePreviousStep === 'number'
+                ? ` (sent ${ctx.sequence_step.hoursSincePreviousStep}h ago)`
+                : ''
+            }.`,
+          );
+          lines.push(
+            'Do NOT repeat the same opening, framing, or CTA as the previous email — vary the angle and acknowledge time has passed.',
+          );
+        } else {
+          lines.push('No previous email in this sequence has been sent yet.');
+        }
+        return `\n${lines.join('\n')}`;
+      })()
+    : '';
+
   return `## User context
 
 - Lifecycle stage: ${ctx.lifecycle}
 - Days since signup: ${ctx.days_since_signup}
 - Key actions completed: ${ctx.key_actions_done}
 - User traits summary: ${ctx.trait_summary}
-- Triggering rule: ${ctx.trigger_rule}${formatPlanLine(ctx)}${recentActivityBlock}
+- Triggering rule: ${ctx.trigger_rule}${formatPlanLine(ctx)}${recentActivityBlock}${sequenceBlock}
 
 ## Relevant knowledge base excerpts
 

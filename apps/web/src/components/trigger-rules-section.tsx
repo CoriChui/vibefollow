@@ -30,8 +30,10 @@ import {
   getSequence,
   createSequence,
   deleteSequence,
+  pauseSequence,
+  activateSequence,
   type Sequence,
-  type SequenceWithSteps,
+  type SequenceDetail,
 } from '@/lib/sequences-client';
 
 // ── Helpers ───────────────────────────────────────────────────────────────────
@@ -84,6 +86,7 @@ interface TriggerRuleRowProps {
   onDelete: (id: string) => void;
   onSequenceCreated: (seq: Sequence) => void;
   onSequenceDeleted: (sequenceId: string) => void;
+  onSequenceStatusChanged: (seq: Sequence) => void;
 }
 
 // ── Sequence panel (per rule) ────────────────────────────────────────────────
@@ -95,6 +98,7 @@ interface RuleSequencePanelProps {
   attached: Sequence | null;
   onCreated: (seq: Sequence) => void;
   onDeleted: (sequenceId: string) => void;
+  onStatusChanged: (seq: Sequence) => void;
 }
 
 function RuleSequencePanel({
@@ -104,15 +108,18 @@ function RuleSequencePanel({
   attached,
   onCreated,
   onDeleted,
+  onStatusChanged,
 }: RuleSequencePanelProps) {
   const [stepCount, setStepCount] = useState(2);
   const [delayHours, setDelayHours] = useState(48);
   const [submitting, setSubmitting] = useState(false);
   const [deleting, setDeleting] = useState(false);
+  const [statusBusy, setStatusBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const [detail, setDetail] = useState<SequenceWithSteps | null>(null);
+  const [detail, setDetail] = useState<SequenceDetail | null>(null);
 
-  // When a sequence is attached, fetch its steps for the read-only view.
+  // When a sequence is attached, fetch its steps + enrolment counts for the
+  // read-only view. Refetch when `attached.status` changes (after pause/resume).
   useEffect(() => {
     if (!attached) {
       setDetail(null);
@@ -130,6 +137,28 @@ function RuleSequencePanel({
       cancelled = true;
     };
   }, [projectId, attached]);
+
+  async function handleStatusToggle() {
+    if (!attached) return;
+    setError(null);
+    setStatusBusy(true);
+    const targetActive = attached.status !== 'active';
+    try {
+      if (targetActive) {
+        await activateSequence(projectId, attached.id);
+      } else {
+        await pauseSequence(projectId, attached.id);
+      }
+      onStatusChanged({
+        ...attached,
+        status: targetActive ? 'active' : 'paused',
+      });
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Failed to change sequence status');
+    } finally {
+      setStatusBusy(false);
+    }
+  }
 
   async function handleCreate() {
     setError(null);
@@ -181,30 +210,78 @@ function RuleSequencePanel({
   }
 
   if (attached) {
+    const counts = detail?.enrolmentCounts;
+    const isActive = attached.status === 'active';
+
     return (
       <div className="rounded-card border-[1.5px] border-teal/40 bg-teal/5 p-4 space-y-3">
-        <div className="flex items-center justify-between gap-3">
-          <div>
-            <p className="font-medium text-[13px] text-charcoal">
-              Sequence attached: <span className="font-mono">{attached.name}</span>
-            </p>
+        <div className="flex items-start justify-between gap-3">
+          <div className="space-y-0.5">
+            <div className="flex items-center gap-2">
+              <p className="font-medium text-[13px] text-charcoal">
+                Sequence: <span className="font-mono">{attached.name}</span>
+              </p>
+              <span
+                className={`inline-flex items-center gap-1 rounded-pill border-[1.5px] px-2 py-0.5 text-[10px] font-mono uppercase tracking-[0.1em] ${
+                  isActive
+                    ? 'border-teal-deep text-teal-deep bg-teal/10'
+                    : 'border-charcoal/40 text-charcoal-soft bg-cream-warm'
+                }`}
+              >
+                {isActive ? '● active' : '◌ ' + attached.status}
+              </span>
+            </div>
             <p className="text-[11px] font-mono text-charcoal-soft">
-              Status: {attached.status} · Survivors of this rule are auto-enrolled instead of
-              receiving a single draft.
+              Survivors of this rule are auto-enrolled instead of receiving a single draft.
             </p>
           </div>
-          <button
-            type="button"
-            onClick={() => {
-              void handleDelete();
-            }}
-            disabled={deleting}
-            className="text-xs font-mono text-rust hover:opacity-70 disabled:opacity-50 shrink-0"
-            aria-label="Revert to single-shot"
-          >
-            {deleting ? 'Reverting…' : 'Revert to single-shot'}
-          </button>
+          <div className="flex items-center gap-3 shrink-0">
+            <button
+              type="button"
+              onClick={() => {
+                void handleStatusToggle();
+              }}
+              disabled={statusBusy}
+              className="text-xs font-mono text-teal-deep hover:opacity-70 disabled:opacity-50"
+              aria-label={isActive ? 'Pause sequence' : 'Resume sequence'}
+            >
+              {statusBusy ? '…' : isActive ? 'Pause' : 'Resume'}
+            </button>
+            <button
+              type="button"
+              onClick={() => {
+                void handleDelete();
+              }}
+              disabled={deleting}
+              className="text-xs font-mono text-rust hover:opacity-70 disabled:opacity-50"
+              aria-label="Revert to single-shot"
+            >
+              {deleting ? 'Reverting…' : 'Revert to single-shot'}
+            </button>
+          </div>
         </div>
+
+        {/* Enrolment counts */}
+        {counts && (
+          <div className="flex flex-wrap gap-x-4 gap-y-1 text-[11px] font-mono text-charcoal-soft">
+            <span>
+              <span className="text-charcoal">{counts.active}</span> active
+            </span>
+            {counts.byStep.length > 0 && (
+              <span>
+                {counts.byStep.map((s) => `step ${s.stepIndex + 1}: ${s.count}`).join(' · ')}
+              </span>
+            )}
+            <span>
+              <span className="text-charcoal">{counts.completed}</span> completed
+            </span>
+            {counts.exitedEarly > 0 && (
+              <span>
+                <span className="text-charcoal">{counts.exitedEarly}</span> exited early
+              </span>
+            )}
+          </div>
+        )}
 
         {detail && detail.steps.length > 0 && (
           <ol className="space-y-1 text-[12px] font-mono text-charcoal-soft list-decimal pl-5">
@@ -314,6 +391,7 @@ function TriggerRuleRow({
   onDelete,
   onSequenceCreated,
   onSequenceDeleted,
+  onSequenceStatusChanged,
 }: TriggerRuleRowProps) {
   const [toggling, setToggling] = useState(false);
   const [deleting, setDeleting] = useState(false);
@@ -522,6 +600,9 @@ function TriggerRuleRow({
             onDeleted={(sid) => {
               onSequenceDeleted(sid);
             }}
+            onStatusChanged={(seq) => {
+              onSequenceStatusChanged(seq);
+            }}
           />
         </div>
       )}
@@ -626,6 +707,15 @@ export function TriggerRulesSection({ projectId }: Props) {
     });
   }
 
+  function handleSequenceStatusChanged(seq: Sequence) {
+    if (!seq.triggerRuleConfigId) return;
+    setSequencesByRuleConfigId((prev) => {
+      const next = new Map(prev);
+      next.set(seq.triggerRuleConfigId!, seq);
+      return next;
+    });
+  }
+
   const standardCount = rules.filter((r) => r.kind !== 'custom_segment').length;
   const customCount = rules.filter((r) => r.kind === 'custom_segment').length;
 
@@ -675,6 +765,7 @@ export function TriggerRulesSection({ projectId }: Props) {
                 onDelete={handleDelete}
                 onSequenceCreated={handleSequenceCreated}
                 onSequenceDeleted={handleSequenceDeleted}
+                onSequenceStatusChanged={handleSequenceStatusChanged}
               />
             ))
           )}

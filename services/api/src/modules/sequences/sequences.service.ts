@@ -37,7 +37,23 @@ export interface CreateSequenceOpts {
 }
 
 export type SequenceWithSteps = Sequence & { steps: SequenceStep[] };
-export type SequenceDetail = SequenceWithSteps & { enrollmentCount: number };
+export interface SequenceEnrolmentCounts {
+  /** Currently active enrolments (exitedAt IS NULL). */
+  active: number;
+  /**
+   * Active enrolments grouped by `currentStep` (0-indexed). The dashboard
+   * renders these as "step 1: 3, step 2: 7, step 3: 2".
+   */
+  byStep: Array<{ stepIndex: number; count: number }>;
+  /** Enrolments that completed all steps (exitReason='completed'). */
+  completed: number;
+  /** Enrolments that exited before completion for any other reason. */
+  exitedEarly: number;
+}
+export type SequenceDetail = SequenceWithSteps & {
+  enrollmentCount: number;
+  enrolmentCounts: SequenceEnrolmentCounts;
+};
 
 @Injectable()
 export class SequencesService {
@@ -188,7 +204,36 @@ export class SequencesService {
       where: { sequenceId, projectId },
     });
 
-    return { ...seq, enrollmentCount };
+    // Per-step + outcome breakdown for the dashboard panel.
+    const [activeRows, completed, exitedEarly] = await Promise.all([
+      this.prisma.sequenceEnrollment.groupBy({
+        by: ['currentStep'],
+        where: { sequenceId, projectId, exitedAt: null },
+        _count: { _all: true },
+      }),
+      this.prisma.sequenceEnrollment.count({
+        where: { sequenceId, projectId, exitReason: 'completed' },
+      }),
+      this.prisma.sequenceEnrollment.count({
+        where: {
+          sequenceId,
+          projectId,
+          exitedAt: { not: null },
+          NOT: { exitReason: 'completed' },
+        },
+      }),
+    ]);
+
+    const active = activeRows.reduce((sum, row) => sum + row._count._all, 0);
+    const byStep = activeRows
+      .map((row) => ({ stepIndex: row.currentStep, count: row._count._all }))
+      .sort((a, b) => a.stepIndex - b.stepIndex);
+
+    return {
+      ...seq,
+      enrollmentCount,
+      enrolmentCounts: { active, byStep, completed, exitedEarly },
+    };
   }
 
   /**
