@@ -197,9 +197,15 @@ export class EmailRendererService {
       );
     }
 
-    // ── metadata for deliverability webhook routing ────────────────────────
+    // ── metadata for deliverability webhook routing + idempotency ──────────
+    // `idempotencyKey` is used by send-orchestrator's recovery path: on an
+    // ambiguous Postmark error (network timeout, 5xx) we deliberately do NOT
+    // compensate, since the message may have been delivered. A reconciliation
+    // job can query the Postmark Messages API for this key to confirm-or-resend
+    // without risking a duplicate send.
     const metadata: Record<string, string> = {
       projectId: project.id,
+      idempotencyKey: `draft-${draft.id}`,
     };
 
     const message: EmailMessage = {

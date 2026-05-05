@@ -18,6 +18,10 @@ import { EmailSendLogRepository } from './hallucination-log/email-send-log.repos
 import { EmailDomainService } from '../email-domains/email-domain.service.js';
 import { ConfigService } from '@nestjs/config';
 import { TemplateRendererService } from '../templates/template-renderer.service.js';
+import {
+  PostmarkClientError,
+  PostmarkNetworkError,
+} from '../email-domains/clients/postmark-error.js';
 
 // ---------------------------------------------------------------------------
 // Helpers
@@ -316,17 +320,33 @@ describe('SendOrchestrator.sendReplyDraft', () => {
   // ── Sender failure → compensation ─────────────────────────────────────────
 
   describe('sender failure', () => {
-    it('runs compensation tx and rethrows on send failure', async () => {
+    it('runs compensation tx on a definite Postmark rejection (4xx)', async () => {
       prisma.agentAction.findFirst.mockResolvedValueOnce(makeAgentAction());
       prisma.replyDraft.findUnique.mockResolvedValueOnce(makeReplyDraftRow());
-      sender.send.mockRejectedValueOnce(new Error('Network error'));
+      sender.send.mockRejectedValueOnce(
+        new PostmarkClientError('Validation error: from address invalid', 422, 300),
+      );
 
       await expect(
         orchestrator.sendReplyDraft(REPLY_DRAFT_ID, { agentActionId: AGENT_ACTION_ID }),
-      ).rejects.toThrow('Network error');
+      ).rejects.toThrow('Validation error');
 
-      // Compensation: $transaction called twice (commit + rollback)
       expect(prisma.$transaction).toHaveBeenCalledTimes(2);
+    });
+
+    it('does NOT compensate on an ambiguous network failure (no rollback — duplicate-prevention)', async () => {
+      prisma.agentAction.findFirst.mockResolvedValueOnce(makeAgentAction());
+      prisma.replyDraft.findUnique.mockResolvedValueOnce(makeReplyDraftRow());
+      sender.send.mockRejectedValueOnce(
+        new PostmarkNetworkError('socket hang up', new Error('ECONNRESET')),
+      );
+
+      await expect(
+        orchestrator.sendReplyDraft(REPLY_DRAFT_ID, { agentActionId: AGENT_ACTION_ID }),
+      ).rejects.toThrow('socket hang up');
+
+      // Only the commit tx ran; no rollback.
+      expect(prisma.$transaction).toHaveBeenCalledTimes(1);
     });
   });
 });

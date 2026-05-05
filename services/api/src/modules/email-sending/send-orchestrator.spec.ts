@@ -19,6 +19,10 @@ import { EmailDomainService } from '../email-domains/email-domain.service.js';
 import { ConfigService } from '@nestjs/config';
 import { TemplateRendererService } from '../templates/template-renderer.service.js';
 import { TemplateCompileError } from '../templates/template-compile-error.js';
+import {
+  PostmarkClientError,
+  PostmarkNetworkError,
+} from '../email-domains/clients/postmark-error.js';
 
 // ---------------------------------------------------------------------------
 // Helpers
@@ -295,23 +299,55 @@ describe('SendOrchestrator', () => {
     });
   });
 
-  // ── Case 3: Sender failure → compensation ─────────────────────────────────
+  // ── Case 3: Sender failure → selective compensation ──────────────────────
 
   describe('sender failure', () => {
-    it('runs compensation tx (delete log + revert draft status) and rethrows', async () => {
+    it('runs compensation on a definite Postmark rejection (4xx)', async () => {
       const draft = makeDraft();
       logRepo.findByDraftId.mockResolvedValueOnce(null);
       prisma.draft.findUnique.mockResolvedValueOnce(draft);
       logRepo.createWithinTransaction.mockResolvedValue(makeLogRow());
-      sender.send.mockRejectedValue(new Error('SMTP connection refused'));
+      sender.send.mockRejectedValue(
+        new PostmarkClientError('Validation error: from address invalid', 422, 300),
+      );
+
+      await expect(orchestrator.sendDraft('draft-uuid-1')).rejects.toThrow('Validation error');
+
+      // Compensation: $transaction called twice (commit + rollback).
+      expect(prisma.$transaction).toHaveBeenCalledTimes(2);
+    });
+
+    it('does NOT compensate on an ambiguous network failure (no rollback — duplicate-prevention)', async () => {
+      const draft = makeDraft();
+      logRepo.findByDraftId.mockResolvedValueOnce(null);
+      prisma.draft.findUnique.mockResolvedValueOnce(draft);
+      logRepo.createWithinTransaction.mockResolvedValue(makeLogRow());
+      sender.send.mockRejectedValue(
+        new PostmarkNetworkError('socket hang up', new Error('ECONNRESET')),
+      );
+
+      await expect(orchestrator.sendDraft('draft-uuid-1')).rejects.toThrow('socket hang up');
+
+      // Only the commit tx ran — no compensation rollback. The EmailSendLog
+      // remains so the deadline scheduler does not re-send the same draft.
+      expect(prisma.$transaction).toHaveBeenCalledTimes(1);
+    });
+
+    it('treats unknown error classes as ambiguous (no compensation)', async () => {
+      const draft = makeDraft();
+      logRepo.findByDraftId.mockResolvedValueOnce(null);
+      prisma.draft.findUnique.mockResolvedValueOnce(draft);
+      logRepo.createWithinTransaction.mockResolvedValue(makeLogRow());
+      sender.send.mockRejectedValue(new Error('SMTP connection refused (unknown layer)'));
 
       await expect(orchestrator.sendDraft('draft-uuid-1')).rejects.toThrow(
         'SMTP connection refused',
       );
 
-      // Compensation: $transaction called twice (once for commit, once for rollback).
-      expect(prisma.$transaction).toHaveBeenCalledTimes(2);
-      expect(prisma.$transaction.mock.calls.length).toBe(2);
+      // Conservative default: don't compensate on errors we can't classify.
+      // A duplicate send is worse than a missed retry; reconciliation owns
+      // recovery.
+      expect(prisma.$transaction).toHaveBeenCalledTimes(1);
     });
   });
 

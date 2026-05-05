@@ -37,6 +37,36 @@ import type { Env } from '@ai-revenue-manager/shared';
 import { TemplateRendererService } from '../templates/template-renderer.service.js';
 import { TemplateCompileError } from '../templates/template-compile-error.js';
 import { ReplyDraftSendForbiddenError } from './reply-draft-send-forbidden.error.js';
+import {
+  PostmarkClientError,
+  PostmarkInactiveRecipientError,
+  PostmarkAuthError,
+  PostmarkNetworkError,
+  PostmarkServerError,
+} from '../email-domains/clients/postmark-error.js';
+
+/**
+ * Decides whether a send error means "the email definitely was NOT delivered"
+ * (compensate + retry-safe) vs "the email may have been delivered" (do NOT
+ * compensate, to avoid sending the same message twice).
+ *
+ * Definite-not-delivered: 4xx from Postmark, auth failures, inactive recipient
+ * — all return BEFORE the message hit Postmark's queue.
+ *
+ * Ambiguous: network timeouts and 5xx — Postmark may have queued the message
+ * before the response was lost. The receiver could already have it.
+ */
+function isDefiniteSendRejection(err: unknown): boolean {
+  return (
+    err instanceof PostmarkClientError ||
+    err instanceof PostmarkAuthError ||
+    err instanceof PostmarkInactiveRecipientError
+  );
+}
+
+function isAmbiguousSendError(err: unknown): boolean {
+  return err instanceof PostmarkServerError || err instanceof PostmarkNetworkError;
+}
 
 // ---------------------------------------------------------------------------
 // Tiny inline HTML escaper (no extra deps — mirrors email-renderer pattern)
@@ -231,25 +261,56 @@ export class SendOrchestrator {
       });
     });
 
-    // ── 8. Network send (with compensation on failure) ────────────────────
+    // ── 8. Network send (with selective compensation on failure) ─────────
+    //
+    // Two flavours of failure:
+    //   - Definite reject  (4xx, auth, inactive-recipient): the message did
+    //     NOT hit Postmark's queue. Compensate + revert draft so the deadline
+    //     scheduler can retry, OR the founder can edit the draft.
+    //   - Ambiguous        (5xx, network timeout): the message MAY have been
+    //     delivered before the response was lost. We do NOT compensate —
+    //     compensating would clear the EmailSendLog and let the next deadline
+    //     tick re-send, which is the duplicate-email path. Instead we leave
+    //     the log in place with providerMessageId=null so a reconciliation
+    //     job can query Postmark by `metadata.idempotencyKey = draft-${id}`
+    //     to confirm-or-retry. The draft remains at its target status
+    //     (auto_sent), so the next tick treats it as already-sent and skips.
+    //
+    // Either way we still throw — callers (deadline processor, founder
+    // approve flow) decide what to surface.
     let sendResult: { messageId: string };
     try {
       sendResult = await sender.send(message);
     } catch (err) {
-      this.logger.error({ draftId, err }, 'Email send failed — running compensation');
-
-      try {
-        await this.prisma.$transaction(async (tx) => {
-          await tx.emailSendLog.delete({ where: { id: logId! } });
-          await tx.draft.update({
-            where: { id: draftId },
-            data: { status: priorStatus, sentAt: null },
+      if (isDefiniteSendRejection(err)) {
+        this.logger.error({ draftId, err }, 'Email send rejected by Postmark — compensating');
+        try {
+          await this.prisma.$transaction(async (tx) => {
+            await tx.emailSendLog.delete({ where: { id: logId! } });
+            await tx.draft.update({
+              where: { id: draftId },
+              data: { status: priorStatus, sentAt: null },
+            });
           });
-        });
-      } catch (compensationErr) {
+        } catch (compensationErr) {
+          this.logger.error(
+            { draftId, compensationErr },
+            'Compensation transaction failed — manual intervention may be required',
+          );
+        }
+      } else if (isAmbiguousSendError(err)) {
+        // Leave the EmailSendLog and draft.status=auto_sent in place so the
+        // deadline scheduler does not re-send. Reconciliation owns recovery.
+        this.logger.warn(
+          { draftId, logId: logId!, err: String(err) },
+          'Postmark send ambiguous (network/5xx) — log kept; reconciliation owns retry',
+        );
+      } else {
+        // Unknown error class — be conservative and treat as ambiguous (skip
+        // compensation). A duplicate is worse than a missed retry.
         this.logger.error(
-          { draftId, compensationErr },
-          'Compensation transaction failed — manual intervention may be required',
+          { draftId, logId: logId!, err: String(err) },
+          'Unknown send error — log kept; manual reconciliation required',
         );
       }
 
@@ -420,24 +481,36 @@ export class SendOrchestrator {
       });
     });
 
-    // ── 5. Network send ───────────────────────────────────────────────────
+    // ── 5. Network send (selective compensation, see sendDraft for rationale) ─
     let sendResult: { messageId: string };
     try {
       sendResult = await this.globalSender.send(message);
     } catch (err) {
-      this.logger.error({ replyDraftId, err }, 'ReplyDraft send failed — running compensation');
-      try {
-        await this.prisma.$transaction(async (tx) => {
-          await tx.emailSendLog.delete({ where: { id: logId! } });
-          await tx.replyDraft.update({
-            where: { id: replyDraftId },
-            data: { status: 'pending', approvedAt: null },
-          });
-        });
-      } catch (compensationErr) {
+      if (isDefiniteSendRejection(err)) {
         this.logger.error(
-          { replyDraftId, compensationErr },
-          'ReplyDraft compensation failed — manual intervention required',
+          { replyDraftId, err },
+          'ReplyDraft send rejected by Postmark — compensating',
+        );
+        try {
+          await this.prisma.$transaction(async (tx) => {
+            await tx.emailSendLog.delete({ where: { id: logId! } });
+            await tx.replyDraft.update({
+              where: { id: replyDraftId },
+              data: { status: 'pending', approvedAt: null },
+            });
+          });
+        } catch (compensationErr) {
+          this.logger.error(
+            { replyDraftId, compensationErr },
+            'ReplyDraft compensation failed — manual intervention required',
+          );
+        }
+      } else {
+        // Ambiguous (network / 5xx) or unknown — keep the log + approved status
+        // so a duplicate send is impossible. Reconciliation owns recovery.
+        this.logger.warn(
+          { replyDraftId, logId: logId!, err: String(err) },
+          'ReplyDraft send ambiguous — log kept; reconciliation owns retry',
         );
       }
       throw err;
