@@ -224,6 +224,33 @@ describe('LifecycleService', () => {
       expect(result.stage).toBe('onboarding');
     });
 
+    it('all-time event count is unbounded by user.createdAt — backfilled events still count', async () => {
+      // Regression: the all-time query previously filtered by
+      // `occurredAt: { gte: user.createdAt }`, which silently dropped events
+      // for backfilled / migrated users (row-insert time of "today" but real
+      // events from days/weeks earlier). Verifies the where clause sent to
+      // Prisma now scopes only by trackedUserId.
+      const tx = makeTx();
+      tx.trackedUser.findUnique.mockResolvedValue(
+        makeUser({ lifecycleStage: 'onboarding', engagementScore: 0 }),
+      );
+      tx.keyAction.findMany.mockResolvedValue([]);
+      tx.event.groupBy
+        .mockResolvedValueOnce([{ name: 'workspace_created', _count: { _all: 1 } }])
+        .mockResolvedValueOnce([{ name: 'workspace_created', _count: { _all: 1 } }]);
+
+      await service.recomputeForUser(asTx(tx), PROJECT_ID, USER_ID, {
+        now: DateTime.fromISO(NOW_ISO),
+      });
+
+      // First call is the all-time count — must NOT carry an occurredAt bound.
+      type GroupByArgs = { where: { trackedUserId: string; occurredAt?: unknown } };
+      const calls = tx.event.groupBy.mock.calls as Array<[GroupByArgs]>;
+      const firstCallArgs = calls[0]?.[0];
+      expect(firstCallArgs?.where.trackedUserId).toBeDefined();
+      expect(firstCallArgs?.where.occurredAt).toBeUndefined();
+    });
+
     it('activated → converted when isConversion KeyAction satisfies', async () => {
       const tx = makeTx();
       const user = makeUser({ lifecycleStage: 'activated', engagementScore: 5 });

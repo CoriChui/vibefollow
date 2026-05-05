@@ -73,14 +73,18 @@ export class LifecycleService {
       orderBy: { position: 'asc' },
     });
 
-    // Count ALL-TIME events per KeyAction.eventNames (since user.createdAt).
+    // Count ALL-TIME events per KeyAction.eventNames.
     // Single grouped query is more efficient than N findMany.
+    //
+    // No `occurredAt: { gte: user.createdAt }` bound: TrackedUser.createdAt is
+    // the row-insert timestamp, which lags the real signup time for backfilled
+    // or migrated users. Filtering on it silently dropped historical events
+    // and caused those users to deadlock at `onboarding` regardless of how
+    // much activity they had accumulated. Event.trackedUserId is the only
+    // necessary scope — events are FK-bound to a single user for life.
     const allEventCounts = await tx.event.groupBy({
       by: ['name'],
-      where: {
-        trackedUserId,
-        occurredAt: { gte: user.createdAt },
-      },
+      where: { trackedUserId },
       _count: { _all: true },
     });
     const allTimeCountByName = new Map<string, number>(

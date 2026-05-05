@@ -51,9 +51,13 @@ describe('welcomeRule', () => {
       ],
     ];
     expect(firstCallArgs[0].where.projectId).toBe('project-1');
-    // Welcome targets both signed_up AND trial — products that fire trial_started
-    // near signup transition users into 'trial' before this hourly cron runs.
-    expect(firstCallArgs[0].where.lifecycleStage).toEqual({ in: ['signed_up', 'trial'] });
+    // Welcome targets all non-terminal active stages — the lifecycle service
+    // flips `signed_up → onboarding` on first event, so a stage filter of
+    // ['signed_up', 'trial'] alone would catch only the microsecond window
+    // before any event lands. The temporal bound is `withinHours`.
+    expect(firstCallArgs[0].where.lifecycleStage).toEqual({
+      in: ['signed_up', 'onboarding', 'trial', 'activated'],
+    });
     // The withinHours predicate (default 24) is applied as a temporal lower
     // bound on the signup event — the matcher is event-based, not row-insert-based.
     const expectedCutoff = DateTime.fromJSDate(FIXED_NOW).minus({ hours: 24 }).toJSDate();

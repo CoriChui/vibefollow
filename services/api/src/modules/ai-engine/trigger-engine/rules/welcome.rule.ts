@@ -33,13 +33,21 @@ export async function welcomeRule(ctx: WelcomeMatcherCtx): Promise<RuleMatch[]> 
 
   const cutoff = DateTime.utc().minus({ hours: withinHours }).toJSDate();
 
-  // Find new users (signed_up OR trial — products that fire trial_started near
-  // signup transition users into 'trial' before this hourly cron runs, so
-  // gating on 'signed_up' alone would skip welcome emails for trial signups).
+  // The lifecycle service promotes `signed_up → onboarding` on first event
+  // (unconditional), so by the time this cron runs hourly almost every recent
+  // signup is already at `onboarding`. Gating on signed_up/trial alone meant
+  // Welcome could only catch users in the brief window between user-row
+  // creation and first event ingest — effectively microseconds in practice.
+  //
+  // The withinHours predicate is the real temporal bound; lifecycleStage is
+  // there only to exclude terminal / dunning / churn states where a Welcome
+  // would be inappropriate. Past_due / at_risk / cancelled / churned /
+  // unsubscribed are excluded; the do-not-send gate then layers further
+  // checks (negative reply, suppression, manual disable, etc.).
   const users = await prisma.trackedUser.findMany({
     where: {
       projectId,
-      lifecycleStage: { in: ['signed_up', 'trial'] },
+      lifecycleStage: { in: ['signed_up', 'onboarding', 'trial', 'activated'] },
       manuallyDisabled: false,
       events: {
         some: {
