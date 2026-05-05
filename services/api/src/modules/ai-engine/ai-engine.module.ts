@@ -76,6 +76,17 @@ import { SequenceEnrollmentModule } from '../sequences/sequence-enrollment.modul
       useExisting: DraftOrchestrator,
     },
   ],
-  exports: [DraftOrchestrator, ClaudeDraftService, AnthropicProvider, EmbeddingAdapter],
+  exports: [
+    DraftOrchestrator,
+    ClaudeDraftService,
+    AnthropicProvider,
+    EmbeddingAdapter,
+    // Export the injection token alongside the concrete class so any module
+    // importing AiEngineModule (notably SequencesModule, whose
+    // SequenceTickProcessor injects via this token) gets the real orchestrator
+    // — not the NoOpDraftOrchestrator silent fallback. Was load-bearing the
+    // moment any sequence was attached to a rule.
+    AI_ENGINE_DRAFT_ORCHESTRATOR,
+  ],
 })
 export class AiEngineModule {}

@@ -84,6 +84,11 @@ export class SequenceTickProcessor extends WorkerHost {
         take: 20,
       });
 
+      this.logger.log(
+        { projectId: p.id, dueEnrollments: enrollments.length },
+        'sequence-tick — due enrollments for project',
+      );
+
       for (const en of enrollments) {
         const step = en.sequence.steps[en.currentStep];
 
