@@ -136,9 +136,15 @@ export class ClaudeDraftService {
     const firstBlock = rawResponse.content.find((block) => block.type === 'text');
     const rawText = firstBlock && firstBlock.type === 'text' ? firstBlock.text : '';
 
+    // Claude routinely wraps JSON in a ```json fenced code block despite system
+    // instructions asking for raw JSON. Strip the fence before parsing — naive
+    // JSON.parse fails on `\`\`\`json\n{...}\n\`\`\`` and rejects every draft
+    // even when the content itself is well-formed.
+    const stripped = stripJsonFence(rawText);
+
     let rawJson: unknown;
     try {
-      rawJson = JSON.parse(rawText);
+      rawJson = JSON.parse(stripped);
     } catch (err) {
       this.logger.warn({ rawText }, 'Claude response was not valid JSON');
       throw new DraftGenerationError({ code: 'INVALID_JSON', cause: err });
@@ -156,4 +162,16 @@ export class ClaudeDraftService {
       retrievedChunks,
     };
   }
+}
+
+/**
+ * Strip a leading / trailing markdown fence (` ```json ... ``` ` or plain ` ``` `)
+ * from Claude's response so JSON.parse can consume it. Returns the input
+ * unchanged when no fence is detected. Trims whitespace as a side effect because
+ * JSON.parse tolerates it but matching is cleaner without it.
+ */
+export function stripJsonFence(input: string): string {
+  const trimmed = input.trim();
+  const fenceMatch = trimmed.match(/^```(?:json)?\s*([\s\S]*?)\s*```$/);
+  return fenceMatch ? fenceMatch[1].trim() : trimmed;
 }

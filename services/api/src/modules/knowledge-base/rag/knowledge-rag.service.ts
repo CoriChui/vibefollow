@@ -35,10 +35,15 @@ export class KnowledgeRagService {
   ): Promise<RagQueryResultDto[]> {
     const embeddingLiteral = `[${embedding.join(',')}]`;
 
+    // Explicit `::uuid` cast on `project_id`: Prisma binds string parameters
+    // as `text`, and Postgres won't implicitly cast text to uuid (error 42883:
+    // "operator does not exist: uuid = text"). Without the cast, every RAG
+    // query fails the moment a draft survives the trigger evaluator and
+    // reaches the orchestrator.
     const rows = await this.prisma.$queryRawUnsafe<RagRow[]>(
       `SELECT id, source_id, content, 1 - (embedding <=> $1::vector) AS score
        FROM knowledge_chunks
-       WHERE project_id = $2
+       WHERE project_id = $2::uuid
        ORDER BY embedding <=> $1::vector
        LIMIT $3`,
       embeddingLiteral,
