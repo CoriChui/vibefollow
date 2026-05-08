@@ -45,8 +45,8 @@ const { useChatStream } = await import('@/hooks/useChatStream');
 
 const mockSend = vi.fn();
 const mockClearMessages = vi.fn();
-
 const mockClearConfirmation = vi.fn();
+const mockHydrate = vi.fn();
 
 function defaultStreamState(overrides: Partial<ReturnType<typeof useChatStream>> = {}) {
   return {
@@ -57,6 +57,7 @@ function defaultStreamState(overrides: Partial<ReturnType<typeof useChatStream>>
     send: mockSend,
     clearMessages: mockClearMessages,
     clearConfirmation: mockClearConfirmation,
+    hydrate: mockHydrate,
     ...overrides,
   };
 }

@@ -10,9 +10,7 @@ const AFTER_HTML = '<html><body><p style="color:blue">After</p></body></html>';
 const baseProps = {
   beforeHtml: BEFORE_HTML,
   afterHtml: AFTER_HTML,
-  phrase: 'warmer',
-  patchKind: 'brand_patch' as const,
-  slotFillUsed: false,
+  operation: 'set_slot' as const,
 };
 
 describe('TemplatePatchPreview', () => {
@@ -22,11 +20,11 @@ describe('TemplatePatchPreview', () => {
     expect(iframes).toHaveLength(2);
   });
 
-  it('each iframe has the correct srcDoc', () => {
+  it('each iframe srcdoc contains the corresponding html (overlay css prepended)', () => {
     const { container } = render(<TemplatePatchPreview {...baseProps} />);
     const iframes = container.querySelectorAll('iframe');
-    expect(iframes[0].getAttribute('srcdoc')).toBe(BEFORE_HTML);
-    expect(iframes[1].getAttribute('srcdoc')).toBe(AFTER_HTML);
+    expect(iframes[0].getAttribute('srcdoc')).toContain(BEFORE_HTML);
+    expect(iframes[1].getAttribute('srcdoc')).toContain(AFTER_HTML);
   });
 
   it('both iframes have sandbox="allow-same-origin" (no allow-scripts)', () => {
@@ -39,25 +37,36 @@ describe('TemplatePatchPreview', () => {
     }
   });
 
-  it('slot_patch + slotFillUsed:true renders "Slot-fill" badge', () => {
-    render(<TemplatePatchPreview {...baseProps} patchKind="slot_patch" slotFillUsed={true} />);
-    expect(screen.getByTestId('patch-badge').textContent).toBe('Slot-fill');
+  it('renders the operation badge: set_slot → "Edit text"', () => {
+    render(<TemplatePatchPreview {...baseProps} operation="set_slot" />);
+    expect(screen.getByTestId('patch-badge').textContent).toBe('Edit text');
   });
 
-  it('brand_patch + slotFillUsed:false renders "Token-only" badge', () => {
-    render(<TemplatePatchPreview {...baseProps} patchKind="brand_patch" slotFillUsed={false} />);
-    expect(screen.getByTestId('patch-badge').textContent).toBe('Token-only');
+  it('renders the operation badge: set_style → "Style"', () => {
+    render(<TemplatePatchPreview {...baseProps} operation="set_style" />);
+    expect(screen.getByTestId('patch-badge').textContent).toBe('Style');
   });
 
-  it('skeleton_swap + slotFillUsed:false renders "Token-only" badge', () => {
-    render(<TemplatePatchPreview {...baseProps} patchKind="skeleton_swap" slotFillUsed={false} />);
-    expect(screen.getByTestId('patch-badge').textContent).toBe('Token-only');
+  it('renders the operation badge: add → "Add"', () => {
+    render(<TemplatePatchPreview {...baseProps} operation="add" />);
+    expect(screen.getByTestId('patch-badge').textContent).toBe('Add');
   });
 
-  it('renders the rationale phrase', () => {
-    render(<TemplatePatchPreview {...baseProps} phrase="more minimal" />);
+  it('renders the operation badge: remove → "Remove"', () => {
+    render(<TemplatePatchPreview {...baseProps} operation="remove" />);
+    expect(screen.getByTestId('patch-badge').textContent).toBe('Remove');
+  });
+
+  it('renders the optional description in the rationale row', () => {
+    render(<TemplatePatchPreview {...baseProps} description="Update component greeting" />);
     const rationale = screen.getByTestId('patch-rationale');
-    expect(rationale.textContent).toContain('more minimal');
+    expect(rationale.textContent).toContain('Update component greeting');
+  });
+
+  it('falls back to a "Pending change" label when no description is given', () => {
+    render(<TemplatePatchPreview {...baseProps} />);
+    const rationale = screen.getByTestId('patch-rationale');
+    expect(rationale.textContent).toContain('Pending change');
   });
 
   it('iframes have descriptive titles', () => {

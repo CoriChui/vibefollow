@@ -26,6 +26,8 @@ import { Eyebrow } from '@/components/ui/eyebrow';
 import { Pill } from '@/components/ui/badge';
 import { DnsRow } from '@/components/ui/dns-row';
 import { SectionHead } from '@/components/ui/section-head';
+import { Checkbox } from '@/components/ui/checkbox';
+import { RadioGroup, RadioGroupItem } from '@/components/ui/radio-group';
 import { DocumentUpload } from '@/components/knowledge-base/document-upload';
 import { ExtractionReview } from '@/components/knowledge-base/extraction-review';
 import type { ExtractionResult, CommitResult } from '@/lib/kb-upload-client';
@@ -356,12 +358,10 @@ function KeyActionRow({ action, onUpdate, onDelete }: KeyActionRowProps) {
         />
       </div>
       <label className="col-span-2 flex items-center gap-1.5 text-xs text-charcoal-soft cursor-pointer">
-        <input
-          type="checkbox"
+        <Checkbox
           checked={isConversion}
-          onChange={(e) => setIsConversion(e.target.checked)}
+          onCheckedChange={(v) => setIsConversion(v === true)}
           aria-label={`Mark ${action.name} as conversion event`}
-          className="h-4 w-4 rounded border-charcoal accent-orange focus:ring-orange"
         />
         Conversion
       </label>
@@ -504,12 +504,10 @@ function AddKeyActionForm({ projectId, onAdd }: AddKeyActionFormProps) {
           />
         </div>
         <label className="sm:col-span-3 flex items-center gap-1.5 mt-6 text-xs text-charcoal-soft cursor-pointer">
-          <input
+          <Checkbox
             id="new-ka-conversion"
-            type="checkbox"
             checked={isConversion}
-            onChange={(e) => setIsConversion(e.target.checked)}
-            className="h-4 w-4 rounded border-charcoal accent-orange focus:ring-orange"
+            onCheckedChange={(v) => setIsConversion(v === true)}
           />
           Mark as conversion
         </label>
@@ -807,12 +805,10 @@ export function Settings() {
                     {/* Auto-send toggle */}
                     <SettingsSection eyebrow="Sending" title="Auto-send">
                       <div className="flex items-center gap-3">
-                        <input
+                        <Checkbox
                           id="auto-send"
-                          type="checkbox"
                           checked={form.autoSendEnabled}
-                          onChange={(e) => handleChange('autoSendEnabled', e.target.checked)}
-                          className="h-4 w-4 rounded border-charcoal accent-orange focus:ring-orange"
+                          onCheckedChange={(v) => handleChange('autoSendEnabled', v === true)}
                           aria-label="Auto-send enabled"
                         />
                         <Label htmlFor="auto-send" className="text-sm font-medium text-charcoal">
@@ -826,20 +822,24 @@ export function Settings() {
 
                     {/* Frequency preset */}
                     <SettingsSection eyebrow="Frequency" title="Email frequency">
-                      <div className="space-y-3">
+                      <RadioGroup
+                        value={form.frequencyPreset}
+                        onValueChange={(value) =>
+                          handleChange('frequencyPreset', value as FrequencyPreset)
+                        }
+                        className="space-y-3"
+                      >
                         {FREQUENCY_PRESETS.map((preset) => (
                           <label
                             key={preset.value}
+                            htmlFor={`frequencyPreset-${preset.value}`}
                             className="flex items-start gap-3 cursor-pointer"
                             aria-label={`Frequency preset: ${preset.label}`}
                           >
-                            <input
-                              type="radio"
-                              name="frequencyPreset"
+                            <RadioGroupItem
+                              id={`frequencyPreset-${preset.value}`}
                               value={preset.value}
-                              checked={form.frequencyPreset === preset.value}
-                              onChange={() => handleChange('frequencyPreset', preset.value)}
-                              className="mt-0.5 h-4 w-4 accent-orange border-charcoal focus:ring-orange"
+                              className="mt-0.5"
                             />
                             <div>
                               <p className="text-sm font-medium text-charcoal">{preset.label}</p>
@@ -847,7 +847,7 @@ export function Settings() {
                             </div>
                           </label>
                         ))}
-                      </div>
+                      </RadioGroup>
                     </SettingsSection>
 
                     {/* Deadline and quiet hours */}

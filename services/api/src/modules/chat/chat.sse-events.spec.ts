@@ -76,6 +76,7 @@ describe('ChatSseEvent union', () => {
       const event: ChatSseEvent = {
         type: 'tool_use_result',
         toolUseId: 'tu_1',
+        toolName: 'af_list_users',
         result: { rows: [] },
         rowCount: 0,
         ok: true,
@@ -126,7 +127,13 @@ describe('exhaustive switch over ChatSseEvent', () => {
       { type: 'tool_use_start', toolUseId: 'tu_1', name: 'af_list_users' },
       { type: 'tool_use_input_delta', toolUseId: 'tu_1', delta: '{}' },
       { type: 'tool_use_executing', toolUseId: 'tu_1' },
-      { type: 'tool_use_result', toolUseId: 'tu_1', result: {}, ok: true },
+      {
+        type: 'tool_use_result',
+        toolUseId: 'tu_1',
+        toolName: 'af_list_users',
+        result: {},
+        ok: true,
+      },
       { type: 'model_switched', from: 'haiku', to: 'sonnet' },
       {
         type: 'usage',

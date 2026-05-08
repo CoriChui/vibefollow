@@ -4,6 +4,7 @@ import { createApiKey } from '@/lib/onboarding-client';
 import { useWizardState } from '@/lib/use-wizard-state';
 import { Eyebrow } from '@/components/ui/eyebrow';
 import { Button } from '@/components/ui/button';
+import { Input } from '@/components/ui/input';
 import { StepDots, WizardBackLink } from './_wizard-shell';
 import { EventVerificationPanel } from '@/components/onboarding/event-verification-panel';
 
@@ -146,12 +147,12 @@ export function Step4Connect() {
           API key
         </label>
         <div className="flex gap-2">
-          <input
+          <Input
             id="api-key-token"
             type="text"
             readOnly
             value={token}
-            className="flex-1 rounded-card border border-charcoal bg-paper px-3 py-2 text-sm font-mono focus:outline-none"
+            className="flex-1 font-mono"
             aria-label="API key token"
           />
           <Button

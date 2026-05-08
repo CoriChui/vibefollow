@@ -246,9 +246,15 @@ describe('Queue route', () => {
       const triggerButton = screen.getByRole('button', { name: /actions for draft d1/i });
       await user.click(triggerButton);
 
-      // Click Approve
+      // Click Approve in the menu — opens the confirmation dialog
       const approveItem = await screen.findByRole('menuitem', { name: /approve draft d1/i });
       await user.click(approveItem);
+
+      // Confirm the dialog ("Confirm approve draft" button) — this is what
+      // actually fires approveDraft. Approve is destructive enough (auto-send
+      // at deadline) that we require an explicit confirm.
+      const confirmBtn = await screen.findByRole('button', { name: /confirm approve draft/i });
+      await user.click(confirmBtn);
 
       await waitFor(() => {
         expect(draftsClientMock.approveDraft).toHaveBeenCalledWith('d1');

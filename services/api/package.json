@@ -17,6 +17,7 @@
     "db:migrate:deploy": "prisma migrate deploy --schema prisma/schema.prisma",
     "db:seed": "prisma db seed",
     "backfill:brand-profiles": "pnpm build && node scripts/backfill-brand-profiles.cjs",
+    "backfill:compositions": "pnpm build && node scripts/backfill-compositions.cjs",
     "backfill:default-templates": "pnpm build && node scripts/backfill-default-templates.cjs",
     "backfill:trigger-rules": "pnpm build && node scripts/backfill-trigger-rule-configs.cjs"
   },

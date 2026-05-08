@@ -118,9 +118,25 @@ export function Step2Kb() {
     }
   }
 
+  // Mirror UpdateProductFactsDto's @MinLength(1) on `product_name` and
+  // `value_prop`. Tariffs + features are required arrays in the DTO but
+  // can be empty (no @ArrayMinSize). Without this client-side check, an
+  // empty submit silently 400s — the backend error message ("product_name
+  // must be longer than or equal to 1 characters") is technical and the
+  // founder has no idea what went wrong before the request fired.
+  const formInvalidReason: string | null = (() => {
+    if (!facts.product_name.trim()) return 'Add a product name before continuing.';
+    if (!facts.value_prop.trim()) return 'Add a value proposition before continuing.';
+    return null;
+  })();
+
   async function handleSubmit(e: React.FormEvent) {
     e.preventDefault();
     setError(null);
+    if (formInvalidReason) {
+      setError(formInvalidReason);
+      return;
+    }
     setSubmitting(true);
     try {
       const merged: ProductFacts = {
@@ -325,8 +341,9 @@ export function Step2Kb() {
             <Button
               variant="orange"
               type="submit"
-              disabled={submitting}
+              disabled={submitting || formInvalidReason !== null}
               aria-label="Save knowledge base and continue"
+              title={formInvalidReason ?? undefined}
             >
               {submitting ? 'Saving…' : 'Save & continue →'}
             </Button>

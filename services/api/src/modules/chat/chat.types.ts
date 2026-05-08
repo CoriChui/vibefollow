@@ -12,13 +12,15 @@ import type { DraftActionsService } from '../drafts/drafts.service.js';
 import type { SettingsService } from '../settings/settings.service.js';
 import type { ApiKeyService } from '../api-keys/api-key.service.js';
 import type { ProjectsService } from '../projects/projects.service.js';
-import type { TemplatePatchService } from '../templates/template-patch.service.js';
+import type { ComponentPatchService } from '../templates/components/component-patch.service.js';
 import type { DryRunCountService } from '../trigger-rules/dry-run-count.service.js';
 import type { AgentActionWriter } from './agent-action-writer.service.js';
 import type { ReplyDraftService } from '../reply-handling/reply-draft.service.js';
 import type { AudiencesService } from '../audiences/audiences.service.js';
 import type { SequencesService } from '../sequences/sequences.service.js';
 import type { SequenceEnrollmentService } from '../sequences/sequence-enrollment.service.js';
+import type { TestEmailService } from '../email-sending/test-email.service.js';
+import type { ConfirmationStore } from '@ai-revenue-manager/mcp-tools';
 import type { ChatSseEvent } from './chat.sse-events.js';
 
 /**
@@ -35,7 +37,7 @@ export interface ChatToolServices {
   settings?: SettingsService;
   apiKeys?: ApiKeyService;
   projects?: ProjectsService;
-  templatePatch?: TemplatePatchService;
+  componentPatch?: ComponentPatchService;
   /** DryRunCountService — present when trigger-rule tools are registered. */
   dryRunCount?: DryRunCountService;
   agentActionWriter?: AgentActionWriter;
@@ -47,6 +49,16 @@ export interface ChatToolServices {
   sequencesService?: SequencesService;
   /** SequenceEnrollmentService — present when sequence enrollment tools are registered. */
   sequenceEnrollmentService?: SequenceEnrollmentService;
+  /** TestEmailService — present when af_send_test_email is registered. */
+  testEmailService?: TestEmailService;
+  /**
+   * ConfirmationStore — exposed so non-destructive preview tools (e.g.
+   * af_preview_set_component_slot, af_preview_set_component_style) can
+   * pre-create a confirmation token bound to af_apply_component_change.
+   * Lets the founder confirm via UI button without forcing the agent
+   * to interpret natural-language "yes".
+   */
+  confirmationStore?: ConfirmationStore;
 }
 
 /**

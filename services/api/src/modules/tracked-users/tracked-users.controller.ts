@@ -27,6 +27,7 @@ export class TrackedUsersController {
     await this.projectsService.getOwned(founder.id, projectId);
     const { data, total } = await this.trackedUsersService.listForProject(projectId, {
       lifecycleStage: query.lifecycleStage,
+      audienceId: query.audienceId,
       offset: query.offset,
       limit: query.limit,
       search: query.search,

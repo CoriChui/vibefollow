@@ -4,10 +4,20 @@ import { DeliverabilityThresholdService } from './deliverability-threshold.servi
 import { SuppressionRepository } from './suppression.repository.js';
 import { SuppressionService } from './suppression.service.js';
 import { WebhooksController } from './webhooks.controller.js';
+import { EmailSendLogRepository } from '../hallucination-log/email-send-log.repository.js';
 
 @Module({
   imports: [PrismaModule],
-  providers: [SuppressionRepository, SuppressionService, DeliverabilityThresholdService],
+  // EmailSendLogRepository is also provided by email-sending.module.ts; we
+  // re-provide here (rather than import) because the repo is a stateless
+  // Prisma wrapper and a duplicate registration in this small module avoids
+  // a circular import with the parent EmailSendingModule.
+  providers: [
+    SuppressionRepository,
+    SuppressionService,
+    DeliverabilityThresholdService,
+    EmailSendLogRepository,
+  ],
   controllers: [WebhooksController],
   exports: [SuppressionService, DeliverabilityThresholdService],
 })

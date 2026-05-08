@@ -37,4 +37,30 @@ describe('TemplatePreviewIframe', () => {
     expect(iframe?.getAttribute('title')).toBe('Template preview');
     expect(iframe?.getAttribute('aria-label')).toBe('Template preview');
   });
+
+  it('does NOT inject the overlay stylesheet by default', () => {
+    const html = '<html><head><meta charset="utf-8"></head><body><p>x</p></body></html>';
+    const { container } = render(<TemplatePreviewIframe html={html} />);
+    const iframe = container.querySelector('iframe');
+    expect(iframe?.getAttribute('srcdoc')).toBe(html);
+    expect(iframe?.getAttribute('srcdoc')).not.toContain('role-greeting');
+  });
+
+  it('injects the overlay stylesheet when showLabels is true', () => {
+    const html = '<html><head><meta charset="utf-8"></head><body><p>x</p></body></html>';
+    const { container } = render(<TemplatePreviewIframe html={html} showLabels />);
+    const iframe = container.querySelector('iframe');
+    const srcDoc = iframe?.getAttribute('srcdoc') ?? '';
+    expect(srcDoc).toContain('<style>');
+    expect(srcDoc).toContain('role-greeting');
+    expect(srcDoc).toContain('content: "Greeting"');
+  });
+
+  it('keeps sandbox script-free even with showLabels (CSS-only overlay)', () => {
+    const { container } = render(<TemplatePreviewIframe html="<p>x</p>" showLabels />);
+    const iframe = container.querySelector('iframe');
+    const sandbox = iframe?.getAttribute('sandbox') ?? '';
+    expect(sandbox).toBe('allow-same-origin');
+    expect(sandbox).not.toContain('allow-scripts');
+  });
 });

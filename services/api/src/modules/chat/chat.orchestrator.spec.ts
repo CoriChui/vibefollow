@@ -1,3 +1,4 @@
+/* eslint-disable @typescript-eslint/no-unsafe-assignment, @typescript-eslint/no-unsafe-call, @typescript-eslint/no-unsafe-return, @typescript-eslint/require-await */
 /**
  * Unit tests for ChatOrchestrator.
  * TZ=UTC enforced by jest.setup.cjs.
@@ -20,13 +21,14 @@ import { DraftActionsService } from '../drafts/drafts.service.js';
 import { SettingsService } from '../settings/settings.service.js';
 import { ApiKeyService } from '../api-keys/api-key.service.js';
 import { ProjectsService } from '../projects/projects.service.js';
-import { TemplatePatchService } from '../templates/template-patch.service.js';
+import { ComponentPatchService } from '../templates/components/component-patch.service.js';
 import { DryRunCountService } from '../trigger-rules/dry-run-count.service.js';
 import { AgentActionWriter } from './agent-action-writer.service.js';
 import { ReplyDraftService } from '../reply-handling/reply-draft.service.js';
 import { AudiencesService } from '../audiences/audiences.service.js';
 import { SequencesService } from '../sequences/sequences.service.js';
 import { SequenceEnrollmentService } from '../sequences/sequence-enrollment.service.js';
+import { TestEmailService } from '../email-sending/test-email.service.js';
 import type { ChatOrchestratorInput } from './chat.types.js';
 
 const MODEL_ID = 'claude-haiku-4-5-20251022';
@@ -76,7 +78,7 @@ function makeToolUseResponse(toolName: string, toolInput: unknown): Anthropic.Me
   } as unknown as Anthropic.Message;
 }
 
-const SONNET_MODEL_ID = 'claude-sonnet-4-7-20250929';
+const SONNET_MODEL_ID = 'claude-sonnet-4-6';
 
 function makeConfigServiceMock() {
   const env: Record<string, unknown> = {
@@ -137,9 +139,35 @@ function makeToolRegistryMock() {
   };
 }
 
+/**
+ * The orchestrator switched from `messages.create()` to `messages.stream()`
+ * for live SSE delta forwarding. The mock here keeps the existing test
+ * surface (a single `createFn` that resolves to a final Message) by
+ * routing it through a stream stub that immediately exposes
+ * `finalMessage()` and provides an empty async-iterable for the consumer's
+ * `for await` loop. Tests don't assert on individual stream frames yet —
+ * only on the assembled final message — so the empty iterator is correct.
+ */
 function makeAnthropicProviderMock(createFn: jest.Mock) {
   return {
-    getClient: jest.fn().mockReturnValue({ messages: { create: createFn } }),
+    getClient: jest.fn().mockReturnValue({
+      messages: {
+        stream: jest.fn().mockImplementation((...args: unknown[]) => {
+          // eslint-disable-next-line @typescript-eslint/no-explicit-any
+          const finalPromise = (createFn as any)(...args);
+          const empty: AsyncIterable<unknown> = {
+            // eslint-disable-next-line require-yield
+            [Symbol.asyncIterator]: async function* () {
+              return;
+            },
+          };
+          return {
+            ...empty,
+            finalMessage: () => finalPromise,
+          };
+        }),
+      },
+    }),
   };
 }
 
@@ -202,13 +230,14 @@ describe('ChatOrchestrator', () => {
         { provide: SettingsService, useValue: {} },
         { provide: ApiKeyService, useValue: {} },
         { provide: ProjectsService, useValue: {} },
-        { provide: TemplatePatchService, useValue: {} },
+        { provide: ComponentPatchService, useValue: {} },
         { provide: DryRunCountService, useValue: {} },
         { provide: AgentActionWriter, useValue: {} },
         { provide: ReplyDraftService, useValue: {} },
         { provide: AudiencesService, useValue: {} },
         { provide: SequencesService, useValue: {} },
         { provide: SequenceEnrollmentService, useValue: {} },
+        { provide: TestEmailService, useValue: {} },
       ],
     }).compile();
 
@@ -423,13 +452,14 @@ describe('ChatOrchestrator', () => {
           { provide: SettingsService, useValue: {} },
           { provide: ApiKeyService, useValue: {} },
           { provide: ProjectsService, useValue: {} },
-          { provide: TemplatePatchService, useValue: {} },
+          { provide: ComponentPatchService, useValue: {} },
           { provide: DryRunCountService, useValue: {} },
           { provide: AgentActionWriter, useValue: {} },
           { provide: ReplyDraftService, useValue: {} },
           { provide: AudiencesService, useValue: {} },
           { provide: SequencesService, useValue: {} },
           { provide: SequenceEnrollmentService, useValue: {} },
+          { provide: TestEmailService, useValue: {} },
         ],
       }).compile();
 
@@ -485,13 +515,14 @@ describe('ChatOrchestrator', () => {
           { provide: SettingsService, useValue: {} },
           { provide: ApiKeyService, useValue: {} },
           { provide: ProjectsService, useValue: {} },
-          { provide: TemplatePatchService, useValue: {} },
+          { provide: ComponentPatchService, useValue: {} },
           { provide: DryRunCountService, useValue: {} },
           { provide: AgentActionWriter, useValue: {} },
           { provide: ReplyDraftService, useValue: {} },
           { provide: AudiencesService, useValue: {} },
           { provide: SequencesService, useValue: {} },
           { provide: SequenceEnrollmentService, useValue: {} },
+          { provide: TestEmailService, useValue: {} },
         ],
       }).compile();
 
@@ -536,13 +567,14 @@ describe('ChatOrchestrator', () => {
           { provide: SettingsService, useValue: {} },
           { provide: ApiKeyService, useValue: {} },
           { provide: ProjectsService, useValue: {} },
-          { provide: TemplatePatchService, useValue: {} },
+          { provide: ComponentPatchService, useValue: {} },
           { provide: DryRunCountService, useValue: {} },
           { provide: AgentActionWriter, useValue: {} },
           { provide: ReplyDraftService, useValue: {} },
           { provide: AudiencesService, useValue: {} },
           { provide: SequencesService, useValue: {} },
           { provide: SequenceEnrollmentService, useValue: {} },
+          { provide: TestEmailService, useValue: {} },
         ],
       }).compile();
 
@@ -591,13 +623,14 @@ describe('ChatOrchestrator', () => {
           { provide: SettingsService, useValue: {} },
           { provide: ApiKeyService, useValue: {} },
           { provide: ProjectsService, useValue: {} },
-          { provide: TemplatePatchService, useValue: {} },
+          { provide: ComponentPatchService, useValue: {} },
           { provide: DryRunCountService, useValue: {} },
           { provide: AgentActionWriter, useValue: {} },
           { provide: ReplyDraftService, useValue: {} },
           { provide: AudiencesService, useValue: {} },
           { provide: SequencesService, useValue: {} },
           { provide: SequenceEnrollmentService, useValue: {} },
+          { provide: TestEmailService, useValue: {} },
         ],
       }).compile();
 

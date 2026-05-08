@@ -24,6 +24,8 @@ import { StandardPredicate } from './predicate-types.js';
 
 export { defaultPredicateFor } from './predicate-types.js';
 export type { StandardPredicate } from './predicate-types.js';
+export { defaultCadenceFor, defaultSequenceNameFor } from './default-cadences.js';
+export type { DefaultCadenceStep } from './default-cadences.js';
 
 export interface RuleMatch {
   trackedUserId: string;

@@ -9,10 +9,10 @@ import { Test, TestingModule } from '@nestjs/testing';
 import { NotFoundException } from '@nestjs/common';
 import { TemplateGeneratorService } from '../template-generator.service.js';
 import { BrandProfileService } from '../../brand-profile/brand-profile.service.js';
-import { SlotFillerService } from '../slot-filler.service.js';
+import { ComponentDataGenerator } from '../components/component-data-generator.service.js';
 import { PrismaService } from '../../../database/prisma.service.js';
 import { TemplateBudgetExceeded } from '../template-budget-exceeded.js';
-import type { Slots } from '../slot-filler.service.js';
+import type { Composition } from '../components/types.js';
 
 // ── Fixtures ──────────────────────────────────────────────────────────────────
 
@@ -42,13 +42,40 @@ function makeBrandProfile(
   };
 }
 
-const FAKE_SLOTS: Slots = {
-  subjectSamples: ['Subject A', 'Subject B', 'Subject C'],
-  preheader: 'Preview text',
-  greeting: 'Hi there,',
-  bodyParagraphs: ['Para one.', 'Para two.'],
-  ctaText: 'Get started',
-};
+function makeFakeOutput(vibe: 'minimal' | 'branded-card' | 'editorial' | 'plain'): {
+  composition: Composition;
+  subjectSamples: [string, string, string];
+} {
+  const id = (n: number): string => `00000000-0000-4000-8000-${String(n).padStart(12, '0')}`;
+  return {
+    composition: {
+      vibe,
+      components: [
+        { id: id(1), type: 'preheader', text: 'Preview text' },
+        { id: id(2), type: 'greeting', text: 'Hi there,' },
+        ...(vibe === 'editorial'
+          ? [
+              {
+                id: id(3),
+                type: 'body_with_drop_cap' as const,
+                paragraphs: ['Para one.', 'Para two.'],
+              },
+            ]
+          : [{ id: id(3), type: 'body' as const, paragraphs: ['Para one.', 'Para two.'] }]),
+        {
+          id: id(4),
+          type: 'cta',
+          variant: vibe === 'plain' ? 'link' : 'button',
+          label: 'Get started',
+          url: '#',
+        },
+        { id: id(5), type: 'signature', name: 'The team' },
+        { id: id(6), type: 'footer' },
+      ],
+    },
+    subjectSamples: ['Subject A', 'Subject B', 'Subject C'],
+  };
+}
 
 // ── Prisma mock ───────────────────────────────────────────────────────────────
 
@@ -184,19 +211,19 @@ describe('TemplateGeneratorService', () => {
   let service: TemplateGeneratorService;
   let prismaMock: ReturnType<typeof makePrismaMock>;
   let brandProfileServiceMock: jest.Mocked<Pick<BrandProfileService, 'findActive'>>;
-  let slotFillerMock: jest.Mocked<Pick<SlotFillerService, 'generateSlots'>>;
+  let dataGeneratorMock: jest.Mocked<Pick<ComponentDataGenerator, 'generate'>>;
 
   beforeEach(async () => {
     prismaMock = makePrismaMock();
     brandProfileServiceMock = { findActive: jest.fn() };
-    slotFillerMock = { generateSlots: jest.fn() };
+    dataGeneratorMock = { generate: jest.fn() };
 
     const module: TestingModule = await Test.createTestingModule({
       providers: [
         TemplateGeneratorService,
         { provide: PrismaService, useValue: prismaMock },
         { provide: BrandProfileService, useValue: brandProfileServiceMock },
-        { provide: SlotFillerService, useValue: slotFillerMock },
+        { provide: ComponentDataGenerator, useValue: dataGeneratorMock },
       ],
     }).compile();
 
@@ -226,37 +253,38 @@ describe('TemplateGeneratorService', () => {
       const result = await service.preGenerateForProject(PROJECT_ID);
 
       expect(result.templateIds).toEqual(['existing-id-1', 'existing-id-2']);
-      expect(slotFillerMock.generateSlots).not.toHaveBeenCalled();
+      expect(dataGeneratorMock.generate).not.toHaveBeenCalled();
     });
   });
 
   describe('vibe=branded_card', () => {
-    it('creates 3 templates (branded-card, minimal, editorial)', async () => {
+    it('creates 1 template via the component data generator', async () => {
       const bp = makeBrandProfile('branded_card');
       brandProfileServiceMock.findActive.mockResolvedValue(bp);
       prismaMock.template.count.mockResolvedValue(0);
       prismaMock.template.findMany.mockResolvedValue([]);
-      slotFillerMock.generateSlots.mockResolvedValue(FAKE_SLOTS);
+      dataGeneratorMock.generate.mockResolvedValue(makeFakeOutput('branded-card'));
 
       const result = await service.preGenerateForProject(PROJECT_ID);
 
-      expect(result.templateIds).toHaveLength(3);
-      expect(slotFillerMock.generateSlots).toHaveBeenCalledTimes(3);
+      expect(result.templateIds).toHaveLength(1);
+      expect(dataGeneratorMock.generate).toHaveBeenCalledTimes(1);
+      expect(dataGeneratorMock.generate.mock.calls[0][0].vibe).toBe('branded-card');
     });
   });
 
   describe('vibe=plain', () => {
-    it('creates 2 templates (plain, minimal)', async () => {
+    it('creates 1 template with vibe=plain composition', async () => {
       const bp = makeBrandProfile('plain');
       brandProfileServiceMock.findActive.mockResolvedValue(bp);
       prismaMock.template.count.mockResolvedValue(0);
       prismaMock.template.findMany.mockResolvedValue([]);
-      slotFillerMock.generateSlots.mockResolvedValue(FAKE_SLOTS);
+      dataGeneratorMock.generate.mockResolvedValue(makeFakeOutput('plain'));
 
       const result = await service.preGenerateForProject(PROJECT_ID);
 
-      expect(result.templateIds).toHaveLength(2);
-      expect(slotFillerMock.generateSlots).toHaveBeenCalledTimes(2);
+      expect(result.templateIds).toHaveLength(1);
+      expect(dataGeneratorMock.generate.mock.calls[0][0].vibe).toBe('plain');
     });
   });
 
@@ -267,16 +295,11 @@ describe('TemplateGeneratorService', () => {
       prismaMock.template.count.mockResolvedValue(0);
       prismaMock.template.findMany.mockResolvedValue([]);
 
-      // First slot call succeeds; second throws budget exceeded
-      slotFillerMock.generateSlots
-        .mockResolvedValueOnce(FAKE_SLOTS)
-        .mockRejectedValueOnce(new TemplateBudgetExceeded(0.11, 0.1));
+      dataGeneratorMock.generate.mockRejectedValueOnce(new TemplateBudgetExceeded(0.11, 0.1));
 
       await expect(service.preGenerateForProject(PROJECT_ID)).rejects.toThrow(
         TemplateBudgetExceeded,
       );
-
-      // Best-effort failure AgentAction should have been written
 
       expect(prismaMock.agentAction.create).toHaveBeenCalledWith(
         expect.objectContaining({
@@ -291,33 +314,33 @@ describe('TemplateGeneratorService', () => {
   });
 
   describe('AgentAction emission', () => {
-    it('emits slot-filler calls equal to skeleton count for branded_card', async () => {
+    it('emits exactly one data-generator call per pre-generation', async () => {
       const bp = makeBrandProfile('branded_card');
       brandProfileServiceMock.findActive.mockResolvedValue(bp);
       prismaMock.template.count.mockResolvedValue(0);
       prismaMock.template.findMany.mockResolvedValue([]);
-      slotFillerMock.generateSlots.mockResolvedValue(FAKE_SLOTS);
+      dataGeneratorMock.generate.mockResolvedValue(makeFakeOutput('branded-card'));
 
       await service.preGenerateForProject(PROJECT_ID);
 
-      // 3 templates → 3 slot-filler calls
-      expect(slotFillerMock.generateSlots).toHaveBeenCalledTimes(3);
+      expect(dataGeneratorMock.generate).toHaveBeenCalledTimes(1);
     });
   });
 
-  describe('snapshot MJML-only invariant', () => {
-    it('template rows do not contain a raw html field', async () => {
+  describe('persisted shape', () => {
+    it('writes slotDefaults.composition and snapshot.composition; no raw html', async () => {
       const bp = makeBrandProfile('plain');
       brandProfileServiceMock.findActive.mockResolvedValue(bp);
       prismaMock.template.count.mockResolvedValue(0);
       prismaMock.template.findMany.mockResolvedValue([]);
-      slotFillerMock.generateSlots.mockResolvedValue(FAKE_SLOTS);
+      dataGeneratorMock.generate.mockResolvedValue(makeFakeOutput('plain'));
 
       await service.preGenerateForProject(PROJECT_ID);
 
-      // Verify that created template rows do NOT have an 'html' field
       for (const template of prismaMock._templates.values()) {
         expect(template).not.toHaveProperty('html');
+        const slotDefaults = template.slotDefaults as Record<string, unknown>;
+        expect(slotDefaults).toHaveProperty('composition');
       }
     });
   });

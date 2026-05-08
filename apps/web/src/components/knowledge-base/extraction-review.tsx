@@ -2,6 +2,7 @@ import { useState } from 'react';
 import { Card } from '@/components/ui/card';
 import { Eyebrow } from '@/components/ui/eyebrow';
 import { Button } from '@/components/ui/button';
+import { Checkbox } from '@/components/ui/checkbox';
 import { commitExtraction, type ExtractionResult, type CommitResult } from '@/lib/kb-upload-client';
 
 // ── Props ─────────────────────────────────────────────────────────────────────
@@ -98,12 +99,11 @@ export function ExtractionReview({
             >
               <div className="flex items-start gap-3">
                 {/* Checkbox */}
-                <input
-                  type="checkbox"
+                <Checkbox
                   id={`section-${section.id}`}
                   checked={isChecked}
-                  onChange={() => toggleSection(section.id)}
-                  className="mt-[3px] flex-none accent-orange w-4 h-4 cursor-pointer"
+                  onCheckedChange={() => toggleSection(section.id)}
+                  className="mt-[3px] flex-none cursor-pointer"
                   aria-label={headingText}
                 />
 

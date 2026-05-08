@@ -57,6 +57,59 @@ function makeHeaders(): HeadersInit {
   return headers;
 }
 
+/**
+ * Profile shape from `GET /api/projects/:projectId/tracked-users/:id/profile`.
+ * Mirrors `TrackedUserProfile` in services/api/src/modules/lifecycle/lifecycle.types.ts.
+ */
+export interface KeyActionProgress {
+  name: string;
+  count: number;
+  requiredCount: number;
+  satisfied: boolean;
+}
+
+export interface TrackedUserProfile {
+  id: string;
+  externalUserId: string;
+  email: string | null;
+  timezone: string | null;
+  lifecycleStage: LifecycleStage;
+  engagementScore: number;
+  lastEventAt: string | null;
+  daysSinceLastEvent: number | null;
+  keyActionsDone: KeyActionProgress[];
+  keyActionsMissing: KeyActionProgress[];
+  createdAt: string;
+  updatedAt: string;
+}
+
+export async function getTrackedUserProfile(
+  projectId: string,
+  trackedUserId: string,
+): Promise<TrackedUserProfile> {
+  const url = `${API_URL}/projects/${projectId}/tracked-users/${trackedUserId}/profile`;
+  const res = await fetch(url, {
+    method: 'GET',
+    credentials: 'include',
+    headers: makeHeaders(),
+  });
+  if (!res.ok) {
+    let body: unknown;
+    try {
+      body = await res.json();
+    } catch {
+      throw new Error(`HTTP ${res.status}`);
+    }
+    const errBody = body as ApiErrors;
+    if (errBody?.errors?.length) {
+      throw new Error(errBody.errors[0].message);
+    }
+    throw new Error(`HTTP ${res.status}`);
+  }
+  const wrapped = (await res.json()) as { data: TrackedUserProfile };
+  return wrapped.data;
+}
+
 export async function listTrackedUsers(
   projectId: string,
   opts: {

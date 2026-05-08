@@ -345,7 +345,7 @@ export class KnowledgeBaseService {
 
       await this.prisma.$executeRawUnsafe(
         `INSERT INTO knowledge_chunks (id, project_id, source_id, content, embedding, token_count, position, created_at)
-         VALUES (gen_random_uuid(), $1, $2, $3, $4::vector, $5, $6, now())`,
+         VALUES (gen_random_uuid(), $1::uuid, $2::uuid, $3, $4::vector, $5, $6, now())`,
         source.projectId,
         sourceId,
         content,
@@ -531,7 +531,7 @@ export class KnowledgeBaseService {
            (id, project_id, source_id, content, embedding, token_count, position,
             source_kind, source_filename, source_section_heading, ingested_at, created_at)
          VALUES
-           (gen_random_uuid(), $1, $2, $3, $4::vector, $5, $6, 'FILE', $7, $8, now(), now())`,
+           (gen_random_uuid(), $1::uuid, $2::uuid, $3, $4::vector, $5, $6, 'FILE', $7, $8, now(), now())`,
         projectId,
         source.id,
         section.fullText,

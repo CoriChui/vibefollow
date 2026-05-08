@@ -24,7 +24,11 @@ export class OnboardingImportService {
     private readonly fetcher: HomepagePricingFetcher,
     private readonly extractor: ClaudeExtractionClient,
     private readonly kb: KnowledgeBaseService,
-    @Optional() private readonly brandProfile: BrandProfileService | null,
+    // NOTE: type must be `BrandProfileService` (not `BrandProfileService | null`) so
+    // TypeScript emits the class as the runtime `design:paramtypes` metadata. With
+    // a union type, TS erases the import and Nest sees `Object`, then @Optional()
+    // injects undefined and the brand-capture branch silently no-ops.
+    @Optional() private readonly brandProfile: BrandProfileService,
   ) {}
 
   /**

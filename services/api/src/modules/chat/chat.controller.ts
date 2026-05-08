@@ -203,6 +203,58 @@ export class ChatController {
     };
   }
 
+  // ─── POST /api/chat/sessions/:id/confirm-execute ────────────────────────
+  //
+  // Consumes a confirmation token pre-created by a preview tool (e.g.
+  // af_propose_template_patch returns a token alongside the iframes) and
+  // directly invokes the linked apply action. Lets the founder confirm
+  // via a UI button without the chat agent having to interpret a natural-
+  // language "yes" as a tool call. The /confirmations endpoint above stays
+  // for the legacy two-stage flow where the agent calls the destructive
+  // tool first.
+
+  @Post('sessions/:id/confirm-execute')
+  @HttpCode(HttpStatus.OK)
+  async confirmAndExecute(
+    @CurrentFounder() founder: FounderWithoutPassword,
+    @Param('id', new ParseUUIDPipe()) sessionId: string,
+    @Body(new ZodValidationPipe(ConfirmActionSchema)) dto: ConfirmActionDto,
+  ): Promise<{ data: { ok: true; toolName: string; result: unknown } }> {
+    try {
+      const result = await this.orchestrator.executeConfirmedAction({
+        sessionId,
+        founderId: founder.id,
+        token: dto.token,
+      });
+      return { data: result };
+    } catch (err) {
+      const message = err instanceof Error ? err.message : 'unknown';
+      if (message === 'session_not_found') {
+        throw new HttpException(
+          { errors: [{ code: 'session_not_found', message: 'Chat session not found.' }] },
+          HttpStatus.NOT_FOUND,
+        );
+      }
+      if (message === 'invalid_token') {
+        throw new HttpException(
+          {
+            errors: [
+              {
+                code: 'invalid_token',
+                message: 'Confirmation token is invalid, expired, or already used.',
+              },
+            ],
+          },
+          HttpStatus.BAD_REQUEST,
+        );
+      }
+      throw new HttpException(
+        { errors: [{ code: 'execution_failed', message }] },
+        HttpStatus.INTERNAL_SERVER_ERROR,
+      );
+    }
+  }
+
   // ─── POST /api/chat/sessions/:id/messages (SSE) ───────────────────────────
 
   @Post('sessions/:id/messages')
@@ -293,10 +345,13 @@ export class ChatController {
         pageContext: dto.pageContext,
       });
 
-      // Step 4: Run orchestrator (non-streaming wrap)
-      // The orchestrator drives the Anthropic API loop and returns aggregated results.
-      // We emit coarse-grained SSE events wrapping the result.
-      emit({ type: 'text_delta', delta: '' }); // Signal start of response
+      // Step 4: Run orchestrator. Text + tool-use events are emitted in
+      // real time via Anthropic's streaming response — the orchestrator
+      // forwards content_block_delta frames to `emit` as they arrive.
+      // The final assistant message returned in `result` is just used
+      // for persistence; we do NOT re-emit its text/tool_use blocks here
+      // because that would duplicate everything in the UI.
+      emit({ type: 'text_delta', delta: '' }); // Open the assistant slot before any deltas land
 
       const pageContextStr = JSON.stringify(dto.pageContext);
       const result = await this.orchestrator.run({
@@ -308,29 +363,6 @@ export class ChatController {
         emitEvent: emit,
       });
 
-      // Extract text from the final assistant message
-      const lastAssistantMsg = [...result.messages].reverse().find((m) => m.role === 'assistant');
-
-      if (lastAssistantMsg) {
-        const content = lastAssistantMsg.content;
-        if (typeof content === 'string') {
-          emit({ type: 'text_delta', delta: content });
-        } else if (Array.isArray(content)) {
-          for (const block of content) {
-            const typedBlock = block as { type: string; text?: string; id?: string; name?: string };
-            if (typedBlock.type === 'text' && typeof typedBlock.text === 'string') {
-              emit({ type: 'text_delta', delta: typedBlock.text });
-            } else if (typedBlock.type === 'tool_use') {
-              emit({
-                type: 'tool_use_start',
-                toolUseId: typedBlock.id ?? '',
-                name: typedBlock.name ?? '',
-              });
-            }
-          }
-        }
-      }
-
       // Step 5: Compute cost and emit usage event
       const usage = result.usage;
       const costMicroUsd = this.costTracker.compute({
@@ -338,7 +370,7 @@ export class ChatController {
         outputTokens: usage.outputTokens,
         cacheReadTokens: usage.cacheReadTokens,
         cacheWriteTokens: usage.cacheWriteTokens,
-        model: 'claude-haiku-4-5-20251022',
+        model: 'claude-haiku-4-5-20251001',
       });
 
       emit({
@@ -350,7 +382,64 @@ export class ChatController {
         costMicroUsd,
       });
 
-      // Step 6: Persist assistant message + bump session usage
+      // Step 6: Persist assistant message(s) added during this run.
+      // result.messages is the full conversation including the loaded window
+      // and the new user turn. The agent loop interleaves assistant
+      // (tool_use) turns with user (tool_result) turns, so finding "the last
+      // user message" from the end picks up a tool_result wrapper rather
+      // than the founder's input — and the slice would only persist the
+      // final text reply, dropping every tool-using assistant turn before it.
+      // Detect the founder turn by its content shape (string or text-only
+      // block array); skip user turns whose content is tool_result blocks.
+      const finalMessages = result.messages;
+      let founderUserIdx = -1;
+      for (let i = finalMessages.length - 1; i >= 0; i--) {
+        const msg = finalMessages[i];
+        if (msg.role !== 'user') continue;
+        if (typeof msg.content === 'string') {
+          founderUserIdx = i;
+          break;
+        }
+        if (Array.isArray(msg.content)) {
+          const hasToolResult = msg.content.some(
+            (b) => (b as { type?: string }).type === 'tool_result',
+          );
+          if (!hasToolResult) {
+            founderUserIdx = i;
+            break;
+          }
+        }
+      }
+      const newTurnMessages = finalMessages.slice(founderUserIdx + 1);
+      for (const msg of newTurnMessages) {
+        if (msg.role === 'assistant') {
+          await this.sessionService.appendMessage({
+            sessionId,
+            role: 'assistant',
+            content: msg.content,
+            pageContext: dto.pageContext,
+          });
+        } else if (msg.role === 'user' && Array.isArray(msg.content)) {
+          // Tool-result wrapper user turns must persist too — Anthropic
+          // requires every tool_use to be followed by a matching tool_result
+          // in the next message. If we drop these here, the next turn loads
+          // assistant(tool_use) with no follow-up and the API 400s with
+          // "tool_use ids were found without tool_result blocks immediately
+          // after". buildMessageHistory replays these as user role on load.
+          const isToolResultWrapper = msg.content.some(
+            (b) => (b as { type?: string }).type === 'tool_result',
+          );
+          if (isToolResultWrapper) {
+            await this.sessionService.appendMessage({
+              sessionId,
+              role: 'tool_result',
+              content: msg.content,
+              pageContext: dto.pageContext,
+            });
+          }
+        }
+      }
+
       await this.sessionService.bumpUsage({
         sessionId,
         inputTokens: usage.inputTokens,

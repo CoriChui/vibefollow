@@ -20,8 +20,11 @@
     --accent-foreground: 45 56% 90%;
     --destructive: 15 62% 43%;       /* rust #B14F2B */
     --destructive-foreground: 45 56% 90%;
-    --border: 0 0% 89.8%;
-    --input: 0 0% 89.8%;
+    /* Project-tinted line color so shadcn primitives that style with `border`
+       (Dropdown, Popover, Dialog, Command) get a visible-but-subtle frame on
+       cream backgrounds — not the default near-white that disappears. */
+    --border: 32 22% 70%;
+    --input: 32 22% 70%;
     --ring: 17 78% 57%;              /* orange focus */
     --radius: 18px;
   }

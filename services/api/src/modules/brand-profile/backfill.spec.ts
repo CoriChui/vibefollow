@@ -96,6 +96,10 @@ async function buildModule(
         useValue: { getClient: () => ({ messages: { create: jest.fn() } }) },
       },
       { provide: getQueueToken(QueueName.BrandCapture), useValue: queueMock },
+      {
+        provide: getQueueToken(QueueName.TemplatePregenerate),
+        useValue: { add: jest.fn().mockResolvedValue({ id: 'job-id' }) },
+      },
     ],
   }).compile();
 

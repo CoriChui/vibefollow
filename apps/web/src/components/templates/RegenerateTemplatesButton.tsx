@@ -2,10 +2,14 @@
  * RegenerateTemplatesButton — triggers POST /regenerate and polls for completion.
  *
  * Flow:
- *   1. Click → POST /regenerate → regenJobActive = true.
+ *   1. Click → snapshot the current template ID set → POST /regenerate.
  *   2. Poll GET /templates every 5 s.
- *   3. Stop when templates.length changes from the snapshot taken at click time.
- *   4. Call onRegenerated() so the parent can refetch the full list.
+ *   3. Stop when at least one template ID differs from the pre-click snapshot
+ *      (regenerate deletes-and-recreates, so post-regen IDs are always new).
+ *      Counting rows alone breaks now that regen produces the same count.
+ *   4. Bail after a hard timeout so the button never sits on "Regenerating…"
+ *      indefinitely if something goes wrong server-side.
+ *   5. Call onRegenerated() so the parent can refetch the full list.
  *
  * Matches the 5s polling idiom used in BrandProfileSection (no React Query, no zustand).
  */
@@ -14,6 +18,7 @@ import { useRef, useState } from 'react';
 import { regenerateTemplates, listTemplates } from '@/lib/api/templates';
 
 const POLL_INTERVAL_MS = 5_000;
+const POLL_TIMEOUT_MS = 90_000;
 
 type Props = {
   projectId: string;
@@ -21,11 +26,16 @@ type Props = {
   onRegenerated: () => void;
 };
 
-export function RegenerateTemplatesButton({ projectId, currentCount, onRegenerated }: Props) {
+export function RegenerateTemplatesButton({
+  projectId,
+  currentCount: _currentCount,
+  onRegenerated,
+}: Props) {
   const [active, setActive] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const pollRef = useRef<ReturnType<typeof setInterval> | null>(null);
-  const snapshotCountRef = useRef<number>(currentCount);
+  const snapshotIdsRef = useRef<Set<string>>(new Set());
+  const pollStartRef = useRef<number>(0);
 
   function stopPolling() {
     if (pollRef.current) {
@@ -37,7 +47,16 @@ export function RegenerateTemplatesButton({ projectId, currentCount, onRegenerat
   async function handleClick() {
     setError(null);
     setActive(true);
-    snapshotCountRef.current = currentCount;
+
+    // Snapshot existing IDs *before* the POST so the deletion happens between
+    // snapshot and first poll. New IDs in the next /templates response prove
+    // regen ran.
+    try {
+      const before = await listTemplates(projectId);
+      snapshotIdsRef.current = new Set(before.data.map((t) => t.id));
+    } catch {
+      snapshotIdsRef.current = new Set();
+    }
 
     try {
       await regenerateTemplates(projectId);
@@ -47,11 +66,20 @@ export function RegenerateTemplatesButton({ projectId, currentCount, onRegenerat
       return;
     }
 
-    // Poll until template count changes (indicates new batch has landed).
+    pollStartRef.current = Date.now();
+
     pollRef.current = setInterval(() => {
+      if (Date.now() - pollStartRef.current > POLL_TIMEOUT_MS) {
+        stopPolling();
+        setActive(false);
+        setError('Regeneration timed out. Refresh the page to see the latest state.');
+        return;
+      }
       void listTemplates(projectId)
         .then((res) => {
-          if (res.data.length !== snapshotCountRef.current) {
+          const beforeIds = snapshotIdsRef.current;
+          const hasNewId = res.data.some((t) => !beforeIds.has(t.id));
+          if (hasNewId) {
             stopPolling();
             setActive(false);
             onRegenerated();

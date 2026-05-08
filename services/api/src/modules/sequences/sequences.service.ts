@@ -180,11 +180,25 @@ export class SequencesService {
   /**
    * Lists all Sequences for the project, ordered by createdAt desc.
    */
-  async list(projectId: string): Promise<Sequence[]> {
-    return this.prisma.sequence.findMany({
+  async list(projectId: string) {
+    // The list view renders a step count column and an enrollment count
+    // column, so include `steps` and aggregate active enrollments per row.
+    // Without `steps`, the frontend crashed on `seq.steps.length` (null
+    // deref) — the relation has to come back, even as `[]`, on every row.
+    // Flatten Prisma's `_count.enrollments` into a top-level `enrollmentCount`
+    // field so the frontend `Sequence` type matches the wire shape.
+    const rows = await this.prisma.sequence.findMany({
       where: { projectId },
       orderBy: { createdAt: 'desc' },
+      include: {
+        steps: { orderBy: { position: 'asc' } },
+        _count: { select: { enrollments: true } },
+      },
     });
+    return rows.map(({ _count, ...seq }) => ({
+      ...seq,
+      enrollmentCount: _count.enrollments,
+    }));
   }
 
   /**

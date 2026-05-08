@@ -2,10 +2,11 @@ import { Controller, HttpCode, Logger, Post, Req, Res } from '@nestjs/common';
 import type { Request, Response } from 'express';
 import { z } from 'zod';
 import { ConfigService } from '@nestjs/config';
-import { SuppressionStatus } from '@prisma/client';
+import { EmailSendLogStatus, SuppressionStatus } from '@prisma/client';
 import { Public } from '../../auth/decorators/public.decorator.js';
 import { DeliverabilityThresholdService } from './deliverability-threshold.service.js';
 import { SuppressionService } from './suppression.service.js';
+import { EmailSendLogRepository } from '../hallucination-log/email-send-log.repository.js';
 import type { Env } from '@ai-revenue-manager/shared';
 import { verifyBasicAuth } from '../../../common/basic-auth.js';
 
@@ -33,6 +34,17 @@ type PostmarkPayload = z.infer<typeof postmarkPayloadSchema>;
 const HARD_BOUNCE_TYPES = new Set<string>(['HardBounce', 'Bounce']);
 const SPAM_COMPLAINT_TYPES = new Set<string>(['SpamComplaint']);
 
+// Engagement-event RecordTypes that update the originating EmailSendLog.status
+// so the benchmarks endpoint can compute open / click / delivery rates.
+// Without this mapping, every send-log row stays at status='sent' forever,
+// even when Postmark fires real Open/Click webhooks — the
+// `<BenchmarksStrip />` would show 0 opens / 0 clicks for any traffic.
+const ENGAGEMENT_TYPE_TO_STATUS: Record<string, EmailSendLogStatus> = {
+  Delivery: 'delivered',
+  Open: 'opened',
+  Click: 'clicked',
+};
+
 // ---------------------------------------------------------------------------
 // Controller
 // ---------------------------------------------------------------------------
@@ -45,6 +57,7 @@ export class WebhooksController {
     private readonly suppressionService: SuppressionService,
     private readonly deliverability: DeliverabilityThresholdService,
     private readonly config: ConfigService<Env>,
+    private readonly sendLogRepo: EmailSendLogRepository,
   ) {}
 
   @Post()
@@ -83,6 +96,40 @@ export class WebhooksController {
 
     const isHardBounce = HARD_BOUNCE_TYPES.has(recordType);
     const isSpamComplaint = SPAM_COMPLAINT_TYPES.has(recordType);
+    const engagementStatus = ENGAGEMENT_TYPE_TO_STATUS[recordType];
+
+    // Engagement events (Delivery / Open / Click) advance the send log's
+    // status forward but don't write a Suppression. Done before the
+    // bounce/complaint suppression branch because they're a separate concern.
+    if (engagementStatus) {
+      if (!messageId || messageId === 'n/a') {
+        this.logger.warn(
+          `Postmark webhook: RecordType=${recordType} — missing MessageID; cannot match send log`,
+        );
+        res.status(200).json({ ok: false, reason: 'missing_message_id' });
+        return;
+      }
+      try {
+        const updated = await this.sendLogRepo.advanceStatusByProviderMessageId(
+          messageId,
+          engagementStatus,
+        );
+        if (!updated) {
+          this.logger.debug(
+            `Postmark webhook: RecordType=${recordType} MessageID=${messageId} — no matching send log; skipping`,
+          );
+        }
+      } catch (err) {
+        // Same rule as the bounce/complaint branch: NEVER 500 the webhook,
+        // Postmark will retry indefinitely on non-2xx and back off our endpoint.
+        this.logger.error(
+          { err: String(err), recordType, messageId },
+          'engagement-event status advance failed',
+        );
+      }
+      res.status(200).json({ ok: true });
+      return;
+    }
 
     if (!isHardBounce && !isSpamComplaint) {
       this.logger.debug(
@@ -127,6 +174,22 @@ export class WebhooksController {
       source: 'postmark_webhook',
       reason: payload.Description ?? null,
     });
+
+    // Mirror the failure into the send log's lifecycle so the benchmarks
+    // endpoint counts bounce + complaint volume correctly. No-match is fine
+    // (Postmark sends bounces for transactional mail too); we only care
+    // when there's a corresponding send log we own.
+    if (messageId && messageId !== 'n/a') {
+      const sendLogStatus: EmailSendLogStatus = isHardBounce ? 'bounced' : 'complained';
+      try {
+        await this.sendLogRepo.advanceStatusByProviderMessageId(messageId, sendLogStatus);
+      } catch (err) {
+        this.logger.error(
+          { err: String(err), projectId, messageId, sendLogStatus },
+          'send-log status advance failed (non-fatal)',
+        );
+      }
+    }
 
     this.logger.log(
       `Postmark webhook: suppressed email for projectId=${projectId} RecordType=${recordType} MessageID=${messageId}`,

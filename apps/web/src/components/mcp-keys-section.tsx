@@ -5,6 +5,7 @@ import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { Pill } from '@/components/ui/badge';
 import { Eyebrow } from '@/components/ui/eyebrow';
+import { Checkbox } from '@/components/ui/checkbox';
 import { listMcpKeys, issueMcpKey, revokeMcpKey, type McpKey, type IssuedMcpKey } from '@/lib/api';
 
 const ALL_SCOPES = [
@@ -141,11 +142,10 @@ function IssueForm({ projectId, onIssued }: IssueFormProps) {
               className="flex items-center gap-2 text-sm text-charcoal cursor-pointer"
               aria-label={`Scope ${scope.value}`}
             >
-              <input
-                type="checkbox"
+              <Checkbox
                 checked={selectedScopes.includes(scope.value)}
-                onChange={() => toggleScope(scope.value)}
-                className="h-4 w-4 rounded border-charcoal accent-orange focus:ring-orange"
+                onCheckedChange={() => toggleScope(scope.value)}
+                aria-label={scope.label}
               />
               {scope.label}
             </label>

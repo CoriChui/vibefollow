@@ -1,37 +1,29 @@
 /**
- * EmailRendererService takes a Draft and produces a fully-formed HTML/text email
- * with unsubscribe footer and RFC 8058 List-Unsubscribe headers.
+ * EmailRendererService assembles the final outbound `EmailMessage` from a
+ * Draft + a precompiled body + the unsubscribe URL the caller already
+ * built.
  *
- * As of feature 07, the input may include precompiled `compiledHtml`/`compiledText`
- * (produced upstream by TemplateRendererService.compileDraft when the
- * EMAIL_RENDERER_USE_TEMPLATES flag is on AND the project has a default Template).
- * When present, these override the legacy `draft.bodyHtml`/`draft.bodyText` path.
- * The renderer's FAIL-CLOSED contract is unchanged — it throws EmailRendererError
- * BEFORE any DB transaction if the unsubscribe URL builder fails.
+ * As of the v2 component pipeline, the unsubscribe URL is built upstream
+ * by SendOrchestrator and passed in. The composer's Footer component
+ * already renders the unsubscribe link inline in `compiledHtml`, so this
+ * service no longer appends a second footer — it only:
  *
- * Responsibilities:
- *  1. Builds List-Unsubscribe + List-Unsubscribe-Post (RFC 8058) headers.
- *  2. Appends an unsubscribe footer to both html and text bodies.
- *  3. Passes through the hallucination context (prompt, retrievedChunks,
- *     llmReasoning, confidenceScore) to the orchestrator for logging; this
- *     data is NOT included in the email itself.
+ *  1. Builds List-Unsubscribe + List-Unsubscribe-Post (RFC 8058) headers
+ *     using the supplied URL.
+ *  2. Falls back to a tiny appended footer ONLY when the caller has not
+ *     produced compiled HTML (legacy `draft.bodyHtml` / `draft.bodyText`
+ *     code path — kept for non-template sends).
+ *  3. Passes hallucination context through to the orchestrator for
+ *     logging; this data is NOT included in the email itself.
  *
  * FAIL-CLOSED invariant:
- *  If buildUnsubscribeUrl() throws or returns a falsy value, EmailRendererError
- *  is thrown BEFORE the orchestrator opens any database transaction. Sending
- *  an email without an unsubscribe mechanism is never acceptable.
- *
- * HTML escaping:
- *  Tiny inline escapeHtml implementation — no additional dependency.
- *
- * Strip HTML:
- *  Tiny inline stripHtml that removes tags and normalises whitespace —
- *  no additional dependency.
+ *  If `unsubscribeUrl` is missing/empty, EmailRendererError is thrown
+ *  BEFORE the orchestrator opens any database transaction. Sending an
+ *  email without an unsubscribe mechanism is never acceptable.
  */
 
 import { Injectable } from '@nestjs/common';
 import type { Draft, TrackedUser, Project, Setting } from '@prisma/client';
-import { UnsubscribeTokenService } from './unsubscribe/unsubscribe-token.service.js';
 import type { EmailMessage } from './email-sender.port.js';
 
 // ---------------------------------------------------------------------------
@@ -75,16 +67,26 @@ export interface RenderInput {
    */
   fromAddress: string;
   /**
-   * Pre-compiled HTML body produced by TemplateRendererService.
-   * When provided, takes precedence over draft.bodyHtml / draft.bodyText.
-   * All other behaviour (unsubscribe footer, RFC 8058 headers, etc.) is unchanged.
+   * Pre-compiled HTML body produced by TemplateRendererService. When
+   * provided, takes precedence over draft.bodyHtml / draft.bodyText AND
+   * is assumed to already contain the composed Footer component (with
+   * the unsubscribe link inlined) — this service won't append a second
+   * footer to it.
    */
   compiledHtml?: string;
   /**
    * Pre-compiled plain-text body produced by TemplateRendererService.
-   * When provided alongside compiledHtml, takes precedence over draft.bodyText.
+   * When provided alongside compiledHtml, takes precedence over
+   * draft.bodyText AND is treated as already containing the footer text.
    */
   compiledText?: string;
+  /**
+   * Unsubscribe URL built by the caller (SendOrchestrator /
+   * ReplySendOrchestrator / TestEmailService) via UnsubscribeTokenService.
+   * Used for the List-Unsubscribe headers and — only when no compiled
+   * body is provided — for the appended legacy footer.
+   */
+  unsubscribeUrl: string;
 }
 
 // ---------------------------------------------------------------------------
@@ -128,8 +130,6 @@ function stripHtml(html: string): string {
 
 @Injectable()
 export class EmailRendererService {
-  constructor(private readonly unsubscribeTokenService: UnsubscribeTokenService) {}
-
   render(input: RenderInput): RenderedEmail {
     const {
       draft,
@@ -140,6 +140,7 @@ export class EmailRendererService {
       fromAddress,
       compiledHtml,
       compiledText,
+      unsubscribeUrl,
     } = input;
 
     // ── subject ────────────────────────────────────────────────────────────
@@ -150,34 +151,28 @@ export class EmailRendererService {
     }
 
     // ── unsubscribe URL (FAIL-CLOSED) ──────────────────────────────────────
-    let unsubscribeUrl: string;
-    try {
-      unsubscribeUrl = this.unsubscribeTokenService.buildUnsubscribeUrl({
-        projectId: project.id,
-        email: trackedUser.email?.toLowerCase() ?? '',
-        draftId: draft.id,
-        iat: Date.now(),
-      });
-    } catch (err) {
-      throw new EmailRendererError(
-        `EmailRendererService: buildUnsubscribeUrl threw for draft ${draft.id}: ${String(err)}`,
-      );
-    }
-
     if (!unsubscribeUrl) {
       throw new EmailRendererError(
-        `EmailRendererService: buildUnsubscribeUrl returned an empty URL for draft ${draft.id}`,
+        `EmailRendererService: unsubscribeUrl is missing for draft ${draft.id}`,
       );
     }
 
     // ── body (html + text) ─────────────────────────────────────────────────
-    // compiledHtml/compiledText (from TemplateRendererService) take precedence when present.
+    // When compiledHtml/compiledText are present, they came from the v2
+    // component pipeline and already contain the rendered Footer component
+    // (unsubscribe link, brand name, etc.). When they're absent the legacy
+    // draft.bodyHtml/draft.bodyText path applies — we still append a tiny
+    // text footer there so the email is RFC-compliant in both branches.
+    const usingCompiled = compiledHtml !== undefined || compiledText !== undefined;
     const rawHtml = compiledHtml ?? draft.bodyHtml ?? `<p>${escapeHtml(draft.bodyText ?? '')}</p>`;
     const rawText = compiledText ?? draft.bodyText ?? stripHtml(draft.bodyHtml ?? '');
 
-    // Footer
-    const htmlFooter = `<p style="color:#888;font-size:12px;margin-top:24px">Don't want these? <a href="${unsubscribeUrl}">Unsubscribe</a></p>`;
-    const textFooter = `\n\n--\nDon't want these? Unsubscribe: ${unsubscribeUrl}\n`;
+    const htmlFooter = usingCompiled
+      ? ''
+      : `<p style="color:#888;font-size:12px;margin-top:24px">Don't want these? <a href="${unsubscribeUrl}">Unsubscribe</a></p>`;
+    const textFooter = usingCompiled
+      ? ''
+      : `\n\n--\nDon't want these? Unsubscribe: ${unsubscribeUrl}\n`;
 
     const html = `${rawHtml}${htmlFooter}`;
     const text = `${rawText}${textFooter}`;

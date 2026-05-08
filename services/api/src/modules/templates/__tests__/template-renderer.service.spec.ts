@@ -1,23 +1,26 @@
+/* eslint-disable @typescript-eslint/no-unsafe-assignment, @typescript-eslint/no-unsafe-member-access */
 /**
- * TemplateRendererService unit tests.
+ * TemplateRendererService unit tests for the v2 component pipeline.
  * TZ=UTC enforced by jest.setup.cjs.
  *
- * All Prisma and MjmlCompilerService calls are mocked.
+ * Prisma + ComponentComposerService are mocked. The renderer's job at
+ * this layer is to load the right Template, resolve the Composition
+ * (preferred or legacy-converted), substitute placeholders, and call
+ * composer.render() with the right args.
  */
 
 import { Test, TestingModule } from '@nestjs/testing';
 import { ConfigService } from '@nestjs/config';
 import { TemplateRendererService } from '../template-renderer.service.js';
-import { MjmlCompilerService } from '../mjml-compiler.service.js';
+import { ComponentComposerService } from '../components/mjml-composer.service.js';
 import { PrismaService } from '../../../database/prisma.service.js';
 import type { Draft } from '@prisma/client';
-
-// ---------------------------------------------------------------------------
-// Fixtures
-// ---------------------------------------------------------------------------
+import type { Composition } from '../components/types.js';
 
 const PROJECT_ID = '00000000-0000-4000-8000-000000000001';
 const TEMPLATE_ID = '00000000-0000-4000-8000-000000000010';
+
+const RENDER_RESULT = { html: '<html>compiled</html>', text: 'compiled' };
 
 function makeDraft(overrides: Partial<Draft> = {}): Draft {
   return {
@@ -50,11 +53,32 @@ function makeDraft(overrides: Partial<Draft> = {}): Draft {
   };
 }
 
+function makeComposition(): Composition {
+  const id = (n: number) => `00000000-0000-4000-8000-${String(n).padStart(12, '0')}`;
+  return {
+    vibe: 'minimal',
+    components: [
+      { id: id(1), type: 'preheader', text: 'Welcome' },
+      { id: id(2), type: 'greeting', text: 'Hi {{first_name}},' },
+      { id: id(3), type: 'body', paragraphs: ['Default body paragraph.'] },
+      {
+        id: id(4),
+        type: 'cta',
+        variant: 'button',
+        label: 'Open',
+        url: 'https://example.com',
+      },
+      { id: id(5), type: 'signature', name: 'The team' },
+      { id: id(6), type: 'footer' },
+    ],
+  };
+}
+
 function makeTemplate(overrides: Record<string, unknown> = {}) {
   return {
     id: TEMPLATE_ID,
     projectId: PROJECT_ID,
-    name: 'plain-plain-v1',
+    name: 'minimal-minimal-v1',
     status: 'active',
     isDefault: true,
     brandProfileId: 'bp-uuid-1',
@@ -68,38 +92,16 @@ function makeTemplate(overrides: Record<string, unknown> = {}) {
       font_heading: 'system-ui, sans-serif',
       font_body: 'system-ui, sans-serif',
       font_mono: 'ui-monospace, Menlo, monospace',
-      vibe: 'plain',
+      vibe: 'minimal',
       hero_hint: 'none',
       logo_url: '',
     },
-    slotDefaults: {
-      preheader: 'Your account is ready',
-      greeting: 'there',
-      cta_text: 'Open dashboard',
-      cta_url: '#',
-      signature: 'The team',
-      logo_url: '',
-    },
-    mjmlSkeleton: '<mjml><!-- plain --></mjml>',
+    slotDefaults: { composition: makeComposition() },
     createdAt: new Date(),
     updatedAt: new Date(),
     ...overrides,
   };
 }
-
-function makeTemplateVersion() {
-  return {
-    id: 'tv-uuid-1',
-    templateId: TEMPLATE_ID,
-    version: 1,
-    snapshot: {},
-    createdAt: new Date(),
-  };
-}
-
-// ---------------------------------------------------------------------------
-// Prisma mock
-// ---------------------------------------------------------------------------
 
 function makePrismaMock() {
   return {
@@ -108,150 +110,176 @@ function makePrismaMock() {
       findUnique: jest.fn(),
     },
     templateVersion: {
-      findFirst: jest.fn().mockResolvedValue(makeTemplateVersion()),
+      findFirst: jest.fn().mockResolvedValue({}),
     },
   };
 }
 
-// ---------------------------------------------------------------------------
-// MjmlCompilerService mock
-// ---------------------------------------------------------------------------
-
-const COMPILE_RESULT = { html: '<html>compiled</html>', text: 'compiled' };
-
-function makeMjmlCompilerMock() {
+function makeComposerMock() {
   return {
-    compile: jest.fn().mockReturnValue(COMPILE_RESULT),
+    compose: jest.fn().mockReturnValue('<mjml/>'),
+    render: jest.fn().mockReturnValue(RENDER_RESULT),
   };
 }
-
-// ---------------------------------------------------------------------------
-// ConfigService mock factory
-// ---------------------------------------------------------------------------
 
 function makeConfigMock(useTemplates: boolean) {
-  return {
-    get: jest.fn().mockReturnValue(useTemplates),
-  };
+  return { get: jest.fn().mockReturnValue(useTemplates) };
 }
 
-// ---------------------------------------------------------------------------
-// Suite
-// ---------------------------------------------------------------------------
-
-describe('TemplateRendererService', () => {
+describe('TemplateRendererService (v2 components)', () => {
   let service: TemplateRendererService;
   let prisma: ReturnType<typeof makePrismaMock>;
-  let mjmlCompiler: ReturnType<typeof makeMjmlCompilerMock>;
-  let configMock: ReturnType<typeof makeConfigMock>;
+  let composer: ReturnType<typeof makeComposerMock>;
 
   async function buildModule(useTemplates: boolean) {
     prisma = makePrismaMock();
-    mjmlCompiler = makeMjmlCompilerMock();
-    configMock = makeConfigMock(useTemplates);
-
+    composer = makeComposerMock();
     const module: TestingModule = await Test.createTestingModule({
       providers: [
         TemplateRendererService,
         { provide: PrismaService, useValue: prisma },
-        { provide: MjmlCompilerService, useValue: mjmlCompiler },
-        { provide: ConfigService, useValue: configMock },
+        { provide: ComponentComposerService, useValue: composer },
+        { provide: ConfigService, useValue: makeConfigMock(useTemplates) },
       ],
     }).compile();
-
     service = module.get<TemplateRendererService>(TemplateRendererService);
   }
 
-  // ── Case 1: flag OFF + no default template → returns null ─────────────────
-
-  describe('flag off + no default template', () => {
-    it('returns null so caller falls back to legacy bodyHtml/bodyText', async () => {
+  describe('compileDraft — no default template', () => {
+    it('returns null when flag is off and no default exists (legacy fallback)', async () => {
       await buildModule(false);
       prisma.template.findFirst.mockResolvedValue(null);
-
       const result = await service.compileDraft(makeDraft());
-
       expect(result).toBeNull();
-      expect(mjmlCompiler.compile).not.toHaveBeenCalled();
+      expect(composer.render).not.toHaveBeenCalled();
     });
-  });
 
-  // ── Case 2: flag ON + no default template → throws TemplateCompileError ──
-
-  describe('flag on + no default template', () => {
-    it('throws TemplateCompileError(no_default_template)', async () => {
+    it('throws TemplateCompileError(no_default_template) when flag is on and no default exists', async () => {
       await buildModule(true);
       prisma.template.findFirst.mockResolvedValue(null);
-
       await expect(service.compileDraft(makeDraft())).rejects.toMatchObject({
         code: 'no_default_template',
       });
     });
   });
 
-  // ── Case 3: default template found → compile succeeds ─────────────────────
-
-  describe('default template found', () => {
-    it('calls MjmlCompilerService.compile and returns { html, text }', async () => {
+  describe('compileDraft — composition pipeline', () => {
+    it('renders via composer when slot_defaults.composition is present', async () => {
       await buildModule(false);
       prisma.template.findFirst.mockResolvedValue(makeTemplate());
-      prisma.templateVersion.findFirst.mockResolvedValue(makeTemplateVersion());
 
       const draft = makeDraft({ bodyText: 'Hello!\n\nWelcome.' });
       const result = await service.compileDraft(draft);
 
-      expect(result).toEqual(COMPILE_RESULT);
-      expect(mjmlCompiler.compile).toHaveBeenCalledWith(
-        'plain',
-        expect.objectContaining({
-          subject: 'Welcome to the app',
-          // eslint-disable-next-line @typescript-eslint/no-unsafe-assignment
-          body_paragraphs: expect.arrayContaining(['Hello!']),
-        }),
-        expect.objectContaining({ primary: '#222222' }),
-      );
+      expect(result).toEqual(RENDER_RESULT);
+      expect(composer.render).toHaveBeenCalledTimes(1);
+      const [composition, tokens, footer] = composer.render.mock.calls[0];
+      expect((composition as Composition).vibe).toBe('minimal');
+      // Body component should have been replaced with split paragraphs from draft.
+      const body = (composition as Composition).components.find((c) => c.type === 'body');
+      expect(body && body.type === 'body' && body.paragraphs).toEqual(['Hello!', 'Welcome.']);
+      expect((tokens as Record<string, unknown>).primary).toBe('#222222');
+      // Footer is undefined here — the composer skips the Footer component
+      // and the upstream EmailRendererService still owns footer rendering.
+      expect(footer).toBeUndefined();
     });
-  });
 
-  // ── Case 4: explicit templateId → loads template by id ───────────────────
-
-  describe('explicit templateId on draft', () => {
-    it('loads template by templateId, merges draft.templateSlots over slotDefaults', async () => {
+    it('substitutes {{first_name}} placeholders to keep previews clean', async () => {
       await buildModule(false);
-      const template = makeTemplate({ name: 'plain-plain-v1', isDefault: false });
-      prisma.template.findUnique.mockResolvedValue(template);
-      prisma.templateVersion.findFirst.mockResolvedValue(makeTemplateVersion());
+      prisma.template.findFirst.mockResolvedValue(makeTemplate());
 
-      const draftSlots = { cta_text: 'Draft CTA' };
+      await service.compileDraft(makeDraft({ bodyText: null, bodyHtml: null }));
+
+      const composition = composer.render.mock.calls[0][0] as Composition;
+      const greeting = composition.components.find((c) => c.type === 'greeting');
+      expect(greeting && greeting.type === 'greeting' && greeting.text).toBe('Hi there,');
+    });
+
+    it('honours draft.templateSlots.composition override when present', async () => {
+      await buildModule(false);
+      prisma.template.findFirst.mockResolvedValue(makeTemplate());
+
+      const overrideComposition = makeComposition();
+      // Tweak the override so we can recognise it.
+      const greeting = overrideComposition.components.find((c) => c.type === 'greeting');
+      if (greeting && greeting.type === 'greeting') greeting.text = 'Hola amigo,';
+
       const draft = makeDraft({
         templateId: TEMPLATE_ID,
-        templateSlots: draftSlots as unknown as import('@prisma/client').Prisma.JsonValue,
+        templateSlots: {
+          composition: overrideComposition,
+        } as unknown as import('@prisma/client').Prisma.JsonValue,
       });
+      prisma.template.findUnique.mockResolvedValue(makeTemplate({ isDefault: false }));
 
-      const result = await service.compileDraft(draft);
+      await service.compileDraft(draft);
 
-      expect(result).toEqual(COMPILE_RESULT);
-      // Draft slots should WIN over slotDefaults.
-      expect(mjmlCompiler.compile).toHaveBeenCalledWith(
-        'plain',
-        expect.objectContaining({ cta_text: 'Draft CTA' }),
-        expect.objectContaining({ primary: '#222222' }),
-      );
+      const composition = composer.render.mock.calls[0][0] as Composition;
+      const composedGreeting = composition.components.find((c) => c.type === 'greeting');
+      expect(
+        composedGreeting && composedGreeting.type === 'greeting' && composedGreeting.text,
+      ).toBe('Hola amigo,');
+    });
+
+    it('falls back to legacy-to-composition conversion when slot_defaults.composition is absent', async () => {
+      await buildModule(false);
+      const legacyTemplate = makeTemplate({
+        slotDefaults: {
+          preheader: 'Legacy preheader',
+          greeting: 'Hey there,',
+          body_paragraphs: ['Legacy paragraph.'],
+          cta_label: 'Click',
+          cta_url: 'https://example.com',
+          signature: 'Legacy team',
+        },
+      });
+      prisma.template.findFirst.mockResolvedValue(legacyTemplate);
+
+      const result = await service.compileDraft(makeDraft());
+
+      expect(result).toEqual(RENDER_RESULT);
+      expect(composer.render).toHaveBeenCalledTimes(1);
+      const composition = composer.render.mock.calls[0][0] as Composition;
+      // Legacy converter chooses minimal for unparsed names.
+      expect(composition.vibe).toBe('minimal');
+      const greeting = composition.components.find((c) => c.type === 'greeting');
+      expect(greeting && greeting.type === 'greeting' && greeting.text).toBe('Hey there,');
     });
   });
 
-  // ── Case 5: unparseable skeleton name → TemplateCompileError ─────────────
-
-  describe('unparseable skeleton name', () => {
-    it('throws TemplateCompileError(skeleton_name_unparseable) for bad template name', async () => {
+  describe('compileDefaultForProject', () => {
+    it('returns null when project has no default template', async () => {
       await buildModule(false);
-      const template = makeTemplate({ name: 'not-a-valid-name-v1' });
-      prisma.template.findFirst.mockResolvedValue(template);
-      prisma.templateVersion.findFirst.mockResolvedValue(makeTemplateVersion());
+      prisma.template.findFirst.mockResolvedValue(null);
+      expect(await service.compileDefaultForProject(PROJECT_ID)).toBeNull();
+    });
 
-      await expect(service.compileDraft(makeDraft())).rejects.toMatchObject({
-        code: 'skeleton_name_unparseable',
+    it('renders the default template with subject pulled from slot_defaults.subjectSamples', async () => {
+      await buildModule(false);
+      const template = makeTemplate({
+        slotDefaults: {
+          composition: makeComposition(),
+          subjectSamples: ['Subject A', 'Subject B'],
+        },
       });
+      prisma.template.findFirst.mockResolvedValue(template);
+
+      const result = await service.compileDefaultForProject(PROJECT_ID);
+
+      expect(result).toEqual({ ...RENDER_RESULT, subject: 'Subject A' });
+      expect(composer.render).toHaveBeenCalledTimes(1);
+    });
+
+    it('uses caller-supplied FooterData when provided', async () => {
+      await buildModule(false);
+      prisma.template.findFirst.mockResolvedValue(makeTemplate());
+      const footer = {
+        brandName: 'Acme',
+        unsubscribeUrl: 'https://example.com/u/abc',
+      };
+      await service.compileDefaultForProject(PROJECT_ID, footer);
+      const passedFooter = composer.render.mock.calls[0][2];
+      expect(passedFooter).toEqual(footer);
     });
   });
 });

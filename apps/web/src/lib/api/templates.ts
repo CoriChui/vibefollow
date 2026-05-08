@@ -122,3 +122,144 @@ export async function setDefaultTemplate(
   });
   return handleResponse<TemplateListItem>(res);
 }
+
+// ── Composition direct-edit API ──────────────────────────────────────────────
+//
+// REST surface for the founder-facing component sidebar. Mirrors the chat
+// tools (af_preview_* + af_apply_component_change) but skips the
+// confirmation-token dance because the founder is the actor here.
+
+export type ComponentType =
+  | 'preheader'
+  | 'eyebrow'
+  | 'title'
+  | 'standfirst'
+  | 'hero'
+  | 'greeting'
+  | 'body'
+  | 'body_with_drop_cap'
+  | 'bullet_list'
+  | 'pull_quote'
+  | 'cta'
+  | 'signature'
+  | 'ps'
+  | 'footer';
+
+/** Optional component types the sidebar can add. Required types and body
+ *  variants are excluded — required can't be added (already present),
+ *  body variants swap via a slot patch on the existing body component. */
+export type AddableComponentType =
+  | 'eyebrow'
+  | 'title'
+  | 'standfirst'
+  | 'hero'
+  | 'pull_quote'
+  | 'ps';
+
+export interface Component {
+  id: string;
+  type: ComponentType;
+  styleOverrides?: Record<string, string>;
+  // Slot data — varies per type. Loose shape so the sidebar can iterate.
+  [slot: string]: unknown;
+}
+
+export type Vibe = 'editorial' | 'branded-card' | 'minimal' | 'plain';
+
+export interface Composition {
+  vibe: Vibe;
+  components: Component[];
+}
+
+export interface CompositionResponse {
+  composition: Composition;
+  headVersionId: string;
+}
+
+export interface MutationResponse {
+  templateId: string;
+  newVersionId: string;
+  composition: Composition;
+}
+
+export async function getComposition(
+  projectId: string,
+  templateId: string,
+): Promise<{ data: CompositionResponse }> {
+  const res = await fetch(`${API_URL}/projects/${projectId}/templates/${templateId}/composition`, {
+    method: 'GET',
+    credentials: 'include',
+    headers: makeHeaders(),
+  });
+  return handleResponse<CompositionResponse>(res);
+}
+
+export async function addComponent(
+  projectId: string,
+  templateId: string,
+  spec: { type: AddableComponentType; data?: Record<string, unknown> },
+): Promise<{ data: MutationResponse }> {
+  const res = await fetch(
+    `${API_URL}/projects/${projectId}/templates/${templateId}/composition/components`,
+    {
+      method: 'POST',
+      credentials: 'include',
+      headers: makeHeaders(),
+      body: JSON.stringify(spec),
+    },
+  );
+  return handleResponse<MutationResponse>(res);
+}
+
+export async function patchComponentSlot(
+  projectId: string,
+  templateId: string,
+  componentId: string,
+  slot: { type: ComponentType } & Record<string, unknown>,
+): Promise<{ data: MutationResponse }> {
+  const res = await fetch(
+    `${API_URL}/projects/${projectId}/templates/${templateId}/composition/components/${componentId}`,
+    {
+      method: 'PATCH',
+      credentials: 'include',
+      headers: makeHeaders(),
+      body: JSON.stringify({ slot }),
+    },
+  );
+  return handleResponse<MutationResponse>(res);
+}
+
+export async function patchComponentStyle(
+  projectId: string,
+  templateId: string,
+  componentId: string,
+  overrides: Record<string, string>,
+  merge = true,
+): Promise<{ data: MutationResponse }> {
+  const res = await fetch(
+    `${API_URL}/projects/${projectId}/templates/${templateId}/composition/components/${componentId}`,
+    {
+      method: 'PATCH',
+      credentials: 'include',
+      headers: makeHeaders(),
+      body: JSON.stringify({ style: { overrides, merge } }),
+    },
+  );
+  return handleResponse<MutationResponse>(res);
+}
+
+export async function removeComponent(
+  projectId: string,
+  templateId: string,
+  componentId: string,
+): Promise<{ data: MutationResponse }> {
+  const res = await fetch(
+    `${API_URL}/projects/${projectId}/templates/${templateId}/composition/components/${componentId}`,
+    {
+      method: 'DELETE',
+      credentials: 'include',
+      headers: makeHeaders(),
+    },
+  );
+  return handleResponse<MutationResponse>(res);
+}

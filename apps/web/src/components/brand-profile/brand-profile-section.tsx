@@ -15,6 +15,13 @@ import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from '@/components/ui/select';
+import {
   getBrandProfile,
   recaptureBrandProfile,
   updateBrandProfile,
@@ -161,22 +168,35 @@ export function BrandProfileSection({ projectId }: BrandProfileSectionProps) {
   // ── Re-scan ────────────────────────────────────────────────────────────────
 
   async function handleRescan() {
-    if (!active) return;
     setRescanError(null);
     setRescanning(true);
     rescanStartRef.current = Date.now();
-    const prevVersion = active.capturedVersion;
-    const capturedUrl = active.capturedFromUrl ?? '';
+
+    // Two cases:
+    //   1) No active profile yet (first scan) — `prevVersion` is 0; we poll
+    //      until ANY active profile appears.
+    //   2) Active profile present (re-scan) — poll until capturedVersion
+    //      increments past the stored value.
+    const prevVersion = active?.capturedVersion ?? 0;
+
+    // Send the URL only when it's an actual URL — `'manual_edit'` is the
+    // sentinel the backend writes when the active profile came from a
+    // founder hand-edit, and forwarding it as `url` would fail server-side
+    // validation. The backend falls back to the most recent auto-captured
+    // URL across history (or the project's onboarding url) when we omit `url`.
+    const capturedUrl = active?.capturedFromUrl;
+    const isRealUrl = capturedUrl && capturedUrl !== 'manual_edit';
 
     try {
-      await recaptureBrandProfile(projectId, { url: capturedUrl || undefined });
+      await recaptureBrandProfile(projectId, { url: isRealUrl ? capturedUrl : undefined });
     } catch (err) {
       setRescanError(err instanceof Error ? err.message : 'Re-scan failed');
       setRescanning(false);
       return;
     }
 
-    // Poll GET until capturedVersion increments or timeout
+    // Poll GET until capturedVersion increments OR (in the first-scan case)
+    // an active profile appears at all.
     rescanPollRef.current = setInterval(() => {
       const elapsed = Date.now() - rescanStartRef.current;
       if (elapsed > RESCAN_MAX_MS) {
@@ -274,9 +294,21 @@ export function BrandProfileSection({ projectId }: BrandProfileSectionProps) {
     return (
       <div className="space-y-3">
         <p className="text-[13px] text-charcoal-soft">
-          No brand profile yet. Run your first re-scan to capture your brand&apos;s visual and voice
-          DNA.
+          No brand profile yet. Run your first capture to extract your brand&apos;s visual and voice
+          DNA from your landing page.
         </p>
+        <button
+          type="button"
+          onClick={() => {
+            void handleRescan();
+          }}
+          disabled={rescanning}
+          className="rounded-pill bg-charcoal text-cream px-4 py-1.5 text-[12px] font-medium font-sans hover:bg-charcoal/85 disabled:opacity-50 disabled:cursor-not-allowed"
+          aria-label="Capture brand profile for the first time"
+          data-testid="brand-profile-first-capture"
+        >
+          {rescanning ? 'Capturing… (this can take ~30s)' : 'Capture brand profile now'}
+        </button>
         {rescanError && (
           <p className="text-xs text-rust" role="alert">
             {rescanError}
@@ -509,19 +541,25 @@ export function BrandProfileSection({ projectId }: BrandProfileSectionProps) {
         >
           Vibe
         </Label>
-        <select
-          id="bp-vibe"
+        <Select
           value={editState.vibe}
-          onChange={(e) => setEdit('vibe', e.target.value as BrandVibe)}
+          onValueChange={(value) => setEdit('vibe', value as BrandVibe)}
           disabled={saving}
-          className="mt-1 h-8 rounded-card border-[1.5px] border-charcoal bg-paper px-2 font-mono text-sm text-charcoal focus:outline-none focus:ring-2 focus:ring-teal/40"
-          aria-label="Brand vibe"
         >
-          <option value="minimal">minimal</option>
-          <option value="branded_card">branded_card</option>
-          <option value="editorial">editorial</option>
-          <option value="plain">plain</option>
-        </select>
+          <SelectTrigger
+            id="bp-vibe"
+            className="mt-1 w-auto min-w-[180px] font-mono"
+            aria-label="Brand vibe"
+          >
+            <SelectValue />
+          </SelectTrigger>
+          <SelectContent>
+            <SelectItem value="minimal">minimal</SelectItem>
+            <SelectItem value="branded_card">branded_card</SelectItem>
+            <SelectItem value="editorial">editorial</SelectItem>
+            <SelectItem value="plain">plain</SelectItem>
+          </SelectContent>
+        </Select>
       </div>
 
       {/* Save / Cancel */}

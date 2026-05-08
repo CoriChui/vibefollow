@@ -18,6 +18,7 @@ import { EmailSendLogRepository } from './hallucination-log/email-send-log.repos
 import { EmailDomainService } from '../email-domains/email-domain.service.js';
 import { ConfigService } from '@nestjs/config';
 import { TemplateRendererService } from '../templates/template-renderer.service.js';
+import { UnsubscribeTokenService } from './unsubscribe/unsubscribe-token.service.js';
 import {
   PostmarkClientError,
   PostmarkNetworkError,
@@ -191,6 +192,12 @@ describe('SendOrchestrator.sendReplyDraft', () => {
         {
           provide: TemplateRendererService,
           useValue: { compileDraft: jest.fn().mockResolvedValue(null) },
+        },
+        {
+          provide: UnsubscribeTokenService,
+          useValue: {
+            buildUnsubscribeUrl: jest.fn().mockReturnValue('https://example.com/unsub/abc'),
+          },
         },
       ],
     }).compile();

@@ -35,6 +35,7 @@ import {
   type Sequence,
   type SequenceDetail,
 } from '@/lib/sequences-client';
+import { Input } from '@/components/ui/input';
 
 // ── Helpers ───────────────────────────────────────────────────────────────────
 
@@ -243,9 +244,21 @@ function RuleSequencePanel({
               }}
               disabled={statusBusy}
               className="text-xs font-mono text-teal-deep hover:opacity-70 disabled:opacity-50"
-              aria-label={isActive ? 'Pause sequence' : 'Resume sequence'}
+              aria-label={
+                isActive
+                  ? 'Pause sequence'
+                  : attached.status === 'draft'
+                    ? 'Activate sequence'
+                    : 'Resume sequence'
+              }
             >
-              {statusBusy ? '…' : isActive ? 'Pause' : 'Resume'}
+              {statusBusy
+                ? '…'
+                : isActive
+                  ? 'Pause'
+                  : attached.status === 'draft'
+                    ? 'Activate'
+                    : 'Resume'}
             </button>
             <button
               type="button"
@@ -311,10 +324,10 @@ function RuleSequencePanel({
   return (
     <div className="rounded-card border-[1.5px] border-teal/40 bg-teal/5 p-4 space-y-3">
       <div className="space-y-1">
-        <p className="text-[13px] font-medium text-charcoal">Convert to a multi-touch sequence</p>
+        <p className="text-[13px] font-medium text-charcoal">Follow-up cadence</p>
         <p className="text-[11px] font-mono text-charcoal-soft">
-          Survivors of this rule will be enrolled in a sequence instead of receiving a single draft.
-          Choose how many steps and the delay between them.
+          Every rule ships with a sensible default cadence. Tweak the step count and delays here if
+          your product needs a different rhythm.
         </p>
       </div>
 
@@ -326,14 +339,14 @@ function RuleSequencePanel({
           >
             Step count
           </label>
-          <input
+          <Input
             id={`seq-step-count-${ruleConfigId}`}
             type="number"
             min={1}
             max={6}
             value={stepCount}
             onChange={(e) => setStepCount(Number(e.target.value))}
-            className="mt-1 h-8 w-24 px-2 font-mono text-sm border-[1.5px] border-charcoal/30 rounded"
+            className="mt-1 h-8 w-24 font-mono"
             aria-label="Number of sequence steps"
           />
         </div>
@@ -344,14 +357,14 @@ function RuleSequencePanel({
           >
             Hours between steps
           </label>
-          <input
+          <Input
             id={`seq-delay-${ruleConfigId}`}
             type="number"
             min={1}
             max={168}
             value={delayHours}
             onChange={(e) => setDelayHours(Number(e.target.value))}
-            className="mt-1 h-8 w-24 px-2 font-mono text-sm border-[1.5px] border-charcoal/30 rounded"
+            className="mt-1 h-8 w-24 font-mono"
             aria-label="Hours between sequence steps"
           />
         </div>
@@ -548,14 +561,12 @@ function TriggerRuleRow({
             className="font-mono text-[11px] text-teal-deep hover:opacity-70"
             aria-expanded={sequenceOpen}
             aria-label={
-              attachedSequence
-                ? `Manage sequence for ${rule.name}`
-                : `Convert ${rule.name} to a sequence`
+              attachedSequence ? `Edit cadence for ${rule.name}` : `Add cadence to ${rule.name}`
             }
           >
             {attachedSequence
-              ? `↪ ${attachedSequence.status === 'active' ? '●' : '◌'} sequence`
-              : '+ sequence'}
+              ? `↪ ${attachedSequence.status === 'active' ? '●' : '◌'} cadence`
+              : '+ cadence'}
           </button>
           {isCustom && (
             <>

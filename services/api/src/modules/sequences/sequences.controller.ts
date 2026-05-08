@@ -24,7 +24,6 @@ import {
   ParseUUIDPipe,
   Post,
 } from '@nestjs/common';
-import { Sequence } from '@prisma/client';
 import { CurrentFounder } from '../auth/decorators/current-founder.decorator.js';
 import { FounderWithoutPassword } from '../auth/strategies/jwt.strategy.js';
 import { SequencesService, SequenceDetail, SequenceWithSteps } from './sequences.service.js';
@@ -43,7 +42,7 @@ export class SequencesController {
    * GET /api/projects/:projectId/sequences
    */
   @Get()
-  async list(@Param('projectId', ParseUUIDPipe) projectId: string): Promise<{ data: Sequence[] }> {
+  async list(@Param('projectId', ParseUUIDPipe) projectId: string) {
     const sequences = await this.sequencesService.list(projectId);
     return { data: sequences };
   }

@@ -32,7 +32,7 @@ const SEED_BRAND_PROFILES = `
 const SEED_TEMPLATES = `
   INSERT INTO templates (
     id, project_id, name, status, is_default, brand_profile_id,
-    brand_snapshot, slot_defaults, mjml_skeleton, created_at, updated_at
+    brand_snapshot, slot_defaults, created_at, updated_at
   )
   SELECT
     gen_random_uuid(),
@@ -43,7 +43,6 @@ const SEED_TEMPLATES = `
     (SELECT id FROM brand_profiles WHERE project_id = p.id),
     '{}'::jsonb,
     '{"subject":"","body":""}'::jsonb,
-    '<mjml><mj-body><mj-section><mj-column><mj-text>{{body}}</mj-text></mj-column></mj-section></mj-body></mjml>',
     NOW(), NOW()
   FROM projects p
   WHERE NOT EXISTS (

@@ -11,6 +11,7 @@ import { getSettings, type ProjectSettings } from '@/lib/settings-client';
 import { useWizardState } from '@/lib/use-wizard-state';
 import { Eyebrow } from '@/components/ui/eyebrow';
 import { Button } from '@/components/ui/button';
+import { Checkbox } from '@/components/ui/checkbox';
 import { DotsLoader } from '@/components/icons/dots-loader';
 import { StepDots, WizardBackLink } from './_wizard-shell';
 
@@ -243,12 +244,10 @@ export function Step5Review() {
             {keyActions.map((row, index) => (
               <li key={`${row.id ?? 'new'}-${row.name}`} className="px-4 py-3">
                 <label className="flex items-center gap-3 cursor-pointer select-none">
-                  <input
-                    type="checkbox"
-                    className="h-4 w-4 accent-orange disabled:cursor-not-allowed"
+                  <Checkbox
                     checked={row.selected}
                     disabled={!!row.id}
-                    onChange={() => toggleRow(index)}
+                    onCheckedChange={() => toggleRow(index)}
                     aria-label={`Include ${row.name}`}
                   />
                   <span className="font-mono text-sm text-charcoal flex-1">{row.name}</span>

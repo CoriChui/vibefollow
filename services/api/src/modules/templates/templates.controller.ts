@@ -13,6 +13,11 @@
  *     — Idempotent re-generation: clears non-default templates, enqueues queue job.
  *   POST /api/projects/:projectId/templates/:templateId/default
  *     — Set the given template as the project default via TemplatesService.setDefault.
+ *
+ * Render path: each endpoint reads the persisted Composition from
+ * Template.slotDefaults.composition and runs ComponentComposerService.render.
+ * Older rows that haven't yet been backfilled fall through legacyToComposition
+ * with a warn-log.
  */
 
 import {
@@ -27,11 +32,14 @@ import {
 } from '@nestjs/common';
 import { InjectQueue } from '@nestjs/bullmq';
 import { Queue } from 'bullmq';
+import type { Template } from '@prisma/client';
 import { CurrentFounder } from '../auth/decorators/current-founder.decorator.js';
 import { FounderWithoutPassword } from '../auth/strategies/jwt.strategy.js';
 import { ProjectsService } from '../projects/projects.service.js';
 import { PrismaService } from '../../database/prisma.service.js';
-import { MjmlCompilerService } from './mjml-compiler.service.js';
+import { ComponentComposerService } from './components/mjml-composer.service.js';
+import { legacyToComposition, vibeFromLegacy } from './components/legacy-to-composition.js';
+import type { Composition } from './components/types.js';
 import { QueueName } from '../../queues/queue-names.js';
 import {
   TEMPLATE_PREGENERATE_JOB_NAME,
@@ -39,9 +47,7 @@ import {
 } from './template-pregenerate.processor.js';
 import type { TemplateListItemDto } from './dto/template-list-item.dto.js';
 import type { TemplatePreviewDto } from './dto/template-preview.dto.js';
-import type { SkeletonName } from './skeletons/skeleton-registry.js';
 import type { DesignTokens } from './vibe-translations.js';
-import type { Slots } from './slot-filler.service.js';
 import { TemplatesService } from './templates.service.js';
 
 @Controller('projects/:projectId/templates')
@@ -49,7 +55,7 @@ export class TemplatesController {
   constructor(
     private readonly projectsService: ProjectsService,
     private readonly prisma: PrismaService,
-    private readonly mjmlCompiler: MjmlCompilerService,
+    private readonly composer: ComponentComposerService,
     private readonly templatesService: TemplatesService,
     @InjectQueue(QueueName.TemplatePregenerate) private readonly pregenerateQueue: Queue,
   ) {}
@@ -72,42 +78,14 @@ export class TemplatesController {
       orderBy: [{ isDefault: 'desc' }, { createdAt: 'asc' }],
     });
 
-    const items: TemplateListItemDto[] = templates.map((t) => {
-      const tokens = t.brandSnapshot as unknown as DesignTokens;
-      const slots = t.slotDefaults as unknown as Slots;
-
-      // Build SlotMap for MjmlCompilerService
-      const slotMap = {
-        subject: slots.subjectSamples?.[0] ?? '',
-        preheader: slots.preheader ?? '',
-        greeting: slots.greeting ?? '',
-        body_paragraphs: slots.bodyParagraphs ?? [],
-        cta_text: slots.ctaText ?? '',
-        cta_url: '',
-        signature: '',
-        logo_url: tokens.logo_url ?? '',
-      };
-
-      let latestVersion = { html: '', text: '' };
-      try {
-        latestVersion = this.mjmlCompiler.compile(
-          (t.name.split('-').slice(1, -1).join('-') as SkeletonName) || 'minimal',
-          slotMap,
-          tokens,
-        );
-      } catch {
-        // Compile failures return empty preview — template record still returned
-      }
-
-      return {
-        id: t.id,
-        name: t.name,
-        isDefault: t.isDefault,
-        brandSnapshot: t.brandSnapshot as Record<string, unknown>,
-        slotDefaults: t.slotDefaults as Record<string, unknown>,
-        latestVersion,
-      };
-    });
+    const items: TemplateListItemDto[] = templates.map((t) => ({
+      id: t.id,
+      name: t.name,
+      isDefault: t.isDefault,
+      brandSnapshot: t.brandSnapshot as Record<string, unknown>,
+      slotDefaults: t.slotDefaults as Record<string, unknown>,
+      latestVersion: this.renderTemplateSafe(t),
+    }));
 
     return { data: items };
   }
@@ -116,7 +94,6 @@ export class TemplatesController {
    * GET /api/projects/:projectId/templates/:templateId/preview
    *
    * Compiles and returns { html, text } for a single template.
-   * html and text are NEVER stored — compiled fresh per request.
    */
   @Get(':templateId/preview')
   async preview(
@@ -129,42 +106,20 @@ export class TemplatesController {
     const template = await this.prisma.template.findFirst({
       where: { id: templateId, projectId },
     });
-
     if (!template) {
       throw new NotFoundException({ code: 'template_not_found', message: 'Template not found' });
     }
 
-    const tokens = template.brandSnapshot as unknown as DesignTokens;
-    const slots = template.slotDefaults as unknown as Slots;
-
-    const slotMap = {
-      subject: slots.subjectSamples?.[0] ?? '',
-      preheader: slots.preheader ?? '',
-      greeting: slots.greeting ?? '',
-      body_paragraphs: slots.bodyParagraphs ?? [],
-      cta_text: slots.ctaText ?? '',
-      cta_url: '',
-      signature: '',
-      logo_url: tokens.logo_url ?? '',
-    };
-
-    // Derive skeleton name from template name pattern: "{vibe}-{skeleton}-v1"
-    // e.g. "branded_card-branded-card-v1" → skeleton "branded-card"
-    const skeletonName = this.deriveSkeletonName(template.name, template.mjmlSkeleton);
-
-    const compiled = this.mjmlCompiler.compile(skeletonName, slotMap, tokens);
-
-    return { data: compiled };
+    return { data: this.renderTemplate(template) };
   }
 
   /**
    * POST /api/projects/:projectId/templates/regenerate
    *
    * Idempotent regeneration:
-   *   1. Deletes non-default templates for the project.
+   *   1. Deletes templates for the project so the pre-generate job's
+   *      (projectId, brandProfileId) idempotency guard doesn't no-op.
    *   2. Enqueues a Template-Pregenerate job with triggeredBy='manual_regen'.
-   *
-   * Returns { data: { jobId } }.
    */
   @Post('regenerate')
   @HttpCode(202)
@@ -174,12 +129,8 @@ export class TemplatesController {
   ): Promise<{ data: { jobId: string } }> {
     const project = await this.projectsService.getOwned(founder.id, projectId);
 
-    // Clear non-default templates (idempotency — allows re-generation)
-    await this.prisma.template.deleteMany({
-      where: { projectId, isDefault: false },
-    });
+    await this.prisma.template.deleteMany({ where: { projectId } });
 
-    // Load active BrandProfile for payload
     const brandProfile = await this.prisma.brandProfile.findFirst({
       where: { projectId },
       orderBy: { capturedVersion: 'desc' },
@@ -215,7 +166,7 @@ export class TemplatesController {
    * POST /api/projects/:projectId/templates/:templateId/default
    *
    * Atomically demotes the current default and promotes the given template.
-   * Returns the updated TemplateListItem so the frontend can update state immediately.
+   * Returns the updated TemplateListItem so the frontend can update state.
    */
   @Post(':templateId/default')
   @HttpCode(200)
@@ -225,39 +176,11 @@ export class TemplatesController {
     @Param('templateId', ParseUUIDPipe) templateId: string,
   ): Promise<{ data: TemplateListItemDto }> {
     await this.projectsService.getOwned(founder.id, projectId);
-
-    // Delegate the atomic swap + AgentAction emission to TemplatesService.
     await this.templatesService.setDefault(projectId, templateId, founder.id);
 
-    // Re-fetch the updated template to return its current shape.
     const template = await this.prisma.template.findUnique({ where: { id: templateId } });
     if (!template) {
       throw new NotFoundException({ code: 'template_not_found', message: 'Template not found' });
-    }
-
-    const tokens = template.brandSnapshot as unknown as DesignTokens;
-    const slots = template.slotDefaults as unknown as Slots;
-
-    const slotMap = {
-      subject: slots.subjectSamples?.[0] ?? '',
-      preheader: slots.preheader ?? '',
-      greeting: slots.greeting ?? '',
-      body_paragraphs: slots.bodyParagraphs ?? [],
-      cta_text: slots.ctaText ?? '',
-      cta_url: '',
-      signature: '',
-      logo_url: tokens.logo_url ?? '',
-    };
-
-    let latestVersion = { html: '', text: '' };
-    try {
-      latestVersion = this.mjmlCompiler.compile(
-        this.deriveSkeletonName(template.name, template.mjmlSkeleton),
-        slotMap,
-        tokens,
-      );
-    } catch {
-      // Compile failures return empty preview — template record still returned
     }
 
     const item: TemplateListItemDto = {
@@ -266,34 +189,34 @@ export class TemplatesController {
       isDefault: template.isDefault,
       brandSnapshot: template.brandSnapshot as Record<string, unknown>,
       slotDefaults: template.slotDefaults as Record<string, unknown>,
-      latestVersion,
+      latestVersion: this.renderTemplateSafe(template),
     };
-
     return { data: item };
   }
 
-  // ── Private helpers ──────────────────────────────────────────────────────────
+  // ── Render helpers ──────────────────────────────────────────────────────────
 
-  /**
-   * Derive the SkeletonName from the template name pattern "{vibe}-{skeleton-name}-v1".
-   * Falls back to matching against stored MJML content if the name heuristic is ambiguous.
-   *
-   * Template name examples:
-   *   "minimal-minimal-v1"        → "minimal"
-   *   "branded_card-branded-card-v1" → "branded-card"
-   *   "editorial-editorial-v1"    → "editorial"
-   *   "plain-plain-v1"            → "plain"
-   */
-  private deriveSkeletonName(templateName: string, _mjmlSkeleton: string): SkeletonName {
-    const KNOWN: SkeletonName[] = ['branded-card', 'editorial', 'minimal', 'plain'];
+  private renderTemplate(template: Template): { html: string; text: string } {
+    const tokens = template.brandSnapshot as unknown as DesignTokens;
+    const composition = this.resolveComposition(template);
+    return this.composer.render(composition, tokens);
+  }
 
-    for (const skeleton of KNOWN) {
-      if (templateName.includes(`-${skeleton}-`)) {
-        return skeleton;
-      }
+  /** Same as renderTemplate but returns an empty preview on compile failure
+   *  rather than throwing — used by list() so one bad template doesn't 500
+   *  the whole list response. */
+  private renderTemplateSafe(template: Template): { html: string; text: string } {
+    try {
+      return this.renderTemplate(template);
+    } catch {
+      return { html: '', text: '' };
     }
+  }
 
-    // Default fallback
-    return 'minimal';
+  private resolveComposition(template: Template): Composition {
+    const slotDefaults = template.slotDefaults as Record<string, unknown> | null;
+    const composition = (slotDefaults ?? {}).composition as Composition | undefined;
+    if (composition && typeof composition === 'object') return composition;
+    return legacyToComposition(slotDefaults ?? {}, vibeFromLegacy(template.name));
   }
 }

@@ -28,6 +28,7 @@ import { EmailDomainsModule } from './modules/email-domains/email-domains.module
 import { EmailSendingModule } from './modules/email-sending/email-sending.module.js';
 import { ReplyHandlingModule } from './modules/reply-handling/reply-handling.module.js';
 import { MeteringModule } from './modules/metering/metering.module.js';
+import { BenchmarksModule } from './modules/benchmarks/benchmarks.module.js';
 import { SettingsModule } from './modules/settings/settings.module.js';
 import { ChatModule } from './modules/chat/index.js';
 import { McpLoopbackModule } from './modules/mcp-loopback/mcp-loopback.module.js';
@@ -66,6 +67,7 @@ import { SequencesModule } from './modules/sequences/index.js';
     EmailSendingModule,
     HealthModule,
     IngestModule,
+    BenchmarksModule,
     KeyActionsModule,
     KnowledgeBaseModule,
     McpLoopbackModule,

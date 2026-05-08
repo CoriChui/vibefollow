@@ -11,6 +11,8 @@ import {
   skipDraft,
   type Draft,
 } from '@/lib/drafts-client';
+import { getSettings } from '@/lib/settings-client';
+import { BenchmarksStrip } from '@/components/benchmarks-strip';
 import { Button } from '@/components/ui/button';
 import {
   Dialog,
@@ -45,12 +47,17 @@ const COUNTDOWN_INTERVAL_MS = 1_000;
 
 type DraftStatus = Draft['status'];
 
-type QueueTab = 'pending' | 'auto_sent' | 'approved' | 'skipped';
+// Subset of DraftStatus surfaced as tabs on the queue. The full enum (in
+// services/api/prisma/schema.prisma) also includes `edited`, `escalated`,
+// `expired`, and `pending_reply` — those are accessible only via SQL until
+// they get their own tabs (see test plan, R1 follow-ups).
+type QueueTab = 'pending' | 'auto_sent' | 'approved' | 'postponed' | 'skipped';
 
 const TAB_LABELS: Record<QueueTab, string> = {
   pending: 'Pending',
   auto_sent: 'Auto-sent',
   approved: 'Approved',
+  postponed: 'Postponed',
   skipped: 'Skipped',
 };
 
@@ -104,8 +111,51 @@ function useCountdown(deadlineAt: string): string {
   return display;
 }
 
-// Sub-component: live countdown cell
-function Countdown({ deadlineAt }: { deadlineAt: string }) {
+// Terminal statuses don't have a meaningful "time left" — they're done.
+// Render the relevant past timestamp instead so the timer doesn't lie.
+function formatRelativePast(iso: string | null): string {
+  if (!iso) return '';
+  const dt = DateTime.fromISO(iso, { zone: 'utc' });
+  const diffMin = Math.round(DateTime.utc().diff(dt, 'minutes').minutes);
+  if (diffMin < 1) return 'just now';
+  if (diffMin < 60) return `${diffMin}m ago`;
+  const diffH = Math.round(diffMin / 60);
+  if (diffH < 24) return `${diffH}h ago`;
+  return `${Math.round(diffH / 24)}d ago`;
+}
+
+// Sub-component: live countdown cell. Only ticks for "still might send"
+// statuses; terminal rows (auto_sent / skipped / expired) show a static
+// timestamp instead so the countdown doesn't keep counting toward a
+// deadline that no longer matters.
+function Countdown({ draft }: { draft: Draft }) {
+  // Render a static label for terminal statuses — short-circuit before
+  // arming the countdown setInterval.
+  if (draft.status === 'auto_sent') {
+    return (
+      <span className="font-mono text-[12px] text-charcoal-soft" role="status">
+        Sent {formatRelativePast(draft.sentAt ?? draft.updatedAt)}
+      </span>
+    );
+  }
+  if (draft.status === 'skipped') {
+    return (
+      <span className="font-mono text-[12px] text-charcoal-soft" role="status">
+        Skipped {formatRelativePast(draft.skippedAt ?? draft.updatedAt)}
+      </span>
+    );
+  }
+  if (draft.status === 'expired') {
+    return (
+      <span className="font-mono text-[12px] text-charcoal-soft" role="status">
+        Expired {formatRelativePast(draft.updatedAt)}
+      </span>
+    );
+  }
+  return <CountdownTicker deadlineAt={draft.deadlineAt} />;
+}
+
+function CountdownTicker({ deadlineAt }: { deadlineAt: string }) {
   const display = useCountdown(deadlineAt);
   const isSending = display === 'Sending...';
   return (
@@ -127,6 +177,7 @@ interface EditFormState {
 }
 
 function DraftActions({ draft, onUpdate }: { draft: Draft; onUpdate: (updated: Draft) => void }) {
+  const [approveOpen, setApproveOpen] = useState(false);
   const [editOpen, setEditOpen] = useState(false);
   const [postponeOpen, setPostponeOpen] = useState(false);
   const [skipOpen, setSkipOpen] = useState(false);
@@ -142,6 +193,7 @@ function DraftActions({ draft, onUpdate }: { draft: Draft; onUpdate: (updated: D
     try {
       const updated = await approveDraft(draft.id);
       onUpdate(updated);
+      setApproveOpen(false);
     } catch (err) {
       window.alert(err instanceof Error ? err.message : 'Failed to approve draft');
     } finally {
@@ -200,16 +252,28 @@ function DraftActions({ draft, onUpdate }: { draft: Draft; onUpdate: (updated: D
             size="sm"
             aria-label={`Actions for draft ${draft.id}`}
             disabled={loading}
+            // The shadcn ghost variant alone renders almost invisibly here.
+            // Add a 1.5 px charcoal border, taller hit area, and stronger
+            // ··· glyph weight so the trigger is discoverable next to the
+            // status pill + countdown timer that already crowd this corner.
+            className="border-[1.5px] border-charcoal/40 hover:border-charcoal hover:bg-cream-warm rounded-pill h-8 w-9 p-0 text-charcoal text-base font-bold leading-none"
           >
             ···
           </Button>
         </DropdownMenuTrigger>
-        <DropdownMenuContent align="end">
+        <DropdownMenuContent
+          align="end"
+          // Bump z-index above the row's status pill (the only local override
+          // still needed after the systemic shadcn-token fix in tailwind.config.ts;
+          // the default `z-50` was being overlapped by the next row's pending pill).
+          className="z-[60] min-w-[160px]"
+        >
           <DropdownMenuItem
             onSelect={() => {
-              void handleApprove();
+              setApproveOpen(true);
             }}
             aria-label={`Approve draft ${draft.id}`}
+            className="text-charcoal font-medium px-3 py-2 rounded-md cursor-pointer"
           >
             Approve
           </DropdownMenuItem>
@@ -219,6 +283,7 @@ function DraftActions({ draft, onUpdate }: { draft: Draft; onUpdate: (updated: D
               setEditOpen(true);
             }}
             aria-label={`Edit draft ${draft.id}`}
+            className="text-charcoal font-medium px-3 py-2 rounded-md cursor-pointer"
           >
             Edit
           </DropdownMenuItem>
@@ -227,6 +292,7 @@ function DraftActions({ draft, onUpdate }: { draft: Draft; onUpdate: (updated: D
               setPostponeOpen(true);
             }}
             aria-label={`Postpone draft ${draft.id}`}
+            className="text-charcoal font-medium px-3 py-2 rounded-md cursor-pointer"
           >
             Postpone
           </DropdownMenuItem>
@@ -235,7 +301,11 @@ function DraftActions({ draft, onUpdate }: { draft: Draft; onUpdate: (updated: D
               setSkipOpen(true);
             }}
             aria-label={`Skip draft ${draft.id}`}
-            className="text-destructive focus:text-destructive"
+            // Skip is destructive — rust palette, hover background tinted to
+            // match. (`text-destructive` from the shadcn primitive now resolves
+            // via the systemic token fix, but rust matches the project palette
+            // more crisply than the CSS-var-derived value.)
+            className="text-rust font-medium px-3 py-2 rounded-md focus:bg-rust/10 hover:bg-rust/10 cursor-pointer"
           >
             Skip
           </DropdownMenuItem>
@@ -327,6 +397,33 @@ function DraftActions({ draft, onUpdate }: { draft: Draft; onUpdate: (updated: D
         </DialogContent>
       </Dialog>
 
+      {/* Approve confirm dialog */}
+      <Dialog open={approveOpen} onOpenChange={setApproveOpen}>
+        <DialogContent>
+          <DialogHeader>
+            <DialogTitle>Approve this draft?</DialogTitle>
+          </DialogHeader>
+          <p className="text-sm text-charcoal-soft py-2">
+            Once approved, this draft will auto-send at its deadline (sooner if quiet hours allow).
+            You can still skip it before then.
+          </p>
+          <DialogFooter>
+            <Button variant="outline" onClick={() => setApproveOpen(false)} disabled={loading}>
+              Cancel
+            </Button>
+            <Button
+              onClick={() => {
+                void handleApprove();
+              }}
+              disabled={loading}
+              aria-label="Confirm approve draft"
+            >
+              {loading ? 'Approving…' : 'Approve'}
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
+
       {/* Skip confirm dialog */}
       <Dialog open={skipOpen} onOpenChange={setSkipOpen}>
         <DialogContent>
@@ -379,7 +476,7 @@ function DraftCard({ draft, onUpdate }: { draft: Draft; onUpdate: (d: Draft) => 
       </div>
       {/* Footer row */}
       <div className="px-5 pb-3 flex items-center justify-between">
-        <Countdown deadlineAt={draft.deadlineAt} />
+        <Countdown draft={draft} />
         <DraftActions draft={draft} onUpdate={onUpdate} />
       </div>
     </div>
@@ -401,17 +498,24 @@ export function Queue() {
     pending: [],
     auto_sent: [],
     approved: [],
+    postponed: [],
     skipped: [],
   });
   const [totalsByTab, setTotalsByTab] = useState<Record<QueueTab, number>>({
     pending: 0,
     auto_sent: 0,
     approved: 0,
+    postponed: 0,
     skipped: 0,
   });
   const [triggerFilter, setTriggerFilter] = useState<string | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
+  // Project autosend state — drives the queue's status banner. Without this,
+  // the banner hardcoded "Auto-pilot is on" regardless of the toggle on
+  // Settings → Sending, leading founders to think pending drafts would
+  // auto-send when they wouldn't.
+  const [autoSendEnabled, setAutoSendEnabled] = useState<boolean | null>(null);
   const pollingRef = useRef<ReturnType<typeof setInterval> | null>(null);
 
   async function fetchDrafts(id: string, tab: QueueTab) {
@@ -436,6 +540,11 @@ export function Queue() {
     }
 
     void fetchDrafts(projectId, activeTab);
+    void getSettings(projectId)
+      .then((s) => setAutoSendEnabled(s.autoSendEnabled))
+      .catch(() => {
+        // Non-fatal: leave the banner in its conservative "loading" state.
+      });
 
     pollingRef.current = setInterval(() => {
       void fetchDrafts(projectId, activeTab);
@@ -493,8 +602,18 @@ export function Queue() {
             )}
           </>
         }
-        sub="Auto-pilot is on. Drafts that aren't approved or skipped will send at the deadline. Quiet hours respected."
+        sub={
+          autoSendEnabled === null
+            ? 'Loading auto-pilot status…'
+            : autoSendEnabled
+              ? "Auto-pilot is on. Drafts that aren't approved or skipped will send at the deadline. Quiet hours respected."
+              : "Auto-pilot is off. Drafts won't auto-send — approve or skip each one before its deadline, otherwise it's discarded. Enable auto-send in Settings → Sending."
+        }
       />
+
+      {/* Benchmarks panel — surfaced on Queue rather than a separate /analytics
+          page so the founder sees performance + draft list together. */}
+      <BenchmarksStrip />
 
       {error && (
         <p className="text-sm text-rust" role="alert">

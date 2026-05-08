@@ -27,6 +27,10 @@ describe('ProjectsService', () => {
       findFirst: jest.Mock;
       create: jest.Mock;
     };
+    sequence: {
+      findFirst: jest.Mock;
+      create: jest.Mock;
+    };
   };
 
   beforeEach(async () => {
@@ -39,9 +43,17 @@ describe('ProjectsService', () => {
         update: jest.fn(),
       },
       // Seed-related mocks: no existing rule configs, so create is called for each kind.
+      // The seed function selects `{ id: true }` on triggerRuleConfig.create — the mock
+      // must therefore return an object with an `id` so the downstream
+      // ensureDefaultSequenceForRuleConfig call has a valid ruleConfig id to use.
       triggerRuleConfig: {
         findFirst: jest.fn().mockResolvedValue(null),
-        create: jest.fn().mockResolvedValue({}),
+        create: jest.fn().mockResolvedValue({ id: 'rule-config-stub' }),
+      },
+      // Per-rule default Sequence + steps are seeded alongside each ruleConfig.
+      sequence: {
+        findFirst: jest.fn().mockResolvedValue(null),
+        create: jest.fn().mockResolvedValue({ id: 'sequence-stub' }),
       },
     };
 

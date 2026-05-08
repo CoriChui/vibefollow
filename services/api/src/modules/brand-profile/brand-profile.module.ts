@@ -32,6 +32,7 @@ import { BrandCaptureProcessor } from './brand-capture.processor.js';
 @Module({
   imports: [
     BullModule.registerQueue({ name: QueueName.BrandCapture }),
+    BullModule.registerQueue({ name: QueueName.TemplatePregenerate }),
     ProjectsModule,
     AiEngineModule,
   ],

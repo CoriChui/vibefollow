@@ -821,7 +821,6 @@ model Template {
   brandProfileId String?        @map("brand_profile_id") @db.Uuid
   brandSnapshot  Json           @map("brand_snapshot") @db.JsonB
   slotDefaults   Json           @map("slot_defaults") @db.JsonB
-  mjmlSkeleton   String         @map("mjml_skeleton") @db.Text
   createdAt      DateTime       @default(now()) @map("created_at") @db.Timestamptz
   updatedAt      DateTime       @updatedAt @map("updated_at") @db.Timestamptz
 

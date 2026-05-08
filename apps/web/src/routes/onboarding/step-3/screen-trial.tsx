@@ -1,5 +1,7 @@
+import { useState } from 'react';
 import { useNavigate } from 'react-router';
 import { useWizardState } from '@/lib/use-wizard-state';
+import { sendTestEmail } from '@/lib/settings-client';
 import { Eyebrow } from '@/components/ui/eyebrow';
 import { Card } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
@@ -40,6 +42,27 @@ export function ScreenTrial({ projectId, projectName, domainName, onComplete }: 
 
   const trialFromAddress = buildTrialFromAddress(projectName);
 
+  // Brand-preview test send. Renders through the project's default template
+  // (when one exists post brand capture / pregenerate) so the founder sees
+  // their actual brand-styled email instead of generic boilerplate.
+  const [previewSending, setPreviewSending] = useState(false);
+  const [previewSent, setPreviewSent] = useState(false);
+  const [previewError, setPreviewError] = useState<string | null>(null);
+
+  async function handlePreviewSend() {
+    setPreviewError(null);
+    setPreviewSent(false);
+    setPreviewSending(true);
+    try {
+      await sendTestEmail(projectId);
+      setPreviewSent(true);
+    } catch (err) {
+      setPreviewError(err instanceof Error ? err.message : 'Failed to send preview');
+    } finally {
+      setPreviewSending(false);
+    }
+  }
+
   function handleContinue() {
     setStep(3);
     localStorage.setItem('arm.activeProjectId', projectId);
@@ -61,7 +84,7 @@ export function ScreenTrial({ projectId, projectName, domainName, onComplete }: 
         <span className="font-mono font-medium">hello@{domainName}</span>.
       </p>
 
-      <Card variant="warm" className="px-5 py-5 space-y-2 mb-8">
+      <Card variant="warm" className="px-5 py-5 space-y-2 mb-6">
         <Eyebrow tone="teal" prefix="none">
           Trial address retired
         </Eyebrow>
@@ -80,6 +103,43 @@ export function ScreenTrial({ projectId, projectName, domainName, onComplete }: 
             back to us now that your domain is verified.
           </li>
         </ul>
+      </Card>
+
+      <Card variant="paper" className="px-5 py-5 mb-8">
+        <Eyebrow tone="rust" prefix="none">
+          See your style
+        </Eyebrow>
+        <p className="text-sm text-charcoal mt-2 mb-4">
+          We've designed an email style for <span className="font-semibold">{projectName}</span>{' '}
+          from your homepage. Send a sample to your inbox to preview the actual brand styling,
+          fonts, and palette your customers will see.
+        </p>
+        <div className="flex items-center gap-3">
+          <Button
+            type="button"
+            variant="default"
+            onClick={() => {
+              void handlePreviewSend();
+            }}
+            disabled={previewSending}
+            aria-label="Send a sample email to your inbox"
+          >
+            {previewSending
+              ? 'Sending…'
+              : previewSent
+                ? 'Sent — check your inbox'
+                : 'Send a sample to your inbox'}
+          </Button>
+          {previewError ? (
+            <span className="text-xs text-rust" role="alert">
+              {previewError}
+            </span>
+          ) : !previewSent ? (
+            <span className="text-xs text-charcoal-soft">
+              Preview before any real emails go out
+            </span>
+          ) : null}
+        </div>
       </Card>
 
       <footer className="flex justify-between items-center pt-6 mt-4 border-t-[1.5px] border-line">

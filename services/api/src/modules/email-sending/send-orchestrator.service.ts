@@ -36,6 +36,7 @@ import { ConfigService } from '@nestjs/config';
 import type { Env } from '@ai-revenue-manager/shared';
 import { TemplateRendererService } from '../templates/template-renderer.service.js';
 import { TemplateCompileError } from '../templates/template-compile-error.js';
+import { UnsubscribeTokenService } from './unsubscribe/unsubscribe-token.service.js';
 import { ReplyDraftSendForbiddenError } from './reply-draft-send-forbidden.error.js';
 import {
   PostmarkClientError,
@@ -126,6 +127,7 @@ export class SendOrchestrator {
     private readonly config: ConfigService<Env, true>,
     @Inject(EMAIL_SENDER) private readonly globalSender: EmailSender,
     private readonly templateRenderer: TemplateRendererService,
+    private readonly unsubscribeTokenService: UnsubscribeTokenService,
   ) {}
 
   async sendDraft(draftId: string, opts: SendDraftOptions = {}): Promise<SendDraftResult> {
@@ -196,13 +198,42 @@ export class SendOrchestrator {
       confidenceScore: draft.confidence ?? 0,
     };
 
-    // ── 5a. Template compile (FAIL-CLOSED — BEFORE any DB transaction) ────
+    // ── 5a. Build the unsubscribe URL (FAIL-CLOSED) ───────────────────────
+    // Built up-front so it can flow into BOTH the composed template footer
+    // (via FooterData → ComponentComposerService.render) AND the RFC 8058
+    // List-Unsubscribe header on the outbound message. Throwing here keeps
+    // the FAIL-CLOSED contract: no DB transaction has opened yet.
+    let unsubscribeUrl: string;
+    try {
+      unsubscribeUrl = this.unsubscribeTokenService.buildUnsubscribeUrl({
+        projectId: project.id,
+        email: trackedUser.email?.toLowerCase() ?? '',
+        draftId: draft.id,
+        iat: Date.now(),
+      });
+    } catch (err) {
+      throw new Error(
+        `SendOrchestrator: buildUnsubscribeUrl threw for draft ${draft.id}: ${String(err)}`,
+      );
+    }
+    if (!unsubscribeUrl) {
+      throw new Error(
+        `SendOrchestrator: buildUnsubscribeUrl returned an empty URL for draft ${draft.id}`,
+      );
+    }
+
+    const footerData = {
+      brandName: project.name,
+      unsubscribeUrl,
+    };
+
+    // ── 5b. Template compile (FAIL-CLOSED — BEFORE any DB transaction) ────
     // compileDraft() throws TemplateCompileError synchronously (after async DB reads)
     // if the template cannot be resolved. This must happen before prisma.$transaction.
     let compiledHtml: string | undefined;
     let compiledText: string | undefined;
     try {
-      const compiled = await this.templateRenderer.compileDraft(draft);
+      const compiled = await this.templateRenderer.compileDraft(draft, footerData);
       if (compiled) {
         compiledHtml = compiled.html;
         compiledText = compiled.text;
@@ -227,6 +258,7 @@ export class SendOrchestrator {
       fromAddress,
       compiledHtml,
       compiledText,
+      unsubscribeUrl,
     });
 
     // ── 6. Always use global PostmarkEmailSender ──────────────────────────

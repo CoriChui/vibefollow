@@ -5,6 +5,8 @@ import { CreateProjectDto } from './dto/create-project.dto.js';
 import {
   STANDARD_RULE_PRIORITY_ORDER,
   defaultPredicateFor,
+  defaultCadenceFor,
+  defaultSequenceNameFor,
 } from '../ai-engine/trigger-engine/rules/index.js';
 import { TriggerRuleKind } from '@ai-revenue-manager/shared';
 
@@ -102,19 +104,54 @@ export class ProjectsService {
 }
 
 /**
- * Pure helper — seeds 8 default TriggerRuleConfig rows for a project.
- * Accepts a raw PrismaService so it can be called from the backfill script as well.
- * Idempotent: existing rows are left untouched (predicateJson preserved).
+ * Pure helper — seeds default TriggerRuleConfig rows for a project AND the
+ * matching default Sequence per rule (auto-attached via triggerRuleConfigId).
+ *
+ * Result shape per kind: `action === 'created' | 'skipped'` reflects the
+ * rule-config row; `sequenceAction === 'created' | 'skipped'` reflects the
+ * default sequence row. Both are independently idempotent so re-running on a
+ * partially-seeded project converges.
+ *
+ * Why auto-attach a sequence to every rule:
+ *   The product positioning is "autonomous Revenue Manager". Asking the
+ *   founder to manually convert each rule to a sequence is the configuration
+ *   sprawl we're trying to avoid. Each rule kind has a sensible default
+ *   cadence (see `default-cadences.ts`); seeding a sequence here means the
+ *   trigger engine takes the multi-touch path on first fire without any
+ *   founder action. Founders who want to customize cadence can edit the
+ *   sequence at /projects/sequences (or via Settings → Targeting) — but
+ *   they don't have to.
+ *
+ * Step `templateId` is intentionally null on the seeded steps. Step CONTENT
+ * is generated fresh per-fire by the AI engine using the project's KB +
+ * user lifecycle context. The seeded sequence carries CADENCE only.
+ *
+ * Accepts a raw PrismaService so it can be called from the backfill script
+ * as well. The backfill script picks up the new sequence-seeding behavior
+ * for existing projects on next run.
  */
 export async function seedDefaultRuleConfigsForProject(
   projectId: string,
   prisma: PrismaService,
-): Promise<Array<{ kind: TriggerRuleKind; action: 'created' | 'skipped' }>> {
-  const results: Array<{ kind: TriggerRuleKind; action: 'created' | 'skipped' }> = [];
+): Promise<
+  Array<{
+    kind: TriggerRuleKind;
+    action: 'created' | 'skipped';
+    sequenceAction: 'created' | 'skipped';
+  }>
+> {
+  const results: Array<{
+    kind: TriggerRuleKind;
+    action: 'created' | 'skipped';
+    sequenceAction: 'created' | 'skipped';
+  }> = [];
 
   for (let i = 0; i < STANDARD_RULE_PRIORITY_ORDER.length; i++) {
     const kind = STANDARD_RULE_PRIORITY_ORDER[i] as TriggerRuleKind;
     const priority = i + 1;
+
+    let ruleConfigId: string;
+    let action: 'created' | 'skipped';
 
     const existing = await prisma.triggerRuleConfig.findFirst({
       where: { projectId, kind },
@@ -122,24 +159,80 @@ export async function seedDefaultRuleConfigsForProject(
     });
 
     if (existing) {
-      results.push({ kind, action: 'skipped' });
-      continue;
+      ruleConfigId = existing.id;
+      action = 'skipped';
+    } else {
+      const predicate = defaultPredicateFor(kind as Exclude<TriggerRuleKind, 'custom_segment'>);
+      const created = await prisma.triggerRuleConfig.create({
+        data: {
+          projectId,
+          kind,
+          enabled: true,
+          priority,
+          predicateJson: predicate as unknown as Prisma.InputJsonValue,
+        },
+        select: { id: true },
+      });
+      ruleConfigId = created.id;
+      action = 'created';
     }
 
-    const predicate = defaultPredicateFor(kind as Exclude<TriggerRuleKind, 'custom_segment'>);
+    // Idempotently seed the default sequence + steps for this rule config.
+    // BR-3 (sequences.service.ts:99): one sequence per ruleConfig — we
+    // mirror that constraint here.
+    const sequenceAction = await ensureDefaultSequenceForRuleConfig(
+      prisma,
+      projectId,
+      ruleConfigId,
+      kind as Exclude<TriggerRuleKind, 'custom_segment'>,
+    );
 
-    await prisma.triggerRuleConfig.create({
-      data: {
-        projectId,
-        kind,
-        enabled: true,
-        priority,
-        predicateJson: predicate as unknown as Prisma.InputJsonValue,
-      },
-    });
-
-    results.push({ kind, action: 'created' });
+    results.push({ kind, action, sequenceAction });
   }
 
   return results;
+}
+
+/**
+ * Seeds the default Sequence + SequenceSteps for the given rule config if
+ * none exists yet. Returns `'skipped'` when a sequence is already attached
+ * (any sequence — we don't overwrite a founder's customisation).
+ *
+ * Status is `active` so the trigger-rules processor takes the multi-touch
+ * path immediately — see `trigger-rules.processor.ts:104-117` which only
+ * loads sequences with `status: 'active'`.
+ */
+async function ensureDefaultSequenceForRuleConfig(
+  prisma: PrismaService,
+  projectId: string,
+  triggerRuleConfigId: string,
+  kind: Exclude<TriggerRuleKind, 'custom_segment'>,
+): Promise<'created' | 'skipped'> {
+  const existing = await prisma.sequence.findFirst({
+    where: { projectId, triggerRuleConfigId },
+    select: { id: true },
+  });
+  if (existing) return 'skipped';
+
+  const cadence = defaultCadenceFor(kind);
+  await prisma.sequence.create({
+    data: {
+      projectId,
+      name: defaultSequenceNameFor(kind),
+      status: 'active',
+      audienceId: null,
+      triggerRuleConfigId,
+      steps: {
+        create: cadence.map((s) => ({
+          position: s.position,
+          delayHours: s.delayHours,
+          // templateId left null — content is AI-generated per-fire from the
+          // project's KB + user lifecycle context, not from a static template.
+          templateId: null,
+          variantKey: 'A',
+        })),
+      },
+    },
+  });
+  return 'created';
 }

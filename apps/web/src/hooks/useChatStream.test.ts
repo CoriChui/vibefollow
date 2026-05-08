@@ -164,6 +164,7 @@ describe('useChatStream', () => {
       {
         type: 'tool_use_result',
         toolUseId: 'tu-1',
+        toolName: 'list_users',
         result: [{ id: 'u1' }],
         rowCount: 1,
         ok: true,
@@ -190,6 +191,7 @@ describe('useChatStream', () => {
       {
         type: 'tool_use_result',
         toolUseId: 'tu-1',
+        toolName: 'list_users',
         result: null,
         ok: false,
         error: 'Permission denied',

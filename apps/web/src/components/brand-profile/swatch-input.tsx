@@ -5,6 +5,8 @@
  * validates /^#[0-9A-Fa-f]{6}$/ and sets aria-invalid when the value is not valid.
  */
 
+import { Input } from '@/components/ui/input';
+
 const HEX_RE = /^#[0-9A-Fa-f]{6}$/;
 
 export interface SwatchInputProps {
@@ -33,7 +35,7 @@ export function SwatchInput({ label, value, onChange, disabled = false }: Swatch
           style={{ width: 24, height: 24, backgroundColor: swatchColor }}
           aria-hidden="true"
         />
-        <input
+        <Input
           id={`swatch-${label}`}
           type="text"
           value={value}
@@ -43,10 +45,8 @@ export function SwatchInput({ label, value, onChange, disabled = false }: Swatch
           aria-invalid={!isValid}
           pattern="^#[0-9A-Fa-f]{6}$"
           className={[
-            'h-8 w-28 rounded-card border-[1.5px] px-2 font-mono text-[13px] bg-paper text-charcoal',
-            'focus:outline-none focus:ring-2 focus:ring-teal/40',
-            !isValid ? 'border-rust text-rust' : 'border-charcoal',
-            disabled ? 'opacity-50 cursor-not-allowed' : '',
+            'h-8 w-28 px-2 font-mono text-[13px]',
+            !isValid ? 'border-rust text-rust' : '',
           ]
             .filter(Boolean)
             .join(' ')}

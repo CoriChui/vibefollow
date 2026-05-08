@@ -1,24 +1,28 @@
 /**
- * TemplateRendererService — compiles a Draft into { html, text } using the
- * project's persisted Template + TemplateVersion hierarchy.
+ * TemplateRendererService — compiles a Draft into { html, text } using
+ * the project's persisted Template and the v2 component pipeline.
  *
- * Resolution logic (controlled by EMAIL_RENDERER_USE_TEMPLATES flag):
+ * Resolution:
+ *   1. If draft.templateId is set, use that Template; otherwise resolve
+ *      the project's default Template.
+ *   2. The Template's slot_defaults JSON carries a `composition` field
+ *      (Composition shape) — that's the source of truth.
+ *   3. Legacy rows that haven't been backfilled yet have `composition`
+ *      missing; the renderer auto-converts via `legacyToComposition` and
+ *      emits a warn-log so the backfill follow-up is visible.
+ *   4. Build a FooterData record (brand name, postal address, unsubscribe
+ *      URL). For production sends the caller (SendOrchestrator) supplies
+ *      it; for previews/test sends a stub is fine.
+ *   5. Inject draft body content into the Body component when a
+ *      bodyText/bodyHtml is present on the draft.
+ *   6. Substitute `{{first_name}}` etc. so previews don't show literals.
+ *   7. Compose → mjml2html → { html, text } via ComponentComposerService.
  *
- *  1. draft.templateId set → load Template + latest TemplateVersion.
- *     Merge slotDefaults (JSON) with draft.templateSlots (JSON, may be null).
- *     Draft values win. Parse skeletonName from template.name (format: {vibe}-{skeleton}-v1).
- *     Build tokens from template.brandSnapshot. Compile → { html, text }.
- *
- *  2. draft.templateId null → find project's default Template.
- *     If found: inject draft body content into bodyParagraphs slot. Compile.
- *     If not found AND flag=true: throw TemplateCompileError('no_default_template').
- *     If not found AND flag=false: return null (caller falls back to legacy bodyHtml/bodyText).
- *
- * FAIL-CLOSED invariant:
- *  compileDraft() throws TemplateCompileError BEFORE any DB tx is opened.
- *  All DB reads are done before the caller opens a transaction.
- *
- * Note: compileDraft() is async because of DB reads, but no DB writes happen here.
+ * FAIL-CLOSED contract:
+ *   compile* methods throw TemplateCompileError synchronously after
+ *   their async DB reads complete, BEFORE the caller opens any DB
+ *   transaction. SendOrchestrator's transactional ordering carries
+ *   over unchanged.
  */
 
 import { Injectable, Logger } from '@nestjs/common';
@@ -26,82 +30,150 @@ import { ConfigService } from '@nestjs/config';
 import type { Draft } from '@prisma/client';
 import type { Env } from '@ai-revenue-manager/shared';
 import { PrismaService } from '../../database/prisma.service.js';
-import { MjmlCompilerService, type SlotMap } from './mjml-compiler.service.js';
 import { TemplateCompileError } from './template-compile-error.js';
 import type { DesignTokens } from './vibe-translations.js';
-import type { SkeletonName } from './skeletons/skeleton-registry.js';
+import { ComponentComposerService, type FooterData } from './components/mjml-composer.service.js';
+import type {
+  BodyComponent,
+  BodyWithDropCapComponent,
+  Component,
+  Composition,
+} from './components/types.js';
+import { legacyToComposition, vibeFromLegacy } from './components/legacy-to-composition.js';
 
-// ---------------------------------------------------------------------------
-// Inline strip-HTML for body text extraction (no extra dep)
-// ---------------------------------------------------------------------------
+/**
+ * Footer ownership during the v1 → v2 transition:
+ *   - When the caller (SendOrchestrator) passes real FooterData, the
+ *     composer renders the Footer component inline. EmailRendererService
+ *     should NOT also append its own footer in that case.
+ *   - When the caller passes nothing (current production path,
+ *     ReplySendOrchestrator), the composer skips footer rendering and
+ *     EmailRendererService appends the footer post-render. This keeps
+ *     production at exactly ONE footer per email through the transition;
+ *     once SendOrchestrator + EmailRendererService land their cleanup,
+ *     the omit-footer branch goes away.
+ */
+
+/**
+ * Replace per-draft placeholders inside slot strings/arrays with sensible
+ * defaults so test/preview renders don't leak `{{first_name}}` literally.
+ * Real draft compiles substitute these with the tracked user's actual
+ * data, then call this anyway as a defence-in-depth so any unsubstituted
+ * placeholder still renders cleanly.
+ */
+const PLACEHOLDER_DEFAULTS: Record<string, string> = {
+  '{{first_name}}': 'there',
+  '{{last_name}}': '',
+  '{{full_name}}': 'there',
+  '{{email}}': '',
+  '{{company}}': 'your team',
+};
+
+function substitutePlaceholdersInString(s: string): string {
+  let out = s;
+  for (const [needle, value] of Object.entries(PLACEHOLDER_DEFAULTS)) {
+    out = out.split(needle).join(value);
+  }
+  // Collapse the doubled punctuation that often follows a stripped placeholder.
+  return out.replace(/,,/g, ',').replace(/\s+,/g, ',').replace(/,\s+,/g, ',');
+}
+
+function substitutePlaceholdersInComposition(c: Composition): Composition {
+  const next: Component[] = c.components.map((comp) => {
+    switch (comp.type) {
+      case 'preheader':
+      case 'title':
+      case 'standfirst':
+      case 'greeting':
+      case 'ps':
+        return { ...comp, text: substitutePlaceholdersInString(comp.text) };
+      case 'body':
+      case 'body_with_drop_cap':
+        return { ...comp, paragraphs: comp.paragraphs.map(substitutePlaceholdersInString) };
+      case 'bullet_list':
+        return {
+          ...comp,
+          items: comp.items.map(substitutePlaceholdersInString),
+          intro: comp.intro ? substitutePlaceholdersInString(comp.intro) : undefined,
+        };
+      case 'pull_quote':
+        return {
+          ...comp,
+          quote: substitutePlaceholdersInString(comp.quote),
+          attribution: comp.attribution
+            ? substitutePlaceholdersInString(comp.attribution)
+            : undefined,
+        };
+      case 'cta':
+        return {
+          ...comp,
+          label: substitutePlaceholdersInString(comp.label),
+        };
+      case 'signature':
+        return {
+          ...comp,
+          name: substitutePlaceholdersInString(comp.name),
+        };
+      case 'eyebrow':
+      case 'hero':
+      case 'footer':
+        return comp;
+    }
+  });
+  return { ...c, components: next };
+}
+
+/**
+ * Inject draft body content into the composition's body-variant
+ * component. The draft's bodyText (or stripped bodyHtml) is split into
+ * 1–4 paragraphs and replaces the body component's existing paragraphs
+ * (or items, if the body variant is bullet_list — splits on lines).
+ */
+function injectDraftBody(c: Composition, draft: Draft): Composition {
+  const source = draft.bodyText ?? (draft.bodyHtml ? stripHtmlToText(draft.bodyHtml) : null);
+  if (!source) return c;
+
+  const next: Component[] = c.components.map((comp) => {
+    if (comp.type === 'body' || comp.type === 'body_with_drop_cap') {
+      const paragraphs = splitParagraphs(source);
+      if (paragraphs.length === 0) return comp;
+      const updated: BodyComponent | BodyWithDropCapComponent = { ...comp, paragraphs };
+      return updated;
+    }
+    if (comp.type === 'bullet_list') {
+      const items = source
+        .split(/\n+/)
+        .map((s) => s.replace(/^[-*]\s*/, '').trim())
+        .filter((s) => s.length > 0);
+      return items.length > 0 ? { ...comp, items } : comp;
+    }
+    return comp;
+  });
+
+  return { ...c, components: next };
+}
+
+function splitParagraphs(body: string): string[] {
+  const raw = body
+    .split(/\n{2,}/)
+    .map((p) => p.replace(/\n/g, ' ').trim())
+    .filter((p) => p.length > 0);
+  if (raw.length === 0) return [];
+  if (raw.length <= 4) return raw;
+  // Cap at 4 — merge the trailing paragraphs.
+  return [...raw.slice(0, 3), raw.slice(3).join(' ')];
+}
 
 function stripHtmlToText(html: string): string {
   return html
     .replace(/<br\s*\/?>/gi, '\n')
     .replace(/<\/p>/gi, '\n\n')
-    .replace(/<\/tr>/gi, '\n')
-    .replace(/<\/td>/gi, ' ')
     .replace(/<[^>]*>/g, '')
-    .replace(/&amp;/g, '&')
-    .replace(/&lt;/g, '<')
-    .replace(/&gt;/g, '>')
-    .replace(/&quot;/g, '"')
-    .replace(/&#39;/g, "'")
     .replace(/&nbsp;/g, ' ')
     .replace(/[ \t]+/g, ' ')
     .replace(/\n{3,}/g, '\n\n')
     .trim();
 }
-
-/**
- * Split a body string (text or stripped HTML) into 2–4 paragraphs suitable
- * for the bodyParagraphs slot array.
- */
-function splitBodyParagraphs(body: string): string[] {
-  // Split on blank lines or line breaks between sentences.
-  const raw = body
-    .split(/\n{2,}/)
-    .map((p) => p.replace(/\n/g, ' ').trim())
-    .filter((p) => p.length > 0);
-
-  if (raw.length === 0) return [''];
-  if (raw.length <= 4) return raw;
-  // Merge trailing paragraphs to cap at 4.
-  return [...raw.slice(0, 3), raw.slice(3).join(' ')];
-}
-
-/**
- * Parse the skeleton name out of a template name formatted as "{vibe}-{skeleton}-v{N}".
- * e.g. "branded_card-branded-card-v1" → "branded-card"
- *      "plain-plain-v1"               → "plain"
- *      "minimal-minimal-v1"           → "minimal"
- *      "editorial-editorial-v1"       → "editorial"
- */
-function parseSkeletonName(templateName: string): SkeletonName {
-  // Template names are stored as "{vibe}-{skeleton}-v{n}".
-  // Vibe is one of: minimal, branded_card, editorial, plain.
-  // Remove the trailing "-v{n}" version suffix first.
-  const withoutVersion = templateName.replace(/-v\d+$/, '');
-
-  // Known vibes (with their prefix including trailing dash):
-  const vibesPrefixes = ['branded_card-', 'editorial-', 'minimal-', 'plain-'];
-  for (const prefix of vibesPrefixes) {
-    if (withoutVersion.startsWith(prefix)) {
-      const skeleton = withoutVersion.slice(prefix.length) as SkeletonName;
-      // Validate it's a known skeleton name.
-      const knownSkeletons: SkeletonName[] = ['minimal', 'branded-card', 'editorial', 'plain'];
-      if (knownSkeletons.includes(skeleton)) {
-        return skeleton;
-      }
-    }
-  }
-
-  throw new TemplateCompileError('skeleton_name_unparseable', { templateName });
-}
-
-// ---------------------------------------------------------------------------
-// Service
-// ---------------------------------------------------------------------------
 
 @Injectable()
 export class TemplateRendererService {
@@ -109,114 +181,139 @@ export class TemplateRendererService {
 
   constructor(
     private readonly prisma: PrismaService,
-    private readonly mjmlCompiler: MjmlCompilerService,
+    private readonly composer: ComponentComposerService,
     private readonly config: ConfigService<Env, true>,
   ) {}
 
   /**
-   * Compile a draft into { html, text } using the project's Template hierarchy.
+   * Compile the project's default template using its `slot_defaults`
+   * only — no draft involved. Used for onboarding test sends.
    *
-   * Returns null when:
-   *  - No default Template exists for the project AND the flag is off.
-   *  - In that case the caller (SendOrchestrator) falls back to legacy bodyHtml/bodyText.
+   * Returns null when no default template exists for the project — the
+   * caller should fall back to its own boilerplate path.
+   */
+  async compileDefaultForProject(
+    projectId: string,
+    footer?: FooterData,
+  ): Promise<{ html: string; text: string; subject: string } | null> {
+    const defaultTemplate = await this.prisma.template.findFirst({
+      where: { projectId, isDefault: true },
+    });
+    if (!defaultTemplate) return null;
+
+    const composition = this.resolveComposition(
+      defaultTemplate.slotDefaults as Record<string, unknown> | null,
+      defaultTemplate.name,
+    );
+    const tokens = defaultTemplate.brandSnapshot as unknown as DesignTokens;
+    const subject = this.resolveSubject(
+      defaultTemplate.slotDefaults as Record<string, unknown> | null,
+    );
+
+    const final = substitutePlaceholdersInComposition(composition);
+    const { html, text } = this.composer.render(final, tokens, footer);
+    return { html, text, subject };
+  }
+
+  /**
+   * Compile a draft into { html, text } using the project's Template
+   * hierarchy. Returns null when the project has no default template
+   * AND the EMAIL_RENDERER_USE_TEMPLATES flag is off — the caller
+   * falls back to legacy bodyHtml/bodyText.
    *
    * Throws TemplateCompileError BEFORE any DB transaction (FAIL-CLOSED).
    */
-  async compileDraft(draft: Draft): Promise<{ html: string; text: string } | null> {
+  async compileDraft(
+    draft: Draft,
+    footer?: FooterData,
+  ): Promise<{ html: string; text: string } | null> {
     const useTemplates = this.config.get('EMAIL_RENDERER_USE_TEMPLATES', { infer: true });
 
-    // ── Path 1: draft has an explicit templateId ───────────────────────────
-    if (draft.templateId) {
-      return this.compileFromExplicitTemplate(draft);
-    }
+    const template = draft.templateId
+      ? await this.prisma.template.findUnique({ where: { id: draft.templateId } })
+      : await this.prisma.template.findFirst({
+          where: { projectId: draft.projectId, isDefault: true },
+        });
 
-    // ── Path 2: resolve project's default template ─────────────────────────
-    const defaultTemplate = await this.prisma.template.findFirst({
-      where: { projectId: draft.projectId, isDefault: true },
-    });
-
-    if (!defaultTemplate) {
+    if (!template) {
+      if (draft.templateId) {
+        throw new TemplateCompileError('skeleton_name_unparseable', {
+          reason: 'template_not_found',
+          templateId: draft.templateId,
+        });
+      }
       if (useTemplates) {
         throw new TemplateCompileError('no_default_template', { projectId: draft.projectId });
       }
-      // Flag is off: return null so caller falls back to legacy path.
       return null;
     }
 
-    // Load latest TemplateVersion for the default template.
-    const version = await this.prisma.templateVersion.findFirst({
-      where: { templateId: defaultTemplate.id },
-      orderBy: { version: 'desc' },
-    });
-
-    this.logger.debug(
-      { projectId: draft.projectId, templateId: defaultTemplate.id, hasVersion: !!version },
-      'compiling draft from default template',
+    const composition = this.resolveComposition(
+      template.slotDefaults as Record<string, unknown> | null,
+      template.name,
     );
-
-    const skeletonName = parseSkeletonName(defaultTemplate.name);
-    const tokens = defaultTemplate.brandSnapshot as unknown as DesignTokens;
-
-    // Use slotDefaults as base, then inject draft body content.
-    const baseSlots = (defaultTemplate.slotDefaults ?? {}) as Record<string, unknown>;
-
-    // Extract body content from draft.
-    const bodySource = draft.bodyText ?? (draft.bodyHtml ? stripHtmlToText(draft.bodyHtml) : '');
-    const bodyParagraphs = splitBodyParagraphs(bodySource);
-
-    const slots: SlotMap = {
-      ...(baseSlots as SlotMap),
-      // Inject draft-specific content — draft wins over slotDefaults.
-      subject: draft.subject ?? (baseSlots['subject'] as string | undefined),
-      body_paragraphs:
-        bodyParagraphs.length > 0
-          ? bodyParagraphs
-          : (baseSlots['body_paragraphs'] as string[] | undefined),
-    };
-
-    // TemplateCompileError thrown synchronously inside compile() — FAIL-CLOSED.
-    return this.mjmlCompiler.compile(skeletonName, slots, tokens);
-  }
-
-  // ---------------------------------------------------------------------------
-  // Private: compile from an explicitly-linked template
-  // ---------------------------------------------------------------------------
-
-  private async compileFromExplicitTemplate(draft: Draft): Promise<{ html: string; text: string }> {
-    const template = await this.prisma.template.findUnique({
-      where: { id: draft.templateId! },
-    });
-
-    if (!template) {
-      throw new TemplateCompileError('skeleton_name_unparseable', {
-        reason: 'template_not_found',
-        templateId: draft.templateId,
-      });
-    }
-
-    // Load latest TemplateVersion.
-    await this.prisma.templateVersion.findFirst({
-      where: { templateId: template.id },
-      orderBy: { version: 'desc' },
-    });
-
-    const skeletonName = parseSkeletonName(template.name);
     const tokens = template.brandSnapshot as unknown as DesignTokens;
 
-    // Merge slotDefaults with draft.templateSlots — draft values win.
-    const baseSlots = (template.slotDefaults ?? {}) as Record<string, unknown>;
-    const draftSlots = (draft.templateSlots ?? {}) as Record<string, unknown>;
-    const slots: SlotMap = {
-      ...(baseSlots as SlotMap),
-      ...(draftSlots as SlotMap),
-    };
+    // Merge draft.templateSlots overrides if present (only `composition`
+    // overrides supported in v2; legacy slot keys are ignored).
+    const draftOverride = (draft.templateSlots ?? {}) as Record<string, unknown>;
+    const composedWithOverrides = mergeCompositionOverride(composition, draftOverride);
+
+    // Inject draft body content into the body component if the draft has
+    // its own bodyText/bodyHtml.
+    const composedWithBody = injectDraftBody(composedWithOverrides, draft);
+
+    const final = substitutePlaceholdersInComposition(composedWithBody);
 
     this.logger.debug(
-      { projectId: draft.projectId, templateId: template.id, skeletonName },
-      'compiling draft from explicit template',
+      { projectId: draft.projectId, templateId: template.id, vibe: final.vibe },
+      'compiling draft via component pipeline',
     );
 
-    // TemplateCompileError thrown synchronously inside compile() — FAIL-CLOSED.
-    return this.mjmlCompiler.compile(skeletonName, slots, tokens);
+    return this.composer.render(final, tokens, footer);
   }
+
+  /**
+   * Pull a Composition out of the slot_defaults JSON. Prefers the
+   * `composition` field; falls back to legacy slot fields with a
+   * warn-log so the backfill follow-up stays visible.
+   */
+  private resolveComposition(
+    slotDefaults: Record<string, unknown> | null,
+    templateName: string,
+  ): Composition {
+    const sd = slotDefaults ?? {};
+    if (sd.composition && typeof sd.composition === 'object') {
+      return sd.composition as Composition;
+    }
+    this.logger.warn(
+      { templateName },
+      'TemplateRenderer: legacy slot_defaults — converting to composition at runtime; backfill required',
+    );
+    return legacyToComposition(sd, vibeFromLegacy(templateName));
+  }
+
+  private resolveSubject(slotDefaults: Record<string, unknown> | null): string {
+    const sd = slotDefaults ?? {};
+    const samples = sd.subjectSamples as string[] | undefined;
+    if (Array.isArray(samples) && samples.length > 0) return samples[0];
+    if (typeof sd.subject === 'string' && sd.subject.length > 0) return sd.subject;
+    return 'Sample email';
+  }
+}
+
+/**
+ * Apply draft-level overrides to the composition. v2 supports a single
+ * override shape: `{ composition: Composition }` — the entire
+ * composition is replaced. Anything else (including the legacy slot
+ * key/value shape) is ignored to avoid silently mixing pipelines.
+ */
+function mergeCompositionOverride(
+  base: Composition,
+  override: Record<string, unknown>,
+): Composition {
+  if (override.composition && typeof override.composition === 'object') {
+    return override.composition as Composition;
+  }
+  return base;
 }

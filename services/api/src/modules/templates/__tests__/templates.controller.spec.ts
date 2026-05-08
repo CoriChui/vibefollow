@@ -110,7 +110,6 @@ interface TemplateRow {
   brandProfileId: string | null;
   brandSnapshot: Record<string, unknown>;
   slotDefaults: Record<string, unknown>;
-  mjmlSkeleton: string;
   createdAt: Date;
   updatedAt: Date;
 }
@@ -193,7 +192,6 @@ const MOCK_SLOTS = {
 };
 
 // Read a minimal MJML skeleton to use in tests
-const MINIMAL_MJML = `<mjml><mj-body><mj-section><mj-column><mj-text>{{greeting}}</mj-text></mj-column></mj-section></mj-body></mjml>`;
 
 function seedTemplate(overrides: Partial<TemplateRow> & { projectId: string }): TemplateRow {
   const row: TemplateRow = {
@@ -205,7 +203,6 @@ function seedTemplate(overrides: Partial<TemplateRow> & { projectId: string }): 
     brandProfileId: null,
     brandSnapshot: overrides.brandSnapshot ?? MOCK_TOKENS,
     slotDefaults: overrides.slotDefaults ?? MOCK_SLOTS,
-    mjmlSkeleton: overrides.mjmlSkeleton ?? MINIMAL_MJML,
     createdAt: new Date(),
     updatedAt: new Date(),
   };
@@ -555,7 +552,6 @@ describe('Templates (e2e)', () => {
         isDefault: true,
         brandSnapshot: MOCK_TOKENS,
         slotDefaults: MOCK_SLOTS,
-        mjmlSkeleton: MINIMAL_MJML,
       });
 
       const token = jwtService.sign({ sub: founder.id });

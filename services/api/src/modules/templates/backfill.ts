@@ -15,12 +15,13 @@
  */
 
 import { Injectable, Logger } from '@nestjs/common';
+import { randomUUID } from 'node:crypto';
 import { ChatSurface } from '@prisma/client';
 import { DateTime } from 'luxon';
 import { PrismaService } from '../../database/prisma.service.js';
-import { SKELETON_SOURCES } from './skeletons/skeleton-registry.js';
 import { tokensFromBrandProfile } from './vibe-translations.js';
-import type { SlotMap } from './mjml-compiler.service.js';
+import type { Composition } from './components/types.js';
+import { legacyToComposition, vibeFromLegacy } from './components/legacy-to-composition.js';
 
 // ---------------------------------------------------------------------------
 // Result type
@@ -155,26 +156,25 @@ export class TemplateBackfillService {
       this.logger.log({ projectId: project.id }, 'created synthetic BrandProfile for backfill');
     }
 
-    // 3. Build tokens + slots.
+    // 3. Build tokens + a default Composition (plain vibe).
     const tokens = tokensFromBrandProfile(brandProfile);
     const productName = this.extractProductName(project.productFacts?.facts, project.name);
-
-    const slots: SlotMap = {
-      subjectSamples: ['Welcome', 'Quick start guide', 'Get started'],
-      preheader: 'Your account is ready',
-      greeting: 'there',
-      body_paragraphs: [`Welcome to ${productName}.`, 'Reply to this email if you need help.'],
-      cta_text: 'Open dashboard',
-      cta_url: '#',
-      signature: 'The team',
-      logo_url: '',
-    };
+    const subjectSamples = ['Welcome', 'Quick start guide', 'Get started'] as const;
+    const composition = buildBackfillComposition(productName);
 
     // 4. Transactional write.
     await this.prisma.$transaction(async (tx) => {
-      // Cast to Prisma.InputJsonValue to satisfy strict JSON typing.
-      const slotsJson = slots as unknown as import('@prisma/client').Prisma.InputJsonValue;
       const tokensJson = tokens as unknown as import('@prisma/client').Prisma.InputJsonValue;
+      const slotDefaults = {
+        composition,
+        subjectSamples,
+      } as unknown as import('@prisma/client').Prisma.InputJsonValue;
+      const snapshot = {
+        composition,
+        designTokens: tokens,
+        subjectSamples,
+        brandProfileId: brandProfile.id,
+      } as unknown as import('@prisma/client').Prisma.InputJsonValue;
 
       const template = await tx.template.create({
         data: {
@@ -184,17 +184,9 @@ export class TemplateBackfillService {
           isDefault: true,
           brandProfileId: brandProfile.id,
           brandSnapshot: tokensJson,
-          slotDefaults: slotsJson,
-          mjmlSkeleton: SKELETON_SOURCES.plain,
+          slotDefaults,
         },
       });
-
-      const snapshot = {
-        mjml: SKELETON_SOURCES.plain,
-        designTokens: tokens,
-        slots: slots as Record<string, unknown>,
-        subjectSamples: slots.subjectSamples,
-      } as unknown as import('@prisma/client').Prisma.InputJsonValue;
 
       await tx.templateVersion.create({
         data: {
@@ -222,6 +214,128 @@ export class TemplateBackfillService {
   }
 
   // ---------------------------------------------------------------------------
+  // Composition backfill (one-shot v1 → v2 migration)
+  // ---------------------------------------------------------------------------
+  //
+  // Walks every Template row; for any row whose `slotDefaults` does not
+  // yet carry a `composition` field, synthesises one via
+  // `legacyToComposition` and writes it into BOTH `Template.slotDefaults`
+  // AND the head `TemplateVersion.snapshot`. Idempotent — re-runs skip
+  // rows that already have a composition. Removes the runtime
+  // legacyToComposition fallback's warn-log and conversion cost once
+  // every row is migrated.
+
+  async backfillCompositions(opts?: { dryRun?: boolean }): Promise<BackfillResult> {
+    const dryRun = opts?.dryRun ?? false;
+    const result: BackfillResult = { created: 0, skipped: 0, errors: 0 };
+
+    const templates = await this.prisma.template.findMany({
+      select: {
+        id: true,
+        name: true,
+        slotDefaults: true,
+        brandProfileId: true,
+        brandSnapshot: true,
+      },
+    });
+
+    for (const template of templates) {
+      try {
+        const slotDefaults = (template.slotDefaults as Record<string, unknown> | null) ?? {};
+
+        // Skip rows that already carry a composition object.
+        const existing = slotDefaults.composition;
+        if (existing && typeof existing === 'object') {
+          result.skipped++;
+          if (dryRun) {
+            console.log(JSON.stringify({ templateId: template.id, action: 'skipped' }));
+          }
+          continue;
+        }
+
+        const composition: Composition = legacyToComposition(
+          slotDefaults,
+          vibeFromLegacy(template.name),
+        );
+
+        if (dryRun) {
+          console.log(
+            JSON.stringify({
+              templateId: template.id,
+              action: 'created',
+              vibe: composition.vibe,
+              componentCount: composition.components.length,
+            }),
+          );
+          result.created++;
+          continue;
+        }
+
+        await this.writeComposition(template.id, slotDefaults, composition, template.brandSnapshot);
+        result.created++;
+      } catch (err) {
+        result.errors++;
+        this.logger.error(
+          { templateId: template.id, err: String(err) },
+          'composition backfill failed',
+        );
+      }
+    }
+
+    this.logger.log(result, `composition backfill${dryRun ? ' [dry-run]' : ''} complete`);
+    return result;
+  }
+
+  /** Atomically writes the composition into the Template row AND the head
+   *  TemplateVersion's snapshot. Both stores carry it so the renderer's
+   *  preferred source (`slotDefaults.composition`) and the patch service's
+   *  fallback (`headVersion.snapshot.composition`) both succeed. */
+  private async writeComposition(
+    templateId: string,
+    legacySlotDefaults: Record<string, unknown>,
+    composition: Composition,
+    brandSnapshot: unknown,
+  ): Promise<void> {
+    await this.prisma.$transaction(async (tx) => {
+      const newSlotDefaults = {
+        ...legacySlotDefaults,
+        composition,
+      } as unknown as import('@prisma/client').Prisma.InputJsonValue;
+
+      await tx.template.update({
+        where: { id: templateId },
+        data: { slotDefaults: newSlotDefaults },
+      });
+
+      const headVersion = await tx.templateVersion.findFirst({
+        where: { templateId },
+        orderBy: { version: 'desc' },
+      });
+
+      if (!headVersion) return; // No version row — nothing to amend.
+
+      const existingSnapshot = (headVersion.snapshot as Record<string, unknown> | null) ?? {};
+
+      // Don't overwrite a snapshot.composition that's already there — only
+      // fill in when missing.
+      if (existingSnapshot.composition && typeof existingSnapshot.composition === 'object') {
+        return;
+      }
+
+      const newSnapshot = {
+        ...existingSnapshot,
+        composition,
+        designTokens: existingSnapshot.designTokens ?? brandSnapshot,
+      } as unknown as import('@prisma/client').Prisma.InputJsonValue;
+
+      await tx.templateVersion.update({
+        where: { id: headVersion.id },
+        data: { snapshot: newSnapshot },
+      });
+    });
+  }
+
+  // ---------------------------------------------------------------------------
   // Helpers
   // ---------------------------------------------------------------------------
 
@@ -237,4 +351,25 @@ export class TemplateBackfillService {
     }
     return fallback;
   }
+}
+
+/** Hardcoded plain-vibe Composition used to seed projects with no Template
+ *  row. Kept deterministic + Anthropic-free so the backfill stays cheap. */
+function buildBackfillComposition(productName: string): Composition {
+  const id = (): string => randomUUID();
+  return {
+    vibe: 'plain',
+    components: [
+      { id: id(), type: 'preheader', text: 'Your account is ready' },
+      { id: id(), type: 'greeting', text: 'Hi {{first_name}},' },
+      {
+        id: id(),
+        type: 'body',
+        paragraphs: [`Welcome to ${productName}.`, 'Reply to this email if you need help.'],
+      },
+      { id: id(), type: 'cta', variant: 'link', label: 'Open dashboard', url: '#' },
+      { id: id(), type: 'signature', name: 'The team' },
+      { id: id(), type: 'footer' },
+    ],
+  };
 }

@@ -1,7 +1,8 @@
 /**
  * EmailRendererService unit tests.
  *
- * Mock UnsubscribeTokenService.buildUnsubscribeUrl to isolate renderer logic.
+ * Render flows assume the caller (SendOrchestrator) already built the
+ * unsubscribe URL — the renderer no longer talks to UnsubscribeTokenService.
  * TZ=UTC enforced by jest.setup.cjs.
  */
 
@@ -12,7 +13,6 @@ import {
   EmailRendererError,
   type RenderInput,
 } from './email-renderer.service.js';
-import { UnsubscribeTokenService } from './unsubscribe/unsubscribe-token.service.js';
 
 // ---------------------------------------------------------------------------
 // Helpers
@@ -99,7 +99,9 @@ function makeSetting(): Setting {
   };
 }
 
-function makeInput(): RenderInput {
+const VALID_URL = 'https://example.com/api/unsubscribe/token123';
+
+function makeInput(overrides: Partial<RenderInput> = {}): RenderInput {
   return {
     draft: makeDraft(),
     trackedUser: makeTrackedUser(),
@@ -112,10 +114,10 @@ function makeInput(): RenderInput {
       confidenceScore: 0.9,
     },
     fromAddress: 'hello@acme.io',
+    unsubscribeUrl: VALID_URL,
+    ...overrides,
   };
 }
-
-const VALID_URL = 'https://example.com/api/unsubscribe/token123';
 
 // ---------------------------------------------------------------------------
 // Tests
@@ -123,18 +125,10 @@ const VALID_URL = 'https://example.com/api/unsubscribe/token123';
 
 describe('EmailRendererService', () => {
   let renderer: EmailRendererService;
-  let unsubscribeTokenService: { buildUnsubscribeUrl: jest.Mock };
 
   beforeEach(async () => {
-    unsubscribeTokenService = {
-      buildUnsubscribeUrl: jest.fn().mockReturnValue(VALID_URL),
-    };
-
     const module: TestingModule = await Test.createTestingModule({
-      providers: [
-        EmailRendererService,
-        { provide: UnsubscribeTokenService, useValue: unsubscribeTokenService },
-      ],
+      providers: [EmailRendererService],
     }).compile();
 
     renderer = module.get<EmailRendererService>(EmailRendererService);
@@ -151,38 +145,40 @@ describe('EmailRendererService', () => {
     });
   });
 
-  // ── Case 2: Footer in html and text ─────────────────────────────────────
+  // ── Case 2: Footer behaviour — appended only on legacy (non-compiled) path ─
 
   describe('unsubscribe footer', () => {
-    it('appends unsubscribe footer to both html and text bodies containing the URL', () => {
+    it('appends a fallback footer when no compiled body is provided (legacy path)', () => {
       const result = renderer.render(makeInput());
-
       expect(result.message.html).toContain(VALID_URL);
       expect(result.message.html).toContain('Unsubscribe');
       expect(result.message.text).toContain(VALID_URL);
       expect(result.message.text).toContain('Unsubscribe:');
     });
-  });
 
-  // ── Case 3a: URL builder returns empty string → EmailRendererError ────────
-
-  describe('FAIL-CLOSED: empty URL', () => {
-    it('throws EmailRendererError when buildUnsubscribeUrl returns an empty string', () => {
-      unsubscribeTokenService.buildUnsubscribeUrl.mockReturnValue('');
-
-      expect(() => renderer.render(makeInput())).toThrow(EmailRendererError);
+    it('does NOT append a footer when compiledHtml is provided (composer Footer owns it)', () => {
+      const compiledBody =
+        '<table><tr><td class="role-footer">Brand · <a href="x">Unsubscribe</a></td></tr></table>';
+      const result = renderer.render(
+        makeInput({
+          compiledHtml: compiledBody,
+          compiledText: 'Brand · Unsubscribe: x',
+        }),
+      );
+      // The compiled body comes through verbatim; renderer has not stapled
+      // its own legacy footer onto the end.
+      expect(result.message.html).toBe(compiledBody);
+      expect(result.message.text).toBe('Brand · Unsubscribe: x');
+      // The List-Unsubscribe header still uses the supplied URL.
+      expect(result.message.headers['List-Unsubscribe']).toBe(`<${VALID_URL}>`);
     });
   });
 
-  // ── Case 3b: URL builder throws → EmailRendererError ─────────────────────
+  // ── Case 3: empty URL → EmailRendererError (FAIL-CLOSED) ─────────────────
 
-  describe('FAIL-CLOSED: URL builder throws', () => {
-    it('throws EmailRendererError when buildUnsubscribeUrl throws', () => {
-      unsubscribeTokenService.buildUnsubscribeUrl.mockImplementation(() => {
-        throw new Error('HMAC secret not configured');
-      });
-
-      expect(() => renderer.render(makeInput())).toThrow(EmailRendererError);
+  describe('FAIL-CLOSED: empty unsubscribeUrl', () => {
+    it('throws EmailRendererError when unsubscribeUrl is empty', () => {
+      expect(() => renderer.render(makeInput({ unsubscribeUrl: '' }))).toThrow(EmailRendererError);
     });
   });
 

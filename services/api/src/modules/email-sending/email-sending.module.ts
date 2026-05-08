@@ -31,6 +31,7 @@ import { EmailRendererService } from './email-renderer.service.js';
 import { EmailSendLogRepository } from './hallucination-log/email-send-log.repository.js';
 import { SendOrchestrator } from './send-orchestrator.service.js';
 import { TestEmailController } from './test-email.controller.js';
+import { TestEmailService } from './test-email.service.js';
 
 @Module({
   imports: [SuppressionModule, UnsubscribeModule, EmailDomainsModule, TemplatesModule],
@@ -44,8 +45,9 @@ import { TestEmailController } from './test-email.controller.js';
     EmailRendererService,
     EmailSendLogRepository,
     SendOrchestrator,
+    TestEmailService,
   ],
   controllers: [TestEmailController],
-  exports: [SendOrchestrator, SuppressionModule, UnsubscribeModule],
+  exports: [SendOrchestrator, TestEmailService, SuppressionModule, UnsubscribeModule],
 })
 export class EmailSendingModule {}

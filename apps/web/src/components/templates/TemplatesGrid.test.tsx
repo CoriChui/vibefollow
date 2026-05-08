@@ -158,9 +158,11 @@ describe('TemplatesGrid', () => {
 
     await waitFor(() => {
       expect(
-        screen.getByText(/No templates yet — they appear after your brand profile is captured/i),
+        screen.getByText(
+          /No templates yet — they appear automatically once your brand profile is captured/i,
+        ),
       ).toBeInTheDocument();
-      expect(screen.getByRole('link', { name: /Capture brand now/i })).toBeInTheDocument();
+      expect(screen.getByRole('button', { name: /Capture brand now/i })).toBeInTheDocument();
     });
   });
 

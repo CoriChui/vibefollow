@@ -27,6 +27,47 @@ const config: Config = {
         rust: '#B14F2B',
         line: 'rgb(31 26 20 / 0.14)',
         'line-strong': 'rgb(31 26 20 / 0.32)',
+        // ── shadcn semantic tokens ──────────────────────────────────────
+        // The shadcn primitives (Dialog, DropdownMenu, Popover, Tooltip,
+        // Command, etc.) reference these by name (e.g. `bg-popover`,
+        // `focus:bg-accent`, `text-destructive`). Without these mappings
+        // every shadcn class produces no CSS rule, so popovers render
+        // transparent and focus states are invisible. CSS variables are
+        // already wired up in `src/styles/globals.css`; this section makes
+        // them addressable as Tailwind utilities.
+        background: 'hsl(var(--background))',
+        foreground: 'hsl(var(--foreground))',
+        border: 'hsl(var(--border))',
+        input: 'hsl(var(--input))',
+        ring: 'hsl(var(--ring))',
+        primary: {
+          DEFAULT: 'hsl(var(--primary))',
+          foreground: 'hsl(var(--primary-foreground))',
+        },
+        secondary: {
+          DEFAULT: 'hsl(var(--secondary))',
+          foreground: 'hsl(var(--secondary-foreground))',
+        },
+        destructive: {
+          DEFAULT: 'hsl(var(--destructive))',
+          foreground: 'hsl(var(--destructive-foreground))',
+        },
+        muted: {
+          DEFAULT: 'hsl(var(--muted))',
+          foreground: 'hsl(var(--muted-foreground))',
+        },
+        accent: {
+          DEFAULT: 'hsl(var(--accent))',
+          foreground: 'hsl(var(--accent-foreground))',
+        },
+        popover: {
+          DEFAULT: 'hsl(var(--popover))',
+          foreground: 'hsl(var(--popover-foreground))',
+        },
+        card: {
+          DEFAULT: 'hsl(var(--card))',
+          foreground: 'hsl(var(--card-foreground))',
+        },
       },
       fontFamily: {
         serif: ['Fraunces', 'Georgia', 'serif'],

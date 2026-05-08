@@ -15,9 +15,14 @@ import {
 } from '../../ai-engine/trigger-engine/rules/index.js';
 import { TriggerRuleKind } from '@ai-revenue-manager/shared';
 
-/** In-memory store simulating TriggerRuleConfig rows. */
+/**
+ * In-memory store simulating TriggerRuleConfig + Sequence rows. The seed
+ * function now also creates a default Sequence per rule (auto-attached
+ * via triggerRuleConfigId), so the mock has to model both tables.
+ */
 function makeMemoryPrisma(initialRows: Array<Record<string, unknown>> = []) {
   const rows = [...initialRows];
+  const sequenceRows: Array<Record<string, unknown>> = [];
 
   return {
     triggerRuleConfig: {
@@ -27,13 +32,39 @@ function makeMemoryPrisma(initialRows: Array<Record<string, unknown>> = []) {
           const found = rows.find((r) => r.projectId === where.projectId && r.kind === where.kind);
           return Promise.resolve(found ? { id: found.id } : null);
         }),
+      create: jest
+        .fn()
+        .mockImplementation(
+          ({ data, select }: { data: Record<string, unknown>; select?: { id: boolean } }) => {
+            const row = { id: `row-${rows.length}`, ...data };
+            rows.push(row);
+            // The seed function now uses `select: { id: true }` on the create —
+            // mirror that selection.
+            return Promise.resolve(select?.id ? { id: row.id } : row);
+          },
+        ),
+    },
+    sequence: {
+      findFirst: jest
+        .fn()
+        .mockImplementation(
+          ({ where }: { where: { projectId: string; triggerRuleConfigId: string } }) => {
+            const found = sequenceRows.find(
+              (s) =>
+                s.projectId === where.projectId &&
+                s.triggerRuleConfigId === where.triggerRuleConfigId,
+            );
+            return Promise.resolve(found ? { id: found.id } : null);
+          },
+        ),
       create: jest.fn().mockImplementation(({ data }: { data: Record<string, unknown> }) => {
-        const row = { id: `row-${rows.length}`, ...data };
-        rows.push(row);
+        const row = { id: `seq-${sequenceRows.length}`, ...data };
+        sequenceRows.push(row);
         return Promise.resolve(row);
       }),
     },
     _rows: rows,
+    _sequenceRows: sequenceRows,
   };
 }
 
@@ -47,17 +78,26 @@ describe('seedDefaultRuleConfigsForProject', () => {
 
     expect(results).toHaveLength(STANDARD_RULE_PRIORITY_ORDER.length);
     expect(results.every((r) => r.action === 'created')).toBe(true);
+    expect(results.every((r) => r.sequenceAction === 'created')).toBe(true);
     expect(prisma._rows).toHaveLength(STANDARD_RULE_PRIORITY_ORDER.length);
+    // One default sequence per rule kind, attached via triggerRuleConfigId.
+    expect(prisma._sequenceRows).toHaveLength(STANDARD_RULE_PRIORITY_ORDER.length);
+    for (const seq of prisma._sequenceRows) {
+      expect(seq.status).toBe('active');
+      expect(seq.triggerRuleConfigId).toBeTruthy();
+    }
   });
 
-  it('is idempotent — second run yields 0 new rows', async () => {
+  it('is idempotent — second run yields 0 new rows or sequences', async () => {
     const prisma = makeMemoryPrisma();
 
     await seedDefaultRuleConfigsForProject(PROJECT_ID, prisma as never);
     const secondResults = await seedDefaultRuleConfigsForProject(PROJECT_ID, prisma as never);
 
     expect(secondResults.every((r) => r.action === 'skipped')).toBe(true);
+    expect(secondResults.every((r) => r.sequenceAction === 'skipped')).toBe(true);
     expect(prisma._rows).toHaveLength(STANDARD_RULE_PRIORITY_ORDER.length);
+    expect(prisma._sequenceRows).toHaveLength(STANDARD_RULE_PRIORITY_ORDER.length);
   });
 
   it('seeds in STANDARD_RULE_PRIORITY_ORDER order with sequential priorities', async () => {

@@ -107,11 +107,15 @@ flowchart LR
     PD -->|subscription_changed > payment_failed| CN
     AC -->|subscription_cancelled| CL[cancelled]
     CN -->|subscription_cancelled| CL
-    CL -.no automatic edge.-> CH[churned]
-    AC -.terminal but no writer.-> US[unsubscribed]
+    CL -->|sweeper, 30d after subscription_cancelled| CH[churned]
+    AC -->|suppression: unsubscribe / complaint| US[unsubscribed]
+    CN -->|suppression: unsubscribe / complaint| US
 ```
 
-Two transitions in the schema (dashed) have **no code path** today: `cancelled → churned` and `* → unsubscribed`. Consequence: the `churned_reactivation` trigger rule is structurally unreachable, and the `unsubscribed` stage is decorative. Both are on the next-sprint backlog.
+All transitions on the diagram now have writers:
+
+- `cancelled → churned` is driven by the lifecycle sweeper (cron `0 3 * * *`) — a user at `cancelled` is promoted to `churned` once their most recent `subscription_cancelled` event is older than `CHURN_AFTER_CANCEL_DAYS` (default 30). This is what makes the `churned_reactivation` trigger rule reachable.
+- `* → unsubscribed` is driven by `SuppressionService.suppress` — when a Suppression is created with status `unsubscribe` (RFC 8058 one-click) or `complaint` (Postmark spam-complaint webhook), the matching TrackedUser's `lifecycle_stage` is flipped to `unsubscribed`. Hard bounces deliberately don't promote (an unreachable mailbox is not an opt-out).
 
 ### 2.4 KeyActions: the activation contract
 
@@ -304,23 +308,32 @@ The product name promises *expansion*, not just retention. The expansion-axis ga
 | Renewal reminder (30/7/1 day cadence) | Encharge ships 14 templates; quasi-mandatory under FTC + California auto-renewal laws | **Shipped (single window)** — `renewal_reminder` rule with configurable `daysBefore`; multi-window cadence (30 d / 7 d / 1 d as separate triggers) is a future cloning exercise |
 | Seat-invite / team-expansion | Pocus playbook category; drives 25-40% of ARR for per-seat SaaS | P2 |
 | New-feature announcement | Encharge ships 13 templates; founder expectation | P2 |
-| Multi-touch sequences as a rule-level default | Industry: trial sequences add 20-30% conversion | **Shipped (auto-enrol path)** — when a `TriggerRuleConfig` has an attached `Sequence` (`Sequence.triggerRuleConfigId`), survivors of that rule are enrolled into the sequence (idempotent on the one-active-per-user constraint) instead of single-shot draft generation. Rules without an attached sequence keep the legacy single-shot path. Founders compose sequences via the existing CRUD; no new authoring surface in this sprint. |
+| Multi-touch sequences as a rule-level default | Industry: trial sequences add 20-30% conversion | **Shipped end-to-end.** Runtime: `TriggerRuleConfig.triggerRuleConfigId` on a `Sequence` enrols survivors instead of single-shot draft generation; idempotent on the one-active-per-user constraint. Authoring: Settings → Targeting now has a per-rule "+ sequence" / "↪ sequence" affordance that creates or removes the attachment, plus pause/resume + per-step enrolment counts. Prompt: every step receives `## Sequence position` (step N of M, previous subject, hours-since) so consecutive emails differ in opener / framing / CTA. Manual e2e verified Step 1 vs Step 2 subjects vary genuinely (e.g. "How's your first week going, Yui?" → "Quick question about your workspace"). |
 | Weekly / monthly value digest | Userlist: "single most underrated retention email" | P3 |
 | NPS / CSAT trigger with detractor routing | Gainsight: 1 h follow-up recovers 58% of detractors vs 14% at 48 h | P3 |
 
 ### 6.3 Known structural issues
 
-- ~~**`do-not-send` gate blocks all `converted` users from every rule.**~~ Resolved: the global converted-block has been removed; per-rule stage filters now decide who qualifies. The two new expansion rules above explicitly include `activated ∪ converted`.
-- **`cancelled → churned` transition has no writer.** The `churned_reactivation` rule is structurally unreachable.
-- **`* → unsubscribed` transition has no writer.** The stage exists but never gets set.
-- **Bounce / spam doesn't auto-pause a project.** The `paused_bounce` and `paused_spam` enum values exist but no code writes them. Reputation risk.
-- **No idempotency key on Postmark sends.** Network timeouts can produce duplicate emails.
-- **Event ingest dedupe is 5-minute Redis TTL only.** No DB-level unique constraint on `events`.
-- **No REST kill switch was on `projects` until last sprint** — pause / resume now available at `PATCH /api/projects/:id`.
+The synthesis from earlier in this branch identified seven structural issues. All seven are now resolved (kept here for the audit trail):
+
+- ~~**`do-not-send` gate blocks all `converted` users from every rule.**~~ Resolved: global converted-block removed; per-rule stage filters now decide who qualifies. The two new expansion rules explicitly include `activated ∪ converted`.
+- ~~**`cancelled → churned` transition has no writer.**~~ Resolved: lifecycle sweeper now also promotes `cancelled` users to `churned` after `CHURN_AFTER_CANCEL_DAYS` (default 30) past their last `subscription_cancelled` event. The `churned_reactivation` rule is reachable.
+- ~~**`* → unsubscribed` transition has no writer.**~~ Resolved: `SuppressionService.suppress` now flips `lifecycle_stage` to `unsubscribed` for `unsubscribe`/`complaint` sources. Hard bounces deliberately don't (unreachable ≠ opt-out).
+- ~~**Bounce / spam doesn't auto-pause a project.**~~ Resolved: `DeliverabilityThresholdService` runs after every Postmark webhook and flips `project.status` to `paused_bounce`/`paused_spam` past the configured rolling-24h threshold + min-volume floor.
+- ~~**No idempotency key on Postmark sends.**~~ Resolved: every rendered message carries `metadata.idempotencyKey = draft-${id}`; the send-orchestrator now distinguishes definite-reject errors (compensate) from ambiguous failures (keep the EmailSendLog so the deadline scheduler does not retry-and-duplicate).
+- ~~**Event ingest dedupe is 5-minute Redis TTL only.**~~ Resolved: Postgres unique index `events_dedupe_unique` on `(project_id, tracked_user_id, name, occurred_at)` is now the dedupe authority; Redis stays as the fast pre-filter. Ingest processor catches Prisma P2002 and skips downstream side effects.
+- ~~**No REST kill switch on `projects`.**~~ Resolved: `PATCH /api/projects/:id` accepts `{status: 'active' | 'paused_manual'}` (other statuses reserved for webhook handlers).
+
+One latent bug uncovered during manual e2e testing of the rule-attached sequences flow:
+
+- ~~**`SequenceTickProcessor` was silently using `NoOpDraftOrchestrator`.**~~ Resolved (commit `4cc9b34`): `AI_ENGINE_DRAFT_ORCHESTRATOR` injection token wasn't exported from `AiEngineModule`, so the optional inject in the sequence-tick processor resolved to `undefined` and fell back to the no-op default — silently. Bug had been latent since sequences first shipped because nobody had attached one to an active rule end-to-end before. Fix: add the token to the module's `exports`.
 
 ### 6.4 Recently shipped
 
 Most recent:
+- **Manual end-to-end verification of the rule-attached sequence path.** 3 enrolments → 3 step-1 drafts (with `sequence_step_id` populated) → backdated `next_send_at` → 3 step-2 drafts. Step 1 vs step 2 subjects + bodies are genuinely varied — Claude obeys the "do NOT repeat the previous opener / framing / CTA" instruction. Surfaced and fixed one latent DI bug in the process (`SequenceTickProcessor` falling back to `NoOpDraftOrchestrator` because the token wasn't exported from `AiEngineModule`).
+- **Founder-facing convert-rule-to-sequence panel.** Settings → Targeting now has a per-rule "+ sequence" / "↪ sequence" affordance. Clicking expands a panel with a step-count + delay-between-steps form (no sequence) or a status pill + step list + Pause/Resume + Revert + per-step enrolment counts (sequence attached). Previously only reachable via the REST API.
+- **Tabbed Settings page.** Four tabs along the natural axes — Sending / Targeting / Content / Integrations — replace the single 13-section scroll. Tab state syncs to `window.location.hash`; legacy in-app deep links (e.g. `#trigger-rules`, `#mcp-keys`) still resolve to the right tab.
 - Multi-touch sequences are now the rule-level path: any `TriggerRuleConfig` with an attached `Sequence` enrols survivors instead of firing a single draft. Rules without a sequence keep the original single-shot behaviour. The trigger-rules tick log now reports `sequenceEnrolments` alongside `draftsEmitted/Skipped/Rejected`.
 - Postmark sends now distinguish definite rejection (4xx, auth, inactive recipient) from ambiguous failure (5xx, network timeout). Definite rejections compensate; ambiguous failures keep the EmailSendLog in place so the deadline scheduler does not re-send and risk a duplicate. Each rendered message carries a stable `metadata.idempotencyKey = draft-${id}` for future Postmark-side reconciliation.
 - `cancelled → churned` and `* → unsubscribed` lifecycle promotions now have writers (sweeper + suppression service respectively).
@@ -345,27 +358,24 @@ End-state of the verification run after these fixes: **21 candidates → 21 draf
 
 ---
 
-## 7. Suggested next sprint scope
+## 7. What's next
 
-Pick one of the following thrusts depending on what the PM wants to tell customers:
+The original three sprint thrusts (expansion axis · operational lockdown · multi-touch) all landed during this branch — see §6.3 for the resolved-issues audit and §6.4 for the shipped-feature trail. What remains is more product-shaped than infra-shaped:
 
-**Option A — Close the expansion-axis gaps** (matches the Revenue Manager naming)
-- Plan-limit upsell rule
-- Renewal reminder rule
-- Post-conversion gate redesign (let `converted` users receive expansion rules)
+**Founder authoring depth (deliberately deferred).** Per-step template picker, custom delay per step, drag-to-reorder, A/B variants. The autopilot framing makes these hard to add without drift toward Customer.io-style author-everything ergonomics. The right time to add any of them is when a real founder asks; until then, the sequence editor stays minimal (step count + interval + pause/resume/revert) and Claude does the per-step content variation via the prompt block.
 
-**Option B — Lock down the operational gaps** (matches a "production-ready" pitch)
-- Bounce / spam auto-pause writer
-- Postmark idempotency key
-- DB-level unique constraint on `events`
-- `cancelled → churned` and `* → unsubscribed` writers
+**Remaining industry-baseline rules** (P2 / P3 from §6.2):
+- Seat-invite / team-expansion (per-seat SaaS expansion play; needs an event signal from clients that seats are being added).
+- New-feature announcement (broadcast-style, not predicate-based; would slot in as a custom_segment + sequence pair once Stage B custom_segment authoring ships).
+- Weekly / monthly value digest (retention-anchor email; needs a digest-content service to summarise the user's last N events).
+- NPS / CSAT trigger with detractor routing (depends on an inbound NPS signal — out of scope until a survey integration lands).
 
-**Option C — Lift the multi-touch story** (matches a "we don't just send one email" pitch)
-- Promote `sequences` from a parallel module to a rule-level default
-- Make every standard rule sequence-capable
+**Stage B for `custom_segment`** — the schema reserves it but the DSL compiler + chat tools (`af_compose_trigger_rule`, `af_toggle_trigger_rule`, `af_delete_trigger_rule`, `af_clone_trigger_rule`) are still pending. Once they ship, founders can author bespoke predicates without touching code, which unlocks the four rules above as authoring exercises rather than engineering work.
 
-A and B are roughly equal in effort (1 sprint each). C is bigger (2 sprints) but is the highest-leverage move competitively.
+**Reconciliation worker for ambiguous Postmark sends.** The send-orchestrator now keeps the `EmailSendLog` in place on a network-timeout / 5xx instead of compensating, so the deadline scheduler doesn't re-send. A reconciliation job that queries Postmark by `metadata.idempotencyKey` to confirm-or-resend was scoped out of this branch — without it, ambiguous failures default to "treat as sent" (a missed retry rather than a duplicate, which is the safer default).
+
+**Renewal-reminder cadence** — `renewal_reminder` ships with a single configurable `daysBefore` window. Industry norm is 30 / 7 / 1 day. Stage B's `af_clone_trigger_rule` makes the multi-window setup an authoring exercise; until then, founders can hit the REST API to clone the rule with different `daysBefore` values per copy.
 
 ---
 
-*Last updated: 2026-05-05. Source code references throughout this document point at the state after commit `d081fba`.*
+*Last updated: 2026-05-05. Source code references throughout this document point at the state after commit `4cc9b34`.*

@@ -90,6 +90,42 @@ export class EmailSendLogRepository {
   }
 
   /**
+   * Advances the lifecycle status of a send log identified by its provider
+   * message id. Called from the deliverability webhook when Postmark fires
+   * Delivery / Open / Click / Bounce / Complaint events.
+   *
+   * Engagement states (sent → delivered → opened → clicked) are FORWARD-ONLY
+   * — a duplicate Open after a Click is a no-op so we don't regress an
+   * already-clicked email. Terminal failures (bounced, complained) are
+   * recorded unconditionally because they're operationally important, even
+   * though Postmark's lifecycle should never deliver them after engagement
+   * (you can't bounce an email that was already opened).
+   *
+   * Returns the row that was actually updated (or null if none matched).
+   * Caller logs the no-match case — usually means the webhook payload's
+   * MessageID corresponds to mail sent by a different system on the same
+   * Postmark server (e.g. transactional verification mail).
+   */
+  async advanceStatusByProviderMessageId(
+    providerMessageId: string,
+    next: EmailSendLogStatus,
+  ): Promise<EmailSendLog | null> {
+    // providerMessageId is NOT a unique column in the schema (legacy/null
+    // tolerance); use findFirst to mirror the existing lookup pattern.
+    const existing = await this.prisma.emailSendLog.findFirst({
+      where: { providerMessageId },
+    });
+    if (!existing) return null;
+
+    if (!shouldAdvance(existing.status, next)) return existing;
+
+    return this.prisma.emailSendLog.update({
+      where: { id: existing.id },
+      data: { status: next },
+    });
+  }
+
+  /**
    * Finds an existing EmailSendLog for a given replyDraftId (used for idempotency check).
    */
   async findByReplyDraftId(replyDraftId: string): Promise<EmailSendLog | null> {
@@ -104,4 +140,23 @@ export class EmailSendLogRepository {
   async findByProviderMessageId(providerMessageId: string): Promise<EmailSendLog | null> {
     return this.prisma.emailSendLog.findFirst({ where: { providerMessageId } });
   }
+}
+
+// Lifecycle-stage ordering for the engagement chain. Bounces / complaints
+// are terminal and don't participate in this ordering — they overwrite
+// unconditionally (see `advanceStatusByProviderMessageId`).
+const ENGAGEMENT_RANK: Partial<Record<EmailSendLogStatus, number>> = {
+  sent: 0,
+  delivered: 1,
+  opened: 2,
+  clicked: 3,
+};
+
+function shouldAdvance(current: EmailSendLogStatus, next: EmailSendLogStatus): boolean {
+  // Terminal failures: always record. They're rare and operationally critical.
+  if (next === 'bounced' || next === 'complained') return true;
+  const c = ENGAGEMENT_RANK[current];
+  const n = ENGAGEMENT_RANK[next];
+  if (c === undefined || n === undefined) return false;
+  return n > c;
 }

@@ -20,6 +20,7 @@ import {
 import { CurrentFounder } from '../auth/decorators/current-founder.decorator.js';
 import { FounderWithoutPassword } from '../auth/strategies/jwt.strategy.js';
 import { ProjectsService } from '../projects/projects.service.js';
+import { PrismaService } from '../../database/prisma.service.js';
 import { BrandProfileService } from './brand-profile.service.js';
 import { RecaptureDto } from './dto/recapture.dto.js';
 import { BrandProfileUpdateDto } from './dto/brand-profile.dto.js';
@@ -29,6 +30,7 @@ export class BrandProfileController {
   constructor(
     private readonly brandProfileService: BrandProfileService,
     private readonly projectsService: ProjectsService,
+    private readonly prisma: PrismaService,
   ) {}
 
   /**
@@ -48,15 +50,35 @@ export class BrandProfileController {
     // Ownership check — throws 404 for foreign projects
     await this.projectsService.getOwned(founder.id, projectId);
 
-    // If no URL in body, require caller to provide one (no landingUrl on Project model yet)
-    const url = dto.url;
+    // Resolve URL from request body, falling back to the most recent
+    // captured (non-manual_edit) brand-profile URL. The frontend's "Re-scan"
+    // button doesn't ask the founder for a URL because we already crawled
+    // one during onboarding — and `active.capturedFromUrl` is `'manual_edit'`
+    // whenever the founder edited the profile by hand, so passing it as `url`
+    // would 400 the request.
+    let url = dto.url;
+    if (!url) {
+      const recentlyCaptured = await this.prisma.brandProfile.findFirst({
+        where: {
+          projectId,
+          capturedFromUrl: { not: 'manual_edit' },
+          NOT: { capturedFromUrl: null },
+        },
+        orderBy: { capturedVersion: 'desc' },
+        select: { capturedFromUrl: true },
+      });
+      if (recentlyCaptured?.capturedFromUrl) {
+        url = recentlyCaptured.capturedFromUrl;
+      }
+    }
     if (!url) {
       throw new BadRequestException({
         errors: [
           {
             code: 'url_required',
             message:
-              'No URL provided. Pass url in the request body or set a landing URL on the project.',
+              'No URL provided and no prior auto-captured brand profile to fall back to. ' +
+              'Pass url in the request body.',
           },
         ],
       });

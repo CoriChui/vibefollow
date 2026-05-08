@@ -39,12 +39,13 @@ import { DraftActionsService } from '../drafts/drafts.service.js';
 import { SettingsService } from '../settings/settings.service.js';
 import { ApiKeyService } from '../api-keys/api-key.service.js';
 import { ProjectsService } from '../projects/projects.service.js';
-import { TemplatePatchService } from '../templates/template-patch.service.js';
+import { ComponentPatchService } from '../templates/components/component-patch.service.js';
 import { DryRunCountService } from '../trigger-rules/dry-run-count.service.js';
 import { ReplyDraftService } from '../reply-handling/reply-draft.service.js';
 import { AudiencesService } from '../audiences/audiences.service.js';
 import { SequencesService } from '../sequences/sequences.service.js';
 import { SequenceEnrollmentService } from '../sequences/sequence-enrollment.service.js';
+import { TestEmailService } from '../email-sending/test-email.service.js';
 import { AgentActionWriter } from './agent-action-writer.service.js';
 import { ChatSessionService } from './chat.session.service.js';
 import { ChatToolRegistry } from './chat.tool-registry.js';
@@ -87,14 +88,96 @@ export class ChatOrchestrator {
     private readonly settings: SettingsService,
     private readonly apiKeys: ApiKeyService,
     private readonly projects: ProjectsService,
-    private readonly templatePatch: TemplatePatchService,
+    private readonly componentPatch: ComponentPatchService,
     private readonly dryRunCount: DryRunCountService,
     private readonly agentActionWriter: AgentActionWriter,
     private readonly replyDraftService: ReplyDraftService,
     private readonly audiencesService: AudiencesService,
     private readonly sequencesService: SequencesService,
     private readonly sequenceEnrollmentService: SequenceEnrollmentService,
+    private readonly testEmailService: TestEmailService,
   ) {}
+
+  /**
+   * Consume a pre-bound confirmation token and execute the linked tool
+   * directly — bypassing the chat agent loop entirely. Used by the
+   * "confirm + apply" UI button surfaced alongside `af_propose_template_patch`
+   * previews so the founder doesn't need to rely on the agent interpreting
+   * a natural-language "yes" as a tool intent.
+   *
+   * Validates the session belongs to the founder, then consumes the token
+   * (single-use, HMAC-signed). Tool execution uses the token itself as
+   * the idempotency key so a double-click can't apply twice.
+   *
+   * Throws HttpException with `invalid_token` when the token has already
+   * been consumed, has expired, or doesn't belong to the founder.
+   */
+  async executeConfirmedAction(opts: {
+    sessionId: string;
+    founderId: string;
+    token: string;
+  }): Promise<{ ok: true; toolName: string; result: unknown }> {
+    const { sessionId, founderId, token } = opts;
+
+    // Step 1: validate session ownership.
+    const session = await this.prisma.chatSession.findFirst({
+      where: { id: sessionId, founderId },
+      select: { id: true, projectId: true },
+    });
+    if (!session || !session.projectId) {
+      throw new Error('session_not_found');
+    }
+
+    // Step 2: consume the token. Returns null if already-consumed,
+    // expired, or signature-invalid. The token's payload contains the
+    // tool name + the args needed to invoke it.
+    const pendingAction = await this.confirmationStore.consume(token);
+    if (!pendingAction) {
+      throw new Error('invalid_token');
+    }
+
+    // Step 3: cross-check that the consumed token belongs to this
+    // founder + project pair. Defence-in-depth against token leakage.
+    if (pendingAction.founderId !== founderId || pendingAction.projectId !== session.projectId) {
+      throw new Error('invalid_token');
+    }
+
+    // Step 4: build the same toolServices container the agent uses
+    // mid-loop, then dispatch.
+    const toolServices: ChatToolServices = {
+      trackedUsers: this.trackedUsers,
+      rag: this.rag,
+      embedding: this.embedding,
+      prisma: this.prisma,
+      drafts: this.drafts,
+      settings: this.settings,
+      apiKeys: this.apiKeys,
+      projects: this.projects,
+      componentPatch: this.componentPatch,
+      dryRunCount: this.dryRunCount,
+      agentActionWriter: this.agentActionWriter,
+      replyDraftService: this.replyDraftService,
+      audiencesService: this.audiencesService,
+      sequencesService: this.sequencesService,
+      sequenceEnrollmentService: this.sequenceEnrollmentService,
+      testEmailService: this.testEmailService,
+      confirmationStore: this.confirmationStore,
+    };
+
+    const result = await this.toolRegistry.execute<unknown>(
+      pendingAction.toolName,
+      pendingAction.args,
+      {
+        projectId: pendingAction.projectId,
+        founderId: pendingAction.founderId,
+        executorKind: 'in-process',
+        services: toolServices,
+        idempotencyKey: token,
+      },
+    );
+
+    return { ok: true, toolName: pendingAction.toolName, result };
+  }
 
   async run(input: ChatOrchestratorInput): Promise<ChatOrchestratorResult> {
     const { sessionId, projectId, founderId, userMessage, pageContext, emitEvent } = input;
@@ -156,13 +239,15 @@ export class ChatOrchestrator {
       settings: this.settings,
       apiKeys: this.apiKeys,
       projects: this.projects,
-      templatePatch: this.templatePatch,
+      componentPatch: this.componentPatch,
       dryRunCount: this.dryRunCount,
       agentActionWriter: this.agentActionWriter,
       replyDraftService: this.replyDraftService,
       audiencesService: this.audiencesService,
       sequencesService: this.sequencesService,
       sequenceEnrollmentService: this.sequenceEnrollmentService,
+      testEmailService: this.testEmailService,
+      confirmationStore: this.confirmationStore,
     };
 
     let hops = 0;
@@ -188,15 +273,59 @@ export class ChatOrchestrator {
       }
       currentModel = resolution.model;
 
+      // Streaming: subscribe to the message-stream events so we can emit
+      // `text_delta` and `tool_use_input_delta` to the SSE consumer in real
+      // time. Without streaming the entire assistant turn arrives only at
+      // the end of the round-trip, which makes long generations feel hung.
+      //
+      // We still call `finalMessage()` after the stream completes so the
+      // rest of the hop loop (tool dispatch, follow-up prompts) keeps
+      // working with the same fully-assembled `Anthropic.Message` shape it
+      // had when this code used `messages.create()`.
       let response: Anthropic.Message;
       try {
-        response = await client.messages.create({
+        const stream = client.messages.stream({
           model: currentModel,
           max_tokens: MAX_TOKENS,
           system,
           tools: ANTHROPIC_TOOL_PARAMS as Anthropic.Messages.Tool[],
           messages: allMessages,
         });
+
+        // Track which active content block is a tool_use so the
+        // input_json_delta events know which toolUseId to attribute.
+        const toolUseIdByIndex = new Map<number, string>();
+
+        // The Anthropic SDK exposes the underlying stream events via
+        // async iteration. We forward the relevant ones to the SSE
+        // emitter without buffering — `finalMessage()` below assembles
+        // the canonical message regardless.
+        for await (const event of stream) {
+          if (!emitEvent) continue;
+          if (event.type === 'content_block_start') {
+            const block = event.content_block;
+            if (block.type === 'tool_use') {
+              toolUseIdByIndex.set(event.index, block.id);
+              emitEvent({ type: 'tool_use_start', toolUseId: block.id, name: block.name });
+            }
+          } else if (event.type === 'content_block_delta') {
+            const delta = event.delta;
+            if (delta.type === 'text_delta') {
+              emitEvent({ type: 'text_delta', delta: delta.text });
+            } else if (delta.type === 'input_json_delta') {
+              const toolUseId = toolUseIdByIndex.get(event.index);
+              if (toolUseId) {
+                emitEvent({
+                  type: 'tool_use_input_delta',
+                  toolUseId,
+                  delta: delta.partial_json,
+                });
+              }
+            }
+          }
+        }
+
+        response = await stream.finalMessage();
       } catch (err) {
         this.logger.error({ error: String(err) }, 'Anthropic API call failed in chat orchestrator');
         throw err;
@@ -234,6 +363,11 @@ export class ChatOrchestrator {
           const toolArgs = block.input as Record<string, unknown>;
           const toolUseId = block.id;
 
+          // tool_use_start + tool_use_input_delta are already emitted
+          // upstream during the message stream (content_block_start +
+          // input_json_delta). The tool loop only needs to surface the
+          // execution lifecycle (executing + result).
+
           // Look up the tool definition to check confirmationRequired
           const toolDef = TOOL_DEFINITIONS.find((t) => t.name === toolName);
 
@@ -266,6 +400,10 @@ export class ChatOrchestrator {
                 let toolResult: unknown;
                 let isError = false;
 
+                if (emitEvent) {
+                  emitEvent({ type: 'tool_use_executing', toolUseId });
+                }
+
                 try {
                   toolResult = await this.toolRegistry.execute(toolName, originalArgs, {
                     projectId,
@@ -281,6 +419,17 @@ export class ChatOrchestrator {
                   );
                   toolResult = { error: String(err) };
                   isError = true;
+                }
+
+                if (emitEvent) {
+                  emitEvent({
+                    type: 'tool_use_result',
+                    toolUseId,
+                    toolName,
+                    result: toolResult,
+                    ok: !isError,
+                    error: isError ? stringifyToolError(toolResult) : undefined,
+                  });
                 }
 
                 toolResultBlocks.push({
@@ -329,6 +478,10 @@ export class ChatOrchestrator {
             let toolResult: unknown;
             let isError = false;
 
+            if (emitEvent) {
+              emitEvent({ type: 'tool_use_executing', toolUseId });
+            }
+
             try {
               toolResult = await this.toolRegistry.execute(toolName, toolArgs, {
                 projectId,
@@ -340,6 +493,17 @@ export class ChatOrchestrator {
               this.logger.warn({ tool: toolName, error: String(err) }, 'Tool execution failed');
               toolResult = { error: String(err) };
               isError = true;
+            }
+
+            if (emitEvent) {
+              emitEvent({
+                type: 'tool_use_result',
+                toolUseId,
+                toolName,
+                result: toolResult,
+                ok: !isError,
+                error: isError ? stringifyToolError(toolResult) : undefined,
+              });
             }
 
             toolResultBlocks.push({
@@ -450,19 +614,67 @@ export class ChatOrchestrator {
   ): Anthropic.Messages.MessageParam[] {
     const result: Anthropic.Messages.MessageParam[] = [];
 
-    for (const msg of messages) {
+    for (let i = 0; i < messages.length; i++) {
+      const msg = messages[i];
       if (msg.role === 'user' || msg.role === 'assistant') {
+        // Defensive cleanup for legacy sessions persisted before tool_result
+        // wrapper turns were saved (a transient bug): strip any tool_use
+        // blocks from an assistant message whose immediately-following
+        // message is NOT a tool_result. Anthropic 400s with "tool_use ids
+        // were found without tool_result blocks immediately after" otherwise.
+        let content = msg.content;
+        if (msg.role === 'assistant' && Array.isArray(content)) {
+          const next = messages[i + 1];
+          const nextIsToolResult =
+            !!next &&
+            (next.role === 'tool_result' ||
+              (Array.isArray(next.content) &&
+                next.content.some((b) => (b as { type?: string }).type === 'tool_result')));
+          if (!nextIsToolResult) {
+            const cleaned = (content as Array<{ type?: string }>).filter(
+              (b) => b.type !== 'tool_use',
+            );
+            // Anthropic rejects empty content arrays — keep at least an
+            // empty text block so the assistant turn is still well-formed.
+            content = cleaned.length > 0 ? cleaned : [{ type: 'text', text: '' }];
+          }
+        }
         result.push({
           role: msg.role,
           content:
-            typeof msg.content === 'string'
-              ? msg.content
-              : (msg.content as Anthropic.Messages.ContentBlock[]),
+            typeof content === 'string' ? content : (content as Anthropic.Messages.ContentBlock[]),
+        });
+      } else if (msg.role === 'tool_result') {
+        // Anthropic API expects tool_result blocks wrapped in a `user` role
+        // message immediately after the assistant's tool_use. We persist
+        // these with DB role 'tool_result' to disambiguate from founder
+        // input on UI hydration; on rebuild for the LLM, they're replayed
+        // as user-role messages with their original content blocks intact.
+        result.push({
+          role: 'user',
+          content: msg.content as Anthropic.Messages.ToolResultBlockParam[],
         });
       }
-      // Skip tool_call, tool_result, system — these are handled separately
+      // Skip tool_call, system — handled separately
     }
 
     return result;
   }
+}
+
+// Stringify a tool's error payload for the SSE error frame. Tool results are
+// `unknown` from the registry; if there's a string `error` field, use it,
+// otherwise serialise to JSON. Avoids `String(object)` → '[object Object]'.
+function stringifyToolError(toolResult: unknown): string {
+  if (toolResult && typeof toolResult === 'object' && 'error' in toolResult) {
+    const err = (toolResult as { error?: unknown }).error;
+    if (typeof err === 'string') return err;
+    if (err === undefined) return '';
+    try {
+      return JSON.stringify(err);
+    } catch {
+      return '[unserialisable error]';
+    }
+  }
+  return '';
 }

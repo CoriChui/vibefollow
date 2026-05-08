@@ -8,6 +8,7 @@ import { Button } from '@/components/ui/button';
 import { SectionHead } from '@/components/ui/section-head';
 import { EmptyCard } from '@/components/ui/empty-card';
 import { AudienceChip } from '@/components/audience-chip';
+import { UserProfileDrawer } from '@/components/user-profile-drawer';
 import { listAudiences, type Audience } from '@/lib/api/audiences';
 
 const ACTIVE_PROJECT_KEY = 'arm.activeProjectId';
@@ -59,6 +60,8 @@ export function Users() {
   const [audiences, setAudiences] = useState<Audience[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
+  // Selected user id for the profile drawer; null = drawer closed.
+  const [selectedUserId, setSelectedUserId] = useState<string | null>(null);
   const [, setChatContext] = useChatContext();
 
   useEffect(() => {
@@ -261,8 +264,20 @@ export function Users() {
           {users.map((user, i) => (
             <div
               key={user.id}
+              role="button"
+              tabIndex={0}
+              aria-label={`Open profile for ${user.email ?? user.externalId}`}
+              onClick={() => setSelectedUserId(user.id)}
+              onKeyDown={(e) => {
+                if (e.key === 'Enter' || e.key === ' ') {
+                  e.preventDefault();
+                  setSelectedUserId(user.id);
+                }
+              }}
               className={[
-                'grid px-5 py-3.5 items-center hover:bg-cream transition-colors',
+                'grid px-5 py-3.5 items-center cursor-pointer hover:bg-cream',
+                'focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-orange',
+                'transition-colors',
                 i < users.length - 1 ? 'border-b-[1.5px] border-line' : '',
               ].join(' ')}
               style={{ gridTemplateColumns: '1fr 140px 130px 100px' }}
@@ -301,6 +316,17 @@ export function Users() {
         <p className="text-xs text-charcoal-soft text-center font-mono">
           Showing {Math.min(offset + users.length, total)} of {total} users
         </p>
+      )}
+
+      {projectId && (
+        <UserProfileDrawer
+          open={selectedUserId !== null}
+          onOpenChange={(o) => {
+            if (!o) setSelectedUserId(null);
+          }}
+          projectId={projectId}
+          trackedUserId={selectedUserId}
+        />
       )}
     </div>
   );

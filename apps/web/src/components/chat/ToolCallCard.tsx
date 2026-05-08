@@ -3,7 +3,23 @@ import type { ReactNode } from 'react';
 import { Link } from 'react-router';
 import { cn } from '@/lib/utils';
 import type { ToolCall } from '@/hooks/useChatStream';
-import { TemplatePatchPreview, type PatchKind } from '@/components/templates/TemplatePatchPreview';
+import {
+  TemplatePatchPreview,
+  type PatchOperation,
+} from '@/components/templates/TemplatePatchPreview';
+
+/**
+ * Component-pipeline preview tools (v2). Each emits a result with the
+ * shape `{ status: 'preview', operation, beforeHtml, afterHtml,
+ * confirmationToken, … }`. ToolCallCard routes their result body to the
+ * iframe-diff `TemplatePatchPreview` instead of the raw-JSON dump.
+ */
+const PREVIEW_TOOL_NAMES = new Set<string>([
+  'af_preview_set_component_slot',
+  'af_preview_set_component_style',
+  'af_preview_add_component',
+  'af_preview_remove_component',
+]);
 
 interface ToolCallCardProps {
   toolCall: ToolCall;
@@ -32,65 +48,82 @@ function extractCitationLink(toolCall: ToolCall): string | null {
   return null;
 }
 
-// ── af_propose_template_patch result shapes ────────────────────────────────────
+// ── af_preview_* result shapes ────────────────────────────────────────────────
 
-interface ProposePreviewResult {
+interface ComponentPreviewResult {
   status: 'preview';
+  operation: PatchOperation;
   beforeHtml: string;
   afterHtml: string;
-  patchKind: PatchKind;
-  slotFillUsed: boolean;
-  phrase: string;
+  /** Operation-specific identifier for the affected component (slot/style/remove). */
+  componentId?: string;
+  /** Component type added (add operation). */
+  addedType?: string;
+  /**
+   * Pre-bound confirmation token for af_apply_component_change. Surfaced
+   * via the "Apply" button in TemplatePatchPreview so the founder can
+   * confirm without forcing the agent to interpret a natural-language
+   * "yes" as a tool call.
+   */
+  confirmationToken?: string | null;
+  confirmationExpiresAt?: string | null;
 }
 
-interface ProposeNeedsClarificationResult {
-  status: 'needs_clarification';
-  phrase: string;
-}
-
-type ProposeResult = ProposePreviewResult | ProposeNeedsClarificationResult;
-
-function isProposeResult(v: unknown): v is ProposeResult {
+function isComponentPreviewResult(v: unknown): v is ComponentPreviewResult {
   if (!v || typeof v !== 'object') return false;
   const r = v as Record<string, unknown>;
-  return r.status === 'preview' || r.status === 'needs_clarification';
+  if (r.status !== 'preview') return false;
+  const op = r.operation;
+  return op === 'set_slot' || op === 'set_style' || op === 'add' || op === 'remove';
+}
+
+/** Short human description for the operation, used in the preview footer. */
+function describeOperation(r: ComponentPreviewResult): string | undefined {
+  switch (r.operation) {
+    case 'set_slot':
+      return r.componentId ? `Update component ${shortId(r.componentId)}` : 'Update component text';
+    case 'set_style':
+      return r.componentId ? `Style component ${shortId(r.componentId)}` : 'Style component';
+    case 'add':
+      return r.addedType ? `Add ${r.addedType}` : 'Add component';
+    case 'remove':
+      return r.componentId ? `Remove component ${shortId(r.componentId)}` : 'Remove component';
+  }
+}
+
+function shortId(uuid: string): string {
+  return uuid.length > 8 ? `${uuid.slice(0, 8)}…` : uuid;
 }
 
 /**
- * Render the result body for af_propose_template_patch tool calls.
- * Returns null if the result doesn't match the expected shape.
+ * Render the result body for af_preview_* tool calls. Returns null if
+ * the result doesn't look like a component-preview payload.
  */
-function renderProposePatchResult(result: unknown): ReactNode {
-  if (!isProposeResult(result)) return null;
-
-  if (result.status === 'needs_clarification') {
-    return (
-      <div
-        className="rounded-[8px] bg-mustard/10 border border-mustard/30 px-3 py-2 text-[12px] text-charcoal"
-        data-testid="needs-clarification-notice"
-        role="status"
-      >
-        I&apos;m not sure how to apply &lsquo;
-        <em>{result.phrase}</em>&rsquo; — try a phrase like &lsquo;warmer&rsquo;, &lsquo;more
-        minimal&rsquo;, or &lsquo;shorter copy&rsquo;.
-      </div>
-    );
-  }
-
-  // status === 'preview'
+function renderComponentPreviewResult(result: unknown): ReactNode {
+  if (!isComponentPreviewResult(result)) return null;
   return (
     <TemplatePatchPreview
       beforeHtml={result.beforeHtml}
       afterHtml={result.afterHtml}
-      phrase={result.phrase}
-      patchKind={result.patchKind}
-      slotFillUsed={result.slotFillUsed}
+      operation={result.operation}
+      description={describeOperation(result)}
+      confirmationToken={result.confirmationToken ?? null}
     />
   );
 }
 
 export function ToolCallCard({ toolCall }: ToolCallCardProps) {
-  const [expanded, setExpanded] = useState(false);
+  // Tools whose result IS the user-facing deliverable (an iframe diff +
+  // an Apply button) auto-expand on first render. Hiding them behind a
+  // chevron caused founders to keep typing "yes"/"да" instead of clicking
+  // Apply, because they never saw the button. Other tool calls keep the
+  // click-to-expand affordance.
+  const isPreviewDeliverable =
+    PREVIEW_TOOL_NAMES.has(toolCall.name) &&
+    toolCall.result !== undefined &&
+    typeof toolCall.result === 'object' &&
+    (toolCall.result as Record<string, unknown>).status === 'preview';
+  const [expanded, setExpanded] = useState(isPreviewDeliverable);
 
   const citationLink = extractCitationLink(toolCall);
 
@@ -156,10 +189,10 @@ export function ToolCallCard({ toolCall }: ToolCallCardProps) {
               <p className="font-mono text-[10px] uppercase tracking-[0.1em] text-charcoal-soft pt-1 pb-1">
                 Result
               </p>
-              {/* af_propose_template_patch: render rich preview or clarification notice */}
-              {toolCall.name === 'af_propose_template_patch' &&
-              renderProposePatchResult(toolCall.result) !== null ? (
-                <div className="pt-1">{renderProposePatchResult(toolCall.result)}</div>
+              {/* Component-pipeline preview tools render the iframe diff inline. */}
+              {PREVIEW_TOOL_NAMES.has(toolCall.name) &&
+              renderComponentPreviewResult(toolCall.result) !== null ? (
+                <div className="pt-1">{renderComponentPreviewResult(toolCall.result)}</div>
               ) : (
                 <pre className="text-[11px] text-charcoal font-mono bg-cream rounded p-2 overflow-x-auto whitespace-pre-wrap break-words">
                   {typeof toolCall.result === 'string'

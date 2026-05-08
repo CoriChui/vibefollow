@@ -21,9 +21,11 @@
 
 import { useEffect, useState } from 'react';
 import { listTemplates, setDefaultTemplate, type TemplateListItem } from '@/lib/api/templates';
+import { recaptureBrandProfile } from '@/lib/brand-profile-client';
 import { Pill } from '@/components/ui/badge';
 import { TemplatePreviewIframe } from './TemplatePreviewIframe';
 import { RegenerateTemplatesButton } from './RegenerateTemplatesButton';
+import { ComponentSidebar } from './ComponentSidebar';
 
 type Props = {
   projectId: string;
@@ -53,6 +55,26 @@ export function TemplatesGrid({ projectId }: Props) {
   useEffect(() => {
     const cancel = fetchTemplates();
     return cancel;
+  }, [projectId]);
+
+  // Refetch when the chat's Apply button (or any other surface) successfully
+  // runs a template-mutating tool. The chat-client emits `arm:tool-applied`
+  // after /confirm-execute returns 200; we filter to template tools so an
+  // unrelated apply (e.g. an audience action) doesn't trigger a refetch.
+  useEffect(() => {
+    const handler = (e: Event) => {
+      const detail = (e as CustomEvent<{ toolName?: string }>).detail;
+      const toolName = detail?.toolName;
+      if (
+        toolName === 'af_apply_component_change' ||
+        toolName === 'af_set_default_template' ||
+        toolName === 'af_pregenerate_templates'
+      ) {
+        fetchTemplates();
+      }
+    };
+    window.addEventListener('arm:tool-applied', handler);
+    return () => window.removeEventListener('arm:tool-applied', handler);
   }, [projectId]);
 
   async function handleSetDefault(templateId: string) {
@@ -119,20 +141,7 @@ export function TemplatesGrid({ projectId }: Props) {
   // ── Empty state ──────────────────────────────────────────────────────────────
 
   if (templates.length === 0) {
-    return (
-      <div className="space-y-3">
-        <p className="text-[13px] text-charcoal-soft">
-          No templates yet — they appear after your brand profile is captured.
-        </p>
-        <a
-          href="#brand-profile"
-          className="font-mono text-[11px] uppercase tracking-[0.12em] text-teal-deep hover:opacity-70"
-          aria-label="Capture brand now"
-        >
-          Capture brand now →
-        </a>
-      </div>
-    );
+    return <EmptyTemplatesCallout projectId={projectId} onCaptureStarted={fetchTemplates} />;
   }
 
   // ── Template grid ────────────────────────────────────────────────────────────
@@ -177,11 +186,13 @@ export function TemplatesGrid({ projectId }: Props) {
         {templates.map((template) => (
           <TemplateCard
             key={template.id}
+            projectId={projectId}
             template={template}
             isSettingDefault={settingDefault === template.id}
             onSetDefault={() => {
               void handleSetDefault(template.id);
             }}
+            onCompositionChanged={fetchTemplates}
           />
         ))}
       </div>
@@ -189,23 +200,109 @@ export function TemplatesGrid({ projectId }: Props) {
   );
 }
 
+// ── Empty-templates callout — kicks brand capture directly ───────────────────
+
+function EmptyTemplatesCallout({
+  projectId,
+  onCaptureStarted,
+}: {
+  projectId: string;
+  onCaptureStarted: () => void;
+}) {
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+
+  async function handleCapture(): Promise<void> {
+    setBusy(true);
+    setError(null);
+    try {
+      // No url param — backend falls back to the project's onboarding URL or
+      // the most recent auto-captured profile in history.
+      await recaptureBrandProfile(projectId, {});
+      // Brand capture is async — pre-generate fires after capture completes.
+      // Give the founder a hint and let them refresh / wait. The brand-profile
+      // section polls and will swap to the populated view when ready.
+      onCaptureStarted();
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Failed to start brand capture');
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  return (
+    <div className="space-y-3">
+      <p className="text-[13px] text-charcoal-soft">
+        No templates yet — they appear automatically once your brand profile is captured.
+      </p>
+      <button
+        type="button"
+        onClick={() => {
+          void handleCapture();
+        }}
+        disabled={busy}
+        className="rounded-pill bg-charcoal text-cream px-4 py-1.5 text-[12px] font-medium font-sans hover:bg-charcoal/85 disabled:opacity-50 disabled:cursor-not-allowed"
+        aria-label="Capture brand now"
+        data-testid="capture-brand-now"
+      >
+        {busy ? 'Starting capture…' : 'Capture brand now'}
+      </button>
+      {busy && (
+        <p className="text-[11px] text-charcoal-soft">
+          Capture takes ~30s. Templates regenerate automatically when it completes.
+        </p>
+      )}
+      {error && (
+        <p className="text-xs text-rust" role="alert">
+          {error}
+        </p>
+      )}
+    </div>
+  );
+}
+
 // ── Template card ─────────────────────────────────────────────────────────────
 
 type CardProps = {
+  projectId: string;
   template: TemplateListItem;
   isSettingDefault: boolean;
   onSetDefault: () => void;
+  /** Called after the component sidebar successfully mutates the composition,
+   *  so the parent re-fetches the rendered preview. */
+  onCompositionChanged: () => void;
 };
 
-function TemplateCard({ template, isSettingDefault, onSetDefault }: CardProps) {
+function TemplateCard({
+  projectId,
+  template,
+  isSettingDefault,
+  onSetDefault,
+  onCompositionChanged,
+}: CardProps) {
+  const [editorOpen, setEditorOpen] = useState(false);
+  const [showLabels, setShowLabels] = useState(true);
   return (
     <div
       className="rounded-card border-[1.5px] border-line bg-paper overflow-hidden flex flex-col"
       aria-label={`Template: ${template.name}`}
     >
       {/* Preview iframe */}
-      <div className="flex-1 overflow-hidden">
-        <TemplatePreviewIframe html={template.latestVersion.html} title={template.name} />
+      <div className="flex-1 overflow-hidden relative">
+        <TemplatePreviewIframe
+          html={template.latestVersion.html}
+          title={template.name}
+          showLabels={showLabels}
+        />
+        <button
+          type="button"
+          onClick={() => setShowLabels((v) => !v)}
+          aria-pressed={showLabels}
+          aria-label="Toggle component labels"
+          className="absolute top-2 right-2 rounded-pill bg-charcoal/85 text-cream px-2.5 py-1 text-[10px] font-mono uppercase tracking-[0.1em] hover:bg-charcoal transition-colors"
+        >
+          {showLabels ? '✓ Labels' : 'Labels'}
+        </button>
       </div>
 
       {/* Card footer */}
@@ -221,16 +318,36 @@ function TemplateCard({ template, isSettingDefault, onSetDefault }: CardProps) {
           )}
         </div>
 
-        <button
-          type="button"
-          onClick={onSetDefault}
-          disabled={template.isDefault || isSettingDefault}
-          className="shrink-0 rounded-pill border-[1.5px] border-charcoal px-2.5 py-1 text-xs font-medium font-sans text-charcoal hover:bg-charcoal hover:text-cream disabled:opacity-40 disabled:cursor-not-allowed transition-colors"
-          aria-label={`Set ${template.name} as default`}
-        >
-          {isSettingDefault ? 'Setting…' : 'Set as default'}
-        </button>
+        <div className="flex items-center gap-2 shrink-0">
+          <button
+            type="button"
+            onClick={() => setEditorOpen(true)}
+            className="rounded-pill border-[1.5px] border-charcoal px-2.5 py-1 text-xs font-medium font-sans text-charcoal hover:bg-charcoal hover:text-cream transition-colors"
+            aria-label={`Edit components of ${template.name}`}
+          >
+            Edit components
+          </button>
+
+          <button
+            type="button"
+            onClick={onSetDefault}
+            disabled={template.isDefault || isSettingDefault}
+            className="rounded-pill border-[1.5px] border-charcoal px-2.5 py-1 text-xs font-medium font-sans text-charcoal hover:bg-charcoal hover:text-cream disabled:opacity-40 disabled:cursor-not-allowed transition-colors"
+            aria-label={`Set ${template.name} as default`}
+          >
+            {isSettingDefault ? 'Setting…' : 'Set as default'}
+          </button>
+        </div>
       </div>
+
+      <ComponentSidebar
+        projectId={projectId}
+        templateId={template.id}
+        templateName={template.name}
+        open={editorOpen}
+        onOpenChange={setEditorOpen}
+        onCompositionChanged={onCompositionChanged}
+      />
     </div>
   );
 }

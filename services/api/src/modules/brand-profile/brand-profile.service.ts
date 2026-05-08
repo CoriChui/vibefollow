@@ -207,6 +207,7 @@ export class BrandProfileService {
     private readonly prisma: PrismaService,
     private readonly anthropic: AnthropicProvider,
     @InjectQueue(QueueName.BrandCapture) private readonly brandCaptureQueue: Queue,
+    @InjectQueue(QueueName.TemplatePregenerate) private readonly pregenerateQueue: Queue,
   ) {}
 
   /**
@@ -357,6 +358,52 @@ export class BrandProfileService {
       { projectId, capturedVersion: nextVersion, costUsd: cost.totalUsd },
       'brand profile captured',
     );
+
+    // Enqueue template pre-generation when:
+    //  (1) this is the first capture (capturedVersion === 1), OR
+    //  (2) the project currently has zero Template rows.
+    //
+    // (1) covers cold-start: a synchronous first capture via POST
+    // /brand-profile/recapture (before any auto-import has run) leaves the
+    // project with a BrandProfile but no Templates, and drafts can't render.
+    //
+    // (2) covers a self-healing case discovered in production: if a founder
+    // hits POST /templates/regenerate (which deletes all templates) and the
+    // pregen job later fails or is dropped, subsequent recaptures bump
+    // capturedVersion past 1 — the old "first activation only" guard then
+    // never re-enqueues, leaving the project permanently stuck (BrandProfile
+    // populated, zero templates, no automatic recovery).
+    //
+    // Re-captures with templates already present are intentionally NOT
+    // auto-regenerated — the founder uses POST /templates/regenerate when
+    // they actually want fresh copy generation against new brand tokens.
+    const projectTemplateCount = await this.prisma.template.count({ where: { projectId } });
+    const shouldEnqueue = brandProfile.capturedVersion === 1 || projectTemplateCount === 0;
+    if (shouldEnqueue) {
+      await this.pregenerateQueue.add(
+        'template-pregenerate',
+        {
+          projectId,
+          brandProfileId: brandProfile.id,
+          triggeredBy: brandProfile.capturedVersion === 1 ? 'first_activation' : 'auto_recovery',
+        },
+        {
+          attempts: 3,
+          backoff: { type: 'exponential', delay: 5000 },
+          removeOnComplete: 100,
+          removeOnFail: 100,
+        },
+      );
+      this.logger.log(
+        {
+          projectId,
+          brandProfileId: brandProfile.id,
+          capturedVersion: brandProfile.capturedVersion,
+          projectTemplateCount,
+        },
+        'template-pregenerate enqueued (capture path)',
+      );
+    }
 
     return brandProfile;
   }

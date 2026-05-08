@@ -137,8 +137,8 @@ const baseSchema = z.object({
   METERING_NIGHTLY_CRON: z.string().default('0 3 * * *'),
 
   // Chat — in-app AI assistant
-  ANTHROPIC_CHAT_MODEL: z.string().default('claude-haiku-4-5-20251022'),
-  ANTHROPIC_CHAT_MODEL_SONNET: z.string().default('claude-sonnet-4-7-20250929'),
+  ANTHROPIC_CHAT_MODEL: z.string().default('claude-haiku-4-5-20251001'),
+  ANTHROPIC_CHAT_MODEL_SONNET: z.string().default('claude-sonnet-4-6'),
   CHAT_TOOL_HOP_LIMIT: z.coerce.number().int().positive().default(8),
 
   // Confirmation store — HMAC secret for single-use write-tool confirmation tokens

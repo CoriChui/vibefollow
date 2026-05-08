@@ -20,11 +20,21 @@ interface NavItem {
   count?: number;
 }
 
+// Sidebar surfaces only OPERATIONAL pages — things the founder acts on or
+// watches daily. Sequences are now auto-attached to every rule with sensible
+// default cadences (see `default-cadences.ts`), so the founder doesn't need
+// a top-level sequence-management surface in the autonomous flow. Cadence
+// editing lives inline on Settings → Targeting; the `/projects/sequences`
+// route stays reachable from there as an inspection view.
+//
+// Analytics has likewise been folded into Queue via `<BenchmarksStrip />` —
+// the founder sees performance numbers + the draft list on the same page.
+// The dedicated `/projects/analytics` route is kept as a deeper drill-down
+// but is no longer surfaced in primary nav.
 const OPERATIONAL_ITEMS: NavItem[] = [
   { to: 'queue', label: 'Queue' },
   { to: 'replies', label: 'Replies' },
   { to: 'users', label: 'Users' },
-  { to: 'analytics', label: 'Analytics' },
 ];
 
 function deriveInitials(name: string | null, email: string): string {
@@ -78,8 +88,8 @@ export function DashboardLayout() {
 
   return (
     <div className="min-h-screen flex bg-cream">
-      {/* Left sidebar */}
-      <aside className="w-[240px] flex-none border-r-[1.5px] border-charcoal bg-cream relative">
+      {/* Left sidebar — viewport-pinned so the bottom Account zone is always visible. */}
+      <aside className="w-[240px] flex-none border-r-[1.5px] border-charcoal bg-cream h-screen sticky top-0 flex flex-col">
         {/* — Top zone: workspace context — */}
         <div className="px-5 pt-6 pb-5 border-b-[1.5px] border-charcoal">
           <Link to="/" className="flex items-center gap-2 no-underline text-charcoal">
@@ -127,8 +137,14 @@ export function DashboardLayout() {
           </button>
         </div>
 
-        {/* — Middle zone: operational nav — */}
-        <nav className="px-3 py-4 flex flex-col gap-1" aria-label="Dashboard navigation">
+        {/* — Middle zone: operational nav. flex-1 + min-h-0 so this section
+              soaks up extra space and the Account zone stays anchored to the
+              bottom; overflow-y-auto so very long nav lists scroll inside the
+              sidebar instead of pushing the Account zone off-screen. */}
+        <nav
+          className="px-3 py-4 flex flex-col gap-1 flex-1 min-h-0 overflow-y-auto"
+          aria-label="Dashboard navigation"
+        >
           {OPERATIONAL_ITEMS.map((item) => (
             <NavLink
               key={item.to}
@@ -150,8 +166,10 @@ export function DashboardLayout() {
           ))}
         </nav>
 
-        {/* — Bottom zone: admin + account, anchored — */}
-        <div className="absolute bottom-0 left-0 right-0 px-3 py-4 border-t-[1.5px] border-charcoal">
+        {/* — Bottom zone: admin + account. flex-none keeps it at its natural
+              height and the parent's flex column with `flex-1` on the nav above
+              pushes this against the bottom edge of the sidebar. */}
+        <div className="flex-none px-3 py-4 border-t-[1.5px] border-charcoal">
           <div className="font-mono text-[10px] uppercase tracking-[0.18em] text-charcoal-soft px-3 mb-2">
             Account
           </div>

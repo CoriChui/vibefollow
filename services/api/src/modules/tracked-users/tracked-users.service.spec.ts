@@ -1,3 +1,4 @@
+/* eslint-disable @typescript-eslint/no-unsafe-return, @typescript-eslint/require-await */
 /**
  * TrackedUsersService unit tests.
  * TZ=UTC enforced by jest.setup.cjs.
@@ -47,13 +48,24 @@ const projectId = 'project-1';
 describe('TrackedUsersService', () => {
   let service: TrackedUsersService;
   let prisma: ReturnType<typeof makePrismaMock>;
+  let audiencesMock: { applyAudienceToWhere: jest.Mock };
 
   beforeEach(async () => {
     jest.clearAllMocks();
     prisma = makePrismaMock();
+    audiencesMock = {
+      applyAudienceToWhere: jest.fn(async (_pid, _aid, baseWhere) => baseWhere),
+    };
 
     const module: TestingModule = await Test.createTestingModule({
-      providers: [TrackedUsersService, { provide: PrismaService, useValue: prisma }],
+      providers: [
+        TrackedUsersService,
+        { provide: PrismaService, useValue: prisma },
+        {
+          provide: (await import('../audiences/audiences.service.js')).AudiencesService,
+          useValue: audiencesMock,
+        },
+      ],
     }).compile();
 
     service = module.get<TrackedUsersService>(TrackedUsersService);

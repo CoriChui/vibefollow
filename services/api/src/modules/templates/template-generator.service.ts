@@ -1,24 +1,27 @@
 /**
- * TemplateGeneratorService — orchestrates pre-generation of brand-aware email
- * templates for a project at first activation.
+ * TemplateGeneratorService — orchestrates pre-generation of brand-aware
+ * email templates for a project at first activation, using the v2
+ * component pipeline.
  *
- * preGenerateForProject():
- *  1. Reads the active BrandProfile via BrandProfileService.findActive.
- *  2. Idempotency guard: returns existing template IDs if (projectId, brandProfileId)
- *     already has persisted Templates.
- *  3. Picks skeletons via VIBE_TO_SKELETONS[vibe].
- *  4. Builds design tokens via tokensFromBrandProfile.
- *  5. Creates a per-call CostTracker($0.10 cap).
- *  6. For each skeleton: calls SlotFillerService.generateSlots (accumulates cost).
- *     Aborts loop on TemplateBudgetExceeded.
- *  7. Persists Template + TemplateVersion in ONE prisma.$transaction.
- *     Sets isDefault=true on the first Template if none currently exists for the project.
- *     Emits AgentAction per Template inside the same transaction.
- *  8. Returns { templateIds }.
+ * Pipeline:
+ *  1. Read the active BrandProfile via BrandProfileService.findActive.
+ *  2. Idempotency guard — if (projectId, brandProfileId) already has
+ *     persisted Templates, return the existing IDs without re-running
+ *     the LLM.
+ *  3. Resolve the brand's vibe (one of editorial / branded-card /
+ *     minimal / plain).
+ *  4. Build design tokens via tokensFromBrandProfile.
+ *  5. Open a per-call CostTracker with the $0.10 cap.
+ *  6. Call ComponentDataGenerator.generate to produce a default
+ *     Composition with slot text populated by Haiku 4.5. Aborts on
+ *     TemplateBudgetExceeded.
+ *  7. Persist Template + TemplateVersion + AgentAction in one
+ *     prisma.$transaction. Sets isDefault=true on the new Template if
+ *     no default currently exists for the project.
  *
- * On TemplateBudgetExceeded (mid-loop): aborts, no Templates persisted.
- * Best-effort AgentAction with toolName='af_pregenerate_templates_failed' written
- * outside the transaction.
+ * On TemplateBudgetExceeded mid-loop: aborts, no Templates persisted.
+ * Best-effort AgentAction with toolName='af_pregenerate_templates_failed'
+ * written outside the transaction.
  */
 
 import { Injectable, Logger, NotFoundException } from '@nestjs/common';
@@ -26,20 +29,19 @@ import { ChatSurface } from '@prisma/client';
 import { PrismaService } from '../../database/prisma.service.js';
 import { BrandProfileService } from '../brand-profile/brand-profile.service.js';
 import { CostTracker } from '../brand-profile/cost-tracker.js';
-import {
-  SKELETON_SOURCES,
-  VIBE_TO_SKELETONS,
-  type SkeletonName,
-} from './skeletons/skeleton-registry.js';
 import { tokensFromBrandProfile } from './vibe-translations.js';
-import { SlotFillerService, type Slots } from './slot-filler.service.js';
 import { TemplateBudgetExceeded } from './template-budget-exceeded.js';
-
-// ── Constants ──────────────────────────────────────────────────────────────────
+import { ComponentDataGenerator } from './components/component-data-generator.service.js';
+import type { Vibe } from './components/types.js';
 
 const TEMPLATE_BUDGET_USD = 0.1;
 
-// ── Service ────────────────────────────────────────────────────────────────────
+/** Map BrandProfile.vibe (Prisma enum) to the component-model Vibe string. */
+function vibeFromBrandProfile(input: string): Vibe {
+  if (input === 'branded_card') return 'branded-card';
+  if (input === 'editorial' || input === 'minimal' || input === 'plain') return input;
+  return 'minimal';
+}
 
 @Injectable()
 export class TemplateGeneratorService {
@@ -48,11 +50,11 @@ export class TemplateGeneratorService {
   constructor(
     private readonly prisma: PrismaService,
     private readonly brandProfileService: BrandProfileService,
-    private readonly slotFiller: SlotFillerService,
+    private readonly dataGenerator: ComponentDataGenerator,
   ) {}
 
   async preGenerateForProject(projectId: string): Promise<{ templateIds: string[] }> {
-    // ── 1. Load active BrandProfile ──────────────────────────────────────────
+    // ── 1. Active BrandProfile ──────────────────────────────────────────────
     const brandProfile = await this.brandProfileService.findActive(projectId);
     if (!brandProfile) {
       throw new NotFoundException({
@@ -61,15 +63,12 @@ export class TemplateGeneratorService {
       });
     }
 
-    // ── 2. Idempotency check ──────────────────────────────────────────────────
-    const existingCount = await this.prisma.template.count({
+    // ── 2. Idempotency ──────────────────────────────────────────────────────
+    const existing = await this.prisma.template.findMany({
       where: { projectId, brandProfileId: brandProfile.id },
+      select: { id: true },
     });
-    if (existingCount > 0) {
-      const existing = await this.prisma.template.findMany({
-        where: { projectId, brandProfileId: brandProfile.id },
-        select: { id: true },
-      });
+    if (existing.length > 0) {
       this.logger.log(
         { projectId, brandProfileId: brandProfile.id, count: existing.length },
         'templates already exist — returning existing IDs',
@@ -77,75 +76,38 @@ export class TemplateGeneratorService {
       return { templateIds: existing.map((t) => t.id) };
     }
 
-    // ── 3. Pick skeletons + build tokens ─────────────────────────────────────
-    const skeletons = VIBE_TO_SKELETONS[brandProfile.vibe];
+    // ── 3. Vibe + tokens ────────────────────────────────────────────────────
+    const vibe = vibeFromBrandProfile(brandProfile.vibe);
     const tokens = tokensFromBrandProfile(brandProfile);
 
-    // ── 4. Per-project CostTracker ────────────────────────────────────────────
+    // ── 4. CostTracker ──────────────────────────────────────────────────────
     const costTracker = new CostTracker(TEMPLATE_BUDGET_USD);
 
-    // ── 5. Generate slots for each skeleton ───────────────────────────────────
-    type SlotEntry = { skeletonName: SkeletonName; slots: Slots };
-    const slotEntries: SlotEntry[] = [];
-
-    let budgetError: TemplateBudgetExceeded | null = null;
-
-    for (const skeletonName of skeletons) {
-      try {
-        const slots = await this.slotFiller.generateSlots({
-          brandProfile,
-          skeletonName,
-          tokens,
-          costTracker,
-        });
-        slotEntries.push({ skeletonName, slots });
-      } catch (err) {
-        if (err instanceof TemplateBudgetExceeded) {
-          budgetError = err;
-          break;
-        }
+    // ── 5. Generate composition + slot text ─────────────────────────────────
+    let composition;
+    let subjectSamples: [string, string, string];
+    try {
+      const result = await this.dataGenerator.generate({
+        brandProfile,
+        vibe,
+        tokens,
+        costTracker,
+      });
+      composition = result.composition;
+      subjectSamples = result.subjectSamples;
+    } catch (err) {
+      if (err instanceof TemplateBudgetExceeded) {
+        await this.recordFailureAgentAction(projectId, err);
         throw err;
       }
+      throw err;
     }
 
-    // ── Handle budget exceeded: abort with best-effort AgentAction ─────────────
-    if (budgetError !== null) {
-      // Load project for founderId
-      const project = await this.prisma.project.findFirst({
-        where: { id: projectId },
-        select: { founderId: true },
-      });
-
-      if (project) {
-        try {
-          await this.prisma.agentAction.create({
-            data: {
-              founderId: project.founderId,
-              projectId,
-              surface: ChatSurface.in_app_chat,
-              toolName: 'af_pregenerate_templates_failed',
-              status: 'failed',
-              argsJson: { projectId, reason: budgetError.message },
-              errorMessage: budgetError.message,
-            },
-          });
-        } catch (actionErr) {
-          this.logger.error(
-            { actionErr: String(actionErr) },
-            'Failed to persist failure AgentAction',
-          );
-        }
-      }
-
-      throw budgetError;
-    }
-
-    // ── 6. Load project for founderId (needed for AgentAction) ────────────────
+    // ── 6. Project lookup for AgentAction.founderId ─────────────────────────
     const project = await this.prisma.project.findFirst({
       where: { id: projectId },
       select: { founderId: true },
     });
-
     if (!project) {
       throw new NotFoundException({
         code: 'project_not_found',
@@ -153,76 +115,91 @@ export class TemplateGeneratorService {
       });
     }
 
-    // ── 7. Determine if any existing default already exists for this project ──
-    const existingDefault = await this.prisma.template.count({
+    // ── 7. Default-template detection ───────────────────────────────────────
+    const existingDefaultCount = await this.prisma.template.count({
       where: { projectId, isDefault: true },
     });
-    const hasExistingDefault = existingDefault > 0;
+    const makeDefault = existingDefaultCount === 0;
 
-    // ── 8. Transactional write: Templates + TemplateVersions + AgentActions ───
-    const createdIds: string[] = [];
+    // ── 8. Transactional write ──────────────────────────────────────────────
+    const slotDefaults = {
+      composition,
+      subjectSamples,
+    } as unknown as import('@prisma/client').Prisma.InputJsonValue;
+    const snapshot = {
+      composition,
+      designTokens: tokens,
+      subjectSamples,
+      brandProfileId: brandProfile.id,
+    } as unknown as import('@prisma/client').Prisma.InputJsonValue;
 
-    await this.prisma.$transaction(async (tx) => {
-      let isFirst = true;
+    const { templateId } = await this.prisma.$transaction(async (tx) => {
+      const template = await tx.template.create({
+        data: {
+          projectId,
+          name: `${vibe}-${vibe}-v1`,
+          status: 'active',
+          isDefault: makeDefault,
+          brandProfileId: brandProfile.id,
+          brandSnapshot: tokens,
+          slotDefaults,
+        },
+      });
 
-      for (const { skeletonName, slots } of slotEntries) {
-        // Build snapshot (MJML-only — raw HTML never persisted)
-        const snapshot = {
-          mjml: SKELETON_SOURCES[skeletonName],
-          designTokens: tokens,
-          slots,
-          subjectSamples: slots.subjectSamples,
-        };
+      await tx.templateVersion.create({
+        data: {
+          templateId: template.id,
+          version: 1,
+          snapshot,
+        },
+      });
 
-        // Determine if this template should be the default
-        const makeDefault = isFirst && !hasExistingDefault;
+      await tx.agentAction.create({
+        data: {
+          founderId: project.founderId,
+          projectId,
+          surface: ChatSurface.in_app_chat,
+          toolName: 'af_pregenerate_templates',
+          status: 'executed',
+          argsJson: { projectId, vibe },
+          afterState: { templateId: template.id },
+        },
+      });
 
-        // Create Template row
-        const template = await tx.template.create({
-          data: {
-            projectId,
-            name: `${brandProfile.vibe}-${skeletonName}-v1`,
-            status: 'active',
-            isDefault: makeDefault,
-            brandProfileId: brandProfile.id,
-            brandSnapshot: tokens,
-            slotDefaults: slots,
-            mjmlSkeleton: SKELETON_SOURCES[skeletonName],
-          },
-        });
-
-        // Create TemplateVersion row (version=1, snapshot is MJML-only)
-        await tx.templateVersion.create({
-          data: {
-            templateId: template.id,
-            version: 1,
-            snapshot: snapshot,
-          },
-        });
-
-        // Emit AgentAction in the same transaction
-        await tx.agentAction.create({
-          data: {
-            founderId: project.founderId,
-            projectId,
-            surface: ChatSurface.in_app_chat,
-            toolName: 'af_pregenerate_templates',
-            status: 'executed',
-            argsJson: { projectId, skeletonName },
-            afterState: { templateId: template.id },
-          },
-        });
-
-        createdIds.push(template.id);
-        isFirst = false;
-      }
+      return { templateId: template.id };
     });
 
     this.logger.log(
-      { projectId, brandProfileId: brandProfile.id, count: createdIds.length },
-      'templates pre-generated',
+      { projectId, brandProfileId: brandProfile.id, templateId, vibe },
+      'template pre-generated',
     );
 
-    return { templateIds: createdIds };
+    return { templateIds: [templateId] };
+  }
+
+  private async recordFailureAgentAction(
+    projectId: string,
+    err: TemplateBudgetExceeded,
+  ): Promise<void> {
+    const project = await this.prisma.project.findFirst({
+      where: { id: projectId },
+      select: { founderId: true },
+    });
+    if (!project) return;
+    try {
+      await this.prisma.agentAction.create({
+        data: {
+          founderId: project.founderId,
+          projectId,
+          surface: ChatSurface.in_app_chat,
+          toolName: 'af_pregenerate_templates_failed',
+          status: 'failed',
+          argsJson: { projectId, reason: err.message },
+          errorMessage: err.message,
+        },
+      });
+    } catch (actionErr) {
+      this.logger.error({ actionErr: String(actionErr) }, 'Failed to persist failure AgentAction');
+    }
   }
 }

@@ -1,3 +1,4 @@
+/* eslint-disable @typescript-eslint/require-await */
 /**
  * anthropic-recorder.test-util.ts
  *
@@ -82,10 +83,38 @@ export function createAnthropicRecorder(opts?: {
     callIndex = 0;
   };
 
-  // Cast to satisfy the Pick<Anthropic, 'messages'> shape
+  // The orchestrator now consumes Anthropic via `messages.stream()` rather
+  // than `messages.create()`. The stream stub records the same call shape
+  // (so existing assertions on `calls[i].system` etc. still work) and
+  // exposes both the async iterator interface and `finalMessage()` —
+  // mirroring the real SDK's `MessageStream` enough for our orchestrator
+  // to drive the for-await loop and then collect the assembled message.
+  const stream = (
+    args: Anthropic.Messages.MessageCreateParamsNonStreaming,
+  ): {
+    [Symbol.asyncIterator]: () => AsyncIterator<unknown>;
+    finalMessage: () => Promise<Anthropic.Messages.Message>;
+  } => {
+    const finalPromise = create(args);
+    return {
+      // eslint-disable-next-line require-yield
+      [Symbol.asyncIterator]: async function* () {
+        // No streamed events emitted in tests — the assembled finalMessage
+        // is what carries the canned response. Tests that assert on
+        // streaming deltas would need a richer stub.
+        return;
+      },
+      finalMessage: () => finalPromise,
+    };
+  };
+
+  // Cast to satisfy the Pick<Anthropic, 'messages'> shape. We expose both
+  // create + stream so any spec migrating from one to the other keeps
+  // working without forcing a rewrite of every callsite.
   const client = {
     messages: {
       create: create as unknown as Anthropic['messages']['create'],
+      stream: stream as unknown as Anthropic['messages']['stream'],
     },
   } as Pick<Anthropic, 'messages'>;
 

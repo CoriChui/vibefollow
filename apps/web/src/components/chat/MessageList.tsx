@@ -1,7 +1,8 @@
 import { useEffect, useRef } from 'react';
 import { cn } from '@/lib/utils';
-import type { ChatMessage } from '@/hooks/useChatStream';
+import type { ChatMessage, ToolCall } from '@/hooks/useChatStream';
 import { ToolCallCard } from './ToolCallCard';
+import { MarkdownText } from './MarkdownText';
 
 interface MessageListProps {
   messages: ChatMessage[];
@@ -21,13 +22,40 @@ function UserBubble({ message }: { message: ChatMessage }) {
   );
 }
 
+/**
+ * Tools whose RESULT is the user-facing deliverable (not just a step toward
+ * the assistant's prose answer). For these, the rich `ToolCallCard` stays
+ * visible alongside the streaming text so the founder can see the actual
+ * thing they're meant to evaluate.
+ *
+ * Currently only `af_propose_template_patch` falls here — its result is
+ * two iframes the founder has to see to decide on the change. Every other
+ * tool is a step the agent uses to produce its answer; the prose covers
+ * what happened and an ephemeral chip would just flash and disappear faster
+ * than it could be read.
+ */
+function hasVisibleDeliverable(toolCall: ToolCall): boolean {
+  if (toolCall.name !== 'af_propose_template_patch') return false;
+  if (!toolCall.result || typeof toolCall.result !== 'object') return false;
+  const r = toolCall.result as Record<string, unknown>;
+  return r.status === 'preview' || r.status === 'needs_clarification';
+}
+
 function AssistantBubble({ message }: { message: ChatMessage }) {
   const hasContent = message.text || message.toolCalls.length > 0;
+
+  // Show only the deliverable-producing tool calls. Read-only / step tools
+  // (af_list_templates, af_get_metrics, etc.) are no longer rendered as
+  // ephemeral chips — they returned in tens of milliseconds in testing,
+  // flashed faster than the eye could read, and duplicated information
+  // that's already in the agent's prose answer. Confirmation banners
+  // still surface for destructive tools mid-stream.
+  const deliverableCalls = message.toolCalls.filter(hasVisibleDeliverable);
 
   return (
     <div className="flex justify-start">
       <div className="max-w-[90%] space-y-2">
-        {message.toolCalls.map((tc) => (
+        {deliverableCalls.map((tc) => (
           <ToolCallCard key={tc.toolUseId} toolCall={tc} />
         ))}
 
@@ -35,12 +63,13 @@ function AssistantBubble({ message }: { message: ChatMessage }) {
           <div
             className={cn(
               'rounded-[14px] bg-cream-warm border-[1.5px] border-line px-4 py-2.5',
-              'text-[14px] leading-[1.6] text-charcoal whitespace-pre-wrap',
+              'text-[14px] text-charcoal',
+              'transition-opacity duration-200',
             )}
             role="article"
             aria-label="Assistant message"
           >
-            {message.text}
+            <MarkdownText text={message.text} />
           </div>
         )}
 

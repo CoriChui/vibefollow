@@ -27,7 +27,6 @@ function makeTemplate(id: string, isDefault: boolean, projectId = PROJECT_ID) {
     brandProfileId: null,
     brandSnapshot: {},
     slotDefaults: {},
-    mjmlSkeleton: '',
     createdAt: new Date(),
     updatedAt: new Date(),
   };

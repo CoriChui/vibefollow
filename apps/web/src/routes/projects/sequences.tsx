@@ -26,6 +26,15 @@ import { Pill } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { SectionHead } from '@/components/ui/section-head';
 import { EmptyCard } from '@/components/ui/empty-card';
+import { Input } from '@/components/ui/input';
+import { Checkbox } from '@/components/ui/checkbox';
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from '@/components/ui/select';
 import {
   Sheet,
   SheetContent,
@@ -205,36 +214,39 @@ function NewSequenceWizard({ open, onClose, projectId, audiences, onCreated }: W
               <label className="block text-[11px] font-mono uppercase tracking-[0.1em] text-charcoal-soft mb-1">
                 Sequence name *
               </label>
-              <input
+              <Input
                 type="text"
                 value={state.name}
                 onChange={(e) => setState((prev) => ({ ...prev, name: e.target.value }))}
                 placeholder="e.g. Onboarding drip"
-                className="w-full px-3 py-2 border-[1.5px] border-charcoal/40 rounded-card text-sm text-charcoal bg-cream focus:outline-none focus:border-charcoal"
               />
             </div>
             <div>
               <label className="block text-[11px] font-mono uppercase tracking-[0.1em] text-charcoal-soft mb-1">
                 Audience (optional)
               </label>
-              <select
-                value={state.audienceId ?? ''}
-                onChange={(e) =>
+              <Select
+                value={state.audienceId ?? '__none__'}
+                onValueChange={(value) =>
                   setState((prev) => ({
                     ...prev,
-                    audienceId: e.target.value || undefined,
+                    audienceId: value === '__none__' ? undefined : value,
                   }))
                 }
-                className="w-full px-3 py-2 border-[1.5px] border-charcoal/40 rounded-card text-sm text-charcoal bg-cream focus:outline-none focus:border-charcoal"
               >
-                <option value="">— No audience (manual enrollment only) —</option>
-                {audiences.map((a) => (
-                  <option key={a.id} value={a.id}>
-                    {a.name}
-                    {a.cachedCount != null ? ` (${a.cachedCount.toLocaleString()})` : ''}
-                  </option>
-                ))}
-              </select>
+                <SelectTrigger>
+                  <SelectValue />
+                </SelectTrigger>
+                <SelectContent>
+                  <SelectItem value="__none__">— No audience (manual enrollment only) —</SelectItem>
+                  {audiences.map((a) => (
+                    <SelectItem key={a.id} value={a.id}>
+                      {a.name}
+                      {a.cachedCount != null ? ` (${a.cachedCount.toLocaleString()})` : ''}
+                    </SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
             </div>
           </div>
         )}
@@ -255,12 +267,7 @@ function NewSequenceWizard({ open, onClose, projectId, audiences, onCreated }: W
                   key={tpl.id}
                   className="flex items-center gap-3 px-3 py-2 rounded-card border-[1.5px] cursor-pointer transition-colors border-charcoal/30 hover:border-charcoal bg-cream"
                 >
-                  <input
-                    type="checkbox"
-                    checked={selected}
-                    onChange={() => toggleTemplate(tpl)}
-                    className="accent-charcoal"
-                  />
+                  <Checkbox checked={selected} onCheckedChange={() => toggleTemplate(tpl)} />
                   <span className="text-sm text-charcoal font-medium">{tpl.name}</span>
                 </label>
               );
@@ -286,12 +293,12 @@ function NewSequenceWizard({ open, onClose, projectId, audiences, onCreated }: W
                   </span>
                   <div className="flex items-center gap-1.5">
                     <label className="text-[11px] text-charcoal-soft font-mono">delay (h)</label>
-                    <input
+                    <Input
                       type="number"
                       min={0}
                       value={s.delayHours}
                       onChange={(e) => updateDelay(s.templateId, Number(e.target.value))}
-                      className="w-16 px-2 py-1 border-[1.5px] border-charcoal/40 rounded-card text-sm text-charcoal bg-cream focus:outline-none focus:border-charcoal text-right"
+                      className="h-8 w-16 px-2 py-1 text-right"
                     />
                   </div>
                 </div>

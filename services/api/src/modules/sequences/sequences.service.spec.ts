@@ -112,15 +112,25 @@ describe('SequencesService', () => {
   });
 
   describe('list()', () => {
-    it('returns all sequences for the project', async () => {
-      const sequences = [{ id: 'seq-1' }, { id: 'seq-2' }];
-      mockPrisma.sequence.findMany.mockResolvedValue(sequences);
+    it('returns sequences with steps and a flattened enrollmentCount', async () => {
+      const rows = [
+        { id: 'seq-1', steps: [{ id: 's1' }], _count: { enrollments: 3 } },
+        { id: 'seq-2', steps: [], _count: { enrollments: 0 } },
+      ];
+      mockPrisma.sequence.findMany.mockResolvedValue(rows);
 
       const result = await service.list('proj-1');
-      expect(result).toEqual(sequences);
+      expect(result).toEqual([
+        { id: 'seq-1', steps: [{ id: 's1' }], enrollmentCount: 3 },
+        { id: 'seq-2', steps: [], enrollmentCount: 0 },
+      ]);
       expect(mockPrisma.sequence.findMany).toHaveBeenCalledWith({
         where: { projectId: 'proj-1' },
         orderBy: { createdAt: 'desc' },
+        include: {
+          steps: { orderBy: { position: 'asc' } },
+          _count: { select: { enrollments: true } },
+        },
       });
     });
   });

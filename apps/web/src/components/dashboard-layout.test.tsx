@@ -105,18 +105,20 @@ describe('DashboardLayout', () => {
   });
 
   describe('sidebar structure', () => {
-    it('renders a Dashboard navigation nav with 4 operational links', async () => {
+    it('renders a Dashboard navigation nav with 3 operational links', async () => {
       renderLayout('/projects/queue');
 
       await waitFor(() => {
         const nav = screen.getByRole('navigation', { name: 'Dashboard navigation' });
         expect(nav).toBeInTheDocument();
 
-        // The 4 operational links must be inside this nav
+        // The 3 operational links must be inside this nav. Sequences +
+        // Analytics intentionally NOT here — cadences are autonomous-by-
+        // default (edited inline in Settings → Targeting), and analytics
+        // is now embedded in the Queue page via BenchmarksStrip.
         expect(nav).toHaveTextContent('Queue');
         expect(nav).toHaveTextContent('Replies');
         expect(nav).toHaveTextContent('Users');
-        expect(nav).toHaveTextContent('Analytics');
       });
     });
 
@@ -131,14 +133,18 @@ describe('DashboardLayout', () => {
       });
     });
 
-    it('renders 4 operational nav links: Queue, Replies, Users, Analytics', async () => {
+    it('renders 3 operational nav links: Queue, Replies, Users', async () => {
       renderLayout('/projects/queue');
 
       await waitFor(() => {
         expect(screen.getByRole('link', { name: 'Queue' })).toBeInTheDocument();
         expect(screen.getByRole('link', { name: 'Replies' })).toBeInTheDocument();
         expect(screen.getByRole('link', { name: 'Users' })).toBeInTheDocument();
-        expect(screen.getByRole('link', { name: 'Analytics' })).toBeInTheDocument();
+        // Sequences + Analytics intentionally absent — cadences are
+        // auto-managed (edited inline on Settings → Targeting), and
+        // analytics is folded into Queue via BenchmarksStrip.
+        expect(screen.queryByRole('link', { name: 'Sequences' })).not.toBeInTheDocument();
+        expect(screen.queryByRole('link', { name: 'Analytics' })).not.toBeInTheDocument();
       });
     });
 

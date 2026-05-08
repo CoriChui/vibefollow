@@ -74,7 +74,9 @@ type StreamAction =
   | { type: 'MODEL_SWITCHED'; id: string; from: string; to: string }
   | { type: 'CONFIRMATION_REQUIRED'; confirmation: PendingConfirmation }
   | { type: 'CONFIRMATION_CLEAR' }
-  | { type: 'CLEAR' };
+  | { type: 'CLEAR' }
+  /** Replace state with persisted messages on session reload. */
+  | { type: 'HYDRATE'; messages: ChatMessage[] };
 
 interface StreamState {
   messages: ChatMessage[];
@@ -206,7 +208,21 @@ function reducer(state: StreamState, action: StreamAction): StreamState {
         ),
       };
 
-    case 'MODEL_SWITCHED':
+    case 'MODEL_SWITCHED': {
+      // The orchestrator promotes Haiku → Sonnet on every turn that uses a
+      // write tool, so this event fires every turn even when the effective
+      // model is unchanged from the last turn. Suppress the banner if the
+      // most recent model_switched in this session was to the same target —
+      // the founder doesn't need to see the same notice repeated.
+      let prevSwitchedTo: string | undefined;
+      for (let i = state.messages.length - 1; i >= 0; i--) {
+        const m = state.messages[i];
+        if (m.role === 'model_switched') {
+          prevSwitchedTo = m.modelSwitchedTo;
+          break;
+        }
+      }
+      if (prevSwitchedTo === action.to) return state;
       return {
         ...state,
         messages: [
@@ -220,6 +236,7 @@ function reducer(state: StreamState, action: StreamAction): StreamState {
           },
         ],
       };
+    }
 
     case 'CONFIRMATION_REQUIRED':
       return {
@@ -235,6 +252,13 @@ function reducer(state: StreamState, action: StreamAction): StreamState {
 
     case 'CLEAR':
       return { messages: [], pendingConfirmation: null };
+
+    case 'HYDRATE':
+      // Replaces in-memory state on session reload. The pending
+      // confirmation is intentionally cleared — its token may have
+      // expired during the page reload, and the SSE event that emitted
+      // it isn't replayed by the persisted-message stream.
+      return { messages: action.messages, pendingConfirmation: null };
 
     default:
       return state;
@@ -279,6 +303,11 @@ export interface UseChatStreamResult {
   send: (sessionId: string, text: string, pageContext: ChatPageContext) => Promise<void>;
   clearMessages: () => void;
   clearConfirmation: () => void;
+  /**
+   * Replace in-memory state with persisted messages — used by ChatSlideOver
+   * to restore prior conversation history after a page reload.
+   */
+  hydrate: (messages: ChatMessage[]) => void;
 }
 
 let msgCounter = 0;
@@ -401,6 +430,19 @@ export function useChatStream(): UseChatStreamResult {
                   ok: event.ok,
                   error: event.error,
                 });
+                // Mirror the `arm:tool-applied` event the Apply button
+                // dispatches via confirmAndExecute. When the agent applies via
+                // verbal confirmation ("yes") the chat-stream is the only
+                // signal that downstream listeners (TemplatesGrid refetch,
+                // audience cache invalidation, etc.) get — without this, the
+                // founder has to manually refresh the page to see updates.
+                if (event.ok && typeof window !== 'undefined' && event.toolName) {
+                  window.dispatchEvent(
+                    new CustomEvent('arm:tool-applied', {
+                      detail: { toolName: event.toolName, result: event.result },
+                    }),
+                  );
+                }
                 break;
               case 'usage':
                 dispatch({
@@ -463,12 +505,17 @@ export function useChatStream(): UseChatStreamResult {
     dispatch({ type: 'CONFIRMATION_CLEAR' });
   }, []);
 
+  const hydrate = useCallback((messages: ChatMessage[]) => {
+    dispatch({ type: 'HYDRATE', messages });
+  }, []);
+
   return {
     messages: state.messages,
     isStreaming,
     error,
     pendingConfirmation: state.pendingConfirmation,
     send,
+    hydrate,
     clearMessages,
     clearConfirmation,
   };

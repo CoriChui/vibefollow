@@ -1,0 +1,252 @@
+// Jest Snapshot v1, https://goo.gl/fbAQLP
+
+exports[`composeMjml — vibe defaults branded-card: composes deterministic MJML and compiles to clean HTML 1`] = `
+"<mjml>
+  <mj-head>
+    <mj-preview>Your dashboard is ready</mj-preview>
+    <!--[if mso]><xml><o:OfficeDocumentSettings><o:PixelsPerInch>96</o:PixelsPerInch></o:OfficeDocumentSettings></xml><![endif]-->
+    <mj-attributes>
+      <mj-all font-family="Inter, system-ui, -apple-system, sans-serif" />
+      <mj-text color="#1F2937" font-size="16px" line-height="1.6" />
+      <mj-button background-color="#FF5722" color="#FFFFFF" font-weight="600" border-radius="4px" />
+    </mj-attributes>
+    <mj-style>
+      a { color: #1F2937; text-decoration: underline; }
+      a:hover { opacity: 0.85; }
+      @media (prefers-color-scheme: dark) {
+        .card-section { background-color: #1F2937 !important; }
+        .card-text { color: #F9FAFB !important; }
+      }
+    </mj-style>
+  </mj-head>
+  <mj-body background-color="#F3F4F6">
+    <mj-section background-color="#FFFFFF" padding="24px 32px" css-class="role-eyebrow c-00000000-0000-4000-8000-000000000002">
+      <mj-column>
+        <mj-text font-family="Inter, Georgia, serif" font-size="20px" font-weight="700" color="#1F2937" padding="0">StartClaw</mj-text>
+      </mj-column>
+    </mj-section>
+    <mj-section background-color="#FFFFFF" padding="12px 32px 0 32px" css-class="role-title c-00000000-0000-4000-8000-000000000003">
+      <mj-column>
+        <mj-text font-family="Inter, Georgia, serif" font-size="24px" font-weight="700" line-height="1.2" color="#1F2937" padding="0">Your dashboard&#39;s ready</mj-text>
+      </mj-column>
+    </mj-section>
+    <mj-section background-color="#FFFFFF" padding="32px 32px 12px 32px" css-class="role-greeting c-00000000-0000-4000-8000-000000000004">
+      <mj-column>
+        <mj-text font-size="16px" font-weight="600" color="#1F2937" padding="0">Hi {{first_name}},</mj-text>
+      </mj-column>
+    </mj-section>
+    <mj-section background-color="#FFFFFF" padding="16px 32px" css-class="role-body card-section c-00000000-0000-4000-8000-000000000005">
+      <mj-column>
+        <mj-text color="#1F2937" font-size="16px" line-height="1.7" padding="0 0 12px 0">Three things to try first:</mj-text>
+        <mj-text padding="0"><ul style="margin:0;padding:0 0 0 20px;color:#1F2937;font-size:16px;line-height:1.7;"><li style="margin:0 0 8px 0;">Connect your data source</li><li style="margin:0 0 8px 0;">Run your first automation</li><li style="margin:0 0 8px 0;">Invite your team</li></ul></mj-text>
+      </mj-column>
+    </mj-section>
+    <mj-section background-color="#FFFFFF" padding="24px 32px" css-class="role-cta">
+      <mj-column>
+        <mj-button href="https://startclaw.com/app" align="center" font-family="Inter, Georgia, serif" font-size="14px" inner-padding="13px 28px" css-class="c-00000000-0000-4000-8000-000000000006">Open dashboard</mj-button>
+        <mj-text color="#1F2937" font-size="13px" align="left" padding="12px 0 0 0"><a href="https://startclaw.com/demo" style="color:#1F2937;">Schedule a demo</a></mj-text>
+
+      </mj-column>
+    </mj-section>
+    <mj-section background-color="#FFFFFF" padding="24px 32px 32px 32px" css-class="role-signature c-00000000-0000-4000-8000-000000000007">
+      <mj-column>
+        <mj-text color="#1F2937" font-size="14px" padding="0">Maria</mj-text>
+      </mj-column>
+    </mj-section>
+    <mj-section background-color="#F3F4F6" padding="32px 48px" css-class="role-footer c-00000000-0000-4000-8000-000000000008">
+      <mj-column>
+        <mj-text color="#1F2937" font-size="12px" line-height="1.5" align="center" padding="0">
+          StartClaw<br/>
+          500 Main St, Anytown, USA<br/>
+          <a href="https://example.com/unsubscribe?token=abc" style="color:#1F2937;">Unsubscribe</a>
+        </mj-text>
+      </mj-column>
+    </mj-section>
+  </mj-body>
+</mjml>
+"
+`;
+
+exports[`composeMjml — vibe defaults editorial: composes deterministic MJML and compiles to clean HTML 1`] = `
+"<mjml>
+  <mj-head>
+    <mj-preview>Welcome to the dispatch</mj-preview>
+    <!--[if mso]><xml><o:OfficeDocumentSettings><o:PixelsPerInch>96</o:PixelsPerInch></o:OfficeDocumentSettings></xml><![endif]-->
+    <mj-attributes>
+      <mj-all font-family="Inter, system-ui, -apple-system, sans-serif" />
+      <mj-text color="#1F2937" font-size="16px" line-height="1.6" />
+      <mj-button background-color="#FF5722" color="#FFFFFF" font-weight="600" border-radius="4px" />
+    </mj-attributes>
+    <mj-style>
+      a { color: #1F2937; text-decoration: underline; }
+      a:hover { opacity: 0.85; }
+      .kicker { font-family: ui-monospace, Menlo, monospace; font-size: 11px; letter-spacing: 0.18em; text-transform: uppercase; }
+      .standfirst { font-style: italic; font-size: 18px; line-height: 1.55; }
+      .dropcap { float: left; font-family: Charter, Georgia, serif; font-size: 56px; line-height: 0.85; font-weight: 700; padding: 6px 10px 0 0; }
+      .pull-quote { font-style: italic; font-size: 22px; line-height: 1.5; }
+      @media (prefers-color-scheme: dark) { .editorial-text { color: #F9FAFB !important; } }
+    </mj-style>
+  </mj-head>
+  <mj-body background-color="#FFFFFF">
+    <mj-section background-color="#FFFFFF" padding="32px 48px 0 48px" css-class="role-eyebrow c-00000000-0000-4000-8000-000000000002">
+      <mj-column>
+        <mj-text css-class="kicker editorial-text" color="#7E8AB7" font-family="ui-monospace, Menlo, monospace" font-size="11px" line-height="1.2" padding="0">DISPATCH</mj-text>
+      </mj-column>
+    </mj-section>
+    <mj-section background-color="#FFFFFF" padding="6px 48px 0 48px" css-class="role-title c-00000000-0000-4000-8000-000000000003">
+      <mj-column>
+        <mj-text font-family="Inter, Georgia, serif" font-size="32px" font-weight="700" line-height="1.2" color="#1F2937" padding="0">Welcome to StartClaw</mj-text>
+      </mj-column>
+    </mj-section>
+    <mj-section background-color="#FFFFFF" padding="20px 48px 0 48px" css-class="role-standfirst c-00000000-0000-4000-8000-000000000004">
+      <mj-column>
+        <mj-text css-class="standfirst editorial-text" color="#1F2937" font-style="italic" font-size="18px" line-height="1.55" padding="0">Hosted OpenClaw, no setup.</mj-text>
+      </mj-column>
+    </mj-section>
+    <mj-section background-color="#FFFFFF" padding="44px 48px 4px 48px" css-class="role-greeting c-00000000-0000-4000-8000-000000000005">
+      <mj-column>
+        <mj-text font-size="16px" font-weight="600" color="#1F2937" padding="0">Hi {{first_name}},</mj-text>
+      </mj-column>
+    </mj-section>
+    <mj-section background-color="#FFFFFF" padding="8px 48px" css-class="role-body c-00000000-0000-4000-8000-000000000006">
+      <mj-column>
+        <mj-text color="#1F2937" font-size="16px" line-height="1.8" padding="0 0 12px 0"><span class="dropcap" style="float:left;font-family:Charter,Georgia,serif;font-size:56px;line-height:0.85;font-weight:700;color:#1F2937;padding:6px 10px 0 0;">R</span>eal browser actions, zero friction. Spin up a workflow in seconds.</mj-text>
+        <mj-text color="#1F2937" font-size="16px" line-height="1.7" padding="0 0 12px 0">Trigger from any event. Scale across teams without ops overhead.</mj-text>
+      </mj-column>
+    </mj-section>
+    <mj-section background-color="#FFFFFF" padding="20px 48px 16px 48px" css-class="role-pull-quote c-00000000-0000-4000-8000-000000000007">
+      <mj-column>
+        <mj-text css-class="pull-quote editorial-text" color="#1F2937" font-style="italic" font-size="22px" line-height="1.5" padding="0">Automation should feel like writing a sentence.</mj-text>
+        <mj-text color="#1F2937" font-size="13px" font-style="italic" padding="8px 0 0 0">— OpenClaw founders</mj-text>
+      </mj-column>
+    </mj-section>
+    <mj-section background-color="#FFFFFF" padding="32px 48px 8px 48px" css-class="role-cta">
+      <mj-column>
+        <mj-button href="https://startclaw.com/start" align="center" font-family="Inter, Georgia, serif" font-size="14px" inner-padding="13px 28px" css-class="c-00000000-0000-4000-8000-000000000008">Start automating</mj-button>
+      </mj-column>
+    </mj-section>
+    <mj-section background-color="#FFFFFF" padding="40px 48px 24px 48px" css-class="role-signature c-00000000-0000-4000-8000-000000000009">
+      <mj-column>
+        <mj-text color="#1F2937" font-size="14px" padding="0">Maria<br/><span style="color:#1F2937;opacity:0.7;font-size:13px;">Founder</span></mj-text>
+      </mj-column>
+    </mj-section>
+    <mj-section background-color="#FFFFFF" padding="0 48px 24px 48px" css-class="role-ps c-00000000-0000-4000-8000-000000000010">
+      <mj-column>
+        <mj-text color="#1F2937" font-size="14px" font-style="italic" padding="0">P.S. Reply to this email if you get stuck.</mj-text>
+      </mj-column>
+    </mj-section>
+    <mj-section background-color="#FFFFFF" padding="32px 48px" css-class="role-footer c-00000000-0000-4000-8000-000000000011">
+      <mj-column>
+        <mj-text color="#1F2937" font-size="12px" line-height="1.5" align="center" padding="0">
+          StartClaw<br/>
+          500 Main St, Anytown, USA<br/>
+          <a href="https://example.com/unsubscribe?token=abc" style="color:#1F2937;">Unsubscribe</a>
+        </mj-text>
+      </mj-column>
+    </mj-section>
+  </mj-body>
+</mjml>
+"
+`;
+
+exports[`composeMjml — vibe defaults minimal: composes deterministic MJML and compiles to clean HTML 1`] = `
+"<mjml>
+  <mj-head>
+    <mj-preview>Quick check-in</mj-preview>
+    <!--[if mso]><xml><o:OfficeDocumentSettings><o:PixelsPerInch>96</o:PixelsPerInch></o:OfficeDocumentSettings></xml><![endif]-->
+    <mj-attributes>
+      <mj-all font-family="Inter, system-ui, -apple-system, sans-serif" />
+      <mj-text color="#1F2937" font-size="16px" line-height="1.6" />
+      <mj-button background-color="#FF5722" color="#FFFFFF" font-weight="600" border-radius="4px" />
+    </mj-attributes>
+    <mj-style>
+      a { color: #1F2937; text-decoration: underline; }
+      a:hover { opacity: 0.85; }
+    </mj-style>
+  </mj-head>
+  <mj-body background-color="#FFFFFF">
+    <mj-section background-color="#FFFFFF" padding="24px 0 8px 0" css-class="role-greeting c-00000000-0000-4000-8000-000000000002">
+      <mj-column>
+        <mj-text font-size="16px" font-weight="600" color="#1F2937" padding="0">Hi {{first_name}},</mj-text>
+      </mj-column>
+    </mj-section>
+    <mj-section background-color="#FFFFFF" padding="8px 0" css-class="role-body c-00000000-0000-4000-8000-000000000003">
+      <mj-column>
+        <mj-text color="#1F2937" font-size="16px" line-height="1.7" padding="0 0 12px 0">How was your first week with StartClaw?</mj-text>
+        <mj-text color="#1F2937" font-size="16px" line-height="1.7" padding="0 0 12px 0">Any blockers I can help with?</mj-text>
+      </mj-column>
+    </mj-section>
+    <mj-section background-color="#FFFFFF" padding="20px 0" css-class="role-cta">
+      <mj-column>
+        <mj-button href="https://startclaw.com/feedback" align="center" font-family="Inter, Georgia, serif" font-size="14px" inner-padding="13px 28px" css-class="c-00000000-0000-4000-8000-000000000004">Reply with feedback</mj-button>
+      </mj-column>
+    </mj-section>
+    <mj-section background-color="#FFFFFF" padding="20px 0 16px 0" css-class="role-signature c-00000000-0000-4000-8000-000000000005">
+      <mj-column>
+        <mj-text color="#1F2937" font-size="14px" padding="0">Maria</mj-text>
+      </mj-column>
+    </mj-section>
+    <mj-section background-color="#FFFFFF" padding="32px 48px" css-class="role-footer c-00000000-0000-4000-8000-000000000006">
+      <mj-column>
+        <mj-text color="#1F2937" font-size="12px" line-height="1.5" align="center" padding="0">
+          StartClaw<br/>
+          500 Main St, Anytown, USA<br/>
+          <a href="https://example.com/unsubscribe?token=abc" style="color:#1F2937;">Unsubscribe</a>
+        </mj-text>
+      </mj-column>
+    </mj-section>
+  </mj-body>
+</mjml>
+"
+`;
+
+exports[`composeMjml — vibe defaults plain: composes deterministic MJML and compiles to clean HTML; CTA renders as link 1`] = `
+"<mjml>
+  <mj-head>
+    <mj-preview>A quick note</mj-preview>
+    <!--[if mso]><xml><o:OfficeDocumentSettings><o:PixelsPerInch>96</o:PixelsPerInch></o:OfficeDocumentSettings></xml><![endif]-->
+    <mj-attributes>
+      <mj-all font-family="Inter, system-ui, -apple-system, sans-serif" />
+      <mj-text color="#1F2937" font-size="16px" line-height="1.6" />
+      <mj-button background-color="#FF5722" color="#FFFFFF" font-weight="600" border-radius="4px" />
+    </mj-attributes>
+    <mj-style>
+      a { color: #1F2937; text-decoration: underline; }
+      a:hover { opacity: 0.85; }
+    </mj-style>
+  </mj-head>
+  <mj-body background-color="#FFFFFF">
+    <mj-section background-color="#FFFFFF" padding="24px 0 8px 0" css-class="role-greeting c-00000000-0000-4000-8000-000000000002">
+      <mj-column>
+        <mj-text font-size="16px" font-weight="600" color="#1F2937" padding="0">Hi {{first_name}},</mj-text>
+      </mj-column>
+    </mj-section>
+    <mj-section background-color="#FFFFFF" padding="8px 0" css-class="role-body c-00000000-0000-4000-8000-000000000003">
+      <mj-column>
+        <mj-text color="#1F2937" font-size="16px" line-height="1.7" padding="0 0 12px 0">Just wanted to share a thought from yesterday.</mj-text>
+        <mj-text color="#1F2937" font-size="16px" line-height="1.7" padding="0 0 12px 0">Let me know what you think.</mj-text>
+      </mj-column>
+    </mj-section>
+    <mj-section background-color="#FFFFFF" padding="20px 0" css-class="role-cta c-00000000-0000-4000-8000-000000000004">
+      <mj-column>
+        <mj-text color="#1F2937" font-size="16px" padding="0"><a href="https://startclaw.com/docs" style="color:#FF5722;font-weight:600;">See the new docs</a></mj-text>
+      </mj-column>
+    </mj-section>
+    <mj-section background-color="#FFFFFF" padding="20px 0 16px 0" css-class="role-signature c-00000000-0000-4000-8000-000000000005">
+      <mj-column>
+        <mj-text color="#1F2937" font-size="14px" padding="0">Maria</mj-text>
+      </mj-column>
+    </mj-section>
+    <mj-section background-color="#FFFFFF" padding="32px 48px" css-class="role-footer c-00000000-0000-4000-8000-000000000006">
+      <mj-column>
+        <mj-text color="#1F2937" font-size="12px" line-height="1.5" align="center" padding="0">
+          StartClaw<br/>
+          500 Main St, Anytown, USA<br/>
+          <a href="https://example.com/unsubscribe?token=abc" style="color:#1F2937;">Unsubscribe</a>
+        </mj-text>
+      </mj-column>
+    </mj-section>
+  </mj-body>
+</mjml>
+"
+`;

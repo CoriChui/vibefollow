@@ -167,7 +167,9 @@ export function DocumentUpload({ projectId, onExtracted, disabled = false }: Doc
           </div>
         )}
 
-        {/* Hidden file input */}
+        {/* Hidden file input — sr-only and triggered by the styled button above.
+            TODO(ui-primitive): file — replace with a FileInput primitive once
+            we standardize the upload trigger styling across the app. */}
         <input
           ref={inputRef}
           type="file"

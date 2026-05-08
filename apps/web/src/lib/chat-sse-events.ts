@@ -9,6 +9,7 @@ export type ChatSseEvent =
   | {
       type: 'tool_use_result';
       toolUseId: string;
+      toolName: string;
       result: unknown;
       rowCount?: number;
       ok: boolean;

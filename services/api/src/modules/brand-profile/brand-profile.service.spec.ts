@@ -118,6 +118,11 @@ function makePrismaMock(initialVersion = 0) {
     agentAction: {
       create: jest.fn().mockResolvedValue({ id: 'action-id' }),
     },
+    template: {
+      // Default: zero templates exist for the project (first-activation case).
+      // Tests that need a populated count override via prismaMock.template.count.mockResolvedValue.
+      count: jest.fn().mockResolvedValue(0),
+    },
     $transaction: jest.fn().mockImplementation(async (fn: (tx: unknown) => Promise<unknown>) => {
       // Pass a mock tx that proxies to the store
       const tx = {
@@ -263,6 +268,10 @@ describe('BrandProfileService', () => {
         { provide: AnthropicProvider, useValue: anthropicMock },
         {
           provide: getQueueToken(QueueName.BrandCapture),
+          useValue: { add: jest.fn().mockResolvedValue({ id: 'job-id' }) },
+        },
+        {
+          provide: getQueueToken(QueueName.TemplatePregenerate),
           useValue: { add: jest.fn().mockResolvedValue({ id: 'job-id' }) },
         },
       ],

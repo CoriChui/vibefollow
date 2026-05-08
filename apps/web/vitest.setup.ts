@@ -33,3 +33,14 @@ if (typeof Element !== 'undefined') {
     Element.prototype.releasePointerCapture = function () {};
   }
 }
+
+// Radix Checkbox / RadioGroup pull in @radix-ui/react-use-size, which calls
+// `new ResizeObserver(...)` on mount. JSDOM doesn't ship one — stub it.
+if (typeof globalThis.ResizeObserver === 'undefined') {
+  class ResizeObserverStub {
+    observe() {}
+    unobserve() {}
+    disconnect() {}
+  }
+  (globalThis as { ResizeObserver: typeof ResizeObserverStub }).ResizeObserver = ResizeObserverStub;
+}

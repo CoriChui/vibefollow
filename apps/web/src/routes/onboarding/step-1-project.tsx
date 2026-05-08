@@ -6,6 +6,13 @@ import { useWizardState } from '@/lib/use-wizard-state';
 import { Eyebrow } from '@/components/ui/eyebrow';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from '@/components/ui/select';
 import { DotsLoader } from '@/components/icons/dots-loader';
 import { StepDots, WizardBackLink } from './_wizard-shell';
 
@@ -237,7 +244,7 @@ export function Step1Project() {
           <label htmlFor="project-name" className="block text-sm font-medium text-charcoal mb-1">
             Project name
           </label>
-          <input
+          <Input
             id="project-name"
             type="text"
             required
@@ -245,12 +252,7 @@ export function Step1Project() {
             onChange={(e) => setName(e.target.value)}
             placeholder="My SaaS"
             readOnly={!!existingProjectId}
-            className={[
-              'block w-full rounded-card border px-3 py-2 text-sm bg-paper focus:outline-none focus:ring-1 focus:ring-orange',
-              existingProjectId
-                ? 'border-line text-charcoal-soft cursor-not-allowed'
-                : 'border-charcoal',
-            ].join(' ')}
+            className={existingProjectId ? 'border-line text-charcoal-soft cursor-not-allowed' : ''}
             aria-label="Project name"
           />
         </div>
@@ -280,25 +282,22 @@ export function Step1Project() {
           >
             Timezone
           </label>
-          <select
-            id="project-timezone"
-            value={timezone}
-            onChange={(e) => setTimezone(e.target.value)}
-            disabled={!!existingProjectId}
-            className={[
-              'block w-full rounded-card border px-3 py-2 text-sm bg-paper focus:outline-none focus:ring-1 focus:ring-orange',
-              existingProjectId
-                ? 'border-line text-charcoal-soft cursor-not-allowed'
-                : 'border-charcoal',
-            ].join(' ')}
-            aria-label="Project timezone"
-          >
-            {TIMEZONES.map((tz) => (
-              <option key={tz} value={tz}>
-                {tz}
-              </option>
-            ))}
-          </select>
+          <Select value={timezone} onValueChange={setTimezone} disabled={!!existingProjectId}>
+            <SelectTrigger
+              id="project-timezone"
+              aria-label="Project timezone"
+              className={existingProjectId ? 'cursor-not-allowed' : ''}
+            >
+              <SelectValue placeholder="Pick a timezone" />
+            </SelectTrigger>
+            <SelectContent>
+              {TIMEZONES.map((tz) => (
+                <SelectItem key={tz} value={tz}>
+                  {tz}
+                </SelectItem>
+              ))}
+            </SelectContent>
+          </Select>
         </div>
 
         {error && (

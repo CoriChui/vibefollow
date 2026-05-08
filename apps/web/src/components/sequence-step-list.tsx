@@ -35,9 +35,13 @@ export function SequenceStepList({ steps }: SequenceStepListProps) {
           </span>
 
           <div className="flex-1 min-w-0 space-y-0.5">
-            {/* Template */}
+            {/* Template — templateId can be null (sequence steps allow it on the
+                backend DTO; seed data + manual creates frequently leave it
+                empty). Guard before calling .slice() or the side panel
+                crashes the whole route. */}
             <p className="text-[13px] font-medium text-charcoal truncate">
-              {step.templateName ?? `Template ${step.templateId.slice(0, 8)}…`}
+              {step.templateName ??
+                (step.templateId ? `Template ${step.templateId.slice(0, 8)}…` : 'No template')}
             </p>
 
             {/* Delay */}

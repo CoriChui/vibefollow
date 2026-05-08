@@ -77,7 +77,10 @@ export interface SequenceStep {
   id: string;
   sequenceId: string;
   stepIndex: number;
-  templateId: string;
+  // Nullable: the backend DTO marks templateId optional (a step can be drafted
+  // without a chosen template), and seed data leaves it empty. Renderers must
+  // guard before calling string ops on this field.
+  templateId: string | null;
   templateName?: string | null;
   delayHours: number;
   variantKey?: string | null;

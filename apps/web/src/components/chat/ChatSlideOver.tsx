@@ -1,8 +1,15 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { Sheet, SheetContent, SheetHeader, SheetTitle, SheetClose } from '@/components/ui/sheet';
 import { useChatContext } from '@/lib/chat-context';
 import { useChatStream } from '@/hooks/useChatStream';
-import { createSession, getActiveSession, postConfirmation } from '@/lib/chat-client';
+import {
+  createSession,
+  getActiveSession,
+  getSession,
+  postConfirmation,
+  type PersistedChatMessage,
+} from '@/lib/chat-client';
+import type { ChatMessage, ToolCall } from '@/hooks/useChatStream';
 import { MessageList } from './MessageList';
 import { MessageInput } from './MessageInput';
 import { UsageMeter } from './UsageMeter';
@@ -23,12 +30,47 @@ export function ChatSlideOver({ open, onOpenChange }: ChatSlideOverProps) {
     error,
     pendingConfirmation,
     send,
+    hydrate,
     clearMessages,
     clearConfirmation,
   } = useChatStream();
   const [sessionId, setSessionId] = useState<string | null>(null);
   const [sessionError, setSessionError] = useState<string | null>(null);
   const [projectName] = useState<string>('Project');
+  const [hydrated, setHydrated] = useState(false);
+
+  // On first open, eagerly resolve the active session AND restore its
+  // last 20 persisted messages into the chat-stream state. Without this,
+  // a page reload showed an empty chat panel even when the api had
+  // history for the session — the founder had to re-open or re-ask.
+  useEffect(() => {
+    if (!open || hydrated) return;
+    let cancelled = false;
+    const projectId = localStorage.getItem(ACTIVE_PROJECT_KEY);
+    if (!projectId) return;
+    void (async () => {
+      try {
+        const existing = await getActiveSession(projectId);
+        if (!existing || cancelled) return;
+        setSessionId(existing.id);
+        try {
+          localStorage.setItem('arm.activeChatSessionId', existing.id);
+        } catch {
+          // jsdom-style env without localStorage — degrade gracefully
+        }
+        const session = await getSession(existing.id);
+        if (cancelled) return;
+        hydrate(persistedToChatMessages(session.messages));
+        setHydrated(true);
+      } catch {
+        // Non-fatal — ensureSession on first send still creates a session
+        // if needed. We just don't show prior history.
+      }
+    })();
+    return () => {
+      cancelled = true;
+    };
+  }, [open, hydrated, hydrate]);
 
   // Lazy-create the session on first send so the input is usable
   // immediately. Pre-creating on open caused a "Connecting to chat…"
@@ -45,6 +87,14 @@ export function ChatSlideOver({ open, onOpenChange }: ChatSlideOverProps) {
       const existing = await getActiveSession(projectId);
       const session = existing ?? (await createSession(projectId));
       setSessionId(session.id);
+      // Persist so descendant components (e.g. TemplatePatchPreview's
+      // Apply button) can hit /confirm-execute without prop-drilling
+      // the session id through the message tree.
+      try {
+        localStorage.setItem('arm.activeChatSessionId', session.id);
+      } catch {
+        // localStorage unavailable — Apply button degrades gracefully
+      }
       return session.id;
     } catch (err) {
       setSessionError(err instanceof Error ? err.message : 'Failed to start chat session.');
@@ -65,6 +115,9 @@ export function ChatSlideOver({ open, onOpenChange }: ChatSlideOverProps) {
       const created = await createSession(projectId);
       setSessionId(created.id);
       clearMessages();
+      // The new session has no persisted messages yet — keep `hydrated`
+      // true so the effect doesn't re-fetch and clobber the cleared state.
+      setHydrated(true);
     } catch {
       // Silently handled
     }
@@ -196,4 +249,78 @@ export function ChatSlideOver({ open, onOpenChange }: ChatSlideOverProps) {
       </SheetContent>
     </Sheet>
   );
+}
+
+// ── Persisted message → ChatMessage adapter ──────────────────────────────────
+//
+// The api stores Anthropic-shaped content (string for plain text or an
+// array of blocks for assistant turns with tool_use). The chat-stream's
+// in-memory shape is denormalised: each ChatMessage carries a flat
+// `text` + a `toolCalls[]` array. The adapter here is best-effort —
+// content blocks are concatenated into `text`, tool_use blocks become
+// ToolCall entries in `done` status (mid-stream tool-use deltas / inputs
+// aren't replayable from persisted form, so we render the final card
+// without input-delta animation).
+
+function persistedToChatMessages(persisted: PersistedChatMessage[]): ChatMessage[] {
+  const out: ChatMessage[] = [];
+  for (const m of persisted) {
+    if (m.role === 'system' || m.role === 'tool_call' || m.role === 'tool_result') {
+      // System prompts + tool plumbing aren't surfaced in the UI; skip.
+      continue;
+    }
+    if (m.role === 'user') {
+      out.push({
+        id: m.id,
+        role: 'user',
+        text: typeof m.content === 'string' ? m.content : flattenBlocksToText(m.content),
+        toolCalls: [],
+      });
+      continue;
+    }
+    // assistant
+    const { text, toolCalls } = splitAssistantContent(m.content);
+    out.push({ id: m.id, role: 'assistant', text, toolCalls });
+  }
+  return out;
+}
+
+function flattenBlocksToText(content: unknown): string {
+  if (Array.isArray(content)) {
+    return content
+      .map((b) => {
+        if (b && typeof b === 'object' && (b as { type?: string }).type === 'text') {
+          return (b as { text?: string }).text ?? '';
+        }
+        return '';
+      })
+      .join('');
+  }
+  return '';
+}
+
+function splitAssistantContent(content: unknown): { text: string; toolCalls: ToolCall[] } {
+  if (typeof content === 'string') {
+    return { text: content, toolCalls: [] };
+  }
+  if (!Array.isArray(content)) return { text: '', toolCalls: [] };
+  let text = '';
+  const toolCalls: ToolCall[] = [];
+  for (const block of content) {
+    if (!block || typeof block !== 'object') continue;
+    const t = (block as { type?: string }).type;
+    if (t === 'text') {
+      text += (block as { text?: string }).text ?? '';
+    } else if (t === 'tool_use') {
+      const tu = block as { id?: string; name?: string; input?: unknown };
+      toolCalls.push({
+        toolUseId: tu.id ?? '',
+        name: tu.name ?? '',
+        inputDelta: tu.input ? JSON.stringify(tu.input) : '',
+        status: 'done',
+        ok: true,
+      });
+    }
+  }
+  return { text, toolCalls };
 }

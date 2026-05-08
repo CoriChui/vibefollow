@@ -67,7 +67,6 @@ describeOrSkip('TemplateEdit migration (integration)', () => {
         brandProfileId: brandProfile.id,
         brandSnapshot: {},
         slotDefaults: {},
-        mjmlSkeleton: '<mjml></mjml>',
       },
     });
     templateId = template.id;

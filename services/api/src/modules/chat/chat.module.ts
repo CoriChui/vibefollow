@@ -39,6 +39,7 @@ import { TriggerRulesModule } from '../trigger-rules/trigger-rules.module.js';
 import { ReplyHandlingModule } from '../reply-handling/reply-handling.module.js';
 import { AudiencesModule } from '../audiences/audiences.module.js';
 import { SequencesModule } from '../sequences/sequences.module.js';
+import { EmailSendingModule } from '../email-sending/email-sending.module.js';
 import { ChatOrchestrator } from './chat.orchestrator.js';
 import { ChatSessionService } from './chat.session.service.js';
 import { ChatToolRegistry } from './chat.tool-registry.js';
@@ -64,6 +65,7 @@ import { AgentActionWriter } from './agent-action-writer.service.js';
     ReplyHandlingModule,
     AudiencesModule,
     SequencesModule,
+    EmailSendingModule,
     ChatSummarizerModule,
     ConfirmationModule,
   ],

@@ -1,4 +1,5 @@
 import { useRef, type KeyboardEvent } from 'react';
+import { Textarea } from '@/components/ui/textarea';
 
 interface MessageInputProps {
   onSubmit: (text: string) => void;
@@ -34,13 +35,13 @@ export function MessageInput({
   return (
     <div className="px-4 py-3 border-t border-charcoal shrink-0">
       <div className="flex items-end gap-2">
-        <textarea
+        <Textarea
           ref={ref}
           rows={2}
           disabled={disabled}
           onKeyDown={handleKeyDown}
           placeholder={disabled ? disabledPlaceholder : 'Ask about your pipeline…'}
-          className="flex-1 resize-none rounded-[10px] border-[1.5px] border-charcoal bg-cream px-3 py-2 text-[13px] text-charcoal placeholder:text-charcoal-soft focus:outline-none focus:ring-2 focus:ring-orange disabled:opacity-50 disabled:cursor-not-allowed"
+          className="flex-1 min-h-[56px] resize-none text-[13px]"
           aria-label="Chat message input"
         />
         <button

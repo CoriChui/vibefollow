@@ -21,6 +21,10 @@ export type ChatSseEvent =
   | {
       type: 'tool_use_result';
       toolUseId: string;
+      /** Echoed back so consumers can react to specific tools (e.g. dispatching
+       *  arm:tool-applied for cache invalidation) without keeping a
+       *  toolUseId → name map of their own. */
+      toolName: string;
       result: unknown;
       rowCount?: number;
       ok: boolean;

@@ -1,3 +1,4 @@
+/* eslint-disable @typescript-eslint/no-unsafe-assignment */
 /**
  * TemplateBackfillService unit tests.
  * TZ=UTC enforced by jest.setup.cjs.
@@ -161,7 +162,6 @@ describe('TemplateBackfillService', () => {
       expect(prisma.$transaction).toHaveBeenCalledTimes(1);
       expect(prisma._txClient.template.create).toHaveBeenCalledWith(
         expect.objectContaining({
-          // eslint-disable-next-line @typescript-eslint/no-unsafe-assignment
           data: expect.objectContaining({
             name: 'plain-plain-v1',
             isDefault: true,
@@ -172,7 +172,6 @@ describe('TemplateBackfillService', () => {
       expect(prisma._txClient.templateVersion.create).toHaveBeenCalledTimes(1);
       expect(prisma._txClient.agentAction.create).toHaveBeenCalledWith(
         expect.objectContaining({
-          // eslint-disable-next-line @typescript-eslint/no-unsafe-assignment
           data: expect.objectContaining({ toolName: 'af_backfill_default_template' }),
         }),
       );
@@ -192,5 +191,177 @@ describe('TemplateBackfillService', () => {
       expect(prisma.$transaction).not.toHaveBeenCalled();
       expect(prisma.brandProfile.create).not.toHaveBeenCalled();
     });
+  });
+});
+
+// ── Composition backfill ─────────────────────────────────────────────────────
+// Walks every Template row; writes a `composition` field into both
+// slotDefaults and the head TemplateVersion's snapshot when missing.
+
+interface CompositionPrismaMock {
+  template: {
+    findMany: jest.Mock;
+    update: jest.Mock;
+  };
+  templateVersion: {
+    findFirst: jest.Mock;
+    update: jest.Mock;
+  };
+  $transaction: jest.Mock;
+  _templateUpdates: Array<Record<string, unknown>>;
+  _versionUpdates: Array<Record<string, unknown>>;
+}
+
+function makeCompositionPrismaMock(): CompositionPrismaMock {
+  const templateUpdates: Array<Record<string, unknown>> = [];
+  const versionUpdates: Array<Record<string, unknown>> = [];
+
+  const tx = {
+    template: {
+      update: jest.fn().mockImplementation((args: Record<string, unknown>) => {
+        templateUpdates.push(args);
+        return Promise.resolve({});
+      }),
+    },
+    templateVersion: {
+      findFirst: jest.fn(),
+      update: jest.fn().mockImplementation((args: Record<string, unknown>) => {
+        versionUpdates.push(args);
+        return Promise.resolve({});
+      }),
+    },
+  };
+
+  return {
+    template: {
+      findMany: jest.fn(),
+      update: tx.template.update,
+    },
+    templateVersion: {
+      findFirst: tx.templateVersion.findFirst,
+      update: tx.templateVersion.update,
+    },
+    $transaction: jest
+      .fn()
+      .mockImplementation(async (cb: (t: typeof tx) => Promise<unknown>) => cb(tx)),
+    _templateUpdates: templateUpdates,
+    _versionUpdates: versionUpdates,
+  };
+}
+
+describe('TemplateBackfillService.backfillCompositions', () => {
+  let service: TemplateBackfillService;
+  let prisma: CompositionPrismaMock;
+
+  beforeEach(async () => {
+    prisma = makeCompositionPrismaMock();
+    const module: TestingModule = await Test.createTestingModule({
+      providers: [TemplateBackfillService, { provide: PrismaService, useValue: prisma }],
+    }).compile();
+    service = module.get<TemplateBackfillService>(TemplateBackfillService);
+  });
+
+  it('skips rows that already have slotDefaults.composition', async () => {
+    prisma.template.findMany.mockResolvedValue([
+      {
+        id: 't1',
+        name: 'plain-plain-v1',
+        slotDefaults: { composition: { vibe: 'plain', components: [] } },
+        brandProfileId: 'bp-1',
+        brandSnapshot: {},
+      },
+    ]);
+
+    const result = await service.backfillCompositions();
+    expect(result).toEqual({ created: 0, skipped: 1, errors: 0 });
+    expect(prisma.$transaction).not.toHaveBeenCalled();
+  });
+
+  it('writes composition into slotDefaults AND head TemplateVersion snapshot', async () => {
+    prisma.template.findMany.mockResolvedValue([
+      {
+        id: 't2',
+        name: 'minimal-minimal-v1',
+        slotDefaults: {
+          preheader: 'Welcome',
+          greeting: 'Hi {{first_name}},',
+          body_paragraphs: ['Hello.'],
+          cta_label: 'Open',
+          cta_url: 'https://example.com',
+          signature: 'Maria',
+        },
+        brandProfileId: 'bp-2',
+        brandSnapshot: { primary: '#123456' },
+      },
+    ]);
+    prisma.templateVersion.findFirst.mockResolvedValue({
+      id: 'tv-2',
+      templateId: 't2',
+      snapshot: { mjml: '<old/>', slots: {}, designTokens: { primary: '#123456' } },
+    });
+
+    const result = await service.backfillCompositions();
+
+    expect(result).toEqual({ created: 1, skipped: 0, errors: 0 });
+    expect(prisma._templateUpdates).toHaveLength(1);
+    const tplUpdateData = (prisma._templateUpdates[0] as { data: Record<string, unknown> }).data;
+    expect(tplUpdateData.slotDefaults).toMatchObject({
+      composition: expect.objectContaining({ vibe: 'minimal' }),
+      // legacy fields preserved
+      greeting: 'Hi {{first_name}},',
+    });
+
+    expect(prisma._versionUpdates).toHaveLength(1);
+    const vUpdateData = (prisma._versionUpdates[0] as { data: Record<string, unknown> }).data;
+    const newSnapshot = vUpdateData.snapshot as Record<string, unknown>;
+    expect(newSnapshot.composition).toBeDefined();
+    // Existing snapshot fields preserved
+    expect(newSnapshot.mjml).toBe('<old/>');
+  });
+
+  it('does not overwrite an existing snapshot.composition', async () => {
+    prisma.template.findMany.mockResolvedValue([
+      {
+        id: 't3',
+        name: 'plain-plain-v1',
+        slotDefaults: { greeting: 'Hi,' }, // Template missing it
+        brandProfileId: 'bp-3',
+        brandSnapshot: {},
+      },
+    ]);
+    prisma.templateVersion.findFirst.mockResolvedValue({
+      id: 'tv-3',
+      templateId: 't3',
+      // Snapshot already has it
+      snapshot: {
+        composition: {
+          vibe: 'plain',
+          components: [{ id: 'pre', type: 'preheader', text: 'kept' }],
+        },
+      },
+    });
+
+    await service.backfillCompositions();
+
+    // Template gets updated (slotDefaults missing composition).
+    expect(prisma._templateUpdates).toHaveLength(1);
+    // Snapshot does NOT get written because it already has composition.
+    expect(prisma._versionUpdates).toHaveLength(0);
+  });
+
+  it('dry-run reports counts without writing', async () => {
+    prisma.template.findMany.mockResolvedValue([
+      {
+        id: 't4',
+        name: 'plain-plain-v1',
+        slotDefaults: { greeting: 'Hi,' },
+        brandProfileId: 'bp-4',
+        brandSnapshot: {},
+      },
+    ]);
+
+    const result = await service.backfillCompositions({ dryRun: true });
+    expect(result).toEqual({ created: 1, skipped: 0, errors: 0 });
+    expect(prisma.$transaction).not.toHaveBeenCalled();
   });
 });

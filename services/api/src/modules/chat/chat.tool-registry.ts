@@ -12,20 +12,23 @@
 
 import { Injectable, OnModuleInit, Logger } from '@nestjs/common';
 import { ToolRegistry } from '@ai-revenue-manager/mcp-tools';
+import { afApplyComponentChangeTool } from './tools/af-apply-component-change.tool.js';
 import { afApproveDraftTool } from './tools/af-approve-draft.tool.js';
-import { afApplyTemplatePatchTool } from './tools/af-apply-template-patch.tool.js';
 import { afChangeSettingsTool } from './tools/af-change-settings.tool.js';
 import { afEditDraftTool } from './tools/af-edit-draft.tool.js';
 import { afGetMetricsTool } from './tools/af-get-metrics.tool.js';
 import { afGetUserProfileTool } from './tools/af-get-user-profile.tool.js';
+import { afListComponentsTool } from './tools/af-list-components.tool.js';
 import { afListUsersTool } from './tools/af-list-users.tool.js';
 import { afPauseProjectTool } from './tools/af-pause-project.tool.js';
 import { afPauseUserTool } from './tools/af-pause-user.tool.js';
 import { afPostponeDraftTool } from './tools/af-postpone-draft.tool.js';
-import { afProposeTemplatePatchTool } from './tools/af-propose-template-patch.tool.js';
+import { afPreviewAddComponentTool } from './tools/af-preview-add-component.tool.js';
+import { afPreviewRemoveComponentTool } from './tools/af-preview-remove-component.tool.js';
+import { afPreviewSetComponentSlotTool } from './tools/af-preview-set-component-slot.tool.js';
+import { afPreviewSetComponentStyleTool } from './tools/af-preview-set-component-style.tool.js';
 import { afResumeProjectTool } from './tools/af-resume-project.tool.js';
 import { afResumeUserTool } from './tools/af-resume-user.tool.js';
-import { afRevertTemplateToVersionTool } from './tools/af-revert-template-to-version.tool.js';
 import { afRevokeApiKeyTool } from './tools/af-revoke-api-key.tool.js';
 import { afSearchKbTool } from './tools/af-search-kb.tool.js';
 import { afSendTestEmailTool } from './tools/af-send-test-email.tool.js';
@@ -38,6 +41,7 @@ import { afSummarizeRepliesTool } from './tools/af-summarize-replies.tool.js';
 import { afToggleTriggerRuleTool } from './tools/af-toggle-trigger-rule.tool.js';
 import { afSaveAudienceTool } from './tools/af-save-audience.tool.js';
 import { afListAudiencesTool } from './tools/af-list-audiences.tool.js';
+import { afListTemplatesTool } from './tools/af-list-templates.tool.js';
 import { afPauseAudienceTool } from './tools/af-pause-audience.tool.js';
 import { afCreateSequenceTool } from './tools/af-create-sequence.tool.js';
 import { afEnrollUserInSequenceTool } from './tools/af-enroll-user-in-sequence.tool.js';
@@ -50,16 +54,23 @@ export class ChatToolRegistry implements OnModuleInit {
   private readonly registry = new ToolRegistry();
 
   onModuleInit(): void {
-    // 6 read / non-destructive tools
+    // Read / non-destructive tools (incl. component preview tools, which
+    // are non-destructive but pre-bind a confirmation token for the
+    // destructive af_apply_component_change to consume).
     this.registry.register(afGetMetricsTool);
     this.registry.register(afGetUserProfileTool);
     this.registry.register(afListAudiencesTool);
+    this.registry.register(afListComponentsTool);
+    this.registry.register(afListTemplatesTool);
     this.registry.register(afListUsersTool);
-    this.registry.register(afProposeTemplatePatchTool);
+    this.registry.register(afPreviewAddComponentTool);
+    this.registry.register(afPreviewRemoveComponentTool);
+    this.registry.register(afPreviewSetComponentSlotTool);
+    this.registry.register(afPreviewSetComponentStyleTool);
     this.registry.register(afSearchKbTool);
-    // 13 write / destructive tools (require confirmation)
+    // Destructive tools (require confirmation).
+    this.registry.register(afApplyComponentChangeTool);
     this.registry.register(afApproveDraftTool);
-    this.registry.register(afApplyTemplatePatchTool);
     this.registry.register(afChangeSettingsTool);
     this.registry.register(afEditDraftTool);
     this.registry.register(afPauseProjectTool);
@@ -67,7 +78,6 @@ export class ChatToolRegistry implements OnModuleInit {
     this.registry.register(afPostponeDraftTool);
     this.registry.register(afResumeProjectTool);
     this.registry.register(afResumeUserTool);
-    this.registry.register(afRevertTemplateToVersionTool);
     this.registry.register(afRevokeApiKeyTool);
     this.registry.register(afSendTestEmailTool);
     this.registry.register(afSkipDraftTool);
