@@ -41,6 +41,7 @@ vi.mock('@/lib/projects-stats-client', () => ({
 
 import * as authClientMock from '../../lib/auth-client';
 import * as statsClientMock from '@/lib/projects-stats-client';
+import { AuthProvider } from '@/lib/auth-context';
 import { ProjectsPicker } from './index';
 
 const mockGetProjects = vi.mocked(authClientMock.getProjects);
@@ -66,14 +67,17 @@ const defaultStats = {
 
 function renderProjects() {
   return render(
-    <MemoryRouter>
-      <Routes>
-        <Route path="/" element={<ProjectsPicker />} />
-        <Route path="/onboarding/project" element={<div>Onboarding</div>} />
-        <Route path="/onboarding" element={<div>Onboarding Home</div>} />
-        <Route path="/projects/queue" element={<div>Queue</div>} />
-      </Routes>
-    </MemoryRouter>,
+    <AuthProvider>
+      <MemoryRouter>
+        <Routes>
+          <Route path="/" element={<ProjectsPicker />} />
+          <Route path="/onboarding/project" element={<div>Onboarding</div>} />
+          <Route path="/onboarding" element={<div>Onboarding Home</div>} />
+          <Route path="/projects/queue" element={<div>Queue</div>} />
+          <Route path="/auth/login" element={<div>Login</div>} />
+        </Routes>
+      </MemoryRouter>
+    </AuthProvider>,
   );
 }
 

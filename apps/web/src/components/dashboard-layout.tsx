@@ -36,7 +36,7 @@ const OPERATIONAL_ITEMS: NavItem[] = [
   { to: 'users', label: 'Users' },
 ];
 
-function deriveInitials(name: string | null, email: string): string {
+export function deriveInitials(name: string | null, email: string): string {
   if (name && name.trim().length > 0) {
     const parts = name.trim().split(/\s+/);
     if (parts.length >= 2) {

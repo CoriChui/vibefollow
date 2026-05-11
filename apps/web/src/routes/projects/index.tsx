@@ -4,6 +4,7 @@ import { Link, useNavigate } from 'react-router';
 import { DateTime } from 'luxon';
 import { getProjects, createProject } from '../../lib/auth-client';
 import type { Project } from '../../lib/auth-client';
+import { useAuth } from '@/lib/auth-context';
 import { fetchProjectStats } from '@/lib/projects-stats-client';
 import type { ProjectStats } from '@/lib/projects-stats-client';
 import { SectionHead } from '@/components/ui/section-head';
@@ -11,6 +12,12 @@ import { Button } from '@/components/ui/button';
 import { ProjectCard } from '@/components/projects/project-card';
 import { CreateProjectCard } from '@/components/projects/create-project-card';
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from '@/components/ui/dialog';
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuTrigger,
+} from '@/components/ui/dropdown-menu';
 import { Input } from '@/components/ui/input';
 import {
   Select,
@@ -19,6 +26,8 @@ import {
   SelectTrigger,
   SelectValue,
 } from '@/components/ui/select';
+import { Skeleton } from '@/components/ui/skeleton';
+import { deriveInitials } from '@/components/dashboard-layout';
 
 const ACTIVE_PROJECT_KEY = 'arm.activeProjectId';
 const ONBOARDING_KEY_PREFIX = 'arm.onboarding.';
@@ -83,8 +92,55 @@ function projectUrgency(stats: ProjectStats | 'loading' | 'error'): number {
   return (stats.pendingDrafts ?? 0) + (stats.repliesWaiting ?? 0);
 }
 
+// ─── Skeleton ─────────────────────────────────────────────────────────────────
+// Mirrors the loaded project card grid: 2 columns, each card matches the real
+// ProjectCard chrome (paper bg, 1.5px charcoal border, p-8 lg:p-10, min-h 260px,
+// 32px serif heading, status Pill, 4-column stats grid).
+
+function ProjectCardSkeleton() {
+  return (
+    <div className="relative bg-paper border-[1.5px] border-line rounded-card p-8 lg:p-10 min-h-[260px]">
+      <div className="mb-7 space-y-2">
+        <Skeleton className="h-[32px] w-3/5" />
+        <Skeleton className="h-[22px] w-20 rounded-pill" />
+      </div>
+      <div className="grid grid-cols-2 lg:grid-cols-4 gap-6">
+        {Array.from({ length: 4 }).map((_, i) => (
+          <div key={i} className="space-y-1.5">
+            <Skeleton className="h-7 w-12" />
+            <Skeleton className="h-3 w-20" />
+          </div>
+        ))}
+      </div>
+    </div>
+  );
+}
+
+function ProjectsGridSkeleton() {
+  return (
+    <div
+      className="grid grid-cols-1 md:grid-cols-2 gap-6"
+      aria-busy="true"
+      aria-label="Loading projects"
+    >
+      {Array.from({ length: 2 }).map((_, i) => (
+        <ProjectCardSkeleton key={i} />
+      ))}
+    </div>
+  );
+}
+
 export function ProjectsPicker() {
   const navigate = useNavigate();
+  const { founder, logout } = useAuth();
+  const userName = founder?.name ?? founder?.email ?? null;
+  const userInitials = founder ? deriveInitials(founder.name, founder.email) : '?';
+
+  async function handleLogout() {
+    await logout();
+    void navigate('/auth/login', { replace: true });
+  }
+
   const [projects, setProjects] = useState<Project[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
@@ -208,6 +264,33 @@ export function ProjectsPicker() {
 
   return (
     <div className="min-h-screen">
+      {/* Account pill — pinned top-right so the founder can switch accounts
+          or sign out from the otherwise sidebar-less projects picker. */}
+      <div className="absolute top-4 right-4 lg:top-6 lg:right-8 z-10">
+        <DropdownMenu>
+          <DropdownMenuTrigger asChild>
+            <button
+              type="button"
+              aria-label="Account menu"
+              className="flex items-center gap-2 px-2 py-1.5 rounded-pill border-[1.5px] border-charcoal bg-cream-warm hover:bg-cream-deep transition-colors"
+            >
+              <span className="w-7 h-7 rounded-full bg-teal grid place-items-center font-serif text-cream font-bold text-[12px] flex-none">
+                {userInitials}
+              </span>
+              <span className="text-[12px] text-charcoal truncate max-w-[160px]">
+                {userName ?? 'Account'}
+              </span>
+              <span className="text-[10px] opacity-60" aria-hidden="true">
+                ▾
+              </span>
+            </button>
+          </DropdownMenuTrigger>
+          <DropdownMenuContent align="end">
+            <DropdownMenuItem onSelect={() => void handleLogout()}>Sign out</DropdownMenuItem>
+          </DropdownMenuContent>
+        </DropdownMenu>
+      </div>
+
       <div className="py-12 px-8 lg:px-12 space-y-8">
         {/* Section head spans the full content width so the sub paragraph
             can right-align to the screen edge. */}
@@ -249,7 +332,7 @@ export function ProjectsPicker() {
             </div>
           )}
 
-          {loading && <p className="text-sm text-charcoal-soft font-mono">Loading projects…</p>}
+          {loading && <ProjectsGridSkeleton />}
 
           {error && (
             <p className="text-sm text-rust" role="alert">
