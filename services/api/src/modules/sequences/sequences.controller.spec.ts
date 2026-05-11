@@ -2,6 +2,7 @@ import { Test, TestingModule } from '@nestjs/testing';
 import { SequencesController } from './sequences.controller.js';
 import { SequencesService } from './sequences.service.js';
 import { SequenceEnrollmentService } from './sequence-enrollment.service.js';
+import { ProjectsService } from '../projects/projects.service.js';
 import type { FounderWithoutPassword } from '../auth/strategies/jwt.strategy.js';
 
 const mockSequencesService = {
@@ -16,6 +17,10 @@ const mockSequencesService = {
 const mockEnrollmentService = {
   enroll: jest.fn(),
   reEnroll: jest.fn(),
+};
+
+const mockProjectsService = {
+  getOwned: jest.fn(),
 };
 
 const fakeFounder: FounderWithoutPassword = {
@@ -36,9 +41,12 @@ describe('SequencesController', () => {
   beforeEach(async () => {
     jest.clearAllMocks();
 
+    mockProjectsService.getOwned.mockResolvedValue({ id: 'proj-1' });
+
     const module: TestingModule = await Test.createTestingModule({
       controllers: [SequencesController],
       providers: [
+        { provide: ProjectsService, useValue: mockProjectsService },
         { provide: SequencesService, useValue: mockSequencesService },
         { provide: SequenceEnrollmentService, useValue: mockEnrollmentService },
       ],
@@ -51,9 +59,10 @@ describe('SequencesController', () => {
     const sequences = [{ id: 'seq-1' }, { id: 'seq-2' }];
     mockSequencesService.list.mockResolvedValue(sequences);
 
-    const result = await controller.list('proj-1');
+    const result = await controller.list(fakeFounder, 'proj-1');
 
     expect(result).toEqual({ data: sequences });
+    expect(mockProjectsService.getOwned).toHaveBeenCalledWith('founder-1', 'proj-1');
     expect(mockSequencesService.list).toHaveBeenCalledWith('proj-1');
   });
 
@@ -61,9 +70,10 @@ describe('SequencesController', () => {
     const detail = { id: 'seq-1', steps: [], enrollmentCount: 10 };
     mockSequencesService.getDetail.mockResolvedValue(detail);
 
-    const result = await controller.getDetail('proj-1', 'seq-1');
+    const result = await controller.getDetail(fakeFounder, 'proj-1', 'seq-1');
 
     expect(result).toEqual({ data: detail });
+    expect(mockProjectsService.getOwned).toHaveBeenCalledWith('founder-1', 'proj-1');
   });
 
   it('create() with audienceId + 3 steps → Sequence created', async () => {
@@ -112,9 +122,10 @@ describe('SequencesController', () => {
     mockEnrollmentService.enroll.mockResolvedValue(enrollResult);
 
     const dto = { trackedUserId: 'user-1' };
-    const result = await controller.enroll('proj-1', 'seq-1', dto);
+    const result = await controller.enroll(fakeFounder, 'proj-1', 'seq-1', dto);
 
     expect(result).toEqual({ data: enrollResult });
+    expect(mockProjectsService.getOwned).toHaveBeenCalledWith('founder-1', 'proj-1');
     expect(mockEnrollmentService.enroll).toHaveBeenCalledWith({
       projectId: 'proj-1',
       sequenceId: 'seq-1',
@@ -131,9 +142,10 @@ describe('SequencesController', () => {
     mockEnrollmentService.reEnroll.mockResolvedValue(enrollResult);
 
     const dto = { trackedUserId: 'user-1', confirmationToken: 'token-xyz' };
-    const result = await controller.enroll('proj-1', 'seq-1', dto);
+    const result = await controller.enroll(fakeFounder, 'proj-1', 'seq-1', dto);
 
     expect(result).toEqual({ data: enrollResult });
+    expect(mockProjectsService.getOwned).toHaveBeenCalledWith('founder-1', 'proj-1');
     expect(mockEnrollmentService.reEnroll).toHaveBeenCalledWith({
       projectId: 'proj-1',
       sequenceId: 'seq-1',

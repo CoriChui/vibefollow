@@ -26,6 +26,7 @@ import {
 } from '@nestjs/common';
 import { CurrentFounder } from '../auth/decorators/current-founder.decorator.js';
 import { FounderWithoutPassword } from '../auth/strategies/jwt.strategy.js';
+import { ProjectsService } from '../projects/projects.service.js';
 import { SequencesService, SequenceDetail, SequenceWithSteps } from './sequences.service.js';
 import { SequenceEnrollmentService, EnrollResult } from './sequence-enrollment.service.js';
 import { CreateSequenceDto } from './dto/create-sequence.dto.js';
@@ -34,6 +35,7 @@ import { EnrollDto } from './dto/enroll.dto.js';
 @Controller('projects/:projectId/sequences')
 export class SequencesController {
   constructor(
+    private readonly projectsService: ProjectsService,
     private readonly sequencesService: SequencesService,
     private readonly enrollmentService: SequenceEnrollmentService,
   ) {}
@@ -42,7 +44,11 @@ export class SequencesController {
    * GET /api/projects/:projectId/sequences
    */
   @Get()
-  async list(@Param('projectId', ParseUUIDPipe) projectId: string) {
+  async list(
+    @CurrentFounder() founder: FounderWithoutPassword,
+    @Param('projectId', ParseUUIDPipe) projectId: string,
+  ) {
+    await this.projectsService.getOwned(founder.id, projectId);
     const sequences = await this.sequencesService.list(projectId);
     return { data: sequences };
   }
@@ -52,9 +58,11 @@ export class SequencesController {
    */
   @Get(':sequenceId')
   async getDetail(
+    @CurrentFounder() founder: FounderWithoutPassword,
     @Param('projectId', ParseUUIDPipe) projectId: string,
     @Param('sequenceId', ParseUUIDPipe) sequenceId: string,
   ): Promise<{ data: SequenceDetail }> {
+    await this.projectsService.getOwned(founder.id, projectId);
     const detail = await this.sequencesService.getDetail(projectId, sequenceId);
     return { data: detail };
   }
@@ -145,10 +153,12 @@ export class SequencesController {
    */
   @Post(':sequenceId/enroll')
   async enroll(
+    @CurrentFounder() founder: FounderWithoutPassword,
     @Param('projectId', ParseUUIDPipe) projectId: string,
     @Param('sequenceId', ParseUUIDPipe) sequenceId: string,
     @Body() dto: EnrollDto,
   ): Promise<{ data: EnrollResult }> {
+    await this.projectsService.getOwned(founder.id, projectId);
     let result: EnrollResult;
 
     if (dto.confirmationToken) {
