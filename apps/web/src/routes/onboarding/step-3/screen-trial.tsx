@@ -1,11 +1,11 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { useNavigate } from 'react-router';
 import { useWizardState } from '@/lib/use-wizard-state';
-import { sendTestEmail } from '@/lib/settings-client';
+import { getSettings, sendTestEmail } from '@/lib/settings-client';
 import { Eyebrow } from '@/components/ui/eyebrow';
 import { Card } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
-import { StepDots } from '../_wizard-shell';
+import { StepDots, WizardBackLink } from '../_wizard-shell';
 
 const TRIAL_PARENT_DOMAIN = 'send.aifollowups.kaonstudio.uk';
 
@@ -42,6 +42,27 @@ export function ScreenTrial({ projectId, projectName, domainName, onComplete }: 
 
   const trialFromAddress = buildTrialFromAddress(projectName);
 
+  // Read the actual sender prefix from Settings so the celebration text
+  // shows the real From address (e.g. "aiagent@acme.io"), not a hardcoded
+  // "hello@<domain>" that lies about what the send-orchestrator will use.
+  const [fromLocalPart, setFromLocalPart] = useState<string>('hello');
+  useEffect(() => {
+    let cancelled = false;
+    void getSettings(projectId)
+      .then((s) => {
+        if (!cancelled && s.fromLocalPart && s.fromLocalPart.trim()) {
+          setFromLocalPart(s.fromLocalPart);
+        }
+      })
+      .catch(() => {
+        // Fallback to 'hello' if Settings fetch fails — matches the server-
+        // side default in SendOrchestrator.resolveFromAddress.
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [projectId]);
+
   // Brand-preview test send. Renders through the project's default template
   // (when one exists post brand capture / pregenerate) so the founder sees
   // their actual brand-styled email instead of generic boilerplate.
@@ -72,6 +93,9 @@ export function ScreenTrial({ projectId, projectName, domainName, onComplete }: 
 
   return (
     <div>
+      <div className="mb-2">
+        <WizardBackLink to="/onboarding/kb" label="Knowledge base" />
+      </div>
       <Eyebrow tone="rust" prefix="arrow" className="mb-3">
         Step 03 / 05 — Sending domain
       </Eyebrow>
@@ -81,7 +105,10 @@ export function ScreenTrial({ projectId, projectName, domainName, onComplete }: 
       </h2>
       <p className="text-charcoal-soft text-base mb-8 max-w-[540px]">
         DNS records propagated and Postmark confirmed DKIM. Emails now send from{' '}
-        <span className="font-mono font-medium">hello@{domainName}</span>.
+        <span className="font-mono font-medium">
+          {fromLocalPart}@{domainName}
+        </span>
+        .
       </p>
 
       <Card variant="warm" className="px-5 py-5 space-y-2 mb-6">

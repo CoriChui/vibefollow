@@ -31,7 +31,20 @@ vi.mock('@/lib/email-domain-client', () => ({
 }));
 
 vi.mock('@/lib/settings-client', () => ({
+  getSettings: vi.fn().mockResolvedValue({ fromLocalPart: 'hello' }),
   sendTestEmail: vi.fn(),
+  updateSettings: vi.fn(),
+}));
+
+// WizardBackLink uses <Link> from react-router. The test renders ScreenDns
+// without a router context, so Link's useContext(RouterContext) is null
+// and throws. A no-op <a> stub renders the affordance harmlessly.
+vi.mock('react-router', () => ({
+  Link: ({ to, children, ...rest }: { to: string; children: React.ReactNode }) => (
+    <a href={typeof to === 'string' ? to : '#'} {...rest}>
+      {children}
+    </a>
+  ),
 }));
 
 vi.mock('@/lib/env', () => ({

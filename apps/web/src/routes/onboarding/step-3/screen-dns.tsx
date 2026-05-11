@@ -5,7 +5,7 @@ import { sendTestEmail } from '@/lib/settings-client';
 import { Eyebrow } from '@/components/ui/eyebrow';
 import { Button } from '@/components/ui/button';
 import { DnsRow } from '@/components/ui/dns-row';
-import { StepDots } from '../_wizard-shell';
+import { StepDots, WizardBackLink } from '../_wizard-shell';
 
 const POLL_INTERVAL_MS = 30_000;
 
@@ -135,6 +135,9 @@ export function ScreenDns({ projectId, domain: initialDomain, onVerified, onLate
 
   return (
     <div className="space-y-5">
+      <div className="mb-2">
+        <WizardBackLink to="/onboarding/kb" label="Knowledge base" />
+      </div>
       <Eyebrow tone="rust" prefix="arrow" className="mb-3">
         Step 03 / 05 — Sending domain
       </Eyebrow>

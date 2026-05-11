@@ -35,6 +35,14 @@ Object.defineProperty(globalThis, 'localStorage', {
 
 vi.mock('react-router', () => ({
   useNavigate: () => vi.fn(),
+  // WizardBackLink uses <Link> for back-navigation to /onboarding/kb.
+  // The mock renders a plain <a> so the assertion path doesn't care
+  // about react-router internals.
+  Link: ({ to, children, ...rest }: { to: string; children: React.ReactNode }) => (
+    <a href={typeof to === 'string' ? to : '#'} {...rest}>
+      {children}
+    </a>
+  ),
 }));
 
 vi.mock('@/lib/use-wizard-state', () => ({
@@ -46,6 +54,14 @@ vi.mock('@/lib/use-wizard-state', () => ({
 
 vi.mock('@/lib/env', () => ({
   parseWebEnv: () => ({ VITE_API_URL: 'http://localhost:54676/api' }),
+}));
+
+// ScreenTrial reads `settings.fromLocalPart` on mount to display the real
+// outbound From address in the celebration copy. Stub the client so the
+// component falls back to its 'hello' default without hitting the network.
+vi.mock('@/lib/settings-client', () => ({
+  getSettings: vi.fn().mockResolvedValue({ fromLocalPart: 'hello' }),
+  sendTestEmail: vi.fn().mockResolvedValue(undefined),
 }));
 
 const { ScreenTrial } = await import('./screen-trial');

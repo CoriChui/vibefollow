@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { useNavigate } from 'react-router';
 import { get } from '@/lib/email-domain-client';
 import type { EmailDomain } from '@/lib/email-domain-client';
@@ -41,6 +41,30 @@ export function Step3EmailDomain() {
 
   const [screen, setScreen] = useState<Screen>('domain');
   const [emailDomain, setEmailDomain] = useState<EmailDomain | null>(null);
+
+  // Pre-fetch the current domain status on mount so a founder who navigated
+  // away (e.g. clicked the WizardBackLink to /onboarding/kb and walked back
+  // through) lands on the correct sub-screen instead of being forced through
+  // the domain-input form again. The screen state machine:
+  //   no domain row              → 'domain' (re-register, but already-registered branch handles)
+  //   exists, !dkimVerified      → 'dns' (founder is mid-verification)
+  //   exists, dkimVerified        → 'trial' (celebration screen)
+  useEffect(() => {
+    if (!projectId) return;
+    let cancelled = false;
+    void get(projectId)
+      .then((d) => {
+        if (cancelled || !d) return;
+        setEmailDomain(d);
+        setScreen(d.dkimVerified ? 'trial' : 'dns');
+      })
+      .catch(() => {
+        // Fresh project — no domain yet, stay on 'domain' screen.
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [projectId]);
 
   /** Called when domain registration succeeds (POST). */
   function handleDomainRegistered(domain: EmailDomain) {

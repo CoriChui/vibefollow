@@ -38,7 +38,12 @@ vi.mock('@/lib/use-wizard-state', () => ({
 }));
 
 vi.mock('@/lib/settings-client', () => ({
+  // screen-domain + screen-trial both call getSettings on mount to pre-fill
+  // the field and to read the actual sender prefix. Stub it so the components
+  // fall back to their 'hello' defaults without hitting the network.
+  getSettings: vi.fn().mockResolvedValue({ fromLocalPart: 'hello' }),
   sendTestEmail: vi.fn(),
+  updateSettings: vi.fn(),
 }));
 
 vi.mock('@/lib/env', () => ({
@@ -85,8 +90,13 @@ describe('Step3EmailDomain', () => {
     vi.clearAllMocks();
     _localStorageMock.clear();
     _localStorageMock.setItem('arm.activeProjectId', 'proj-1');
-    // Default: poll returns no change (keep on DNS screen without advancing)
-    vi.mocked(emailDomainClientMock.get).mockResolvedValue(REGISTERED_DOMAIN);
+    // Default: NO domain registered yet. Step3EmailDomain calls get(projectId)
+    // on mount (R32 re-entry fix); when the result is null/undefined the
+    // parent stays on the 'domain' input screen, which is the entry-state
+    // most tests in this file exercise. Tests that need an existing-domain
+    // setup (e.g. "fetches domain via GET when already registered") override
+    // this mock per-test.
+    vi.mocked(emailDomainClientMock.get).mockResolvedValue(null as unknown as never);
   });
 
   afterEach(() => {
@@ -193,13 +203,13 @@ describe('Step3EmailDomain', () => {
     expect(screen.getByText('DNS verified')).toBeInTheDocument();
   });
 
-  it('fetches domain via GET when already registered and advances to dns', async () => {
-    const user = userEvent.setup();
+  it('fetches domain via GET on mount and advances directly to DNS when already registered', async () => {
     makeWizardHook();
 
-    vi.mocked(emailDomainClientMock.register).mockRejectedValue(
-      new Error('A domain is already registered for this project.'),
-    );
+    // R32-followup: Step3EmailDomain now calls get(projectId) on mount and,
+    // if a domain row already exists, skips the input form entirely. This
+    // unblocks founders re-entering the wizard via the WizardBackLink round
+    // trip — they no longer have to retype the domain.
     vi.mocked(emailDomainClientMock.get).mockResolvedValue(REGISTERED_DOMAIN);
 
     render(
@@ -208,12 +218,10 @@ describe('Step3EmailDomain', () => {
       </MemoryRouter>,
     );
 
-    await user.type(screen.getByLabelText('Sending domain'), 'acme.io');
-    await user.click(screen.getByLabelText('Register domain and continue'));
-
     await waitFor(() => {
       expect(emailDomainClientMock.get).toHaveBeenCalledWith('proj-1');
-      // After "already registered" path, we land on the DNS screen showing domain records
+      // We land on the DNS screen — the dkim CNAME host is the canonical
+      // marker that the dns sub-screen is rendered.
       expect(screen.getByText('pm._domainkey.acme.io')).toBeInTheDocument();
     });
   });
