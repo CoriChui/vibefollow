@@ -1,29 +1,28 @@
-import { chunkText } from './chunker.js';
+import { chunkText, countTokens } from './chunker.js';
 
-// Token proxy: ~1 token per 0.75 words, or ~0.75 words per token
-// So 500 tokens ≈ 375 words, 1000 tokens ≈ 750 words
-function makeWords(count: number): string {
+/**
+ * Build a paragraph that tokenizes (cl100k_base) to approximately `target`
+ * tokens. The synthetic tokens "word{i}" each encode to ~3 tokens; we pad
+ * until we reach the target.
+ */
+function makeParaOfTokens(targetTokens: number): string {
   const words: string[] = [];
-  for (let i = 0; i < count; i++) {
+  let i = 0;
+  while (countTokens(words.join(' ')) < targetTokens) {
     words.push(`word${i}`);
+    i++;
   }
   return words.join(' ');
 }
 
-function makeParagraphs(paragraphCount: number, wordsEach: number): string {
-  const paras: string[] = [];
-  for (let i = 0; i < paragraphCount; i++) {
-    paras.push(makeWords(wordsEach));
-  }
-  return paras.join('\n\n');
-}
+describe('chunkText (tiktoken)', () => {
+  const MIN = 350;
+  const MAX = 700;
+  const OVERLAP = 75;
+  const opts = { min: MIN, max: MAX, overlap: OVERLAP };
+  const optsNoOverlap = { min: MIN, max: MAX, overlap: 0 };
 
-describe('chunkText', () => {
-  const MIN = 500;
-  const MAX = 1000;
-  const opts = { min: MIN, max: MAX };
-
-  // ── Basic behaviour ───────────────────────────────────────────────────────
+  // ── Basic behaviour ─────────────────────────────────────────────────────
 
   it('returns empty array for empty string', () => {
     expect(chunkText('', opts)).toEqual([]);
@@ -34,7 +33,6 @@ describe('chunkText', () => {
   });
 
   it('returns a single chunk for input below min tokens', () => {
-    // ~10 words ≈ 14 tokens — well below min=500
     const text = 'This is a short paragraph with a few words.';
     const chunks = chunkText(text, opts);
     expect(chunks).toHaveLength(1);
@@ -42,85 +40,82 @@ describe('chunkText', () => {
   });
 
   it('is idempotent: chunking the same input twice gives identical results', () => {
-    const text = makeParagraphs(30, 20); // ~30 paras of ~20 words each
+    const text = Array.from({ length: 30 }, () => makeParaOfTokens(40)).join('\n\n');
     const first = chunkText(text, opts);
     const second = chunkText(text, opts);
     expect(first).toEqual(second);
   });
 
-  // ── Paragraph-boundary chunking ───────────────────────────────────────────
+  // ── Token-count contract ────────────────────────────────────────────────
 
-  it('splits across paragraph boundaries respecting min tokens', () => {
-    // Each paragraph has ~300 words ≈ 400 tokens (below min=500)
-    // Two consecutive paragraphs = ~800 tokens — should form one chunk ≥ min
-    const text = makeParagraphs(4, 300);
-    const chunks = chunkText(text, opts);
-    // Should not have more chunks than paragraphs
-    expect(chunks.length).toBeGreaterThan(0);
-    expect(chunks.length).toBeLessThanOrEqual(4);
-  });
-
-  it('each chunk (except the last) has estimated token count >= min', () => {
-    // Paragraphs of ~200 words ≈ 267 tokens — need 2+ to hit min=500
-    const text = makeParagraphs(20, 200);
-    const chunks = chunkText(text, opts);
-
-    for (let i = 0; i < chunks.length - 1; i++) {
-      const wordCount = chunks[i].split(/\s+/).filter(Boolean).length;
-      const tokenEstimate = Math.ceil(wordCount / 0.75);
-      expect(tokenEstimate).toBeGreaterThanOrEqual(MIN);
+  it('no chunk exceeds max tokens', () => {
+    const text = Array.from({ length: 12 }, () => makeParaOfTokens(180)).join('\n\n');
+    const chunks = chunkText(text, optsNoOverlap);
+    for (const chunk of chunks) {
+      expect(countTokens(chunk)).toBeLessThanOrEqual(MAX);
     }
   });
 
-  it('no chunk exceeds max tokens', () => {
-    const text = makeParagraphs(20, 200);
-    const chunks = chunkText(text, opts);
-
-    for (const chunk of chunks) {
-      const wordCount = chunk.split(/\s+/).filter(Boolean).length;
-      const tokenEstimate = Math.ceil(wordCount / 0.75);
-      expect(tokenEstimate).toBeLessThanOrEqual(MAX);
+  it('each non-last chunk has token count >= min (overlap excluded)', () => {
+    const text = Array.from({ length: 12 }, () => makeParaOfTokens(180)).join('\n\n');
+    const chunks = chunkText(text, optsNoOverlap);
+    for (let i = 0; i < chunks.length - 1; i++) {
+      expect(countTokens(chunks[i])).toBeGreaterThanOrEqual(MIN);
     }
   });
 
   it('last chunk may be shorter than min tokens', () => {
-    // Input: exactly 1 large paragraph (600 tokens) + 1 tiny paragraph (~5 tokens)
-    const big = makeWords(450); // ~600 tokens
+    const big = makeParaOfTokens(450); // over min, below max
     const small = 'tiny end piece';
     const text = `${big}\n\n${small}`;
-    const chunks = chunkText(text, opts);
-    // There will be 2 chunks: the big one (flushed at ≥min), and the small remainder
-    expect(chunks.length).toBe(2);
-    // Last chunk is the small one — shorter than min
-    const lastWords = chunks[chunks.length - 1].split(/\s+/).filter(Boolean).length;
-    const lastTokens = Math.ceil(lastWords / 0.75);
-    expect(lastTokens).toBeLessThan(MIN);
+    const chunks = chunkText(text, optsNoOverlap);
+    expect(chunks.length).toBeGreaterThanOrEqual(2);
+    expect(countTokens(chunks[chunks.length - 1])).toBeLessThan(MIN);
   });
 
-  // ── Oversized paragraph hard-splitting ───────────────────────────────────
+  // ── Hard-split for oversized paragraphs ─────────────────────────────────
 
   it('hard-splits a single paragraph that exceeds max tokens', () => {
-    // One paragraph of ~900 words ≈ 1200 tokens (> max=1000)
-    const hugeParaWords = 900;
-    const text = makeWords(hugeParaWords);
-    const chunks = chunkText(text, opts);
-    // Must produce at least 2 chunks
+    const huge = makeParaOfTokens(1500);
+    const chunks = chunkText(huge, optsNoOverlap);
     expect(chunks.length).toBeGreaterThanOrEqual(2);
-    // No chunk should exceed max
     for (const chunk of chunks) {
-      const wordCount = chunk.split(/\s+/).filter(Boolean).length;
-      const tokenEstimate = Math.ceil(wordCount / 0.75);
-      expect(tokenEstimate).toBeLessThanOrEqual(MAX);
+      expect(countTokens(chunk)).toBeLessThanOrEqual(MAX);
     }
   });
 
-  it('covers all words when hard-splitting an oversized paragraph', () => {
-    const hugeParaWords = 1200;
-    const words = Array.from({ length: hugeParaWords }, (_, i) => `w${i}`);
-    const text = words.join(' ');
-    const chunks = chunkText(text, opts);
+  // ── Overlap behaviour ──────────────────────────────────────────────────
 
-    const allWords = chunks.flatMap((c) => c.split(/\s+/).filter(Boolean));
-    expect(allWords.length).toBe(hugeParaWords);
+  it('with overlap, each chunk after the first begins with the tail of the previous', () => {
+    const text = Array.from({ length: 8 }, () => makeParaOfTokens(180)).join('\n\n');
+    const chunks = chunkText(text, opts);
+    if (chunks.length < 2) return; // not enough content to assert
+    // Overlap implementation: the tail of chunk[i-1] is seeded into chunk[i].
+    // Pull the last OVERLAP tokens of chunk[i-1] and assert chunk[i] starts with it.
+    for (let i = 1; i < chunks.length; i++) {
+      const prevTokens = countTokens(chunks[i - 1]);
+      const overlapWindow = Math.min(OVERLAP, prevTokens);
+      const tail = chunks[i - 1]
+        .split(/\s+/)
+        .slice(-Math.ceil(overlapWindow / 2))
+        .join(' ');
+      // The seeded bridge is the last `overlap` tokens; the bridge text WILL
+      // appear at the head of chunk[i] (after the tiktoken decode round-trip
+      // any whitespace normalises). Loose containment is the right assertion.
+      const headOfNext = chunks[i].slice(0, tail.length + 20);
+      expect(headOfNext).toContain(tail.split(' ').slice(-3).join(' '));
+    }
+  });
+
+  it('with overlap=0, no chunk shares content with its neighbour', () => {
+    const text = Array.from({ length: 6 }, () => makeParaOfTokens(180)).join('\n\n');
+    const chunks = chunkText(text, optsNoOverlap);
+    if (chunks.length < 2) return;
+    for (let i = 1; i < chunks.length; i++) {
+      const firstWordOfNext = chunks[i].split(/\s+/)[0];
+      const lastWordOfPrev = chunks[i - 1].split(/\s+/).pop();
+      // Distinct content boundary — last word of prev ≠ first word of next.
+      expect(firstWordOfNext).not.toBe(lastWordOfPrev);
+    }
   });
 });

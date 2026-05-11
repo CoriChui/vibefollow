@@ -295,6 +295,7 @@ model KnowledgeChunk {
   sourceId             String                       @map("source_id") @db.Uuid
   content              String
   embedding            Unsupported("vector(1536)")?
+  embeddingModel       String                       @default("text-embedding-ada-002") @map("embedding_model")
   tokenCount           Int                          @default(0) @map("token_count")
   position             Int                          @default(0)
   sourceKind           KnowledgeSourceKind          @default(URL) @map("source_kind")

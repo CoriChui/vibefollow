@@ -23,9 +23,13 @@ export class OpenAiEmbeddingsClient {
   }
 
   /**
-   * Embeds an array of texts using text-embedding-ada-002.
-   * Batches requests at up to 96 inputs per API call.
-   * Returns one 1536-dim vector per input in the same order.
+   * Embeds an array of texts using the configured OpenAI embedding model
+   * (`EMBEDDING_MODEL` env, default `text-embedding-3-small`).
+   *
+   * Batches requests at up to 96 inputs per API call. Returns one 1536-dim
+   * vector per input in the same order — the dimensionality contract is
+   * enforced on the response so a mis-configured model fails loudly rather
+   * than silently corrupting the index.
    */
   async embedMany(texts: string[]): Promise<number[][]> {
     if (texts.length === 0) return [];
