@@ -1,3 +1,7 @@
+/* eslint-disable @typescript-eslint/no-unsafe-member-access */
+// Mock-call inspection (`prisma.setting.upsert.mock.calls[0][0]`) returns `any`
+// from Jest's typings — file-level disable keeps the assertions readable.
+
 /**
  * SettingsService unit tests.
  * TZ=UTC enforced by jest.setup.cjs.
@@ -31,6 +35,10 @@ function makeSettingRow(overrides: Partial<Record<string, unknown>> = {}): Recor
     quietHoursEnd: 8,
     autoSendEnabled: true,
     replyTo: null,
+    fromLocalPart: 'hello',
+    avatarData: null,
+    avatarMimeType: null,
+    avatarUpdatedAt: null,
     createdAt: new Date(),
     updatedAt: new Date(),
     ...overrides,
@@ -144,6 +152,73 @@ describe('SettingsService', () => {
       expect(keys).not.toContain('smtpHostMasked');
       expect(keys).not.toContain('smtpUserMasked');
       expect(keys).not.toContain('fromAddress');
+    });
+  });
+
+  // ── fromLocalPart + avatar plumbing ────────────────────────────────────────
+
+  describe('fromLocalPart + avatar surface', () => {
+    it('defaults fromLocalPart to "hello" when no row exists', async () => {
+      prisma.setting.findUnique.mockResolvedValue(null);
+      const result = await service.getForProject(projectId);
+      expect(result.fromLocalPart).toBe('hello');
+      expect(result.hasAvatar).toBe(false);
+      expect(result.avatarUpdatedAt).toBeNull();
+    });
+
+    it('round-trips fromLocalPart through update', async () => {
+      const next = makeSettingRow({ fromLocalPart: 'kaon' });
+      prisma.setting.upsert.mockResolvedValue(next);
+
+      const result = await service.updateForProject(projectId, { fromLocalPart: 'kaon' });
+      expect(result.fromLocalPart).toBe('kaon');
+
+      // The mutator passes fromLocalPart to both create + update branches of upsert.
+      const upsertArgs = prisma.setting.upsert.mock.calls[0][0] as {
+        create: Record<string, unknown>;
+        update: Record<string, unknown>;
+      };
+      expect(upsertArgs.create.fromLocalPart).toBe('kaon');
+      expect(upsertArgs.update.fromLocalPart).toBe('kaon');
+    });
+
+    it('does NOT include fromLocalPart in upsert when DTO field is undefined', async () => {
+      prisma.setting.upsert.mockResolvedValue(makeSettingRow());
+      await service.updateForProject(projectId, { deadlineHours: 6 });
+
+      const upsertArgs = prisma.setting.upsert.mock.calls[0][0] as {
+        create: Record<string, unknown>;
+        update: Record<string, unknown>;
+      };
+      expect('fromLocalPart' in upsertArgs.create).toBe(false);
+      expect('fromLocalPart' in upsertArgs.update).toBe(false);
+    });
+
+    it('reports hasAvatar=true when avatarData is present', async () => {
+      const ts = new Date('2026-05-11T12:00:00Z');
+      prisma.setting.findUnique.mockResolvedValue(
+        makeSettingRow({
+          avatarData: Buffer.from([0x89, 0x50, 0x4e, 0x47]), // PNG magic bytes
+          avatarMimeType: 'image/png',
+          avatarUpdatedAt: ts,
+        }),
+      );
+      const result = await service.getForProject(projectId);
+      expect(result.hasAvatar).toBe(true);
+      expect(result.avatarUpdatedAt).toBe(ts.toISOString());
+    });
+
+    it('never returns the avatar bytes through the read DTO (privacy + payload size)', async () => {
+      prisma.setting.findUnique.mockResolvedValue(
+        makeSettingRow({
+          avatarData: Buffer.from('big-blob'),
+          avatarMimeType: 'image/png',
+          avatarUpdatedAt: new Date(),
+        }),
+      );
+      const result = await service.getForProject(projectId);
+      // The DTO surfaces only hasAvatar + timestamp — bytes are served separately.
+      expect((result as unknown as Record<string, unknown>).avatarData).toBeUndefined();
     });
   });
 });

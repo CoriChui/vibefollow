@@ -10,6 +10,9 @@ export interface SettingsReadDto {
   quietHoursEnd: number;
   autoSendEnabled: boolean;
   replyTo: string | null;
+  fromLocalPart: string;
+  hasAvatar: boolean;
+  avatarUpdatedAt: string | null;
 }
 
 @Injectable()
@@ -23,6 +26,9 @@ export class SettingsService {
     quietHoursEnd: number;
     autoSendEnabled: boolean;
     replyTo: string | null;
+    fromLocalPart: string;
+    avatarData: Uint8Array | null;
+    avatarUpdatedAt: Date | null;
   }): SettingsReadDto {
     return {
       frequencyPreset: setting.frequencyPreset,
@@ -31,6 +37,9 @@ export class SettingsService {
       quietHoursEnd: setting.quietHoursEnd,
       autoSendEnabled: setting.autoSendEnabled,
       replyTo: setting.replyTo,
+      fromLocalPart: setting.fromLocalPart,
+      hasAvatar: setting.avatarData !== null,
+      avatarUpdatedAt: setting.avatarUpdatedAt?.toISOString() ?? null,
     };
   }
 
@@ -48,6 +57,9 @@ export class SettingsService {
         quietHoursEnd: 8,
         autoSendEnabled: true,
         replyTo: null,
+        fromLocalPart: 'hello',
+        hasAvatar: false,
+        avatarUpdatedAt: null,
       };
     }
 
@@ -62,6 +74,7 @@ export class SettingsService {
       ...(dto.quietHoursEnd !== undefined && { quietHoursEnd: dto.quietHoursEnd }),
       ...(dto.autoSendEnabled !== undefined && { autoSendEnabled: dto.autoSendEnabled }),
       ...(dto.replyTo !== undefined && { replyTo: dto.replyTo }),
+      ...(dto.fromLocalPart !== undefined && { fromLocalPart: dto.fromLocalPart }),
     };
 
     const setting = await this.prisma.setting.upsert({
@@ -74,6 +87,7 @@ export class SettingsService {
         ...(dto.quietHoursEnd !== undefined && { quietHoursEnd: dto.quietHoursEnd }),
         ...(dto.autoSendEnabled !== undefined && { autoSendEnabled: dto.autoSendEnabled }),
         ...(dto.replyTo !== undefined && { replyTo: dto.replyTo }),
+        ...(dto.fromLocalPart !== undefined && { fromLocalPart: dto.fromLocalPart }),
       },
       update: updateData,
     });

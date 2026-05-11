@@ -40,6 +40,7 @@ const envShape = {
   POSTMARK_WEBHOOK_PASS: z.string().min(8).optional(),
   POSTMARK_INBOUND_USER: z.string().min(1).optional(),
   POSTMARK_INBOUND_PASS: z.string().min(8).optional(),
+  POSTMARK_INBOUND_ADDRESS: z.string().email().optional(),
   EMAIL_FROM_FALLBACK: z.string().email().optional(),
   UNSUBSCRIBE_HMAC_SECRET: z.string().min(32).optional(),
   UNSUBSCRIBE_PUBLIC_URL_BASE: z.string().url().optional(),
@@ -114,6 +115,8 @@ const descriptions: Record<string, string> = {
   POSTMARK_WEBHOOK_PASS: 'Postmark deliverability webhook pass (basic auth — required in prod)',
   POSTMARK_INBOUND_USER: 'Postmark inbound webhook user (basic auth — required in prod)',
   POSTMARK_INBOUND_PASS: 'Postmark inbound webhook pass (basic auth — required in prod)',
+  POSTMARK_INBOUND_ADDRESS:
+    'Postmark inbound stream address (<hash>@inbound.postmarkapp.com). Outbound Reply-To uses this so replies fire the inbound webhook + are forwarded to settings.replyTo.',
   EMAIL_FROM_FALLBACK:
     'Operator-noreply address (e.g. noreply@aifollowups.com). Used for system emails where no project-Domain context exists. NOT used for autopilot drafts. Required in prod.',
   UNSUBSCRIBE_HMAC_SECRET:

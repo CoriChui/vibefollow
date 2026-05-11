@@ -18,7 +18,8 @@ export const afChangeSettingsTool = defineTool({
     'Update project settings. At least one field must be provided. ' +
     'Supports: autoSendEnabled (autopilot on/off), deadlineHours (1|2|3|4|8|24), ' +
     'quietHoursStart (0–23), quietHoursEnd (0–23), frequencyPreset (conservative|balanced|aggressive), ' +
-    'replyTo (email address or null).',
+    'replyTo (email address or null), fromLocalPart (local part of From: address — lowercase, ' +
+    'letters/digits/dots/underscores/dashes, 1–64 chars, must not start/end with a dot).',
   destructive: true,
   confirmationRequired: true,
   idempotencyRequired: true,
@@ -48,6 +49,16 @@ export const afChangeSettingsTool = defineTool({
       .optional()
       .describe('Email frequency preset'),
     replyTo: z.string().email().nullable().optional().describe('Reply-to email address'),
+    fromLocalPart: z
+      .string()
+      .min(1)
+      .max(64)
+      .regex(/^[a-z0-9_-]([a-z0-9._-]*[a-z0-9_-])?$/)
+      .optional()
+      .describe(
+        'Local part of the outbound From: address (the part before @). ' +
+          'Lowercase letters, digits, dots, underscores, dashes. Must not start/end with a dot.',
+      ),
   }),
   handler: async (args, ctx) => {
     const services = ctx.services as ChatToolServices;
@@ -75,6 +86,7 @@ export const afChangeSettingsTool = defineTool({
             frequencyPreset: args.frequencyPreset as FrequencyPreset,
           }),
           ...(args.replyTo !== undefined && args.replyTo !== null && { replyTo: args.replyTo }),
+          ...(args.fromLocalPart !== undefined && { fromLocalPart: args.fromLocalPart }),
         };
         return settings.updateForProject(ctx.projectId, dto);
       },

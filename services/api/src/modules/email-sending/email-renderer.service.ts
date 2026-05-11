@@ -23,8 +23,11 @@
  */
 
 import { Injectable } from '@nestjs/common';
+import { ConfigService } from '@nestjs/config';
 import type { Draft, TrackedUser, Project, Setting } from '@prisma/client';
+import type { Env } from '@ai-revenue-manager/shared';
 import type { EmailMessage } from './email-sender.port.js';
+import { resolveReplyToAlias } from './reply-to-alias.util.js';
 
 // ---------------------------------------------------------------------------
 // Domain error
@@ -130,6 +133,8 @@ function stripHtml(html: string): string {
 
 @Injectable()
 export class EmailRendererService {
+  constructor(private readonly config: ConfigService<Env>) {}
+
   render(input: RenderInput): RenderedEmail {
     const {
       draft,
@@ -206,7 +211,7 @@ export class EmailRendererService {
     const message: EmailMessage = {
       to: trackedUser.email?.toLowerCase() ?? '',
       from,
-      replyTo: setting?.replyTo ?? undefined,
+      replyTo: resolveReplyToAlias(this.config, project.id, setting?.replyTo),
       subject: draft.subject,
       html,
       text,

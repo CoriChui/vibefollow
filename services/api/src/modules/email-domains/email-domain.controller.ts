@@ -85,6 +85,26 @@ export class EmailDomainController {
   }
 
   /**
+   * POST /api/projects/:id/email-domain/recheck
+   *
+   * Founder-triggered re-check. Enqueues an immediate DKIM poll job, which
+   * calls Postmark's verifyDkim and updates the local Domain row on success.
+   * Used by the "Re-check DNS" button on Settings → Sending.
+   *
+   * Returns `{ enqueued: false }` if there's no domain or the domain is
+   * already verified — both cases are no-ops, not errors.
+   */
+  @Post('recheck')
+  async recheckDomain(
+    @CurrentFounder() founder: FounderWithoutPassword,
+    @Param('id', new ParseUUIDPipe()) projectId: string,
+  ): Promise<{ data: { enqueued: boolean } }> {
+    await this.assertProjectOwnership(founder.id, projectId);
+    const result = await this.emailDomainService.requestRecheck(projectId);
+    return { data: result };
+  }
+
+  /**
    * GET /api/projects/:id/email-domain
    *
    * Returns the current Domain row + DNS records. Used by the frontend for

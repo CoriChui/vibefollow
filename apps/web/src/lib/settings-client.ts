@@ -22,6 +22,9 @@ export interface ProjectSettings {
   quietHoursEnd: number;
   autoSendEnabled: boolean;
   replyTo: string | null;
+  fromLocalPart: string;
+  hasAvatar: boolean;
+  avatarUpdatedAt: string | null;
 }
 
 /** Partial update DTO — all fields optional. Backend rejects any smtp_* / fromAddress keys
@@ -33,6 +36,7 @@ export interface UpdateSettingsDto {
   quietHoursEnd?: number;
   autoSendEnabled?: boolean;
   replyTo?: string;
+  fromLocalPart?: string;
 }
 
 interface ApiErrors {
@@ -97,6 +101,40 @@ export async function updateSettings(
     body: JSON.stringify(dto),
   });
   return handleResponse<ProjectSettings>(res);
+}
+
+/** Upload an avatar PNG/JPEG/WebP/GIF (≤ 5 MB). Server resizes to 200×200 PNG. */
+export async function uploadAvatar(projectId: string, file: File): Promise<{ updatedAt: string }> {
+  const formData = new FormData();
+  formData.append('file', file);
+  const token = getToken();
+  const headers: Record<string, string> = {};
+  if (token) headers['Authorization'] = `Bearer ${token}`;
+  const res = await fetch(`${API_URL}/projects/${projectId}/settings/avatar`, {
+    method: 'POST',
+    credentials: 'include',
+    headers,
+    body: formData,
+  });
+  return handleResponse<{ updatedAt: string }>(res);
+}
+
+/** Remove the current avatar. Server clears the bytes; future emails omit the avatar block. */
+export async function removeAvatar(projectId: string): Promise<void> {
+  const res = await fetch(`${API_URL}/projects/${projectId}/settings/avatar`, {
+    method: 'DELETE',
+    credentials: 'include',
+    headers: makeHeaders(),
+  });
+  if (!res.ok && res.status !== 204) {
+    throw new Error(`HTTP ${res.status}`);
+  }
+}
+
+/** Public avatar URL (no auth). Cache-busted via ?v=<timestamp>. */
+export function getAvatarUrl(projectId: string, avatarUpdatedAt: string | null): string {
+  const v = avatarUpdatedAt ? new Date(avatarUpdatedAt).getTime() : '';
+  return `${API_URL}/projects/${projectId}/avatar?v=${v}`;
 }
 
 export async function sendTestEmail(projectId: string): Promise<void> {

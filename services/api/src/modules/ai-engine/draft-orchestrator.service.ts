@@ -17,6 +17,7 @@ import { PrismaService } from '../../database/prisma.service.js';
 import { IngestService } from '../ingest/ingest.service.js';
 import { ClaudeDraftService } from './claude-draft.service.js';
 import { DraftGenerationError } from './claude-draft.errors.js';
+import { computeCostMicroUsd } from './cost-calculator.js';
 import { validateDraftContent, tagEscalation } from './validators/index.js';
 import type { EscalationContext, ContentViolation } from './validators/index.js';
 import { doNotSendGate } from './trigger-engine/do-not-send.gate.js';
@@ -211,7 +212,28 @@ export class DraftOrchestrator implements DraftOrchestratorContract {
       throw err;
     }
 
-    const { parsed, retrievedChunks } = claudeResult;
+    const { parsed, retrievedChunks, rawResponse } = claudeResult;
+
+    // ── Phase-1 cost accounting (cohort plan v2 §3.5). Read Anthropic usage
+    // off the rawResponse and precompute the µUSD cost so the cost-meter widget
+    // can sum stored values instead of recomputing.
+    //
+    // SDK contract: `usage.input_tokens` excludes cached reads + cache_creation;
+    // those are surfaced as `cache_read_input_tokens` + `cache_creation_input_tokens`.
+    // Either field is `undefined` on older SDK builds — fall back to 0.
+    // `usage` itself can also be absent in unit-test mocks; guard with `?.`.
+    const usage = rawResponse.usage;
+    const llmInputTokens = usage?.input_tokens ?? 0;
+    const llmOutputTokens = usage?.output_tokens ?? 0;
+    const llmCachedInputTokens = usage?.cache_read_input_tokens ?? 0;
+    const llmCacheCreationTokens = usage?.cache_creation_input_tokens ?? 0;
+    const llmCostMicroUsd = computeCostMicroUsd(env.ANTHROPIC_DRAFT_MODEL, {
+      inputTokens: llmInputTokens,
+      outputTokens: llmOutputTokens,
+      cacheReadInputTokens: llmCachedInputTokens,
+      cacheCreationInputTokens: llmCacheCreationTokens,
+    });
+    const llmModel = env.ANTHROPIC_DRAFT_MODEL;
 
     // ── Step 4: Validate draft content ────────────────────────────────────────
     const validationResult = validateDraftContent(parsed, retrievedChunks, COMPETITORS);
@@ -281,6 +303,13 @@ export class DraftOrchestrator implements DraftOrchestratorContract {
           escalateToHuman: parsed.escalate_to_human,
           escalationReason: escalation.reason,
           deadlineAt,
+          // Phase-1 cost accounting.
+          llmInputTokens,
+          llmCachedInputTokens,
+          llmCacheCreationTokens,
+          llmOutputTokens,
+          llmCostMicroUsd,
+          llmModel,
           ...(sequenceEnrollmentId != null ? { sequenceEnrollmentId } : {}),
           ...(sequenceStepId != null ? { sequenceStepId } : {}),
           ...(input.templateId != null ? { templateId: input.templateId } : {}),

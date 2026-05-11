@@ -6,6 +6,7 @@ import {
   BenchmarksService,
   type BenchmarkRange,
   type BenchmarksResult,
+  type CostSummary,
 } from './benchmarks.service.js';
 import { GetBenchmarksQueryDto } from './dto/get-benchmarks.query.dto.js';
 
@@ -32,6 +33,25 @@ export class BenchmarksController {
     await this.projects.getOwned(founder.id, projectId);
     const range: BenchmarkRange = query.range ?? '30d';
     const result = await this.benchmarks.forProject(projectId, range);
+    return { data: result };
+  }
+
+  /**
+   * GET /api/projects/:projectId/benchmarks/cost?range=mtd|7d|30d|90d
+   *
+   * Per-project LLM cost summary for the cost-meter widget on /projects/analytics.
+   * Returns total µUSD spend, draft count, median per-draft cost, and the
+   * cache hit ratio — the latter being the Phase-1 primary measurement.
+   */
+  @Get('cost')
+  async costForProject(
+    @CurrentFounder() founder: FounderWithoutPassword,
+    @Param('projectId', ParseUUIDPipe) projectId: string,
+    @Query() query: GetBenchmarksQueryDto,
+  ): Promise<{ data: CostSummary }> {
+    await this.projects.getOwned(founder.id, projectId);
+    const range: BenchmarkRange = query.range ?? 'mtd';
+    const result = await this.benchmarks.costForProject(projectId, range);
     return { data: result };
   }
 }

@@ -3,7 +3,6 @@ import { Link, NavLink, Outlet, useNavigate } from 'react-router';
 import { useAuth } from '../lib/auth-context';
 import { getProjects } from '../lib/auth-client';
 import { useChatLauncher } from '../lib/chat-launcher';
-import { AtomMark } from './icons/atom-mark';
 import { cn } from '../lib/utils';
 import {
   DropdownMenu,
@@ -93,7 +92,6 @@ export function DashboardLayout() {
         {/* — Top zone: workspace context — */}
         <div className="px-5 pt-6 pb-5 border-b-[1.5px] border-charcoal">
           <Link to="/" className="flex items-center gap-2 no-underline text-charcoal">
-            <AtomMark size={28} animated={false} />
             <span className="font-serif font-black text-base leading-none">AI Revenue Manager</span>
           </Link>
           <Link

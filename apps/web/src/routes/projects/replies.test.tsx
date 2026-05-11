@@ -124,7 +124,7 @@ describe('Replies route', () => {
       expect(items[2]).toHaveTextContent('Oldest reply');
     });
 
-    it('renders tone chip with correct colour for positive tone', async () => {
+    it('renders tone chip as approved-variant Pill for positive tone', async () => {
       const reply = makeReply('r1', 'positive');
       vi.mocked(repliesClientMock.listReplies).mockResolvedValue(makeListResponse([reply]));
 
@@ -136,11 +136,13 @@ describe('Replies route', () => {
 
       await waitFor(() => {
         const badge = screen.getByText('positive');
-        expect(badge.className).toContain('green');
+        // approved variant of Pill: teal text + teal border + teal/10 bg.
+        expect(badge.className).toContain('text-teal-deep');
+        expect(badge.className).toContain('border-teal');
       });
     });
 
-    it('renders tone chip with red colour for negative tone', async () => {
+    it('renders tone chip as pending-variant Pill for negative tone', async () => {
       const reply = makeReply('r1', 'negative');
       vi.mocked(repliesClientMock.listReplies).mockResolvedValue(makeListResponse([reply]));
 
@@ -152,11 +154,13 @@ describe('Replies route', () => {
 
       await waitFor(() => {
         const badge = screen.getByText('negative');
-        expect(badge.className).toContain('red');
+        // pending variant of Pill: rust text + rust border + orange/10 bg.
+        expect(badge.className).toContain('text-rust');
+        expect(badge.className).toContain('border-rust');
       });
     });
 
-    it('renders tone chip with gray colour for neutral tone', async () => {
+    it('renders tone chip as skipped-variant Pill for neutral tone', async () => {
       const reply = makeReply('r1', 'neutral');
       vi.mocked(repliesClientMock.listReplies).mockResolvedValue(makeListResponse([reply]));
 
@@ -168,7 +172,9 @@ describe('Replies route', () => {
 
       await waitFor(() => {
         const badge = screen.getByText('neutral');
-        expect(badge.className).toContain('gray');
+        // skipped variant of Pill: charcoal-soft text + line-strong border + transparent bg.
+        expect(badge.className).toContain('text-charcoal-soft');
+        expect(badge.className).toContain('border-line-strong');
       });
     });
 

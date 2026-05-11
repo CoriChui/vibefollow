@@ -35,6 +35,12 @@ import { TriggerEvaluator } from './trigger-engine/trigger.evaluator.js';
 import { DraftOrchestrator } from './draft-orchestrator.service.js';
 import { AI_ENGINE_DRAFT_ORCHESTRATOR } from './trigger-engine/trigger-engine.constants.js';
 
+// Cohort architecture (Phase 2.1 + 2.2 of cohort-based-draft-generation plan)
+import { CohortCacheService } from './cohort/cohort-cache.service.js';
+import { CohortDraftGeneratorService } from './cohort/cohort-draft-generator.service.js';
+import { CohortOrchestratorService } from './cohort/cohort-orchestrator.service.js';
+import { HaikuOpenerGeneratorService } from './cohort/haiku-opener-generator.service.js';
+
 // Trigger-rules DSL module (Stage B)
 import { TriggerRulesModule } from '../trigger-rules/trigger-rules.module.js';
 import { SequenceEnrollmentModule } from '../sequences/sequence-enrollment.module.js';
@@ -69,6 +75,12 @@ import { SequenceEnrollmentModule } from '../sequences/sequence-enrollment.modul
     // Orchestrator (concrete implementation)
     DraftOrchestrator,
 
+    // Cohort architecture
+    CohortCacheService,
+    CohortDraftGeneratorService,
+    CohortOrchestratorService,
+    HaikuOpenerGeneratorService,
+
     // Bind the injection token used by TriggerRulesProcessor to the real
     // DraftOrchestrator, replacing the NoOpDraftOrchestrator default.
     {
@@ -81,6 +93,9 @@ import { SequenceEnrollmentModule } from '../sequences/sequence-enrollment.modul
     ClaudeDraftService,
     AnthropicProvider,
     EmbeddingAdapter,
+    // Cohort path — exported so the trigger-rules processor (in this module)
+    // and any external orchestration can reach it.
+    CohortOrchestratorService,
     // Export the injection token alongside the concrete class so any module
     // importing AiEngineModule (notably SequencesModule, whose
     // SequenceTickProcessor injects via this token) gets the real orchestrator

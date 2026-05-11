@@ -6,7 +6,6 @@ import { Card } from '../../components/ui/card';
 import { Button } from '../../components/ui/button';
 import { Input } from '../../components/ui/input';
 import { Eyebrow } from '../../components/ui/eyebrow';
-import { AtomMark } from '../../components/icons/atom-mark';
 import { Starburst } from '../../components/icons/starburst';
 
 export function Login() {
@@ -47,7 +46,6 @@ export function Login() {
         />
 
         <div className="flex items-center gap-3 mb-6">
-          <AtomMark size={32} animated={false} />
           <span className="font-serif font-black text-lg leading-none">AI Revenue Manager</span>
         </div>
 

@@ -2,6 +2,7 @@ import { Inject, Logger, Optional } from '@nestjs/common';
 import { Processor, WorkerHost } from '@nestjs/bullmq';
 import { Job } from 'bullmq';
 import { DateTime } from 'luxon';
+import type { TrackedUser, TriggerRule } from '@prisma/client';
 import { QueueName } from '../../../queues/queue-names.js';
 import { PrismaService } from '../../../database/prisma.service.js';
 import { TriggerEvaluator } from './trigger.evaluator.js';
@@ -10,6 +11,10 @@ import {
   AI_ENGINE_DRAFT_ORCHESTRATOR,
   TRIGGER_RULES_JOB_NAME,
 } from './trigger-engine.constants.js';
+import {
+  CohortOrchestratorService,
+  ALWAYS_PER_USER_RULES,
+} from '../cohort/cohort-orchestrator.service.js';
 
 /** Minimal interface satisfied by the real DraftOrchestrator (ai-engine-module-and-orchestrator task). */
 export interface DraftOrchestrator {
@@ -50,6 +55,7 @@ export class TriggerRulesProcessor extends WorkerHost {
     private readonly prisma: PrismaService,
     private readonly evaluator: TriggerEvaluator,
     private readonly enrolment: SequenceEnrollmentService,
+    private readonly cohortOrchestrator: CohortOrchestratorService,
     @Optional() @Inject(AI_ENGINE_DRAFT_ORCHESTRATOR) orchestrator?: DraftOrchestrator,
   ) {
     super();
@@ -121,6 +127,24 @@ export class TriggerRulesProcessor extends WorkerHost {
         let draftsRejected = 0;
         let sequenceEnrolments = 0;
 
+        // Phase-2 strategy router: when the project's strategy is cohort-based
+        // AND the rule is cohort-eligible (not in ALWAYS_PER_USER_RULES), AND
+        // the rule has no attached Sequence (sequences keep the per-user path
+        // since each step is per-recipient by design), survivors are DEFERRED
+        // to a batched CohortOrchestrator call after the main loop.
+        const projectForCohort = await this.prisma.project.findUnique({
+          where: { id: projectId },
+          select: {
+            id: true,
+            name: true,
+            timezone: true,
+            setting: { select: { draftGenerationStrategy: true } },
+          },
+        });
+        const strategy = projectForCohort?.setting?.draftGenerationStrategy ?? 'per_user_sonnet';
+        const useCohort = strategy === 'cohort_only' || strategy === 'cohort_with_opener';
+        const deferredForCohort = new Map<TriggerRule, TrackedUser[]>();
+
         for (const { trackedUserId, rule, triggerRuleConfigId, templateId } of survivors) {
           try {
             const sequence = sequencesByRuleConfigId.get(triggerRuleConfigId);
@@ -149,6 +173,24 @@ export class TriggerRulesProcessor extends WorkerHost {
               continue;
             }
 
+            // Cohort path: defer eligible (project, rule, user) to the batched
+            // CohortOrchestrator call below. ALWAYS_PER_USER_RULES (payment_failed,
+            // trial_expiring) bypass cohort dedup and continue down the per-user
+            // path below.
+            if (useCohort && !ALWAYS_PER_USER_RULES.has(rule)) {
+              const user = await this.prisma.trackedUser.findUnique({
+                where: { id: trackedUserId },
+              });
+              if (user) {
+                const list = deferredForCohort.get(rule) ?? [];
+                list.push(user);
+                deferredForCohort.set(rule, list);
+                continue;
+              }
+              // If the user can't be loaded, fall through to the per-user path
+              // — better to attempt once than silently skip.
+            }
+
             const result = await this.orchestrator.run({
               projectId,
               trackedUserId,
@@ -167,6 +209,46 @@ export class TriggerRulesProcessor extends WorkerHost {
               { projectId, trackedUserId, rule, err: String(userErr) },
               'draft orchestration failed for user',
             );
+          }
+        }
+
+        // Post-loop: fire the cohort orchestrator for any deferred rules.
+        if (useCohort && deferredForCohort.size > 0 && projectForCohort) {
+          const productFactsBlob = await this.loadProductFactsBlob(projectId);
+          for (const [rule, users] of deferredForCohort) {
+            try {
+              const cohortResult = await this.cohortOrchestrator.processBatch({
+                projectId,
+                triggerRule: rule,
+                users,
+                project: {
+                  id: projectForCohort.id,
+                  name: projectForCohort.name,
+                  productFactsBlob,
+                  timezone: projectForCohort.timezone,
+                },
+                // Strategy is one of: 'cohort_only' | 'cohort_with_opener'
+                // (any other value would have failed the useCohort guard above).
+                strategy: strategy,
+              });
+              draftsEmitted += cohortResult.draftsCreated;
+              this.logger.log(
+                {
+                  projectId,
+                  rule,
+                  cohortsHit: cohortResult.cohortsHit,
+                  cohortsGenerated: cohortResult.cohortsGenerated,
+                  draftsCreated: cohortResult.draftsCreated,
+                  errors: cohortResult.errors.length,
+                },
+                'cohort batch processed',
+              );
+            } catch (cohortErr) {
+              this.logger.error(
+                { projectId, rule, err: String(cohortErr) },
+                'cohort batch failed — skipping rule this tick',
+              );
+            }
           }
         }
 
@@ -206,5 +288,17 @@ export class TriggerRulesProcessor extends WorkerHost {
     }
 
     return { projectsProcessed: projects.length, totalDraftsEmitted };
+  }
+
+  /**
+   * Load the project's product-facts blob — used to ground cohort drafts. Mirrors
+   * the (project → productFacts) join in DraftOrchestrator.
+   */
+  private async loadProductFactsBlob(projectId: string): Promise<string> {
+    const project = await this.prisma.project.findUnique({
+      where: { id: projectId },
+      select: { productFacts: { select: { facts: true } } },
+    });
+    return project?.productFacts?.facts != null ? JSON.stringify(project.productFacts.facts) : '';
   }
 }

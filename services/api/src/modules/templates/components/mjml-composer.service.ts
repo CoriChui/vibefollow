@@ -62,6 +62,9 @@ export interface FooterData {
   brandName: string;
   postalAddress?: string;
   unsubscribeUrl: string;
+  /** Optional avatar URL (public GET on the API). Rendered as a circular 60×60
+   *  image centered above the brand line. Omitted when undefined. */
+  avatarUrl?: string;
 }
 
 // ── Public API ────────────────────────────────────────────────────────────────
@@ -171,8 +174,18 @@ export function composeMjml(
 
 // ── Helpers ───────────────────────────────────────────────────────────────────
 
-/** Escape & < > " ' for safe inlining into HTML/MJML attribute and text content. */
-function esc(s: string): string {
+/**
+ * Escape & < > " ' for safe inlining into HTML/MJML attribute and text content.
+ *
+ * Null-safe by design: several renderers chain optional design tokens with
+ * fallbacks (e.g. `tokens.secondary_soft ?? tokens.secondary`), and if both
+ * are missing the result is undefined. Without this guard, the chain crashes
+ * the entire compose with a confusing "Cannot read properties of undefined
+ * (reading 'replace')". Returning '' on missing input lets the renderer emit
+ * an empty attribute value — degrades gracefully and keeps the MJML valid.
+ */
+function esc(s: string | null | undefined): string {
+  if (s == null) return '';
   return s
     .replace(/&/g, '&amp;')
     .replace(/</g, '&lt;')
@@ -556,8 +569,18 @@ function renderFooter(
 ): string {
   const bg = vibe === 'branded-card' ? tokens.neutral || '#F3F4F6' : tokens.bg;
   const addressLine = footer.postalAddress ? `          ${esc(footer.postalAddress)}<br/>` : '';
-  return [
+  const avatarBlock = footer.avatarUrl
+    ? [
+        `      <mj-column>`,
+        // 60×60 circular avatar. border-radius:50% renders correctly in Gmail/Apple Mail
+        // and degrades to a square (still recognizable) in Outlook desktop.
+        `        <mj-image src="${esc(footer.avatarUrl)}" alt="${esc(footer.brandName)}" width="60px" height="60px" align="center" border-radius="50%" padding="0 0 12px 0" />`,
+        `      </mj-column>`,
+      ].join('\n')
+    : '';
+  const lines = [
     `    <mj-section background-color="${esc(bg)}" padding="32px 48px" css-class="role-footer c-${esc(c.id)}">`,
+    avatarBlock,
     '      <mj-column>',
     `        <mj-text color="${esc(tokens.text)}" font-size="12px" line-height="1.5" align="center" padding="0">`,
     `          ${esc(footer.brandName)}<br/>`,
@@ -566,9 +589,8 @@ function renderFooter(
     '        </mj-text>',
     '      </mj-column>',
     '    </mj-section>',
-  ]
-    .filter((l) => l.length > 0)
-    .join('\n');
+  ];
+  return lines.filter((l) => l.length > 0).join('\n');
 }
 
 function sectionPaddingForBody(vibe: Vibe): string {

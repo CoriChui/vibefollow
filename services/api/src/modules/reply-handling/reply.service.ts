@@ -15,6 +15,7 @@ import { PrismaService } from '../../database/prisma.service.js';
 import { EmailSendLogRepository } from '../email-sending/hallucination-log/email-send-log.repository.js';
 import type { PostmarkInboundPayload } from './dto/postmark-inbound.dto.js';
 import { ReplyCopilotAnalyserService } from './reply-copilot-analyser.service.js';
+import { ReplyForwarderService } from './reply-forwarder.service.js';
 
 export type PersistReplyResult =
   | { skipped: true; reason: 'no_project_match' | 'no_tracked_user' }
@@ -28,6 +29,7 @@ export class ReplyService {
     private readonly prisma: PrismaService,
     private readonly emailSendLogRepository: EmailSendLogRepository,
     private readonly replyCopilotAnalyser: ReplyCopilotAnalyserService,
+    private readonly replyForwarder: ReplyForwarderService,
   ) {}
 
   /**
@@ -49,20 +51,28 @@ export class ReplyService {
 
     // ── 2. Resolve EmailSendLog by In-Reply-To → providerMessageId ───────────
     //
-    // Postmark sets the outbound MessageID as the In-Reply-To value on replies.
-    // We strip surrounding angle-brackets (<msg-id>) if present.
+    // Postmark's `sendEmail` API returns the bare GUID as the message ID
+    // (which is what we persist on `email_send_logs.provider_message_id`).
+    // But the actual `Message-Id` header Postmark adds to outbound emails is
+    // `<GUID@mtasv.net>`. When a recipient replies, their MUA copies that into
+    // `In-Reply-To: <GUID@mtasv.net>`. We need to strip both:
+    //   1. Surrounding angle-brackets: `<…>` → `…`
+    //   2. The `@<host>` suffix Postmark appends — keep only what's before `@`.
+    //
+    // Robust to senders that DON'T append a host (synthetic tests, other providers).
     const rawInReplyTo = inReplyTo ? inReplyTo.trim().replace(/^<|>$/g, '') : null;
+    const bareInReplyTo = rawInReplyTo ? rawInReplyTo.split('@')[0] : null;
 
     let sendLog: Awaited<ReturnType<typeof this.emailSendLogRepository.findByProviderMessageId>> =
       null;
 
-    if (rawInReplyTo) {
-      sendLog = await this.emailSendLogRepository.findByProviderMessageId(rawInReplyTo);
+    if (bareInReplyTo) {
+      sendLog = await this.emailSendLogRepository.findByProviderMessageId(bareInReplyTo);
     }
 
     if (!sendLog) {
       this.logger.warn(
-        `ReplyService.persistReply: no EmailSendLog found for In-Reply-To="${rawInReplyTo ?? 'n/a'}" MessageID="${payload.MessageID}" — skipping persistence`,
+        `ReplyService.persistReply: no EmailSendLog found for In-Reply-To="${rawInReplyTo ?? 'n/a'}" (lookup="${bareInReplyTo ?? 'n/a'}") MessageID="${payload.MessageID}" — skipping persistence`,
       );
       return { skipped: true, reason: 'no_project_match' };
     }
@@ -110,6 +120,15 @@ export class ReplyService {
       this.logger.warn(
         { replyId: reply.id, err },
         'ReplyService: copilot analysis fire-and-forget rejected unexpectedly',
+      );
+    });
+
+    // Forward the reply to the project's settings.replyTo (founder's inbox).
+    // Best-effort, fire-and-forget — webhook ack does not depend on the forward.
+    void this.replyForwarder.forward(reply.id).catch((err: unknown) => {
+      this.logger.warn(
+        { replyId: reply.id, err },
+        'ReplyService: reply forward fire-and-forget rejected unexpectedly',
       );
     });
 

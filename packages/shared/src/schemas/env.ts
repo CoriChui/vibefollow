@@ -65,6 +65,13 @@ const baseSchema = z.object({
   POSTMARK_INBOUND_USER: z.string().min(1).optional(),
   POSTMARK_INBOUND_PASS: z.string().min(8).optional(),
 
+  // Postmark inbound stream address (e.g. <hash>@inbound.postmarkapp.com).
+  // When set, outbound emails carry this as Reply-To so replies route through
+  // Postmark inbound — the webhook fires, the AI observes the reply, and the
+  // ReplyForwarderService forwards a copy to the project's settings.replyTo.
+  // When unset (or replyTo unset), no forwarding happens.
+  POSTMARK_INBOUND_ADDRESS: z.string().email().optional(),
+
   // Operator-noreply address (e.g. noreply@aifollowups.com). Used for system emails
   // (e.g., trial-mode founder verification reminders) where no project-Domain context exists.
   // NOT used for autopilot drafts — those derive From from Domain.name.

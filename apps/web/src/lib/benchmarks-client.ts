@@ -67,3 +67,45 @@ export async function getBenchmarks(
   const wrapped = (await res.json()) as { data: Benchmarks };
   return wrapped.data;
 }
+
+export interface CostSummary {
+  range: BenchmarkRange;
+  from: string;
+  to: string;
+  draftsCount: number;
+  /** USD × 1,000,000 (integer). Divide by 1e6 to render as `$X.XX`. */
+  totalCostMicroUsd: number;
+  medianCostMicroUsd: number | null;
+  /** 0–1 float; null when no input tokens recorded. */
+  cacheHitRatio: number | null;
+  totalInputTokens: number;
+  totalCachedInputTokens: number;
+  totalOutputTokens: number;
+  modelsUsed: string[];
+}
+
+export async function getCostSummary(
+  projectId: string,
+  range: BenchmarkRange = 'mtd',
+): Promise<CostSummary> {
+  const res = await fetch(`${API_URL}/projects/${projectId}/benchmarks/cost?range=${range}`, {
+    method: 'GET',
+    credentials: 'include',
+    headers: { 'Content-Type': 'application/json' },
+  });
+  if (!res.ok) {
+    let body: unknown;
+    try {
+      body = await res.json();
+    } catch {
+      throw new Error(`HTTP ${res.status}`);
+    }
+    const errBody = body as ApiErrors;
+    if (errBody?.errors?.length) {
+      throw new Error(errBody.errors[0].message);
+    }
+    throw new Error(`HTTP ${res.status}`);
+  }
+  const wrapped = (await res.json()) as { data: CostSummary };
+  return wrapped.data;
+}

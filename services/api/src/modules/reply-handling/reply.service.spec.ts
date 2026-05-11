@@ -10,6 +10,7 @@ import { ReplyService } from './reply.service.js';
 import { PrismaService } from '../../database/prisma.service.js';
 import { EmailSendLogRepository } from '../email-sending/hallucination-log/email-send-log.repository.js';
 import { ReplyCopilotAnalyserService } from './reply-copilot-analyser.service.js';
+import { ReplyForwarderService } from './reply-forwarder.service.js';
 import type { PostmarkInboundPayload } from './dto/postmark-inbound.dto.js';
 
 // ── Fixtures ──────────────────────────────────────────────────────────────────
@@ -104,12 +105,18 @@ describe('ReplyService', () => {
       analyse: jest.fn().mockResolvedValue(undefined),
     };
 
+    // ReplyForwarderService is fire-and-forget; mock to resolve immediately.
+    const mockReplyForwarder = {
+      forward: jest.fn().mockResolvedValue({ forwarded: false, reason: 'mocked' }),
+    };
+
     const module: TestingModule = await Test.createTestingModule({
       providers: [
         ReplyService,
         { provide: PrismaService, useValue: mockPrisma },
         { provide: EmailSendLogRepository, useValue: mockEmailSendLogRepo },
         { provide: ReplyCopilotAnalyserService, useValue: mockReplyCopilotAnalyser },
+        { provide: ReplyForwarderService, useValue: mockReplyForwarder },
       ],
     }).compile();
 
@@ -148,6 +155,24 @@ describe('ReplyService', () => {
       await service.persistReply(makePayload());
 
       expect(mockEmailSendLogRepo.findByProviderMessageId).toHaveBeenCalledWith(PROVIDER_MSG_ID);
+    });
+
+    it('strips the @<host> suffix Postmark appends to outbound Message-Id headers', async () => {
+      // Real-world: Postmark's `sendEmail` API returns the bare GUID, which we
+      // persist as provider_message_id. But the outbound Message-Id header is
+      // `<GUID@mtasv.net>` — so recipient MUAs reply with In-Reply-To carrying
+      // that full form. The lookup must compare against the bare GUID.
+      const payload = makePayload({
+        Headers: [
+          { Name: 'In-Reply-To', Value: `<${PROVIDER_MSG_ID}@mtasv.net>` },
+          { Name: 'References', Value: `<${PROVIDER_MSG_ID}@mtasv.net>` },
+        ],
+      });
+
+      const result = await service.persistReply(payload);
+
+      expect(mockEmailSendLogRepo.findByProviderMessageId).toHaveBeenCalledWith(PROVIDER_MSG_ID);
+      expect(result).toMatchObject({ skipped: false });
     });
 
     it('headersRaw contains the original headers array', async () => {

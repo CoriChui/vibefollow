@@ -36,6 +36,22 @@ vi.mock('@/lib/usage-client', () => ({
   getMonthlyUsage: vi.fn(),
 }));
 
+vi.mock('@/lib/benchmarks-client', () => ({
+  getCostSummary: vi.fn().mockResolvedValue({
+    range: 'mtd',
+    from: '2026-05-01T00:00:00Z',
+    to: '2026-05-11T00:00:00Z',
+    draftsCount: 0,
+    totalCostMicroUsd: 0,
+    medianCostMicroUsd: null,
+    cacheHitRatio: null,
+    totalInputTokens: 0,
+    totalCachedInputTokens: 0,
+    totalOutputTokens: 0,
+    modelsUsed: [],
+  }),
+}));
+
 // Mock date-utils — we need formatInClientZone to be predictable in tests
 vi.mock('@/lib/date-utils', () => ({
   formatInClientZone: vi.fn((_dt: unknown, _zone: string) => '2025-06-15 10:00'),

@@ -162,14 +162,17 @@ describe('ClaudeDraftService', () => {
   // ── (a) system block uses cache_control ephemeral ─────────────────────────
 
   describe('prompt caching', () => {
-    it('(a) passes cache_control: { type: "ephemeral" } on the system block', async () => {
+    it('(a) passes cache_control: { type: "ephemeral", ttl: "1h" } on the system block', async () => {
+      // 1h TTL chosen so the cohort tick fan-out (25–500 generations within an
+      // hour, all sharing the same system + KB prefix) gets cache reads at 0.1×
+      // input rate instead of full price. See cost-calculator.ts.
       await service.generateDraft(SAMPLE_INPUT);
 
       expect(createFn).toHaveBeenCalledTimes(1);
       const [callArgs] = createFn.mock.calls[0] as [Anthropic.MessageCreateParamsNonStreaming];
       const systemBlocks = callArgs.system as Anthropic.TextBlockParam[];
       expect(systemBlocks).toHaveLength(1);
-      expect(systemBlocks[0]?.cache_control).toEqual({ type: 'ephemeral' });
+      expect(systemBlocks[0]?.cache_control).toEqual({ type: 'ephemeral', ttl: '1h' });
     });
 
     it('(b) cacheable prefix is produced via buildPromptCachePrefix and contains SYSTEM_INSTRUCTION', async () => {
@@ -182,8 +185,10 @@ describe('ClaudeDraftService', () => {
       // Must contain the system instruction verbatim
       expect(prefixText).toContain(SYSTEM_INSTRUCTION);
 
-      // Must match what buildPromptCachePrefix would produce for this input
-      // We need to reconstruct the same productFacts the service uses.
+      // Phase-1 reality: RAG chunks are kept in the cached prefix so the
+      // system block crosses Anthropic's 2048-token cache-eligible minimum.
+      // Phase 2 (cohort) will restructure the prefix for cross-user stability.
+      // For now, the prefix is the system instruction + project facts + RAG.
       const sortedChunks = [...MOCK_CHUNKS].sort((a, b) => a.chunkId.localeCompare(b.chunkId));
       const chunksText = sortedChunks.map((c) => `[chunk:${c.chunkId}] ${c.content}`).join('\n');
       const productFacts = `${SAMPLE_INPUT.project.productFactsBlob}\n\n${chunksText}`.trimEnd();

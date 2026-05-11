@@ -75,13 +75,19 @@ export class TestEmailService {
       });
     }
 
+    const setting = await this.prisma.setting.findUnique({
+      where: { projectId },
+      select: { fromLocalPart: true },
+    });
+    const localpart = setting?.fromLocalPart ?? 'hello';
+
     let from: string;
     if (domain.dkimVerified) {
-      from = `hello@${domain.name}`;
+      from = `${localpart}@${domain.name}`;
     } else {
       const parentDomain = this.config.get('EMAIL_TRIAL_PARENT_DOMAIN', { infer: true });
       const slug = slugify(project.name);
-      from = `hello+${slug}@${parentDomain}`;
+      from = `${localpart}+${slug}@${parentDomain}`;
     }
 
     const toEmail = input.to ?? founderEmail;

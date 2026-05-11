@@ -98,6 +98,9 @@ function makeSettings(overrides: Partial<ProjectSettings> = {}): ProjectSettings
     quietHoursEnd: 8,
     autoSendEnabled: true,
     replyTo: null,
+    fromLocalPart: 'hello',
+    hasAvatar: false,
+    avatarUpdatedAt: null,
     ...overrides,
   };
 }

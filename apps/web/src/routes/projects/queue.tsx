@@ -301,11 +301,11 @@ function DraftActions({ draft, onUpdate }: { draft: Draft; onUpdate: (updated: D
               setSkipOpen(true);
             }}
             aria-label={`Skip draft ${draft.id}`}
-            // Skip is destructive — rust palette, hover background tinted to
-            // match. (`text-destructive` from the shadcn primitive now resolves
-            // via the systemic token fix, but rust matches the project palette
-            // more crisply than the CSS-var-derived value.)
-            className="text-rust font-medium px-3 py-2 rounded-md focus:bg-rust/10 hover:bg-rust/10 cursor-pointer"
+            // Skip is destructive — rust text by default; on hover/focus flip to
+            // full rust background + cream text for high contrast (the previous
+            // `bg-rust/10` against `text-rust` produced rust-on-rust-tint which
+            // washed out the label).
+            className="text-rust font-medium px-3 py-2 rounded-md cursor-pointer focus:bg-rust focus:text-cream hover:bg-rust hover:text-cream data-[highlighted]:bg-rust data-[highlighted]:text-cream"
           >
             Skip
           </DropdownMenuItem>

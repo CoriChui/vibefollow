@@ -1,12 +1,14 @@
 import { useState } from 'react';
 import { register } from '@/lib/email-domain-client';
 import type { EmailDomain } from '@/lib/email-domain-client';
+import { updateSettings } from '@/lib/settings-client';
 import { Eyebrow } from '@/components/ui/eyebrow';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { StepDots, WizardBackLink } from '../_wizard-shell';
 
 const FQDN_REGEX = /^([a-z0-9]([a-z0-9-]*[a-z0-9])?\.)+[a-z]{2,}$/i;
+const LOCAL_PART_REGEX = /^[a-z0-9_-]([a-z0-9._-]*[a-z0-9_-])?$/;
 
 interface Props {
   projectId: string;
@@ -16,7 +18,9 @@ interface Props {
 
 export function ScreenDomain({ projectId, onSuccess, onAlreadyRegistered }: Props) {
   const [domain, setDomain] = useState('');
+  const [fromLocalPart, setFromLocalPart] = useState('hello');
   const [validationError, setValidationError] = useState<string | null>(null);
+  const [localPartError, setLocalPartError] = useState<string | null>(null);
   const [submitting, setSubmitting] = useState(false);
   const [apiError, setApiError] = useState<string | null>(null);
 
@@ -33,15 +37,46 @@ export function ScreenDomain({ projectId, onSuccess, onAlreadyRegistered }: Prop
     return true;
   }
 
+  function validateLocalPart(value: string): boolean {
+    const trimmed = value.trim();
+    if (!trimmed) {
+      setLocalPartError('Sender address prefix is required.');
+      return false;
+    }
+    if (trimmed.length > 64) {
+      setLocalPartError('Max 64 characters.');
+      return false;
+    }
+    if (!LOCAL_PART_REGEX.test(trimmed)) {
+      setLocalPartError(
+        'Lowercase letters, digits, dots, underscores, or dashes only; cannot start/end with a dot.',
+      );
+      return false;
+    }
+    setLocalPartError(null);
+    return true;
+  }
+
   async function handleSubmit(e: React.FormEvent) {
     e.preventDefault();
     setApiError(null);
 
     if (!validate(domain)) return;
+    if (!validateLocalPart(fromLocalPart)) return;
 
     setSubmitting(true);
     try {
       const result = await register(projectId, { domain: domain.trim().toLowerCase() });
+      // Persist the chosen sender prefix. Best-effort: if this fails for any
+      // reason, the founder can fix it from Settings → Sending. Failing here
+      // would force them to redo the entire domain step.
+      if (fromLocalPart.trim() && fromLocalPart.trim() !== 'hello') {
+        try {
+          await updateSettings(projectId, { fromLocalPart: fromLocalPart.trim() });
+        } catch {
+          // Swallowed by design — the domain registration succeeded.
+        }
+      }
       onSuccess(result);
     } catch (err) {
       const message = err instanceof Error ? err.message : 'Failed to register domain';
@@ -107,9 +142,44 @@ export function ScreenDomain({ projectId, onSuccess, onAlreadyRegistered }: Prop
           )}
         </div>
 
+        <div>
+          <label htmlFor="from-local-part" className="block text-sm font-medium text-charcoal mb-1">
+            Sender prefix
+          </label>
+          <div className="flex items-center gap-2">
+            <Input
+              id="from-local-part"
+              type="text"
+              value={fromLocalPart}
+              onChange={(e) => {
+                const next = e.target.value.toLowerCase();
+                setFromLocalPart(next);
+                if (localPartError) validateLocalPart(next);
+              }}
+              placeholder="hello"
+              aria-label="Sender address prefix"
+              aria-describedby={localPartError ? 'local-part-error' : undefined}
+              autoComplete="off"
+              spellCheck={false}
+              maxLength={64}
+              className="font-mono max-w-[220px]"
+            />
+            <span className="font-mono text-sm text-charcoal-soft whitespace-nowrap">
+              @{domain.trim() || 'your-domain'}
+            </span>
+          </div>
+          {localPartError && (
+            <p id="local-part-error" className="mt-1 text-xs text-rust" role="alert">
+              {localPartError}
+            </p>
+          )}
+        </div>
+
         <p className="text-xs text-charcoal-soft">
-          Use your company domain (e.g. <span className="font-mono">acme.io</span>). Emails will be
-          sent from <span className="font-mono">hello@&lt;domain&gt;</span>.
+          Use your company domain (e.g. <span className="font-mono">acme.io</span>). Common
+          prefixes: <span className="font-mono">hello</span>,{' '}
+          <span className="font-mono">team</span>, <span className="font-mono">support</span>, or
+          your first name.
         </p>
 
         {apiError && (

@@ -31,6 +31,7 @@ import { RepliesController } from './replies.controller.js';
 import { RepliesService } from './replies.service.js';
 import { ReplyDraftService } from './reply-draft.service.js';
 import { ReplyCopilotAnalyserService } from './reply-copilot-analyser.service.js';
+import { ReplyForwarderService } from './reply-forwarder.service.js';
 import { ToneAnalyserService } from './tone-analyser.service.js';
 import { ToneAnthropicProvider } from './tone-anthropic.provider.js';
 
@@ -43,6 +44,7 @@ import { ToneAnthropicProvider } from './tone-anthropic.provider.js';
     ReplyDraftService,
     EmailSendLogRepository,
     ReplyCopilotAnalyserService,
+    ReplyForwarderService,
     ToneAnalyserService,
     ToneAnthropicProvider,
     AgentActionWriter,

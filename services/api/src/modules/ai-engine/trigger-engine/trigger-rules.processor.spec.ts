@@ -8,6 +8,7 @@ import { TriggerRulesProcessor } from './trigger-rules.processor.js';
 import { TriggerEvaluator } from './trigger.evaluator.js';
 import { PrismaService } from '../../../database/prisma.service.js';
 import { SequenceEnrollmentService } from '../../sequences/sequence-enrollment.service.js';
+import { CohortOrchestratorService } from '../cohort/cohort-orchestrator.service.js';
 import { AI_ENGINE_DRAFT_ORCHESTRATOR } from './trigger-engine.constants.js';
 import type { DraftOrchestrator } from './trigger-rules.processor.js';
 
@@ -21,6 +22,14 @@ function makePrismaMock() {
   return {
     project: {
       findMany: jest.fn(),
+      // Phase-2 strategy lookup. Default: per_user_sonnet (legacy path).
+      findUnique: jest.fn().mockResolvedValue({
+        id: 'project-active',
+        name: 'Mock Project',
+        timezone: 'UTC',
+        setting: { draftGenerationStrategy: 'per_user_sonnet' },
+        productFacts: null,
+      }),
     },
     triggerRuleRun: {
       create: jest.fn(),
@@ -28,6 +37,10 @@ function makePrismaMock() {
     },
     sequence: {
       findMany: jest.fn().mockResolvedValue([]),
+    },
+    // Phase-2: cohort path also reads TrackedUser when deferring. Default no-op.
+    trackedUser: {
+      findUnique: jest.fn().mockResolvedValue(null),
     },
   };
 }
@@ -72,12 +85,22 @@ describe('TriggerRulesProcessor', () => {
     prisma.triggerRuleRun.create.mockResolvedValue(runRecord);
     prisma.triggerRuleRun.update.mockResolvedValue({});
 
+    const mockCohortOrchestrator = {
+      processBatch: jest.fn().mockResolvedValue({
+        cohortsHit: 0,
+        cohortsGenerated: 0,
+        draftsCreated: 0,
+        errors: [],
+      }),
+    };
+
     const module: TestingModule = await Test.createTestingModule({
       providers: [
         TriggerRulesProcessor,
         { provide: PrismaService, useValue: prisma },
         { provide: TriggerEvaluator, useValue: evaluator },
         { provide: SequenceEnrollmentService, useValue: enrolment },
+        { provide: CohortOrchestratorService, useValue: mockCohortOrchestrator },
         { provide: AI_ENGINE_DRAFT_ORCHESTRATOR, useValue: orchestrator },
       ],
     }).compile();

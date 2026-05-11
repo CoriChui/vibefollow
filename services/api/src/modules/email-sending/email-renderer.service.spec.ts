@@ -7,6 +7,7 @@
  */
 
 import { Test, TestingModule } from '@nestjs/testing';
+import { ConfigService } from '@nestjs/config';
 import type { Draft, TrackedUser, Project, Setting } from '@prisma/client';
 import {
   EmailRendererService,
@@ -46,6 +47,15 @@ function makeDraft(): Draft {
     templateSlots: null,
     sequenceEnrollmentId: null,
     sequenceStepId: null,
+    // Phase-1 cost columns (cohort plan v2)
+    llmInputTokens: null,
+    llmCachedInputTokens: null,
+    llmCacheCreationTokens: null,
+    llmOutputTokens: null,
+    llmCostMicroUsd: null,
+    llmModel: null,
+    cohortDraftId: null,
+    generationStrategy: 'per_user_sonnet',
   };
 }
 
@@ -94,6 +104,11 @@ function makeSetting(): Setting {
     autoSendEnabled: true,
     // fromAddress and smtpCredentialsEncrypted removed in migration 0013
     replyTo: null,
+    fromLocalPart: 'hello',
+    draftGenerationStrategy: 'per_user_sonnet',
+    avatarData: null,
+    avatarMimeType: null,
+    avatarUpdatedAt: null,
     createdAt: new Date(),
     updatedAt: new Date(),
   };
@@ -127,8 +142,10 @@ describe('EmailRendererService', () => {
   let renderer: EmailRendererService;
 
   beforeEach(async () => {
+    const mockConfig = { get: jest.fn().mockReturnValue(undefined) };
+
     const module: TestingModule = await Test.createTestingModule({
-      providers: [EmailRendererService],
+      providers: [EmailRendererService, { provide: ConfigService, useValue: mockConfig }],
     }).compile();
 
     renderer = module.get<EmailRendererService>(EmailRendererService);

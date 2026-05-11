@@ -20,6 +20,24 @@ import { PrismaService } from '../../database/prisma.service.js';
 
 export type BenchmarkRange = 'mtd' | '7d' | '30d' | '90d';
 
+export interface CostSummary {
+  range: BenchmarkRange;
+  /** ISO range bounds, inclusive of `from`, exclusive of `to`. */
+  from: string;
+  to: string;
+  draftsCount: number;
+  /** USD × 1,000,000, integer. Render as `$X.XX` by dividing by 1e6. */
+  totalCostMicroUsd: number;
+  /** µUSD; null when draftsCount=0. */
+  medianCostMicroUsd: number | null;
+  /** 0–1 float; null when no input tokens recorded. */
+  cacheHitRatio: number | null;
+  totalInputTokens: number;
+  totalCachedInputTokens: number;
+  totalOutputTokens: number;
+  modelsUsed: string[];
+}
+
 export interface BenchmarksResult {
   range: BenchmarkRange;
   /** ISO range bounds, inclusive of `from`, exclusive of `to`. */
@@ -192,6 +210,117 @@ export class BenchmarksService {
       }
     }
     return converted.size;
+  }
+
+  /**
+   * Per-project LLM cost summary for a given range. Sums the µUSD cost stored
+   * on each `Draft` row at generation time (see DraftOrchestrator). Reports
+   * total spend, draft count, median per-draft cost, and the cache hit ratio
+   * (cached read tokens / total input tokens) — the latter being the Phase-1
+   * primary measurement for the prompt-caching rollout.
+   *
+   * All values nullable when the range has zero drafts; UI surfaces "—" then.
+   */
+  async costForProject(projectId: string, range: BenchmarkRange): Promise<CostSummary> {
+    const project = await this.prisma.project.findUniqueOrThrow({
+      where: { id: projectId },
+      select: { timezone: true },
+    });
+    const { from, to } = this.resolveRange(range, project.timezone);
+
+    const drafts = await this.prisma.draft.findMany({
+      where: {
+        projectId,
+        createdAt: { gte: from, lt: to },
+        llmCostMicroUsd: { not: null },
+      },
+      select: {
+        llmCostMicroUsd: true,
+        llmInputTokens: true,
+        llmCachedInputTokens: true,
+        llmOutputTokens: true,
+        llmModel: true,
+      },
+    });
+
+    // Phase-2 cohort path: the Sonnet "cohort body" cost lives on `cohort_drafts`,
+    // NOT on `drafts` (per-recipient Drafts in cohort mode carry only the Haiku
+    // opener cost). Sum the cohort rows in the same range so the total covers
+    // both layers — otherwise the cost meter undercounts.
+    const cohortDrafts = await this.prisma.cohortDraft.findMany({
+      where: {
+        projectId,
+        generatedAt: { gte: from, lt: to },
+      },
+      select: {
+        llmCostMicroUsd: true,
+        llmInputTokens: true,
+        llmCachedInputTokens: true,
+        llmOutputTokens: true,
+        llmModel: true,
+      },
+    });
+
+    if (drafts.length === 0 && cohortDrafts.length === 0) {
+      return {
+        range,
+        from: from.toISOString(),
+        to: to.toISOString(),
+        draftsCount: 0,
+        totalCostMicroUsd: 0,
+        medianCostMicroUsd: null,
+        cacheHitRatio: null,
+        totalInputTokens: 0,
+        totalCachedInputTokens: 0,
+        totalOutputTokens: 0,
+        modelsUsed: [],
+      };
+    }
+
+    // Per-recipient Draft costs (per_user_*, plus Haiku openers under cohort_with_opener).
+    const draftCosts = drafts.map((d) => d.llmCostMicroUsd).filter((v): v is number => v !== null);
+    // Per-cohort body costs (Sonnet under cohort_only / cohort_with_opener).
+    const cohortCosts = cohortDrafts.map((c) => c.llmCostMicroUsd);
+
+    const allCosts = [...draftCosts, ...cohortCosts].sort((a, b) => a - b);
+    const totalCostMicroUsd = allCosts.reduce((s, c) => s + c, 0);
+    const medianCostMicroUsd = allCosts[Math.floor(allCosts.length / 2)] ?? null;
+
+    const totalInputTokens =
+      drafts.reduce((s, d) => s + (d.llmInputTokens ?? 0), 0) +
+      cohortDrafts.reduce((s, c) => s + c.llmInputTokens, 0);
+    const totalCachedInputTokens =
+      drafts.reduce((s, d) => s + (d.llmCachedInputTokens ?? 0), 0) +
+      cohortDrafts.reduce((s, c) => s + c.llmCachedInputTokens, 0);
+    const totalOutputTokens =
+      drafts.reduce((s, d) => s + (d.llmOutputTokens ?? 0), 0) +
+      cohortDrafts.reduce((s, c) => s + c.llmOutputTokens, 0);
+
+    // Cache hit ratio: cached reads / (input + cached). When everything's per-user-sonnet
+    // and the prefix is small, this will be 0 (Phase-1 finding). When cohort kicks in,
+    // expect this to rise as the cohort body's cached prefix gets reused.
+    const cacheDenom = totalInputTokens + totalCachedInputTokens;
+    const cacheHitRatio = cacheDenom > 0 ? totalCachedInputTokens / cacheDenom : null;
+
+    const modelsUsed = Array.from(
+      new Set([...drafts.map((d) => d.llmModel), ...cohortDrafts.map((c) => c.llmModel)]).values(),
+    )
+      .filter((m): m is string => m !== null)
+      .sort();
+
+    return {
+      range,
+      from: from.toISOString(),
+      to: to.toISOString(),
+      draftsCount: drafts.length + cohortDrafts.length,
+      totalCostMicroUsd,
+      medianCostMicroUsd,
+      cacheHitRatio,
+      totalInputTokens,
+      totalCachedInputTokens,
+      totalOutputTokens,
+      modelsUsed,
+    };
   }
 
   private resolveRange(range: BenchmarkRange, tz: string): { from: Date; to: Date } {

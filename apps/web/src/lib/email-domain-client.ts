@@ -100,6 +100,25 @@ function normalise(raw: RawDomainResponse): EmailDomain {
 }
 
 /**
+ * Founder-triggered DKIM recheck. Enqueues an immediate Postmark verify
+ * call; the polling worker updates the Domain row in the background. The
+ * UI should re-fetch `get(projectId)` after a few seconds to pick up the
+ * new state.
+ */
+export async function recheck(projectId: string): Promise<{ enqueued: boolean }> {
+  const res = await fetch(`${API_URL}/projects/${projectId}/email-domain/recheck`, {
+    method: 'POST',
+    credentials: 'include',
+    headers: makeHeaders(),
+  });
+  if (!res.ok) {
+    await handleApiError(res);
+  }
+  const envelope = (await res.json()) as ApiEnvelope<{ enqueued: boolean }>;
+  return envelope.data;
+}
+
+/**
  * Register a new sending domain for the project.
  * Throws a structured Error on 4xx / 5xx.
  */

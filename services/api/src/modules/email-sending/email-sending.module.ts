@@ -48,6 +48,13 @@ import { TestEmailService } from './test-email.service.js';
     TestEmailService,
   ],
   controllers: [TestEmailController],
-  exports: [SendOrchestrator, TestEmailService, SuppressionModule, UnsubscribeModule],
+  exports: [
+    SendOrchestrator,
+    TestEmailService,
+    SuppressionModule,
+    UnsubscribeModule,
+    EmailDomainsModule,
+    EMAIL_SENDER,
+  ],
 })
 export class EmailSendingModule {}

@@ -38,6 +38,7 @@ import { TemplateRendererService } from '../templates/template-renderer.service.
 import { TemplateCompileError } from '../templates/template-compile-error.js';
 import { UnsubscribeTokenService } from './unsubscribe/unsubscribe-token.service.js';
 import { ReplyDraftSendForbiddenError } from './reply-draft-send-forbidden.error.js';
+import { resolveReplyToAlias } from './reply-to-alias.util.js';
 import {
   PostmarkClientError,
   PostmarkInactiveRecipientError,
@@ -222,10 +223,30 @@ export class SendOrchestrator {
       );
     }
 
-    const footerData = {
+    // Query Setting for the avatar timestamp — used to build a cache-busted
+    // public URL (`?v=<ts>`) so when the founder uploads a new photo, future
+    // emails point at the fresh resource and Gmail re-fetches it.
+    const avatarSetting = await this.prisma.setting.findUnique({
+      where: { projectId: project.id },
+      select: { avatarData: true, avatarUpdatedAt: true },
+    });
+
+    const footerData: {
+      brandName: string;
+      unsubscribeUrl: string;
+      avatarUrl?: string;
+    } = {
       brandName: project.name,
       unsubscribeUrl,
     };
+
+    if (avatarSetting?.avatarData && avatarSetting.avatarUpdatedAt) {
+      const publicBase = this.config.get('UNSUBSCRIBE_PUBLIC_URL_BASE', { infer: true });
+      if (publicBase) {
+        const v = avatarSetting.avatarUpdatedAt.getTime();
+        footerData.avatarUrl = `${publicBase}/api/projects/${project.id}/avatar?v=${v}`;
+      }
+    }
 
     // ── 5b. Template compile (FAIL-CLOSED — BEFORE any DB transaction) ────
     // compileDraft() throws TemplateCompileError synchronously (after async DB reads)
@@ -464,7 +485,7 @@ export class SendOrchestrator {
     const message: EmailMessage = {
       to: toEmail,
       from: fromAddress,
-      replyTo: project.setting?.replyTo ?? undefined,
+      replyTo: resolveReplyToAlias(this.config, project.id, project.setting?.replyTo),
       subject,
       html,
       text,
@@ -570,10 +591,11 @@ export class SendOrchestrator {
   // ---------------------------------------------------------------------------
 
   /**
-   * Resolves the From: address for the given project from its Domain row.
+   * Resolves the From: address for the given project from its Domain row +
+   * Setting.fromLocalPart (default 'hello').
    *
-   * - dkimVerified → hello@<domain.name>  (production path — unchanged)
-   * - not verified → hello+<slug>@<EMAIL_TRIAL_PARENT_DOMAIN>  (trial path via plus-addressing)
+   * - dkimVerified → <localPart>@<domain.name>            (production)
+   * - not verified → <localPart>+<slug>@<TRIAL_PARENT>    (trial via plus-addressing)
    * - no domain    → throws (draft should not have been queued without a domain)
    */
   private async resolveFromAddress(projectId: string): Promise<string> {
@@ -585,8 +607,13 @@ export class SendOrchestrator {
       );
     }
 
+    const setting = await this.prisma.setting.findUnique({
+      where: { projectId },
+      select: { fromLocalPart: true },
+    });
+    const localpart = setting?.fromLocalPart ?? 'hello';
+
     if (domain.dkimVerified) {
-      const localpart = 'hello';
       return `${localpart}@${domain.name}`;
     }
 
@@ -601,6 +628,6 @@ export class SendOrchestrator {
       .replace(/[^a-z0-9]+/g, '-')
       .replace(/^-+|-+$/g, '')
       .slice(0, 50);
-    return `hello+${slug}@${parentDomain}`;
+    return `${localpart}+${slug}@${parentDomain}`;
   }
 }

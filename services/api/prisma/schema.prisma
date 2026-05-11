@@ -130,6 +130,7 @@ model Project {
   setting            Setting?
   domain             Domain?
   drafts             Draft[]
+  cohortDrafts       CohortDraft[]
   triggerRuleRuns    TriggerRuleRun[]
   emailSendLogs      EmailSendLog[]
   suppressions       Suppression[]
@@ -486,6 +487,17 @@ model Setting {
   quietHoursEnd   Int             @default(8) @map("quiet_hours_end")
   autoSendEnabled Boolean         @default(true) @map("auto_send_enabled")
   replyTo         String?         @map("reply_to")
+  /// Phase-2 cohort architecture: per-project draft-generation strategy.
+  /// 'per_user_sonnet' (default, legacy) | 'per_user_haiku' | 'cohort_only' | 'cohort_with_opener'.
+  draftGenerationStrategy String  @default("per_user_sonnet") @map("draft_generation_strategy")
+  /// Local part of the outbound From: address (e.g. `hello` in `hello@startclaw.ai`).
+  /// Validated as an RFC 5321 local part (a-z 0-9 . _ - ). Default 'hello'.
+  fromLocalPart   String          @default("hello") @map("from_local_part")
+  /// Optional avatar PNG (resized server-side to 200x200) shown in the email footer signature.
+  /// Stored as bytes; served publicly via GET /api/projects/:id/avatar.
+  avatarData      Bytes?          @map("avatar_data")
+  avatarMimeType  String?         @map("avatar_mime_type")
+  avatarUpdatedAt DateTime?       @map("avatar_updated_at") @db.Timestamptz
   createdAt       DateTime        @default(now()) @map("created_at") @db.Timestamptz
   updatedAt       DateTime        @updatedAt @map("updated_at") @db.Timestamptz
 
@@ -549,6 +561,23 @@ model Draft {
   sequenceEnrollmentId String? @map("sequence_enrollment_id") @db.Uuid
   sequenceStepId       String? @map("sequence_step_id") @db.Uuid
 
+  // Phase-1 cost-meter columns (2026-05-11). Recorded at draft-generation time
+  // from Anthropic's usage payload. `cost_micro_usd` is precomputed using the
+  // model's current published rates (see cost-calculator.ts). Cache hit ratio
+  // is `cached_input / (input + cached_input)`.
+  llmInputTokens         Int? @map("llm_input_tokens")
+  llmCachedInputTokens   Int? @map("llm_cached_input_tokens")
+  llmCacheCreationTokens Int? @map("llm_cache_creation_tokens")
+  llmOutputTokens        Int? @map("llm_output_tokens")
+  llmCostMicroUsd        Int? @map("llm_cost_micro_usd")
+  llmModel               String? @map("llm_model")
+
+  // Phase-2 cohort architecture (2026-05-11). When present, this draft was
+  // materialized from a shared CohortDraft via merge-tag substitution. NULL
+  // for per-user-mode drafts.
+  cohortDraftId          String? @map("cohort_draft_id") @db.Uuid
+  generationStrategy     String  @default("per_user_sonnet") @map("generation_strategy")
+
   project            Project             @relation(fields: [projectId], references: [id], onDelete: Cascade)
   trackedUser        TrackedUser         @relation(fields: [trackedUserId], references: [id], onDelete: Cascade)
   editAudits         DraftEditAudit[]
@@ -557,10 +586,54 @@ model Draft {
   template           Template?           @relation(fields: [templateId], references: [id], onDelete: SetNull)
   sequenceEnrollment SequenceEnrollment? @relation(fields: [sequenceEnrollmentId], references: [id], onDelete: SetNull)
   sequenceStep       SequenceStep?       @relation(fields: [sequenceStepId], references: [id], onDelete: SetNull)
+  cohortDraft        CohortDraft?        @relation(fields: [cohortDraftId], references: [id], onDelete: SetNull)
 
   @@index([projectId, status])
   @@index([trackedUserId, createdAt])
+  @@index([cohortDraftId])
   @@map("drafts")
+}
+
+/// Phase-2 cohort architecture: one LLM call per (project, rule, signature)
+/// produces a body+subject template containing merge tags. Per-recipient Draft
+/// rows then materialize via merge-tag substitution.
+/// See docs/cohort-based-draft-generation.md.
+model CohortDraft {
+  id                     String      @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  projectId              String      @map("project_id") @db.Uuid
+  triggerRule            TriggerRule @map("trigger_rule")
+  signature              String
+  schemaVersion          String      @default("v2") @map("schema_version")
+
+  subjectTemplate        String      @map("subject_template")
+  bodyHtmlTemplate       String      @map("body_html_template")
+  bodyTextTemplate       String      @map("body_text_template")
+  ctaText                String      @map("cta_text")
+  ctaUrl                 String      @map("cta_url")
+
+  // Hallucination-log fields (REQ-101). At send time these are also copied
+  // into email_send_logs so cleanup cannot destroy per-send audit.
+  prompt                 Json
+  retrievedChunks        Json        @map("retrieved_chunks")
+  reasoning              String
+  confidence             Float
+
+  llmInputTokens         Int         @default(0) @map("llm_input_tokens")
+  llmCachedInputTokens   Int         @default(0) @map("llm_cached_input_tokens")
+  llmCacheCreationTokens Int         @default(0) @map("llm_cache_creation_tokens")
+  llmOutputTokens        Int         @default(0) @map("llm_output_tokens")
+  llmCostMicroUsd        Int         @default(0) @map("llm_cost_micro_usd")
+  llmModel               String      @map("llm_model")
+
+  generatedAt            DateTime    @default(now()) @map("generated_at") @db.Timestamptz
+  expiresAt              DateTime    @map("expires_at") @db.Timestamptz
+
+  project Project @relation(fields: [projectId], references: [id], onDelete: Cascade)
+  drafts  Draft[]
+
+  @@unique([projectId, triggerRule, signature])
+  @@index([projectId, triggerRule, signature, expiresAt])
+  @@map("cohort_drafts")
 }
 
 /// Audit log of founder edits to a draft (before/after diff).

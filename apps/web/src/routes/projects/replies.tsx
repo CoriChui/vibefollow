@@ -6,6 +6,7 @@ import { listReplies, type Reply, type ReplyIntent } from '@/lib/replies-client'
 import { SectionHead } from '@/components/ui/section-head';
 import { EmptyCard } from '@/components/ui/empty-card';
 import { IntentChip, INTENT_LABELS } from '@/components/intent-chip';
+import { Pill } from '@/components/ui/badge';
 import {
   Select,
   SelectContent,
@@ -45,6 +46,11 @@ export function toneBadgeClass(tone: ReplyTone | null): string {
   return 'bg-gray-100 text-gray-600 border-gray-200';
 }
 
+/** Inline pill that matches IntentChip's visual weight — used in the list row. */
+function TonePill({ tone }: { tone: ReplyTone }) {
+  return <Pill variant={toneVariant(tone)}>{tone}</Pill>;
+}
+
 function formatReceivedAt(receivedAt: string): string {
   return DateTime.fromISO(receivedAt, { zone: 'UTC' }).toFormat('d MMM · HH:mm');
 }
@@ -77,7 +83,7 @@ function ReplyRow({ reply }: { reply: Reply }) {
       >
         <div
           className="grid gap-4 px-5 py-4 items-center border-b-[1.5px] border-line last:border-b-0 hover:bg-cream-warm transition-colors cursor-pointer"
-          style={{ gridTemplateColumns: '44px 1fr auto auto auto' }}
+          style={{ gridTemplateColumns: '44px 1fr 96px 140px 110px' }}
         >
           {/* Avatar */}
           <div
@@ -95,12 +101,9 @@ function ReplyRow({ reply }: { reply: Reply }) {
             </div>
           </div>
 
-          {/* Tone chip — raw API tone value with legacy color classes for test compatibility */}
-          {reply.tone !== null ? (
-            <span className={toneBadgeClass(reply.tone)}>{reply.tone}</span>
-          ) : (
-            <span />
-          )}
+          {/* Tone chip — proper Pill matching Intent chip style; legacy color classes still
+              available via toneBadgeClass for the reply-detail import. */}
+          {reply.tone !== null ? <TonePill tone={reply.tone} /> : <span />}
 
           {/* Intent chip */}
           <IntentChip intent={reply.intent ?? null} />
@@ -226,8 +229,8 @@ export function Replies() {
         <div className="border-[1.5px] border-charcoal rounded-card overflow-hidden">
           {/* Column headers */}
           <div
-            className="grid px-5 py-2.5 bg-cream-warm border-b-[1.5px] border-charcoal text-[10px] font-mono uppercase tracking-[0.14em] text-charcoal-soft"
-            style={{ gridTemplateColumns: '44px 1fr auto auto auto' }}
+            className="grid gap-4 px-5 py-2.5 bg-cream-warm border-b-[1.5px] border-charcoal text-[10px] font-mono uppercase tracking-[0.14em] text-charcoal-soft"
+            style={{ gridTemplateColumns: '44px 1fr 96px 140px 110px' }}
           >
             <span />
             <span>From / Subject</span>

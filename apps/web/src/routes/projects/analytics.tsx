@@ -3,6 +3,7 @@ import { useEffect, useState } from 'react';
 import { useChatContext } from '@/lib/chat-context';
 import { DateTime } from 'luxon';
 import { getMonthlyUsage, type MonthlyUsage } from '@/lib/usage-client';
+import { getCostSummary, type CostSummary } from '@/lib/benchmarks-client';
 import { formatInClientZone } from '@/lib/date-utils';
 import { Card } from '@/components/ui/card';
 import { SectionHead } from '@/components/ui/section-head';
@@ -88,9 +89,26 @@ function complaintTone(rate: number): MetricCardProps['tone'] {
   return 'teal';
 }
 
+/**
+ * Format µUSD (USD × 1,000,000) as a human dollar amount. Use the shortest form
+ * that loses no significant information:
+ *   ≥ $1.00 → 2 decimals ("$12.34")
+ *   ≥ $0.01 → 4 decimals ("$0.0123") so per-draft costs are legible
+ *   < $0.01 → "<$0.01"
+ *   exactly 0 → "$0"
+ */
+function formatMicroUsd(micro: number): string {
+  if (micro === 0) return '$0';
+  const usd = micro / 1_000_000;
+  if (usd >= 1) return `$${usd.toFixed(2)}`;
+  if (usd >= 0.01) return `$${usd.toFixed(4)}`;
+  return '<$0.01';
+}
+
 export function Analytics() {
   const projectId = localStorage.getItem(ACTIVE_PROJECT_KEY);
   const [usage, setUsage] = useState<MonthlyUsage | null>(null);
+  const [cost, setCost] = useState<CostSummary | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [, setChatContext] = useChatContext();
@@ -107,13 +125,14 @@ export function Analytics() {
       return;
     }
 
-    getMonthlyUsage(projectId)
-      .then((data) => {
-        setUsage(data);
+    Promise.all([getMonthlyUsage(projectId), getCostSummary(projectId, 'mtd')])
+      .then(([usageData, costData]) => {
+        setUsage(usageData);
+        setCost(costData);
         setError(null);
       })
       .catch((err) => {
-        setError(err instanceof Error ? err.message : 'Failed to load usage data');
+        setError(err instanceof Error ? err.message : 'Failed to load analytics');
       })
       .finally(() => {
         setLoading(false);
@@ -251,6 +270,82 @@ export function Analytics() {
               </div>
             );
           })()}
+        </section>
+      )}
+
+      {/* Cost meter — Phase-1 of cohort-based-draft-generation plan.
+          Surfaces LLM spend + cache hit rate so the founder (and we) can see
+          the impact of prompt caching before any cohort-level work lands. */}
+      {cost && (
+        <section className="space-y-4">
+          <SectionHead
+            eyebrow="§ 04.3 — AI cost"
+            heading={
+              <>
+                Draft <em>generation cost.</em>
+              </>
+            }
+            sub="LLM token spend on Anthropic for autopilot draft generation this period. Cache hit rate measures Phase-1 prompt-caching effectiveness — higher is cheaper."
+          />
+          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
+            <MetricCard
+              label="Total spend (MTD)"
+              value={formatMicroUsd(cost.totalCostMicroUsd)}
+              sub={
+                cost.draftsCount > 0
+                  ? `${cost.draftsCount.toLocaleString()} draft${cost.draftsCount === 1 ? '' : 's'}`
+                  : 'No drafts generated yet'
+              }
+            />
+            <MetricCard
+              label="Median per draft"
+              value={
+                cost.medianCostMicroUsd !== null ? formatMicroUsd(cost.medianCostMicroUsd) : '—'
+              }
+              sub={
+                cost.medianCostMicroUsd !== null
+                  ? 'Median cost across all drafts in range'
+                  : 'Needs ≥1 draft to compute'
+              }
+            />
+            <MetricCard
+              label="Cache hit rate"
+              value={
+                cost.cacheHitRatio !== null ? `${(cost.cacheHitRatio * 100).toFixed(1)}%` : '—'
+              }
+              sub={
+                cost.cacheHitRatio !== null
+                  ? cost.cacheHitRatio >= 0.85
+                    ? 'Healthy — prompt cache active'
+                    : cost.cacheHitRatio >= 0.5
+                      ? 'Warming up'
+                      : 'Low — cache may not be reused'
+                  : 'No tokens recorded yet'
+              }
+              tone={
+                cost.cacheHitRatio !== null
+                  ? cost.cacheHitRatio >= 0.85
+                    ? 'teal'
+                    : cost.cacheHitRatio >= 0.5
+                      ? 'mustard'
+                      : 'rust'
+                  : 'teal'
+              }
+            />
+            <MetricCard
+              label="Tokens (in + cached + out)"
+              value={(
+                cost.totalInputTokens +
+                cost.totalCachedInputTokens +
+                cost.totalOutputTokens
+              ).toLocaleString()}
+              sub={
+                cost.modelsUsed.length > 0
+                  ? `${cost.modelsUsed.join(', ')}`
+                  : 'Awaiting first generation'
+              }
+            />
+          </div>
         </section>
       )}
 

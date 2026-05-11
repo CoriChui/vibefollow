@@ -117,6 +117,39 @@ export class EmailDomainService implements OnModuleInit {
   }
 
   /**
+   * Founder-triggered re-check: enqueue an immediate DKIM poll for the
+   * project's domain. Used by the "Re-check DNS" button on Settings → Sending
+   * so the founder can confirm verification without waiting for the next
+   * scheduled poll tick.
+   *
+   * If the domain is in `verification_failed`, reset status to `pending_dns`
+   * first — otherwise the poll processor short-circuits on terminal states
+   * and the founder's button click would be a silent no-op. This is the
+   * intended escape-hatch path: "I fixed the DNS records, try again."
+   */
+  async requestRecheck(projectId: string): Promise<{ enqueued: boolean }> {
+    const domain = await this.getDomainForProject(projectId);
+    if (!domain) {
+      return { enqueued: false };
+    }
+    if (domain.dkimVerified) {
+      return { enqueued: false };
+    }
+    if (domain.status === 'verification_failed') {
+      await this.prisma.domain.update({
+        where: { id: domain.id },
+        data: { status: 'pending_dns' },
+      });
+    }
+    await this.dkimPollQueue.add(
+      DKIM_POLL_JOB_NAME,
+      { domainId: domain.id, attempt: 0 },
+      // No delay — fire on the next worker tick.
+    );
+    return { enqueued: true };
+  }
+
+  /**
    * Flip a domain to verified:
    *   - Set dkimVerified=true, dkimVerifiedAt=now, transientSendActive=false, status=verified.
    *

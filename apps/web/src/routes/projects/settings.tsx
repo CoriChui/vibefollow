@@ -6,11 +6,18 @@ import { useChatContext } from '@/lib/chat-context';
 import {
   getSettings,
   updateSettings,
+  uploadAvatar,
+  removeAvatar,
+  getAvatarUrl,
   type ProjectSettings,
   type UpdateSettingsDto,
   type FrequencyPreset,
 } from '@/lib/settings-client';
-import { get as getEmailDomain, type EmailDomain } from '@/lib/email-domain-client';
+import {
+  get as getEmailDomain,
+  recheck as recheckEmailDomain,
+  type EmailDomain,
+} from '@/lib/email-domain-client';
 import {
   listKeyActions,
   createKeyAction,
@@ -65,6 +72,7 @@ interface FormState {
   quietHoursEnd: number;
   autoSendEnabled: boolean;
   replyTo: string;
+  fromLocalPart: string;
 }
 
 function settingsToForm(s: ProjectSettings): FormState {
@@ -75,6 +83,7 @@ function settingsToForm(s: ProjectSettings): FormState {
     quietHoursEnd: s.quietHoursEnd,
     autoSendEnabled: s.autoSendEnabled,
     replyTo: s.replyTo ?? '',
+    fromLocalPart: s.fromLocalPart ?? 'hello',
   };
 }
 
@@ -113,11 +122,149 @@ function SettingsSection({
 
 const SETTINGS_DOMAIN_POLL_MS = 30_000;
 
+// ─── Avatar section ──────────────────────────────────────────────────────────
+// Upload, preview, and remove the project's email-footer avatar. The component
+// owns its own loading + error state so the parent's save flow stays simple.
+
+function AvatarSection({
+  projectId,
+  hasAvatar,
+  avatarUpdatedAt,
+  onChange,
+}: {
+  projectId: string;
+  hasAvatar: boolean;
+  avatarUpdatedAt: string | null;
+  onChange: (next: ProjectSettings) => void;
+}) {
+  const [uploading, setUploading] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const previewUrl = hasAvatar ? getAvatarUrl(projectId, avatarUpdatedAt) : null;
+
+  async function handleFile(e: React.ChangeEvent<HTMLInputElement>) {
+    const file = e.target.files?.[0];
+    e.target.value = ''; // reset so the same file can be re-picked after a remove
+    if (!file) return;
+    setError(null);
+    setUploading(true);
+    try {
+      await uploadAvatar(projectId, file);
+      const fresh = await getSettings(projectId);
+      onChange(fresh);
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Upload failed');
+    } finally {
+      setUploading(false);
+    }
+  }
+
+  async function handleRemove() {
+    setError(null);
+    setUploading(true);
+    try {
+      await removeAvatar(projectId);
+      const fresh = await getSettings(projectId);
+      onChange(fresh);
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Remove failed');
+    } finally {
+      setUploading(false);
+    }
+  }
+
+  return (
+    <SettingsSection
+      eyebrow="Avatar"
+      title="Email signature avatar"
+      description="A small circular image (200×200) shown in the email footer. PNG, JPEG, WebP, AVIF, or GIF up to 5 MB. Omitted from emails when not set."
+    >
+      <div className="flex items-center gap-4">
+        {/* The circle IS the upload control. Clicking it opens the file picker.
+            Hover overlay shows "Upload" / "Replace" intent for screen-reader + sighted users. */}
+        <Label
+          htmlFor="avatar-upload"
+          className={`group relative block h-16 w-16 rounded-full border-[1.5px] border-charcoal overflow-hidden bg-cream cursor-pointer transition-colors ${
+            uploading ? 'opacity-60 pointer-events-none' : 'hover:border-mustard'
+          }`}
+          aria-label={hasAvatar ? 'Replace avatar' : 'Upload avatar'}
+        >
+          {previewUrl ? (
+            <img src={previewUrl} alt="Project avatar" className="h-full w-full object-cover" />
+          ) : (
+            <span className="absolute inset-0 grid place-items-center font-mono text-[10px] uppercase tracking-[0.1em] text-charcoal-soft">
+              none
+            </span>
+          )}
+          {/* Hover label — appears over the circle to telegraph the click affordance. */}
+          <span
+            className="absolute inset-0 grid place-items-center font-mono text-[10px] uppercase tracking-[0.1em] text-cream bg-charcoal/70 opacity-0 group-hover:opacity-100 group-focus-within:opacity-100 transition-opacity"
+            aria-hidden="true"
+          >
+            {uploading ? '…' : hasAvatar ? 'Replace' : 'Upload'}
+          </span>
+          {}
+          <input
+            id="avatar-upload"
+            type="file"
+            accept="image/png,image/jpeg,image/webp,image/gif,image/avif"
+            onChange={handleFile}
+            disabled={uploading}
+            className="sr-only"
+          />
+        </Label>
+
+        <div className="flex flex-col gap-1.5">
+          {hasAvatar && (
+            <Button
+              type="button"
+              variant="ghost"
+              onClick={() => void handleRemove()}
+              disabled={uploading}
+              aria-label="Remove avatar"
+            >
+              Remove
+            </Button>
+          )}
+          {error && (
+            <p className="text-[11px] font-mono text-rust" role="alert">
+              {error}
+            </p>
+          )}
+        </div>
+      </div>
+    </SettingsSection>
+  );
+}
+
 function SendingDomainSection({ projectId }: { projectId: string }) {
   const [domain, setDomain] = useState<EmailDomain | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [showDmarc, setShowDmarc] = useState(false);
+  const [rechecking, setRechecking] = useState(false);
+
+  // Founder-triggered recheck: enqueue an immediate Postmark verify, then
+  // re-fetch the domain row a couple times to pick up the new state without
+  // making the founder wait for the regular 30 s poll tick.
+  async function handleRecheck() {
+    setRechecking(true);
+    setError(null);
+    try {
+      await recheckEmailDomain(projectId);
+      // Tight polling burst — verify usually completes within 1–2 s of the
+      // worker firing. Stop early if the domain becomes terminal.
+      for (let i = 0; i < 6; i++) {
+        await new Promise((r) => setTimeout(r, 1500));
+        const fresh = await getEmailDomain(projectId);
+        setDomain(fresh);
+        if (fresh && (fresh.status === 'verified' || fresh.status === 'verification_failed')) break;
+      }
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Failed to re-check DNS');
+    } finally {
+      setRechecking(false);
+    }
+  }
 
   useEffect(() => {
     let cancelled = false;
@@ -220,8 +367,16 @@ function SendingDomainSection({ projectId }: { projectId: string }) {
         </div>
         <div className="flex items-center gap-3 shrink-0">
           <Pill variant={domainStatusVariant}>{domainStatusLabel}</Pill>
-          <Button variant="primary" size="sm">
-            Re-check DNS
+          <Button
+            variant="primary"
+            size="sm"
+            onClick={() => {
+              void handleRecheck();
+            }}
+            disabled={rechecking || domain.dkimVerified}
+            aria-label="Trigger immediate DKIM re-check"
+          >
+            {rechecking ? 'Checking…' : 'Re-check DNS'}
           </Button>
         </div>
       </div>
@@ -234,9 +389,19 @@ function SendingDomainSection({ projectId }: { projectId: string }) {
           style={{ gridTemplateColumns: '80px 1fr 130px 110px' }}
         >
           <span>Type</span>
-          <span>Name / Value</span>
+          <span>Hostname / Value</span>
           <span>Status</span>
           <span />
+        </div>
+
+        {/* Hostname-paste hint — most DNS providers auto-append the parent
+            domain, so showing the full FQDN here would lead to doubled-suffix
+            mistakes (the .startclaw.ai.startclaw.ai trap). The faded suffix
+            in each row's hostname makes the typeable prefix obvious. */}
+        <div className="px-5 py-2.5 bg-paper border-b-[1.5px] border-line text-[11px] font-mono text-charcoal-soft">
+          Most DNS providers (Cloudflare, DigitalOcean, Namecheap, GoDaddy) add{' '}
+          <span className="text-charcoal">.{domain.name}</span> automatically. Paste only the prefix
+          shown to the left of the dot.
         </div>
 
         {/* DKIM row */}
@@ -247,17 +412,22 @@ function SendingDomainSection({ projectId }: { projectId: string }) {
           <DnsRow
             type="TXT"
             name={domain.dkimHost}
+            parentDomain={domain.name}
             value={domain.dkimTextValue}
             status={domain.status === 'verified' ? 'verified' : 'pending'}
           />
         </div>
 
-        {/* Return-Path row */}
+        {/* Return-Path row — same status as DKIM since Postmark's verifyDkim
+            validates both records atomically. Hardcoding `pending` here
+            misled the founder into thinking the CNAME wasn't picked up
+            even after the domain reached `verified` overall. */}
         <DnsRow
           type="CNAME"
           name={domain.returnPathHost}
+          parentDomain={domain.name}
           value={domain.returnPathCNAMEValue}
-          status="pending"
+          status={domain.status === 'verified' ? 'verified' : 'pending'}
         />
 
         {/* DMARC toggle */}
@@ -276,6 +446,7 @@ function SendingDomainSection({ projectId }: { projectId: string }) {
               <DnsRow
                 type="TXT"
                 name="_dmarc"
+                parentDomain={domain.name}
                 value={domain.recommendedDmarcTxt}
                 status="pending"
               />
@@ -692,7 +863,7 @@ function KnowledgeBaseSection({ projectId }: { projectId: string }) {
 
 export function Settings() {
   const projectId = localStorage.getItem(ACTIVE_PROJECT_KEY);
-  const [, setSettings] = useState<ProjectSettings | null>(null);
+  const [settings, setSettings] = useState<ProjectSettings | null>(null);
   const [, setChatContext] = useChatContext();
 
   useEffect(() => {
@@ -741,6 +912,7 @@ export function Settings() {
       quietHoursEnd: Number(form.quietHoursEnd),
       autoSendEnabled: form.autoSendEnabled,
       replyTo: form.replyTo || undefined,
+      fromLocalPart: form.fromLocalPart || undefined,
     };
 
     try {
@@ -943,6 +1115,52 @@ export function Settings() {
                         />
                       </div>
                     </SettingsSection>
+
+                    {/* From address — local part */}
+                    <SettingsSection
+                      eyebrow="From"
+                      title="Sender address"
+                      description="The local part of the From: address used for autopilot emails. Lowercase letters, digits, dots, underscores, or dashes."
+                    >
+                      <div>
+                        <Label
+                          htmlFor="from-local-part"
+                          className="text-[11px] font-mono uppercase tracking-[0.1em] text-charcoal-soft"
+                        >
+                          Send from
+                        </Label>
+                        <div className="mt-1.5 flex items-center gap-2">
+                          <Input
+                            id="from-local-part"
+                            type="text"
+                            value={form.fromLocalPart}
+                            onChange={(e) =>
+                              handleChange('fromLocalPart', e.target.value.toLowerCase())
+                            }
+                            placeholder="hello"
+                            className="font-mono"
+                            aria-label="From address local part"
+                            maxLength={64}
+                          />
+                          <span className="font-mono text-[12px] text-charcoal-soft whitespace-nowrap">
+                            @your-domain
+                          </span>
+                        </div>
+                        <p className="text-[11px] font-mono text-charcoal-soft mt-1.5">
+                          Examples: <code>hello</code>, <code>team</code>, <code>support</code>.
+                        </p>
+                      </div>
+                    </SettingsSection>
+
+                    {/* Avatar */}
+                    {projectId && settings && (
+                      <AvatarSection
+                        projectId={projectId}
+                        hasAvatar={settings.hasAvatar}
+                        avatarUpdatedAt={settings.avatarUpdatedAt}
+                        onChange={(next) => setSettings(next)}
+                      />
+                    )}
 
                     {/* Submit */}
                     <div className="flex items-center gap-4 pt-2">

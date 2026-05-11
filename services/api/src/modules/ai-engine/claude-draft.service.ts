@@ -89,9 +89,24 @@ export class ClaudeDraftService {
     const topK = env.KB_RAG_TOP_K;
     const retrievedChunks = await this.rag.queryTopK(input.projectId, embedding, topK);
 
-    // Step 3: Build the cacheable prefix
-    // productFacts is a deterministic sort-stable concatenation of the blob + top chunks.
-    // Sort chunks by chunkId for byte-stable ordering across calls.
+    // Step 3: Build the cacheable prefix.
+    //
+    // CURRENT STATUS (Phase 1 of cohort-based-draft-generation plan):
+    //   The prefix INCLUDES the per-user RAG top-K chunks so the system block
+    //   crosses Anthropic's 2048-token minimum cache-eligible size. As a side
+    //   effect, the prefix bytes vary per user (different RAG retrievals) and
+    //   the cache invalidates on each call — `cache_creation_input_tokens` fires
+    //   on every call, `cache_read_input_tokens` stays 0. The TTL marker below
+    //   is wire-correct and ready for Phase 2 to exploit.
+    //
+    // PLANNED FIX (Phase 2 cohort path, docs/cohort-based-draft-generation.md
+    // §3.5): per cohort, the prefix becomes stable across all users in the
+    // cohort, and `cache_read_input_tokens` will dominate. The fix is therefore
+    // an architectural concern, not a tweak to this file.
+    //
+    // Sort chunks by chunkId for byte-stable ordering across calls within the
+    // SAME (project, user, rule) — so the rare same-user-retried case still
+    // benefits from cache.
     const sortedChunks = [...retrievedChunks].sort((a, b) => a.chunkId.localeCompare(b.chunkId));
     const chunksText = sortedChunks.map((c) => `[chunk:${c.chunkId}] ${c.content}`).join('\n');
     const productFacts = `${input.project.productFactsBlob}\n\n${chunksText}`.trimEnd();
@@ -130,7 +145,17 @@ export class ClaudeDraftService {
           {
             type: 'text',
             text: cacheablePrefix,
-            cache_control: { type: 'ephemeral' },
+            // 1h TTL (2× write, 0.1× read) is the right choice for the cohort
+            // tick fan-out: 25–500 generations within one hourly cron, all
+            // sharing the same system prompt + KB chunks. See cost-calculator.ts
+            // for the math + docs/cohort-based-draft-generation.md §3.5.
+            //
+            // The `ttl` field is accepted on the wire but `CacheControlEphemeral`
+            // on @anthropic-ai/sdk@0.39 doesn't expose it (the type was extended
+            // around SDK 0.50+). Cast through `unknown` rather than upgrading the
+            // SDK in this Phase-1 PR — SDK upgrade is its own coordinated change.
+            // TODO(sdk-upgrade): drop the cast once @anthropic-ai/sdk ≥ 0.50.
+            cache_control: { type: 'ephemeral', ttl: '1h' } as unknown as { type: 'ephemeral' },
           },
         ],
         messages: [

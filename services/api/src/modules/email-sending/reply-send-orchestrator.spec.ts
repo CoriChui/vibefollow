@@ -129,6 +129,9 @@ function makePrismaMock() {
     project: {
       findUniqueOrThrow: jest.fn().mockResolvedValue({ name: 'Test Project' }),
     },
+    setting: {
+      findUnique: jest.fn().mockResolvedValue({ fromLocalPart: 'hello' }),
+    },
     $transaction: jest
       .fn()
       .mockImplementation(async (cb: (tx: unknown) => Promise<unknown>) => cb(txClient)),

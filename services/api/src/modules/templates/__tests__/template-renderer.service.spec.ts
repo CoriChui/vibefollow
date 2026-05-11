@@ -49,6 +49,14 @@ function makeDraft(overrides: Partial<Draft> = {}): Draft {
     templateSlots: null,
     sequenceEnrollmentId: null,
     sequenceStepId: null,
+    llmInputTokens: null,
+    llmCachedInputTokens: null,
+    llmCacheCreationTokens: null,
+    llmOutputTokens: null,
+    llmCostMicroUsd: null,
+    llmModel: null,
+    cohortDraftId: null,
+    generationStrategy: 'per_user_sonnet',
     ...overrides,
   };
 }

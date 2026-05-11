@@ -161,6 +161,9 @@ function makePrismaMock() {
     project: {
       findUniqueOrThrow: jest.fn().mockResolvedValue({ name: 'Test Project' }),
     },
+    setting: {
+      findUnique: jest.fn().mockResolvedValue({ fromLocalPart: 'hello' }),
+    },
     emailSendLog: {
       findUnique: jest.fn(),
       delete: jest.fn().mockResolvedValue({}),
