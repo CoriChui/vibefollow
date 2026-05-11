@@ -19,10 +19,12 @@ const ACTIVE_PROJECT_KEY = 'arm.activeProjectId';
  * keeping it there avoids duplication and lets step 4 focus on the backend-
  * integration proof.
  *
- * The key is shown exactly once. After "Continue" (only enabled once the
- * founder has copied it AND a `user_signed_up` event has been seen), the
- * token is wiped from wizard scratch and the flow advances to step 5
- * (Review defaults).
+ * The key is shown exactly once. Continue is always available — the founder
+ * may hand the integration to a developer asynchronously (buyer ≠ installer).
+ * When `Continue` is pressed the token is wiped from wizard scratch and the
+ * flow advances to step 5 (Review defaults). If no `user_signed_up` event has
+ * landed yet, a non-blocking inline note recommends sending one but never
+ * gates the button.
  */
 export function Step4Connect() {
   const navigate = useNavigate();
@@ -63,13 +65,6 @@ export function Step4Connect() {
   }
 
   function handleContinue() {
-    patchScratch({ apiKeyToken: undefined });
-    setStep(4);
-    void navigate('/onboarding/review');
-  }
-
-  function handleVerifyLater() {
-    localStorage.setItem(`arm.signupVerificationDeferred.${projectId}`, 'true');
     patchScratch({ apiKeyToken: undefined });
     setStep(4);
     void navigate('/onboarding/review');
@@ -167,11 +162,9 @@ export function Step4Connect() {
           </Button>
         </div>
         <p className="text-xs text-mustard bg-mustard/10 border border-mustard/30 rounded-card p-3">
-          Store this key securely. It grants full access to the ingest API.
+          Store this key securely. It grants full access to the ingest API. You can pass it to a
+          developer and continue setup in parallel.
         </p>
-        {!copied && (
-          <p className="text-xs text-charcoal-soft">Copy the key first to enable continuing.</p>
-        )}
       </div>
 
       {/* ── Live event verification ────────────────────────────────────── */}
@@ -191,30 +184,18 @@ export function Step4Connect() {
               type="button"
               variant="orange"
               onClick={handleContinue}
-              disabled={!copied || !signupVerified}
               aria-label="Continue to review"
             >
               Save &amp; continue →
             </Button>
           </div>
         </div>
-        {!signupVerified && copied && (
+        {!signupVerified && (
           <p className="text-xs text-charcoal-soft text-right" data-testid="signup-gate-message">
-            Send a <code className="font-mono">user_signed_up</code> event from your backend to
-            continue, or use the link below to verify later.
+            We haven&apos;t seen a <code className="font-mono">user_signed_up</code> event yet — you
+            can continue and wire it up later from your backend.
           </p>
         )}
-        <div className="text-right">
-          <button
-            type="button"
-            onClick={handleVerifyLater}
-            className="text-xs text-charcoal-soft underline hover:text-charcoal"
-            aria-label="Verify later"
-            data-testid="verify-later-link"
-          >
-            I&apos;ll verify later
-          </button>
-        </div>
       </footer>
     </div>
   );
