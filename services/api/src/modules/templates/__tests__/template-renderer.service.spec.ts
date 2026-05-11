@@ -57,6 +57,8 @@ function makeDraft(overrides: Partial<Draft> = {}): Draft {
     llmModel: null,
     cohortDraftId: null,
     generationStrategy: 'per_user_sonnet',
+    prompt: null,
+    retrievedChunks: null,
     ...overrides,
   };
 }

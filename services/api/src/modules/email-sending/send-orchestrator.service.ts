@@ -218,9 +218,16 @@ export class SendOrchestrator {
         confidenceScore: cohort?.confidence ?? draft.confidence ?? 0,
       };
     } else {
+      // REQ-101 fix (2026-05-11): the per-user-mode default-context used to
+      // be `prompt={}` + `retrievedChunks=[]` because the deadline cron
+      // doesn't pass an explicit hallucinationContext. We now persist both
+      // fields on the Draft row at generation time (see DraftOrchestrator),
+      // so the fallback reads them through instead of writing empty audit
+      // values to email_send_logs. Legacy rows (pre-migration) still fall
+      // back to `{}` / `[]` — the columns are nullable.
       hallucinationContext = {
-        prompt: {},
-        retrievedChunks: [],
+        prompt: (draft.prompt as Record<string, unknown>) ?? {},
+        retrievedChunks: (draft.retrievedChunks as unknown[]) ?? [],
         llmReasoning: draft.reasoning ?? '',
         confidenceScore: draft.confidence ?? 0,
       };

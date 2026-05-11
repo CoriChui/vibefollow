@@ -13,6 +13,7 @@ import { Injectable, Logger } from '@nestjs/common';
 import { DateTime } from 'luxon';
 import { parseEnv } from '@ai-revenue-manager/shared';
 import type { TriggerRule } from '@ai-revenue-manager/shared';
+import type { Prisma } from '@prisma/client';
 import { PrismaService } from '../../database/prisma.service.js';
 import { IngestService } from '../ingest/ingest.service.js';
 import { ClaudeDraftService } from './claude-draft.service.js';
@@ -286,6 +287,24 @@ export class DraftOrchestrator implements DraftOrchestratorContract {
     // ── Step 7: Persist Draft ─────────────────────────────────────────────────
     const draftStatus = escalation.escalate ? 'escalated' : 'pending';
 
+    // REQ-101 hallucination-log capture (2026-05-11). Persist the structural
+    // prompt context + RAG retrievals that drove THIS draft so the eventual
+    // send's hallucination log carries full provenance — even when the caller
+    // doesn't pass an explicit hallucinationContext at send time. Shape mirrors
+    // the cohort-side denormalization (Phase 4a) for consistent audit-query
+    // ergonomics across both generation paths.
+    const promptForLog: Prisma.InputJsonValue = {
+      triggerRule,
+      lifecycle: trackedUser.lifecycleStage,
+      traits: trackedUser.traits as Prisma.InputJsonValue,
+      planName: trackedUser.planName,
+      planInterval: trackedUser.planInterval,
+      planMrr: trackedUser.planMrr,
+      ...(sequenceEnrollmentId != null ? { sequenceEnrollmentId } : {}),
+      ...(sequenceStepId != null ? { sequenceStepId } : {}),
+    };
+    const retrievedChunksForLog: Prisma.InputJsonValue = retrievedChunks;
+
     const draft = await this.prisma.$transaction(async (tx) => {
       return tx.draft.create({
         data: {
@@ -310,6 +329,9 @@ export class DraftOrchestrator implements DraftOrchestratorContract {
           llmOutputTokens,
           llmCostMicroUsd,
           llmModel,
+          // REQ-101 hallucination-log durability.
+          prompt: promptForLog,
+          retrievedChunks: retrievedChunksForLog,
           ...(sequenceEnrollmentId != null ? { sequenceEnrollmentId } : {}),
           ...(sequenceStepId != null ? { sequenceStepId } : {}),
           ...(input.templateId != null ? { templateId: input.templateId } : {}),

@@ -581,6 +581,15 @@ model Draft {
   cohortDraftId          String? @map("cohort_draft_id") @db.Uuid
   generationStrategy     String  @default("per_user_sonnet") @map("generation_strategy")
 
+  // REQ-101 (per-user-mode hallucination-log durability, 2026-05-11). At
+  // generation time, DraftOrchestrator stores the structural prompt inputs
+  // + RAG retrievals here. SendOrchestrator's default-context fallback reads
+  // these into the email_send_logs hallucination block — so per-user-mode
+  // sends carry full audit provenance even without an explicit
+  // hallucinationContext on the call. NULL for legacy rows pre-2026-05-11.
+  prompt                 Json?
+  retrievedChunks        Json?   @map("retrieved_chunks")
+
   project            Project             @relation(fields: [projectId], references: [id], onDelete: Cascade)
   trackedUser        TrackedUser         @relation(fields: [trackedUserId], references: [id], onDelete: Cascade)
   editAudits         DraftEditAudit[]
