@@ -99,6 +99,7 @@ function makeSettings(overrides: Partial<ProjectSettings> = {}): ProjectSettings
     autoSendEnabled: true,
     replyTo: null,
     fromLocalPart: 'hello',
+    draftGenerationStrategy: 'cohort_with_opener',
     hasAvatar: false,
     avatarUpdatedAt: null,
     ...overrides,

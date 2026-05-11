@@ -65,6 +65,12 @@ const FREQUENCY_PRESETS: { value: FrequencyPreset; label: string; description: s
   },
 ];
 
+type DraftGenerationStrategy =
+  | 'per_user_sonnet'
+  | 'per_user_haiku'
+  | 'cohort_only'
+  | 'cohort_with_opener';
+
 interface FormState {
   frequencyPreset: FrequencyPreset;
   deadlineHours: number;
@@ -73,6 +79,7 @@ interface FormState {
   autoSendEnabled: boolean;
   replyTo: string;
   fromLocalPart: string;
+  draftGenerationStrategy: DraftGenerationStrategy;
 }
 
 function settingsToForm(s: ProjectSettings): FormState {
@@ -84,6 +91,8 @@ function settingsToForm(s: ProjectSettings): FormState {
     autoSendEnabled: s.autoSendEnabled,
     replyTo: s.replyTo ?? '',
     fromLocalPart: s.fromLocalPart ?? 'hello',
+    draftGenerationStrategy:
+      (s.draftGenerationStrategy as DraftGenerationStrategy | undefined) ?? 'cohort_with_opener',
   };
 }
 
@@ -913,6 +922,7 @@ export function Settings() {
       autoSendEnabled: form.autoSendEnabled,
       replyTo: form.replyTo || undefined,
       fromLocalPart: form.fromLocalPart || undefined,
+      draftGenerationStrategy: form.draftGenerationStrategy,
     };
 
     try {
@@ -1161,6 +1171,66 @@ export function Settings() {
                         onChange={(next) => setSettings(next)}
                       />
                     )}
+
+                    {/* Generation strategy (Phase 4c — cohort-based-draft-generation plan) */}
+                    <SettingsSection
+                      eyebrow="Engine"
+                      title="Draft generation strategy"
+                      description="Trade-off between per-recipient quality and per-project cost. Default (cohort_with_opener) matches typical lifecycle-email engagement at ~10× lower cost. Per-user modes are available when an A/B run shows them worth the extra spend."
+                    >
+                      <RadioGroup
+                        value={form.draftGenerationStrategy}
+                        onValueChange={(v) =>
+                          handleChange(
+                            'draftGenerationStrategy',
+                            v as FormState['draftGenerationStrategy'],
+                          )
+                        }
+                        className="space-y-3"
+                        aria-label="Draft generation strategy"
+                      >
+                        {(
+                          [
+                            {
+                              value: 'cohort_with_opener',
+                              label: 'Cohort + Haiku opener',
+                              hint: 'Recommended. One Sonnet call per user cluster + a per-recipient Haiku opener. Best cost/quality balance.',
+                            },
+                            {
+                              value: 'cohort_only',
+                              label: 'Cohort body only',
+                              hint: 'One Sonnet call per user cluster; merge-tag substitution per recipient. Cheapest cohort option; same body for everyone in the cohort.',
+                            },
+                            {
+                              value: 'per_user_haiku',
+                              label: 'Per user · Haiku',
+                              hint: 'One Haiku call per recipient. ~3× cheaper than Sonnet; modest quality drop on long bodies.',
+                            },
+                            {
+                              value: 'per_user_sonnet',
+                              label: 'Per user · Sonnet',
+                              hint: 'Highest quality, highest cost. One Sonnet call per recipient. The pre-Phase-2 baseline.',
+                            },
+                          ] as const
+                        ).map((opt) => (
+                          <label
+                            key={opt.value}
+                            htmlFor={`strategy-${opt.value}`}
+                            className="flex items-start gap-3 cursor-pointer"
+                          >
+                            <RadioGroupItem id={`strategy-${opt.value}`} value={opt.value} />
+                            <div>
+                              <div className="text-[13px] font-medium text-charcoal">
+                                {opt.label}
+                              </div>
+                              <div className="text-[11px] font-mono text-charcoal-soft mt-0.5">
+                                {opt.hint}
+                              </div>
+                            </div>
+                          </label>
+                        ))}
+                      </RadioGroup>
+                    </SettingsSection>
 
                     {/* Submit */}
                     <div className="flex items-center gap-4 pt-2">

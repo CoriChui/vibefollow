@@ -11,6 +11,7 @@ export interface SettingsReadDto {
   autoSendEnabled: boolean;
   replyTo: string | null;
   fromLocalPart: string;
+  draftGenerationStrategy: string;
   hasAvatar: boolean;
   avatarUpdatedAt: string | null;
 }
@@ -27,6 +28,7 @@ export class SettingsService {
     autoSendEnabled: boolean;
     replyTo: string | null;
     fromLocalPart: string;
+    draftGenerationStrategy: string;
     avatarData: Uint8Array | null;
     avatarUpdatedAt: Date | null;
   }): SettingsReadDto {
@@ -38,6 +40,7 @@ export class SettingsService {
       autoSendEnabled: setting.autoSendEnabled,
       replyTo: setting.replyTo,
       fromLocalPart: setting.fromLocalPart,
+      draftGenerationStrategy: setting.draftGenerationStrategy,
       hasAvatar: setting.avatarData !== null,
       avatarUpdatedAt: setting.avatarUpdatedAt?.toISOString() ?? null,
     };
@@ -58,6 +61,7 @@ export class SettingsService {
         autoSendEnabled: true,
         replyTo: null,
         fromLocalPart: 'hello',
+        draftGenerationStrategy: 'cohort_with_opener',
         hasAvatar: false,
         avatarUpdatedAt: null,
       };
@@ -75,6 +79,9 @@ export class SettingsService {
       ...(dto.autoSendEnabled !== undefined && { autoSendEnabled: dto.autoSendEnabled }),
       ...(dto.replyTo !== undefined && { replyTo: dto.replyTo }),
       ...(dto.fromLocalPart !== undefined && { fromLocalPart: dto.fromLocalPart }),
+      ...(dto.draftGenerationStrategy !== undefined && {
+        draftGenerationStrategy: dto.draftGenerationStrategy,
+      }),
     };
 
     const setting = await this.prisma.setting.upsert({
@@ -88,6 +95,9 @@ export class SettingsService {
         ...(dto.autoSendEnabled !== undefined && { autoSendEnabled: dto.autoSendEnabled }),
         ...(dto.replyTo !== undefined && { replyTo: dto.replyTo }),
         ...(dto.fromLocalPart !== undefined && { fromLocalPart: dto.fromLocalPart }),
+        ...(dto.draftGenerationStrategy !== undefined && {
+          draftGenerationStrategy: dto.draftGenerationStrategy,
+        }),
       },
       update: updateData,
     });

@@ -35,11 +35,13 @@ import { TriggerEvaluator } from './trigger-engine/trigger.evaluator.js';
 import { DraftOrchestrator } from './draft-orchestrator.service.js';
 import { AI_ENGINE_DRAFT_ORCHESTRATOR } from './trigger-engine/trigger-engine.constants.js';
 
-// Cohort architecture (Phase 2.1 + 2.2 of cohort-based-draft-generation plan)
+// Cohort architecture (Phase 2.1 + 2.2 + 4b of cohort-based-draft-generation plan)
 import { CohortCacheService } from './cohort/cohort-cache.service.js';
 import { CohortDraftGeneratorService } from './cohort/cohort-draft-generator.service.js';
 import { CohortOrchestratorService } from './cohort/cohort-orchestrator.service.js';
 import { HaikuOpenerGeneratorService } from './cohort/haiku-opener-generator.service.js';
+import { CohortCleanupProcessor } from './cohort/cohort-cleanup.processor.js';
+import { CohortCleanupScheduler } from './cohort/cohort-cleanup.scheduler.js';
 
 // Trigger-rules DSL module (Stage B)
 import { TriggerRulesModule } from '../trigger-rules/trigger-rules.module.js';
@@ -54,6 +56,7 @@ import { SequenceEnrollmentModule } from '../sequences/sequence-enrollment.modul
     // the specific queue here ensures the @InjectQueue and @Processor decorators
     // inside this module can resolve correctly.
     BullModule.registerQueue({ name: QueueName.TriggerRules }),
+    BullModule.registerQueue({ name: QueueName.CohortCleanup }),
     // DSL compiler + DryRunCountService (Stage B — custom_segment support).
     TriggerRulesModule,
     // Lets the trigger-rules processor enrol survivors into a Sequence when
@@ -80,6 +83,8 @@ import { SequenceEnrollmentModule } from '../sequences/sequence-enrollment.modul
     CohortDraftGeneratorService,
     CohortOrchestratorService,
     HaikuOpenerGeneratorService,
+    CohortCleanupProcessor,
+    CohortCleanupScheduler,
 
     // Bind the injection token used by TriggerRulesProcessor to the real
     // DraftOrchestrator, replacing the NoOpDraftOrchestrator default.

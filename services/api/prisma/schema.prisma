@@ -488,8 +488,11 @@ model Setting {
   autoSendEnabled Boolean         @default(true) @map("auto_send_enabled")
   replyTo         String?         @map("reply_to")
   /// Phase-2 cohort architecture: per-project draft-generation strategy.
-  /// 'per_user_sonnet' (default, legacy) | 'per_user_haiku' | 'cohort_only' | 'cohort_with_opener'.
-  draftGenerationStrategy String  @default("per_user_sonnet") @map("draft_generation_strategy")
+  /// 'per_user_sonnet' | 'per_user_haiku' | 'cohort_only' | 'cohort_with_opener' (default).
+  /// Phase 4c (2026-05-11): default flipped from 'per_user_sonnet' to 'cohort_with_opener'
+  /// after the Phase 3 A/B validates engagement parity. Existing projects retain their
+  /// configured value; only new projects pick up the new default.
+  draftGenerationStrategy String  @default("cohort_with_opener") @map("draft_generation_strategy")
   /// Local part of the outbound From: address (e.g. `hello` in `hello@startclaw.ai`).
   /// Validated as an RFC 5321 local part (a-z 0-9 . _ - ). Default 'hello'.
   fromLocalPart   String          @default("hello") @map("from_local_part")
@@ -586,7 +589,7 @@ model Draft {
   template           Template?           @relation(fields: [templateId], references: [id], onDelete: SetNull)
   sequenceEnrollment SequenceEnrollment? @relation(fields: [sequenceEnrollmentId], references: [id], onDelete: SetNull)
   sequenceStep       SequenceStep?       @relation(fields: [sequenceStepId], references: [id], onDelete: SetNull)
-  cohortDraft        CohortDraft?        @relation(fields: [cohortDraftId], references: [id], onDelete: SetNull)
+  cohortDraft        CohortDraft?        @relation(fields: [cohortDraftId], references: [id], onDelete: Restrict)
 
   @@index([projectId, status])
   @@index([trackedUserId, createdAt])

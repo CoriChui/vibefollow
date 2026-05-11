@@ -192,12 +192,39 @@ export class SendOrchestrator {
     }
 
     // ── 5. Render (FAIL-CLOSED) ───────────────────────────────────────────
-    const hallucinationContext: HallucinationContext = opts.hallucinationContext ?? {
-      prompt: {},
-      retrievedChunks: [],
-      llmReasoning: draft.reasoning ?? '',
-      confidenceScore: draft.confidence ?? 0,
-    };
+    //
+    // Hallucination-log context (REQ-101). When the caller passes an explicit
+    // context, use it verbatim. Otherwise we build one — denormalized from the
+    // originating CohortDraft when the draft was materialized via the cohort
+    // path, falling back to the draft's own reasoning/confidence with empty
+    // prompt/retrievals for legacy per-user-mode drafts.
+    //
+    // This denormalization is the Phase-4a audit-durability fix: the values
+    // get copied INTO email_send_logs inside the same transaction as the
+    // pending → auto_sent flip, so even after cohort_drafts cleanup removes
+    // the source row, the per-send audit row retains full provenance.
+    let hallucinationContext: HallucinationContext;
+    if (opts.hallucinationContext) {
+      hallucinationContext = opts.hallucinationContext;
+    } else if (draft.cohortDraftId) {
+      const cohort = await this.prisma.cohortDraft.findUnique({
+        where: { id: draft.cohortDraftId },
+        select: { prompt: true, retrievedChunks: true, reasoning: true, confidence: true },
+      });
+      hallucinationContext = {
+        prompt: (cohort?.prompt as Record<string, unknown>) ?? {},
+        retrievedChunks: (cohort?.retrievedChunks as unknown[]) ?? [],
+        llmReasoning: cohort?.reasoning ?? draft.reasoning ?? '',
+        confidenceScore: cohort?.confidence ?? draft.confidence ?? 0,
+      };
+    } else {
+      hallucinationContext = {
+        prompt: {},
+        retrievedChunks: [],
+        llmReasoning: draft.reasoning ?? '',
+        confidenceScore: draft.confidence ?? 0,
+      };
+    }
 
     // ── 5a. Build the unsubscribe URL (FAIL-CLOSED) ───────────────────────
     // Built up-front so it can flow into BOTH the composed template footer

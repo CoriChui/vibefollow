@@ -38,6 +38,28 @@ export interface CostSummary {
   modelsUsed: string[];
 }
 
+/** Phase-3 A/B support: 4-strategy split of BenchmarksResult. */
+export type DraftGenerationStrategy =
+  | 'per_user_sonnet'
+  | 'per_user_haiku'
+  | 'cohort_only'
+  | 'cohort_with_opener';
+
+export const DRAFT_GENERATION_STRATEGIES: readonly DraftGenerationStrategy[] = [
+  'per_user_sonnet',
+  'per_user_haiku',
+  'cohort_only',
+  'cohort_with_opener',
+];
+
+export interface BenchmarksByStrategyResult {
+  range: BenchmarkRange;
+  from: string;
+  to: string;
+  /** Per-strategy slice. Strategies with zero sends in range still appear (zeroed). */
+  byStrategy: Record<DraftGenerationStrategy, BenchmarksResult>;
+}
+
 export interface BenchmarksResult {
   range: BenchmarkRange;
   /** ISO range bounds, inclusive of `from`, exclusive of `to`. */
@@ -74,7 +96,16 @@ export class BenchmarksService {
 
   constructor(private readonly prisma: PrismaService) {}
 
-  async forProject(projectId: string, range: BenchmarkRange): Promise<BenchmarksResult> {
+  async forProject(
+    projectId: string,
+    range: BenchmarkRange,
+    /**
+     * Phase-3 A/B support: when set, restrict aggregation to email_send_logs
+     * whose originating Draft has the given generation_strategy. Used by
+     * `forProjectByStrategy` below; defaults to "all drafts".
+     */
+    generationStrategy?: string,
+  ): Promise<BenchmarksResult> {
     const project = await this.prisma.project.findUniqueOrThrow({
       where: { id: projectId },
       select: { timezone: true },
@@ -82,12 +113,19 @@ export class BenchmarksService {
 
     const { from, to } = this.resolveRange(range, project.timezone);
 
+    // Strategy filter (Phase 3): translates to `EmailSendLog WHERE draft.generation_strategy = ?`.
+    // For Phase 4 audit-durability, we also accept rows whose `cohort_draft_id`
+    // is set even after their Draft has been cleaned up — but until 4a ships,
+    // we filter through the draft relation directly.
+    const strategyFilter =
+      generationStrategy != null ? { draft: { is: { generationStrategy } } } : {};
+
     // Single-pass aggregation by status. `groupBy` with a `_count` is the
     // most concise Prisma query for this; an alternative is six parallel
     // counts but that's six round-trips for one logical question.
     const statusGroups = await this.prisma.emailSendLog.groupBy({
       by: ['status'],
-      where: { projectId, sentAt: { gte: from, lt: to } },
+      where: { projectId, sentAt: { gte: from, lt: to }, ...strategyFilter },
       _count: true,
     });
 
@@ -114,13 +152,20 @@ export class BenchmarksService {
 
     const [replied, uniqueRecipientsResult] = await Promise.all([
       this.prisma.reply.count({
-        where: { projectId, receivedAt: { gte: from, lt: to } },
+        // Replies don't carry a generation_strategy directly; reach through
+        // the originating draft when filtering by strategy so per-arm
+        // reply-rate calculations stay meaningful in A/B mode.
+        where: {
+          projectId,
+          receivedAt: { gte: from, lt: to },
+          ...(generationStrategy != null ? { draft: { is: { generationStrategy } } } : {}),
+        },
       }),
       // Distinct recipient count for conversion-rate denominator. We use the
       // tracked-user id rather than the to-email so re-emailed addresses
       // (after a typo fix etc.) collapse to one user.
       this.prisma.emailSendLog.findMany({
-        where: { projectId, sentAt: { gte: from, lt: to } },
+        where: { projectId, sentAt: { gte: from, lt: to }, ...strategyFilter },
         select: { trackedUserId: true, sentAt: true },
         distinct: ['trackedUserId'],
       }),
@@ -210,6 +255,43 @@ export class BenchmarksService {
       }
     }
     return converted.size;
+  }
+
+  /**
+   * Phase-3 A/B split: returns the standard BenchmarksResult shape per
+   * `generation_strategy` value. Used by the strategy-comparison admin page
+   * to side-by-side compare `per_user_sonnet` (control) against
+   * `cohort_with_opener` (treatment).
+   *
+   * Strategies with zero sends in the range still appear in `byStrategy` —
+   * the UI uses sample-size sufficiency to decide what to render. (A zero
+   * row is more informative than a missing key.)
+   */
+  async forProjectByStrategy(
+    projectId: string,
+    range: BenchmarkRange,
+  ): Promise<BenchmarksByStrategyResult> {
+    const results = await Promise.all(
+      DRAFT_GENERATION_STRATEGIES.map(async (strategy) => {
+        const r = await this.forProject(projectId, range, strategy);
+        return [strategy, r] as const;
+      }),
+    );
+
+    const byStrategy = Object.fromEntries(results) as Record<
+      DraftGenerationStrategy,
+      BenchmarksResult
+    >;
+
+    // `from` and `to` are identical across arms by construction; lift them
+    // up so the top-level matches the singleton `forProject` shape.
+    const first = results[0]?.[1];
+    return {
+      range,
+      from: first?.from ?? '',
+      to: first?.to ?? '',
+      byStrategy,
+    };
   }
 
   /**

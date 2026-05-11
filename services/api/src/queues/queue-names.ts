@@ -8,6 +8,8 @@ export enum QueueName {
   TemplatePregenerate = 'template-pregenerate',
   AudienceRecount = 'audience-recount',
   SequenceTick = 'sequence-tick',
+  /** Phase-4b: nightly cleanup of expired cohort_drafts rows. */
+  CohortCleanup = 'cohort-cleanup',
 }
 
 export const ALL_QUEUES = Object.values(QueueName);

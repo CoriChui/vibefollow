@@ -23,6 +23,16 @@ export interface ProjectSettings {
   autoSendEnabled: boolean;
   replyTo: string | null;
   fromLocalPart: string;
+  /**
+   * Phase-4c: draft-generation engine choice. Default (cohort_with_opener)
+   * comes from the server's column default; legacy projects may have
+   * `per_user_sonnet`. UI exposes a radio group on Settings → Sending.
+   */
+  draftGenerationStrategy:
+    | 'per_user_sonnet'
+    | 'per_user_haiku'
+    | 'cohort_only'
+    | 'cohort_with_opener';
   hasAvatar: boolean;
   avatarUpdatedAt: string | null;
 }
@@ -37,6 +47,11 @@ export interface UpdateSettingsDto {
   autoSendEnabled?: boolean;
   replyTo?: string;
   fromLocalPart?: string;
+  draftGenerationStrategy?:
+    | 'per_user_sonnet'
+    | 'per_user_haiku'
+    | 'cohort_only'
+    | 'cohort_with_opener';
 }
 
 interface ApiErrors {

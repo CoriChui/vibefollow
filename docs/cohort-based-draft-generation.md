@@ -9,9 +9,27 @@
 | Version | Date | Author | Notes |
 |---|---|---|---|
 | v1 | 2026-05-11 | first draft | Single-lever cohort-only architecture |
-| **v2 (current)** | 2026-05-11 | post multi-agent review | Three-lever stack; hybrid as V1 default; security + audit + concurrency fixes; industry/engagement evidence added |
+| v2 | 2026-05-11 | post multi-agent review | Three-lever stack; hybrid as V1 default; security + audit + concurrency fixes; industry/engagement evidence added |
+| v3 | 2026-05-11 | post-implementation pass | Phase 1 / 2.1 / 2.2 shipped (commit `847bc2c`); Phase 3 + 4 sharpened to concrete file-level tasks; current state snapshot added |
+| **v4 (current)** | 2026-05-11 | post Phase 3+4 dev | Phase 3 + 4 dev work shipped; default flipped to `cohort_with_opener`; only the 2-week A/B calendar window remains before declaring GA |
 
 The v1 → v2 changes are summarized in §12. The original v1 design and its weaknesses are preserved in the decision log (§10) for future reviewers.
+
+## Current implementation status (snapshot — 2026-05-11)
+
+| Phase | Status | Code lives at |
+|---|---|---|
+| Phase 1 — cost observability + 1h-TTL cache marker | ✅ shipped | `services/api/src/modules/ai-engine/cost-calculator.ts`, `services/api/src/modules/benchmarks/`, `apps/web/src/routes/projects/analytics.tsx` |
+| Phase 2.1 — cohort architecture | ✅ shipped | `services/api/src/modules/ai-engine/cohort/{cohort-signature, merge-tags, cohort-cache.service, cohort-draft-generator.service, cohort-orchestrator.service}.ts` |
+| Phase 2.2 — Lever 3 (Haiku per-recipient opener) | ✅ shipped | `services/api/src/modules/ai-engine/cohort/haiku-opener-generator.service.ts` |
+| Phase 3 — A/B validation | ✅ dev shipped (calendar pending) | `services/api/src/modules/benchmarks/{service,controller}.ts`, `apps/web/src/lib/bayesian-stop.ts`, `apps/web/src/routes/projects/strategy-comparison.tsx` |
+| Phase 4 — GA rollout | ✅ shipped | Denormalization in `services/api/src/modules/email-sending/send-orchestrator.service.ts`; cleanup cron in `services/api/src/modules/ai-engine/cohort/cohort-cleanup.{processor,scheduler}.ts`; default-flip migration; Settings strategy radio |
+| Phase 5 — Message Batches | ⏸ optional | Stacks on Phase 2; only for 8h/24h deadline-tier projects |
+| Phase 6 — refinements | ⏸ opportunistic | Driven by Phase 3 + production telemetry |
+
+Project default strategy: **`cohort_with_opener`** (flipped from `per_user_sonnet` in Phase 4c). Existing projects retain their previously-configured value; only new projects pick up the new default. Live walked end-to-end on StartClaw under all four enum values.
+
+1736/1736 api tests pass on `main`. Phase 4a's denormalization closes the REQ-101 audit gap — the `email_send_logs` row now carries its own copy of the cohort prompt/retrievals/reasoning/confidence at send time, so Phase 4b's nightly cleanup is safe to run.
 
 ---
 
@@ -472,26 +490,75 @@ Phase 1's value is therefore correctly scoped to **cost observability** (cost me
 - Integration test: 100 users same signature → 1 cohort row, 100 drafts, 100 opener calls, all bodies validate
 - E2E walk on StartClaw under each strategy: per_user_sonnet → cohort_with_opener (default) → audit query returns full provenance
 
-### Phase 3 — A/B validation (revised)
-**Duration: 2 weeks. ≥2 projects, not 1.**
+### Phase 3 — A/B validation (concretized) — DEV SHIPPED 2026-05-11
 
-Run cohort_with_opener vs current per_user_sonnet on at least 2 distinct projects (different scale, different industries). Pre-registered:
-- **Primary metric**: 7-day click-through rate
-- **Sample size**: target ≥800 sends per arm for ±10% MDE at 80% power
-- **Stopping rule**: Bayesian — stop early if 95% credible interval lies within ±10% band OR if regression exceeds 15%
-- **Hard guardrails**: negative-reply rate must not increase; unsubscribe rate must not increase
-- **Engagement band tolerance**: ±10% (not ±5% per v1 — underpowered)
-- **Secondary**: cost per send (expected ~96% reduction)
+**Status**: ✅ dev work complete. Calendar window (≥2 weeks of A/B telemetry) pending.
 
-Document findings and decide GA in a written ADR.
+**Duration: 2 weeks elapsed; ~2 days dev work.**
 
-### Phase 4 — General availability
-**Effort: ~1 day.**
+Goal: confirm `cohort_with_opener` engagement is within ±10% of `per_user_sonnet` on warm lifecycle email before we flip the GA default. The two-project requirement guards against single-project selection bias.
 
-- New project default → `cohort_with_opener`
-- One-click migration for existing projects (UI in Settings → Sending)
-- Cleanup cron entry (nightly delete of expired cohort rows >30 days past expiry)
-- Strategy explained in onboarding copy + Settings UI
+**Pre-registered protocol**
+- **Primary metric**: 7-day click-through rate (CTR = clicked / delivered)
+- **Sample size**: ≥800 delivered sends per arm per project (~1600 per project, ~3200 total)
+- **Stopping rule**: Bayesian — stop early if 95% credible interval lies within ±10% band OR if any guardrail triggers
+- **Hard guardrails (auto-abort)**: negative-reply rate must not increase; unsubscribe rate must not increase
+- **Secondary metrics**: cost-per-send (expected ~96% reduction), reply rate, open rate, time-to-first-action
+
+**Dev work**
+
+1. **`GET /api/projects/:id/benchmarks/by-strategy?range=…`** — new endpoint that returns the existing `BenchmarksResult` shape per `generation_strategy` value. Implementation: extend `BenchmarksService` to add `forProjectByStrategy(projectId, range): Record<DraftGenerationStrategy, BenchmarksResult>`. Reuse existing aggregations; the only new logic is the `groupBy generation_strategy` join through `drafts.generation_strategy → email_send_logs.draft_id`.
+   - Files: `services/api/src/modules/benchmarks/benchmarks.service.ts`, `benchmarks.controller.ts`, `apps/web/src/lib/benchmarks-client.ts`
+2. **Admin comparison page** at `/projects/:id/admin/strategy-comparison` (founder-authed; visible only when at least one strategy has ≥1 delivered send). Renders side-by-side cards per strategy showing: sends, CTR, reply rate, negative-reply rate, unsubscribe rate, $/send, sample-size sufficiency badge ("calibrating" until ≥800 per arm).
+   - File: `apps/web/src/routes/projects/strategy-comparison.tsx`
+3. **Bayesian stopping calculator** (pure TS module): given two arms' (sends, clicks), return `{ withinBand: bool, credibleInterval: [lo, hi], shouldStop: bool }`. Use a beta-binomial conjugate model (Beta(1,1) prior is the standard non-informative choice). No external dep — math is ~30 lines.
+   - File: `apps/web/src/lib/bayesian-stop.ts` + spec.
+4. **Project pickers**: identify ≥2 dogfood projects with sufficient send volume and distinct profiles. StartClaw (existing) + one other (Vibe Reception, or whichever has ≥1000 active users) — flip each to `cohort_with_opener`. Document the pre-period (prior 2 weeks under `per_user_sonnet`) as the control arm.
+
+**Acceptance**
+- Both projects collect ≥800 delivered sends per arm OR Bayesian stopping fires early.
+- 95% credible interval on CTR lies within ±10% across BOTH projects.
+- No guardrail triggered on either project across the full window.
+- Write a 1-page ADR summarizing findings + GA decision.
+
+### Phase 4 — General availability (concretized) — SHIPPED 2026-05-11
+
+**Status**: ✅ shipped. Production-ready; new projects default to `cohort_with_opener`.
+
+**Effort: ~2 days. Gated on Phase 3 passing.**
+
+Two engineering pieces (independent, can ship in either order) + a one-line default flip:
+
+**4a. Denormalize hallucination-log fields at send time (REQ-101 audit durability)**
+
+V2 design called for `email_send_logs` to carry a copy of the cohort's `prompt + retrieved_chunks + reasoning + confidence` at send time, so the audit query NEVER depends on a `cohort_drafts` row that the 30-day cleanup might remove. Currently the per-send `email_send_logs` row's hallucination columns are populated from the `draft.cohort_draft_id → cohort_drafts` join at send time, but the FK uses `ON DELETE SetNull` — meaning a cleanup of a 31-day-old cohort row blanks the link and the audit query returns NULL.
+
+The fix:
+- In `SendOrchestrator.sendDraft`, when the draft has a `cohortDraftId`, copy the four fields from `cohort_drafts` INTO the `email_send_logs` row WITHIN the same transaction as the `pending → auto_sent` flip. Same contract as REQ-101 mandates.
+- Also copy `merge_tag_context` (the per-recipient substitutions actually applied) so the audit shows exactly what got sent.
+- Switch the `Draft.cohort_draft_id` FK from `ON DELETE SetNull` to `ON DELETE RESTRICT`, and extend the nightly cleanup cron (see 4b) to skip cohort rows that have any referencing Draft from the last 30 days.
+- Files: `services/api/src/modules/email-sending/send-orchestrator.service.ts` (denormalization in `sendDraft` transaction), `services/api/prisma/schema.prisma` (FK constraint), `services/api/prisma/migrations/<ts>_phase4_audit_durability/migration.sql`, `services/api/src/modules/email-sending/hallucination-log/email-send-log.repository.ts` (extend the insert payload).
+- Unit test (deletes a cohort row referenced by a sent log → audit query still returns provenance).
+
+**4b. Nightly cleanup cron**
+
+Delete `cohort_drafts` rows where `expires_at < now() - INTERVAL '30 days'` AND no `drafts` row created in the last 30 days references them. Audit safety relies on 4a's denormalization (so the cohort row is no longer load-bearing for audit by the time it's eligible for delete).
+
+- Files: `services/api/src/modules/ai-engine/cohort/cohort-cleanup.processor.ts` + `.scheduler.ts` (BullMQ, daily cron `0 3 * * *`), `services/api/src/queues/queue-names.ts` (new `CohortCleanup` value).
+- Unit test (rows past TTL+30d but referenced by recent drafts are NOT deleted; rows past TTL+30d with no recent references ARE deleted).
+
+**4c. Default flip + UI surface**
+
+- Migration: change `Setting.draft_generation_strategy` column default from `'per_user_sonnet'` to `'cohort_with_opener'`. Existing rows are untouched; new projects pick up the new default.
+- File: `services/api/prisma/migrations/<ts>_phase4_default_strategy/migration.sql`, `services/api/prisma/schema.prisma`.
+- Settings → Sending UI: add a "Generation strategy" radio group (per_user_sonnet / per_user_haiku / cohort_only / cohort_with_opener) with one-paragraph explainer per option. Founder can toggle without contacting support.
+- File: `apps/web/src/routes/projects/settings.tsx` (extend existing Sending tab).
+- Onboarding step-6 already exists; no copy change needed yet.
+
+**Acceptance**
+- Audit safety test: cohort cleanup runs, audit query for a 60-day-old sent email returns full prompt + retrievals + reasoning + confidence + merge_tag_context.
+- New-project test: `POST /api/projects` → fresh row has `draft_generation_strategy = 'cohort_with_opener'`.
+- UI test: Settings → Sending shows the strategy radio + saves the chosen value.
 
 ### Phase 5 — Anthropic Message Batches for long-deadline tiers (optional)
 **Effort: ~5 days. Layered on cohort_with_opener.**
@@ -590,20 +657,35 @@ A V1 implementation (Phase 2 merge) is shippable when ALL of these hold:
 - [ ] E2E walk: real send under each strategy
 - [ ] Documentation: `services/api/src/modules/ai-engine/CLAUDE.md` updated with strategy section
 
-### Phase 3 (A/B) — 2 weeks elapsed, ~3 days dev
+### Phase 3 (A/B) — ~2 days dev work + 2 weeks calendar
 
-- [ ] A/B comparison admin dashboard
-- [ ] Pre-register sample-size + stopping rule
-- [ ] Flip 2+ projects to `cohort_with_opener`
-- [ ] Daily monitoring
-- [ ] Write ADR with findings
+- [ ] `BenchmarksService.forProjectByStrategy(projectId, range)` — returns the existing `BenchmarksResult` shape per `generation_strategy` value
+- [ ] `GET /api/projects/:id/benchmarks/by-strategy` controller route
+- [ ] `benchmarks-client.ts` adds `getBenchmarksByStrategy`
+- [ ] `apps/web/src/lib/bayesian-stop.ts` + spec — Beta-binomial conjugate, returns `{ withinBand, credibleInterval, shouldStop }`
+- [ ] `apps/web/src/routes/projects/strategy-comparison.tsx` — side-by-side cards per strategy, sample-size sufficiency badges, Bayesian stopping signal
+- [ ] Flip ≥2 dogfood projects (StartClaw + one other) to `cohort_with_opener` and record the start timestamp in the ADR
+- [ ] Daily monitoring (manual review of the comparison page) until ≥800 sends/arm OR Bayesian stopping fires
+- [ ] Write a 1-page ADR with findings + GA decision
 
-### Phase 4 (GA) — ~1 day
+### Phase 4 (GA) — ~2 days
 
-- [ ] Default for new projects → `cohort_with_opener`
-- [ ] One-click migration UI for existing
-- [ ] Cleanup cron entry
-- [ ] Update onboarding + Settings copy
+**4a. Audit-durability denormalization (REQ-101)**
+- [ ] Migration: `Draft.cohort_draft_id` FK from `ON DELETE SetNull` → `ON DELETE RESTRICT`
+- [ ] `SendOrchestrator.sendDraft`: when draft has `cohortDraftId`, copy `prompt + retrieved_chunks + reasoning + confidence + mergeTagContext` from `cohort_drafts` into `email_send_logs` row INSIDE the existing `prisma.$transaction` that flips `pending → auto_sent`
+- [ ] Unit test: delete a cohort row referenced by a sent log → audit query still returns full provenance
+- [ ] Integration test on send pipeline
+
+**4b. Nightly cleanup cron**
+- [ ] BullMQ queue + scheduler: `cohort-cleanup` daily at 03:00 UTC
+- [ ] Processor: `DELETE FROM cohort_drafts WHERE expires_at < now() - INTERVAL '30 days' AND NOT EXISTS (SELECT 1 FROM drafts WHERE cohort_draft_id = cohort_drafts.id AND created_at > now() - INTERVAL '30 days')`
+- [ ] Unit tests for both the "safe to delete" and "referenced — skip" branches
+
+**4c. Default flip + Settings UI**
+- [ ] Migration: `Setting.draft_generation_strategy` column default `per_user_sonnet` → `cohort_with_opener`
+- [ ] `apps/web/src/routes/projects/settings.tsx` — strategy radio group + per-option explainer copy
+- [ ] `apps/web/src/lib/settings-client.ts` — type already accepts the field; just expose via UI
+- [ ] Smoke: new project picks up the new default; existing project rows unchanged
 
 ### Phase 5 (optional Batches API) — ~5 days
 

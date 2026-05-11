@@ -16,6 +16,7 @@ import { ReplyDetail } from './routes/projects/reply-detail';
 import { Users } from './routes/projects/users';
 import { Settings } from './routes/projects/settings';
 import { Analytics } from './routes/projects/analytics';
+import { StrategyComparison } from './routes/projects/strategy-comparison';
 import { Sequences } from './routes/projects/sequences';
 import { Unsubscribe } from './routes/unsubscribe';
 import { WizardShell } from './routes/onboarding/_wizard-shell';
@@ -123,6 +124,13 @@ const router = createBrowserRouter([
           {
             path: 'analytics',
             element: <Analytics />,
+          },
+          {
+            // Phase-3 A/B strategy comparison admin page. Visible at
+            // /projects/strategy-comparison; no sidebar entry yet — operators
+            // navigate via the URL directly during the Phase-3 window.
+            path: 'strategy-comparison',
+            element: <StrategyComparison />,
           },
           {
             path: 'sequences',

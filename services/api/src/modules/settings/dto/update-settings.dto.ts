@@ -2,6 +2,7 @@ import {
   IsBoolean,
   IsEmail,
   IsEnum,
+  IsIn,
   IsInt,
   IsOptional,
   Matches,
@@ -59,4 +60,16 @@ export class UpdateSettingsDto {
       'fromLocalPart must be lowercase, contain only letters, digits, dots, underscores, or dashes, and must not start or end with a dot',
   })
   fromLocalPart?: string;
+
+  /**
+   * Phase-2/3/4 cohort draft generation engine choice. See
+   * docs/cohort-based-draft-generation.md for the per-strategy tradeoffs.
+   */
+  @IsOptional()
+  @IsIn(['per_user_sonnet', 'per_user_haiku', 'cohort_only', 'cohort_with_opener'])
+  draftGenerationStrategy?:
+    | 'per_user_sonnet'
+    | 'per_user_haiku'
+    | 'cohort_only'
+    | 'cohort_with_opener';
 }

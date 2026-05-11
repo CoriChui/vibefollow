@@ -68,6 +68,55 @@ export async function getBenchmarks(
   return wrapped.data;
 }
 
+export type DraftGenerationStrategy =
+  | 'per_user_sonnet'
+  | 'per_user_haiku'
+  | 'cohort_only'
+  | 'cohort_with_opener';
+
+export const DRAFT_GENERATION_STRATEGIES: readonly DraftGenerationStrategy[] = [
+  'per_user_sonnet',
+  'per_user_haiku',
+  'cohort_only',
+  'cohort_with_opener',
+];
+
+export interface BenchmarksByStrategy {
+  range: BenchmarkRange;
+  from: string;
+  to: string;
+  byStrategy: Record<DraftGenerationStrategy, Benchmarks>;
+}
+
+export async function getBenchmarksByStrategy(
+  projectId: string,
+  range: BenchmarkRange = '30d',
+): Promise<BenchmarksByStrategy> {
+  const res = await fetch(
+    `${API_URL}/projects/${projectId}/benchmarks/by-strategy?range=${range}`,
+    {
+      method: 'GET',
+      credentials: 'include',
+      headers: { 'Content-Type': 'application/json' },
+    },
+  );
+  if (!res.ok) {
+    let body: unknown;
+    try {
+      body = await res.json();
+    } catch {
+      throw new Error(`HTTP ${res.status}`);
+    }
+    const errBody = body as ApiErrors;
+    if (errBody?.errors?.length) {
+      throw new Error(errBody.errors[0].message);
+    }
+    throw new Error(`HTTP ${res.status}`);
+  }
+  const wrapped = (await res.json()) as { data: BenchmarksByStrategy };
+  return wrapped.data;
+}
+
 export interface CostSummary {
   range: BenchmarkRange;
   from: string;

@@ -5,6 +5,7 @@ import type { FounderWithoutPassword } from '../auth/strategies/jwt.strategy.js'
 import {
   BenchmarksService,
   type BenchmarkRange,
+  type BenchmarksByStrategyResult,
   type BenchmarksResult,
   type CostSummary,
 } from './benchmarks.service.js';
@@ -33,6 +34,25 @@ export class BenchmarksController {
     await this.projects.getOwned(founder.id, projectId);
     const range: BenchmarkRange = query.range ?? '30d';
     const result = await this.benchmarks.forProject(projectId, range);
+    return { data: result };
+  }
+
+  /**
+   * GET /api/projects/:projectId/benchmarks/by-strategy?range=mtd|7d|30d|90d
+   *
+   * Phase-3 A/B split. Returns the standard BenchmarksResult per
+   * `generation_strategy` value (per_user_sonnet, per_user_haiku, cohort_only,
+   * cohort_with_opener). Used by the strategy-comparison admin page.
+   */
+  @Get('by-strategy')
+  async byStrategyForProject(
+    @CurrentFounder() founder: FounderWithoutPassword,
+    @Param('projectId', ParseUUIDPipe) projectId: string,
+    @Query() query: GetBenchmarksQueryDto,
+  ): Promise<{ data: BenchmarksByStrategyResult }> {
+    await this.projects.getOwned(founder.id, projectId);
+    const range: BenchmarkRange = query.range ?? '30d';
+    const result = await this.benchmarks.forProjectByStrategy(projectId, range);
     return { data: result };
   }
 
