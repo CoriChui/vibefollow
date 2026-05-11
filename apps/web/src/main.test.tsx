@@ -1,13 +1,25 @@
-import { describe, it, expect } from 'vitest';
+import { describe, it, expect, vi } from 'vitest';
 import { render, screen } from '@testing-library/react';
 import { App } from './app';
 import { parseWebEnv } from './lib/env';
 import { ZodError } from 'zod';
 
+vi.mock('./lib/auth-client', () => ({
+  me: vi.fn().mockRejectedValue(new Error('unauthorized')),
+  login: vi.fn(),
+  register: vi.fn(),
+  logout: vi.fn(),
+  loginWithGoogle: vi.fn(),
+}));
+
 describe('App', () => {
-  it('renders placeholder text', () => {
+  it('does not render the marketing landing — the home route is a pure redirect', () => {
     render(<App />);
-    expect(screen.getByText(/AI Revenue Manager/)).toBeInTheDocument();
+    // The marketing copy used to live at `/` for guests. After the redesign,
+    // `/` redirects to /auth/login (guest) or /projects (authed). Either way,
+    // the old marketing text MUST NOT be in the DOM.
+    expect(screen.queryByText(/Autonomous lifecycle emails/i)).not.toBeInTheDocument();
+    expect(screen.queryByRole('link', { name: /Get started/i })).not.toBeInTheDocument();
   });
 });
 

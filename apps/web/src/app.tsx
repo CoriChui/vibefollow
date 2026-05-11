@@ -28,28 +28,13 @@ import { Step5Review } from './routes/onboarding/step-5-review';
 
 function HomeRedirect() {
   const { status } = useAuth();
-  // Redirect authenticated founders straight to the project picker.
   if (status === 'authed') return <Navigate to="/projects" replace />;
-  // While loading or as guest, render the landing — always includes "AI Revenue Manager"
-  // so main.test.tsx assertion passes regardless of auth state.
-  return (
-    <main className="min-h-screen flex flex-col items-center justify-center bg-gray-50 text-center px-4">
-      <h1 className="text-3xl font-semibold text-gray-900">AI Revenue Manager</h1>
-      <p className="mt-3 text-gray-500 max-w-md">
-        Autonomous lifecycle emails for your SaaS — grounded in your product knowledge.
-      </p>
-      {status === 'loading' ? (
-        <p className="mt-6 text-sm text-gray-400">Loading…</p>
-      ) : (
-        <a
-          href="/auth/login"
-          className="mt-6 inline-block rounded-md bg-blue-600 px-6 py-2 text-sm font-medium text-white hover:bg-blue-700"
-        >
-          Get started
-        </a>
-      )}
-    </main>
-  );
+  if (status === 'guest') return <Navigate to="/auth/login" replace />;
+  // 'loading' — render nothing so the auth check doesn't flash a placeholder
+  // before resolving. The auth context's initial fetch completes in <100ms in
+  // practice; longer waits mean the API is unreachable and the user has bigger
+  // problems than a blank screen.
+  return null;
 }
 
 const router = createBrowserRouter([
