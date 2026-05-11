@@ -211,8 +211,10 @@ describe('ScreenDns', () => {
       />,
     );
 
-    // DnsRow renders copy buttons; click the first one
-    const copyButtons = screen.getAllByRole('button', { name: /⧉ Copy/i });
+    // DnsRow renders click-to-copy spans labelled by their aria-label
+    // (e.g. "Copy hostname pm._domainkey", "Copy value"); click the first
+    // hostname-copy affordance.
+    const copyButtons = screen.getAllByRole('button', { name: /^Copy hostname/i });
     fireEvent.click(copyButtons[0]);
 
     // Clipboard writeText returns a promise; wait for the click handler to invoke it

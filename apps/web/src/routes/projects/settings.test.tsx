@@ -198,9 +198,11 @@ describe('Settings route', () => {
         </MemoryRouter>,
       );
 
+      // The Checkbox primitive (Radix) renders as a button with aria-checked,
+      // not a native <input>. .checked is undefined on a button; use the
+      // jest-dom toBeChecked() matcher which reads aria-checked properly.
       await waitFor(() => {
-        const checkbox = screen.getByLabelText('Auto-send enabled') as HTMLInputElement;
-        expect(checkbox.checked).toBe(true);
+        expect(screen.getByLabelText('Auto-send enabled')).toBeChecked();
       });
     });
 
@@ -505,7 +507,9 @@ describe('Settings route', () => {
       await openTab('Content');
       await waitFor(() => {
         expect(
-          screen.getByText(/No templates yet — they appear after your brand profile is captured/i),
+          screen.getByText(
+            /No templates yet — they appear automatically once your brand profile is captured/i,
+          ),
         ).toBeInTheDocument();
       });
     });
