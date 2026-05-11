@@ -11,6 +11,28 @@ const ACTIVE_PROJECT_KEY = 'arm.activeProjectId';
 
 type Screen = 'domain' | 'dns' | 'trial';
 
+/**
+ * Extract the bare host from a homepage URL captured in step 1 so the founder
+ * doesn't have to retype it. Strips scheme, port, path, leading `www.`. Returns
+ * `null` if the input doesn't parse as a URL or doesn't have a meaningful host.
+ */
+export function extractDefaultDomain(homepageUrl: string | undefined): string | null {
+  if (!homepageUrl) return null;
+  try {
+    const trimmed = homepageUrl.trim();
+    if (!trimmed) return null;
+    // URL needs a scheme to parse — prepend https:// if the founder typed a bare host.
+    const withScheme = /^[a-z][a-z0-9+.-]*:\/\//i.test(trimmed) ? trimmed : `https://${trimmed}`;
+    const { hostname } = new URL(withScheme);
+    if (!hostname) return null;
+    // Drop `www.` so `www.acme.io` → `acme.io` (the founder almost certainly
+    // wants to send from the bare apex).
+    return hostname.replace(/^www\./i, '');
+  } catch {
+    return null;
+  }
+}
+
 export function Step3EmailDomain() {
   const navigate = useNavigate();
   const projectId = localStorage.getItem(ACTIVE_PROJECT_KEY) ?? '';
@@ -65,6 +87,7 @@ export function Step3EmailDomain() {
       return (
         <ScreenDomain
           projectId={projectId}
+          defaultDomain={extractDefaultDomain(state.scratch.homepageUrl) ?? ''}
           onSuccess={handleDomainRegistered}
           onAlreadyRegistered={handleAlreadyRegistered}
         />

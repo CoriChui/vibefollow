@@ -3,6 +3,7 @@ import { render, screen, waitFor, act, cleanup } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { MemoryRouter } from 'react-router';
 import type { EmailDomain } from '@/lib/email-domain-client';
+import { extractDefaultDomain } from './step-3-email-domain';
 
 // ── localStorage shim ─────────────────────────────────────────────────────────
 const _store: Record<string, string> = {};
@@ -215,5 +216,32 @@ describe('Step3EmailDomain', () => {
       // After "already registered" path, we land on the DNS screen showing domain records
       expect(screen.getByText('pm._domainkey.acme.io')).toBeInTheDocument();
     });
+  });
+});
+
+describe('extractDefaultDomain (R33 prefill helper)', () => {
+  it('returns the bare host from a https URL', () => {
+    expect(extractDefaultDomain('https://acme.io')).toBe('acme.io');
+    expect(extractDefaultDomain('https://acme.io/pricing')).toBe('acme.io');
+  });
+
+  it('handles a missing scheme by prepending https://', () => {
+    expect(extractDefaultDomain('getvibeseo.com')).toBe('getvibeseo.com');
+    expect(extractDefaultDomain('getvibeseo.com/about')).toBe('getvibeseo.com');
+  });
+
+  it('strips a leading www.', () => {
+    expect(extractDefaultDomain('https://www.acme.io')).toBe('acme.io');
+    expect(extractDefaultDomain('www.acme.io')).toBe('acme.io');
+  });
+
+  it('returns null for empty or undefined input', () => {
+    expect(extractDefaultDomain(undefined)).toBeNull();
+    expect(extractDefaultDomain('')).toBeNull();
+    expect(extractDefaultDomain('   ')).toBeNull();
+  });
+
+  it('returns null for unparseable input', () => {
+    expect(extractDefaultDomain('not a url at all !@#')).toBeNull();
   });
 });

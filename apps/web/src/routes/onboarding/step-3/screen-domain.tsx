@@ -12,12 +12,24 @@ const LOCAL_PART_REGEX = /^[a-z0-9_-]([a-z0-9._-]*[a-z0-9_-])?$/;
 
 interface Props {
   projectId: string;
+  /**
+   * Pre-fill the Sending domain field from the homepage URL captured in step 1.
+   * Empty string means "don't pre-fill". The founder can still edit / clear the
+   * field; this only saves a typing step in the common case where the marketing
+   * site and sending domain match.
+   */
+  defaultDomain?: string;
   onSuccess: (domain: EmailDomain) => void;
   onAlreadyRegistered: () => void;
 }
 
-export function ScreenDomain({ projectId, onSuccess, onAlreadyRegistered }: Props) {
-  const [domain, setDomain] = useState('');
+export function ScreenDomain({
+  projectId,
+  defaultDomain = '',
+  onSuccess,
+  onAlreadyRegistered,
+}: Props) {
+  const [domain, setDomain] = useState(defaultDomain);
   const [fromLocalPart, setFromLocalPart] = useState('hello');
   const [validationError, setValidationError] = useState<string | null>(null);
   const [localPartError, setLocalPartError] = useState<string | null>(null);
