@@ -19,7 +19,7 @@ async function bootstrap() {
   // CORS — allow the configured frontend origin (and the Cloudflare tunnel host
   // for tunnel-fronted dev) to send cookies (arm_session) and Bearer tokens.
   app.enableCors({
-    origin: [env.FRONTEND_URL, 'https://aifollowups.kaonstudio.uk'],
+    origin: [env.FRONTEND_URL, 'https://aifollowups.kaonstudio.uk', 'http://localhost:50220'],
     credentials: true,
   });
   app.setGlobalPrefix('api');
