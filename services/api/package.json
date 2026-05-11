@@ -19,7 +19,8 @@
     "backfill:brand-profiles": "pnpm build && node scripts/backfill-brand-profiles.cjs",
     "backfill:compositions": "pnpm build && node scripts/backfill-compositions.cjs",
     "backfill:default-templates": "pnpm build && node scripts/backfill-default-templates.cjs",
-    "backfill:trigger-rules": "pnpm build && node scripts/backfill-trigger-rule-configs.cjs"
+    "backfill:trigger-rules": "pnpm build && node scripts/backfill-trigger-rule-configs.cjs",
+    "reembed-kb": "pnpm build && node scripts/reembed-kb.cjs"
   },
   "prisma": {
     "schema": "prisma/schema.prisma",
@@ -58,6 +59,7 @@
     "reflect-metadata": "^0.2.2",
     "rxjs": "^7.8.1",
     "sharp": "^0.34.5",
+    "tiktoken": "^1.0.22",
     "zod": "^3.24.1"
   },
   "devDependencies": {

@@ -115,9 +115,10 @@ const baseSchema = z.object({
   MARKITDOWN_TIMEOUT_MS: z.coerce.number().int().min(1).default(30000),
 
   // Knowledge base — embedding & chunking
-  EMBEDDING_MODEL: z.string().default('text-embedding-ada-002'),
-  KB_CHUNK_MIN_TOKENS: z.coerce.number().int().min(1).default(500),
-  KB_CHUNK_MAX_TOKENS: z.coerce.number().int().min(1).default(1000),
+  EMBEDDING_MODEL: z.string().default('text-embedding-3-small'),
+  KB_CHUNK_MIN_TOKENS: z.coerce.number().int().min(1).default(350),
+  KB_CHUNK_MAX_TOKENS: z.coerce.number().int().min(1).default(700),
+  KB_CHUNK_OVERLAP_TOKENS: z.coerce.number().int().min(0).default(75),
   KB_FETCH_TIMEOUT_MS: z.coerce.number().int().min(1).default(10000),
   KB_FETCH_MAX_BYTES: z.coerce.number().int().min(1).default(5000000),
   KB_RAG_TOP_K: z.coerce.number().int().min(1).default(5),

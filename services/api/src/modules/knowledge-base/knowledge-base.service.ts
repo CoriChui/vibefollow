@@ -9,7 +9,7 @@ import { ConfigService } from '@nestjs/config';
 import { randomUUID } from 'crypto';
 import { PrismaService } from '../../database/prisma.service.js';
 import { OpenAiEmbeddingsClient } from './embeddings/openai-embeddings.client.js';
-import { chunkText } from './chunking/chunker.js';
+import { chunkText, countTokens } from './chunking/chunker.js';
 import { extractFromUrl } from './extractors/url.extractor.js';
 import { extractFromFile, type FileInput } from './extractors/file.extractor.js';
 import { MarkitdownClient } from './extractors/markitdown.client.js';
@@ -324,8 +324,10 @@ export class KnowledgeBaseService {
 
     const minTokens = this.config.get('KB_CHUNK_MIN_TOKENS', { infer: true });
     const maxTokens = this.config.get('KB_CHUNK_MAX_TOKENS', { infer: true });
+    const overlapTokens = this.config.get('KB_CHUNK_OVERLAP_TOKENS', { infer: true });
+    const embeddingModel = this.config.get('EMBEDDING_MODEL', { infer: true });
 
-    const chunks = chunkText(text, { min: minTokens, max: maxTokens });
+    const chunks = chunkText(text, { min: minTokens, max: maxTokens, overlap: overlapTokens });
 
     if (chunks.length === 0) {
       this.logger.warn({ sourceId }, 'No chunks produced from ingest');
@@ -340,16 +342,17 @@ export class KnowledgeBaseService {
     for (let i = 0; i < chunks.length; i++) {
       const content = chunks[i];
       const vector = embeddingVectors[i];
-      const tokenCount = Math.ceil(content.split(/\s+/).filter(Boolean).length / 0.75);
+      const tokenCount = countTokens(content);
       const embeddingLiteral = `[${vector.join(',')}]`;
 
       await this.prisma.$executeRawUnsafe(
-        `INSERT INTO knowledge_chunks (id, project_id, source_id, content, embedding, token_count, position, created_at)
-         VALUES (gen_random_uuid(), $1::uuid, $2::uuid, $3, $4::vector, $5, $6, now())`,
+        `INSERT INTO knowledge_chunks (id, project_id, source_id, content, embedding, embedding_model, token_count, position, created_at)
+         VALUES (gen_random_uuid(), $1::uuid, $2::uuid, $3, $4::vector, $5, $6, $7, now())`,
         source.projectId,
         sourceId,
         content,
         embeddingLiteral,
+        embeddingModel,
         tokenCount,
         i,
       );
