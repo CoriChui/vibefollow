@@ -40,6 +40,8 @@ import { Textarea } from '@/components/ui/textarea';
 import { SectionHead } from '@/components/ui/section-head';
 import { EmptyCard } from '@/components/ui/empty-card';
 import { Pill } from '@/components/ui/badge';
+import { IntentChip } from '@/components/intent-chip';
+import { toneVariant } from './replies';
 import { Skeleton } from '@/components/ui/skeleton';
 
 const ACTIVE_PROJECT_KEY = 'arm.activeProjectId';
@@ -458,6 +460,7 @@ function DraftActions({ draft, onUpdate }: { draft: Draft; onUpdate: (updated: D
 // ─── Draft card — mid-century styled, semantics preserved for test compat ─────
 
 function DraftCard({ draft, onUpdate }: { draft: Draft; onUpdate: (d: Draft) => void }) {
+  const reply = draft.latestReply ?? null;
   return (
     <div className="border-b-[1.5px] border-line last:border-b-0 bg-paper hover:bg-cream transition-colors">
       {/* Top row */}
@@ -474,6 +477,25 @@ function DraftCard({ draft, onUpdate }: { draft: Draft; onUpdate: (d: Draft) => 
           {draft.bodyText.slice(0, 200)}
           {draft.bodyText.length > 200 ? '…' : ''}
         </p>
+        {/* Reply analysis (R14): inline tone + intent chips when an inbound
+            reply has been received and the AI has classified it. */}
+        {reply && (reply.tone || reply.intent) && (
+          <div
+            className="flex flex-wrap items-center gap-2 pt-1"
+            data-testid={`draft-reply-analysis-${draft.id}`}
+            aria-label="Reply analysis"
+          >
+            <span className="text-[11px] font-mono uppercase tracking-[0.1em] text-charcoal-soft">
+              reply
+            </span>
+            {reply.tone && (
+              <Pill variant={toneVariant(reply.tone)} className="shrink-0">
+                {reply.tone}
+              </Pill>
+            )}
+            {reply.intent && <IntentChip intent={reply.intent} />}
+          </div>
+        )}
       </div>
       {/* Footer row */}
       <div className="px-5 pb-3 flex items-center justify-between">

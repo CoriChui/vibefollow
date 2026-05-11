@@ -12,6 +12,26 @@ function getApiUrl(): string {
 const API_URL = getApiUrl();
 const TOKEN_KEY = 'arm.token';
 
+// Re-use the canonical ReplyIntent union from api-replies.ts so the dashboard
+// IntentChip catalogue stays in lockstep with the /replies page. ReplyTone is
+// inlined locally — it's a 3-value union not worth crossing files for.
+import type { ReplyIntent } from './api-replies';
+
+export type ReplyTone = 'positive' | 'neutral' | 'negative';
+export type { ReplyIntent };
+
+/** Reply lifecycle state (mirrors backend ReplyState enum). */
+export type DraftReplyState = 'received' | 'analysed' | 'failed';
+
+/** Snapshot of the most recent reply attached to a draft. */
+export interface DraftLatestReply {
+  id: string;
+  tone: ReplyTone | null;
+  intent: ReplyIntent | null;
+  state: DraftReplyState;
+  receivedAt: string;
+}
+
 /** Local Draft type — mirrors the API shape without importing api types. */
 export interface Draft {
   id: string;
@@ -43,6 +63,8 @@ export interface Draft {
   skippedAt: string | null;
   createdAt: string;
   updatedAt: string;
+  /** Most recent inbound reply for this draft, or null/undefined if none has arrived. */
+  latestReply?: DraftLatestReply | null;
 }
 
 export interface PaginationMeta {

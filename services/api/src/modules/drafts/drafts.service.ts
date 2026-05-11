@@ -26,8 +26,20 @@ import {
   UnprocessableEntityException,
 } from '@nestjs/common';
 import { DateTime } from 'luxon';
-import { Draft, DraftStatus, Prisma } from '@prisma/client';
+import { Draft, DraftStatus, Prisma, ReplyTone, ReplyIntent, ReplyState } from '@prisma/client';
 import { PrismaService } from '../../database/prisma.service.js';
+
+/** Snapshot of the most recent Reply attached to a Draft, used by the queue UI. */
+export interface DraftListLatestReply {
+  id: string;
+  tone: ReplyTone | null;
+  intent: ReplyIntent | null;
+  state: ReplyState;
+  receivedAt: Date;
+}
+
+/** Draft + the latest attached reply (or null), as returned by listForProject. */
+export type DraftWithLatestReply = Draft & { latestReply: DraftListLatestReply | null };
 import { EditDraftDto } from './dto/edit-draft.dto.js';
 import { PostponeDraftDto } from './dto/postpone-draft.dto.js';
 import { combineQuietHours } from './quiet-hours.combiner.js';
@@ -65,7 +77,7 @@ export class DraftActionsService {
     projectId: string,
     opts: ListDraftsQueryDto,
   ): Promise<{
-    data: Draft[];
+    data: DraftWithLatestReply[];
     meta: { pagination: { total: number; offset: number; limit: number } };
   }> {
     // Verify the founder owns this project.
@@ -83,15 +95,40 @@ export class DraftActionsService {
       ...(opts.status !== undefined ? { status: opts.status } : {}),
     };
 
-    const [data, total] = await Promise.all([
+    // R14: include the latest Reply per draft (if any) so the dashboard can
+    // render tone + intent pills inline without a per-draft round-trip. We
+    // pull just the analysis fields, not the body — body lives in /replies.
+    const [rawData, total] = await Promise.all([
       this.prisma.draft.findMany({
         where,
         skip: opts.offset,
         take: opts.limit,
         orderBy: { createdAt: 'asc' },
+        include: {
+          replies: {
+            orderBy: { receivedAt: 'desc' },
+            take: 1,
+            select: {
+              id: true,
+              tone: true,
+              intent: true,
+              state: true,
+              receivedAt: true,
+            },
+          },
+        },
       }),
       this.prisma.draft.count({ where }),
     ]);
+
+    // Flatten the 0-or-1 `replies` array into a `latestReply | null` field so
+    // the frontend doesn't have to know about the relation arity. Tolerate
+    // mocked `findMany` results that omit the `replies` relation entirely.
+    const data = rawData.map((draftRow) => {
+      const { replies, ...rest } = draftRow;
+      const latestReply = Array.isArray(replies) && replies.length > 0 ? replies[0] : null;
+      return { ...rest, latestReply };
+    });
 
     return {
       data,
