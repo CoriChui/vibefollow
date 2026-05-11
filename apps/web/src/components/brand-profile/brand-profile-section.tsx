@@ -533,13 +533,13 @@ export function BrandProfileSection({ projectId }: BrandProfileSectionProps) {
         })}
       </div>
 
-      {/* Vibe */}
+      {/* Look & feel (internal field name `vibe` preserved for the API contract) */}
       <div>
         <Label
           htmlFor="bp-vibe"
           className="text-[11px] font-mono uppercase tracking-[0.1em] text-charcoal-soft"
         >
-          Vibe
+          Look &amp; feel
         </Label>
         <Select
           value={editState.vibe}
@@ -549,7 +549,7 @@ export function BrandProfileSection({ projectId }: BrandProfileSectionProps) {
           <SelectTrigger
             id="bp-vibe"
             className="mt-1 w-auto min-w-[180px] font-mono"
-            aria-label="Brand vibe"
+            aria-label="Brand look and feel"
           >
             <SelectValue />
           </SelectTrigger>

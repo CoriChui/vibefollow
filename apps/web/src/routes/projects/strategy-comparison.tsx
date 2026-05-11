@@ -4,7 +4,7 @@
 //
 // Founder-authed. Hidden until at least one strategy has ≥1 delivered send.
 
-import { useEffect, useMemo, useState } from 'react';
+import { Fragment, useEffect, useMemo, useState } from 'react';
 import {
   getBenchmarksByStrategy,
   DRAFT_GENERATION_STRATEGIES,
@@ -17,6 +17,7 @@ import { Card } from '@/components/ui/card';
 import { SectionHead } from '@/components/ui/section-head';
 import { Eyebrow } from '@/components/ui/eyebrow';
 import { Pill } from '@/components/ui/badge';
+import { Skeleton } from '@/components/ui/skeleton';
 
 const ACTIVE_PROJECT_KEY = 'arm.activeProjectId';
 
@@ -161,6 +162,77 @@ function BayesianVerdict({ verdict }: { verdict: BayesianStopResult }) {
   );
 }
 
+// ─── Skeleton ─────────────────────────────────────────────────────────────────
+// Mirrors the loaded layout: SectionHead, BayesianVerdict card, and a 2-column
+// grid of 4 StrategyCard placeholders (each with description + 7 metric rows).
+
+function StrategyCardSkeleton() {
+  return (
+    <Card variant="paper" className="p-6 space-y-4">
+      <header className="space-y-2">
+        <Skeleton className="h-[10px] w-32" />
+        <Skeleton className="h-[12px] w-full" />
+        <Skeleton className="h-[12px] w-4/5" />
+        <Skeleton className="h-[22px] w-28 rounded-pill" />
+      </header>
+      <dl className="grid grid-cols-2 gap-x-4 gap-y-2">
+        {Array.from({ length: 7 }).map((_, i) => (
+          <Fragment key={i}>
+            <Skeleton className="h-[12px] w-16" />
+            <Skeleton className="h-[14px] w-12 ml-auto" />
+          </Fragment>
+        ))}
+      </dl>
+    </Card>
+  );
+}
+
+function StrategyComparisonSkeleton() {
+  return (
+    <div
+      className="py-12 px-8 lg:px-12 space-y-10"
+      aria-busy="true"
+      aria-label="Loading strategy comparison"
+    >
+      {/* SectionHead */}
+      <div className="flex items-end justify-between gap-8 mb-12">
+        <div className="space-y-3">
+          <Skeleton className="h-[12px] w-36" />
+          <Skeleton className="h-[44px] w-[380px] max-w-full" />
+        </div>
+        <div className="space-y-1.5 max-w-[380px] w-full">
+          <Skeleton className="h-[15px] w-full ml-auto" />
+          <Skeleton className="h-[15px] w-3/4 ml-auto" />
+        </div>
+      </div>
+
+      {/* BayesianVerdict card */}
+      <Card variant="paper" className="p-6 space-y-3">
+        <div className="flex items-center gap-3">
+          <Skeleton className="h-[10px] w-32" />
+          <Skeleton className="h-[22px] w-28 rounded-pill" />
+        </div>
+        <dl className="grid grid-cols-2 gap-x-6 gap-y-2">
+          {Array.from({ length: 4 }).map((_, i) => (
+            <Fragment key={i}>
+              <Skeleton className="h-[12px] w-32" />
+              <Skeleton className="h-[14px] w-20 ml-auto" />
+            </Fragment>
+          ))}
+        </dl>
+        <Skeleton className="h-[12px] w-full" />
+      </Card>
+
+      {/* Strategy card grid */}
+      <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+        {Array.from({ length: 4 }).map((_, i) => (
+          <StrategyCardSkeleton key={i} />
+        ))}
+      </div>
+    </div>
+  );
+}
+
 export function StrategyComparison() {
   const projectId = localStorage.getItem(ACTIVE_PROJECT_KEY);
   const [data, setData] = useState<BenchmarksByStrategy | null>(null);
@@ -193,11 +265,7 @@ export function StrategyComparison() {
   }, [data]);
 
   if (loading) {
-    return (
-      <div className="py-12 px-8 flex items-center justify-center">
-        <p className="text-sm text-charcoal-soft font-mono">Loading strategy comparison…</p>
-      </div>
-    );
+    return <StrategyComparisonSkeleton />;
   }
 
   if (error) {

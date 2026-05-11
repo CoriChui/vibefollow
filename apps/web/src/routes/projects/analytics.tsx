@@ -9,6 +9,7 @@ import { Card } from '@/components/ui/card';
 import { SectionHead } from '@/components/ui/section-head';
 import { StatBlock } from '@/components/ui/stat-block';
 import { Eyebrow } from '@/components/ui/eyebrow';
+import { Skeleton } from '@/components/ui/skeleton';
 
 const ACTIVE_PROJECT_KEY = 'arm.activeProjectId';
 const CLIENT_TZ = 'UTC';
@@ -105,6 +106,98 @@ function formatMicroUsd(micro: number): string {
   return '<$0.01';
 }
 
+// ─── Skeleton ─────────────────────────────────────────────────────────────────
+// Mirrors the loaded analytics layout: SectionHead, hero StatBlock row, MTD
+// MetricCard grid (3 columns), sender quality (3 columns), AI cost (4 columns).
+
+function MetricCardSkeleton() {
+  return (
+    <Card variant="paper" className="p-6 space-y-2">
+      <Skeleton className="h-[10px] w-24" />
+      <Skeleton className="h-[48px] w-3/4" />
+      <Skeleton className="h-[12px] w-2/3" />
+    </Card>
+  );
+}
+
+function HeroStatSkeleton() {
+  return (
+    <div className="space-y-1.5">
+      <Skeleton className="h-[34px] w-24" />
+      <Skeleton className="h-[11px] w-32" />
+    </div>
+  );
+}
+
+function AnalyticsSkeleton() {
+  return (
+    <div className="py-12 px-8 lg:px-12 space-y-10" aria-busy="true" aria-label="Loading analytics">
+      {/* SectionHead */}
+      <div className="flex items-end justify-between gap-8 mb-12">
+        <div className="space-y-3">
+          <Skeleton className="h-[12px] w-36" />
+          <Skeleton className="h-[44px] w-[420px] max-w-full" />
+        </div>
+        <div className="space-y-1.5 max-w-[380px] w-full">
+          <Skeleton className="h-[15px] w-3/4 ml-auto" />
+        </div>
+      </div>
+
+      {/* Hero stat row — 4 StatBlocks separated by border lines */}
+      <div className="flex gap-10 py-6 border-y-[1.5px] border-line">
+        {Array.from({ length: 4 }).map((_, i) => (
+          <HeroStatSkeleton key={i} />
+        ))}
+      </div>
+
+      {/* MTD metric cards — 3 across */}
+      <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
+        {Array.from({ length: 3 }).map((_, i) => (
+          <MetricCardSkeleton key={i} />
+        ))}
+      </div>
+
+      {/* Sender quality */}
+      <section className="space-y-4">
+        <div className="flex items-end justify-between gap-8 mb-12">
+          <div className="space-y-3">
+            <Skeleton className="h-[12px] w-40" />
+            <Skeleton className="h-[44px] w-[360px] max-w-full" />
+          </div>
+          <div className="space-y-1.5 max-w-[380px] w-full">
+            <Skeleton className="h-[15px] w-full ml-auto" />
+            <Skeleton className="h-[15px] w-3/4 ml-auto" />
+          </div>
+        </div>
+        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
+          {Array.from({ length: 3 }).map((_, i) => (
+            <MetricCardSkeleton key={i} />
+          ))}
+        </div>
+      </section>
+
+      {/* AI cost */}
+      <section className="space-y-4">
+        <div className="flex items-end justify-between gap-8 mb-12">
+          <div className="space-y-3">
+            <Skeleton className="h-[12px] w-32" />
+            <Skeleton className="h-[44px] w-[400px] max-w-full" />
+          </div>
+          <div className="space-y-1.5 max-w-[380px] w-full">
+            <Skeleton className="h-[15px] w-full ml-auto" />
+            <Skeleton className="h-[15px] w-3/4 ml-auto" />
+          </div>
+        </div>
+        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
+          {Array.from({ length: 4 }).map((_, i) => (
+            <MetricCardSkeleton key={i} />
+          ))}
+        </div>
+      </section>
+    </div>
+  );
+}
+
 export function Analytics() {
   const projectId = localStorage.getItem(ACTIVE_PROJECT_KEY);
   const [usage, setUsage] = useState<MonthlyUsage | null>(null);
@@ -140,11 +233,7 @@ export function Analytics() {
   }, [projectId]);
 
   if (loading) {
-    return (
-      <div className="py-12 px-8 flex items-center justify-center">
-        <p className="text-sm text-charcoal-soft font-mono">Loading analytics…</p>
-      </div>
-    );
+    return <AnalyticsSkeleton />;
   }
 
   const safeNum = (n: number | undefined | null) =>

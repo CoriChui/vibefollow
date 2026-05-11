@@ -40,6 +40,7 @@ import { Textarea } from '@/components/ui/textarea';
 import { SectionHead } from '@/components/ui/section-head';
 import { EmptyCard } from '@/components/ui/empty-card';
 import { Pill } from '@/components/ui/badge';
+import { Skeleton } from '@/components/ui/skeleton';
 
 const ACTIVE_PROJECT_KEY = 'arm.activeProjectId';
 const POLL_INTERVAL_MS = 10_000;
@@ -483,6 +484,82 @@ function DraftCard({ draft, onUpdate }: { draft: Draft; onUpdate: (d: Draft) => 
   );
 }
 
+// ─── Skeleton ─────────────────────────────────────────────────────────────────
+// Mirrors the loaded layout: SectionHead (eyebrow + heading + sub), benchmarks
+// strip card, tab toolbar, and a list of draft rows. Dimensions match the real
+// components so the chrome doesn't shift when data lands.
+
+function QueueDraftRowSkeleton() {
+  return (
+    <div className="border-b-[1.5px] border-line last:border-b-0 bg-paper">
+      <div className="px-5 py-4 space-y-1">
+        <div className="flex items-start justify-between gap-4">
+          <Skeleton className="h-[18px] w-3/5" />
+          <Skeleton className="h-[22px] w-16 rounded-pill" />
+        </div>
+        <Skeleton className="h-[14px] w-full mt-1.5" />
+        <Skeleton className="h-[14px] w-4/5" />
+      </div>
+      <div className="px-5 pb-3 flex items-center justify-between">
+        <Skeleton className="h-[14px] w-20" />
+        <Skeleton className="h-8 w-9 rounded-pill" />
+      </div>
+    </div>
+  );
+}
+
+function QueueSkeleton() {
+  return (
+    <div className="py-12 px-8 lg:px-12 space-y-8" aria-busy="true" aria-label="Loading drafts">
+      {/* SectionHead skeleton — eyebrow + 44px heading + sub right-aligned */}
+      <div className="flex items-end justify-between gap-8 mb-12">
+        <div className="space-y-3">
+          <Skeleton className="h-[12px] w-44" />
+          <Skeleton className="h-[44px] w-[420px] max-w-full" />
+        </div>
+        <div className="space-y-1.5 max-w-[380px] w-full">
+          <Skeleton className="h-[15px] w-full ml-auto" />
+          <Skeleton className="h-[15px] w-3/4 ml-auto" />
+        </div>
+      </div>
+
+      {/* Benchmarks strip card placeholder */}
+      <div className="rounded-card border-[1.5px] border-charcoal bg-paper p-5 space-y-4">
+        <div className="flex items-center justify-between gap-3">
+          <div className="space-y-1.5">
+            <Skeleton className="h-[10px] w-24" />
+            <Skeleton className="h-[18px] w-40" />
+          </div>
+          <Skeleton className="h-8 w-44 rounded-pill" />
+        </div>
+        <div className="flex flex-wrap gap-x-8 gap-y-4">
+          {Array.from({ length: 4 }).map((_, i) => (
+            <div key={i} className="flex-1 min-w-[120px] space-y-1.5">
+              <Skeleton className="h-[10px] w-16" />
+              <Skeleton className="h-[28px] w-20" />
+              <Skeleton className="h-[11px] w-24" />
+            </div>
+          ))}
+        </div>
+      </div>
+
+      {/* Toolbar — tab chip row + filter button */}
+      <div className="flex items-center gap-3 flex-wrap">
+        <Skeleton className="h-10 w-[460px] max-w-full rounded-card" />
+        <div className="flex-1" />
+        <Skeleton className="h-8 w-40 rounded-pill" />
+      </div>
+
+      {/* Draft list */}
+      <div className="border-[1.5px] border-charcoal rounded-card overflow-hidden">
+        {Array.from({ length: 5 }).map((_, i) => (
+          <QueueDraftRowSkeleton key={i} />
+        ))}
+      </div>
+    </div>
+  );
+}
+
 // ─── Main Queue component ─────────────────────────────────────────────────────
 
 export function Queue() {
@@ -578,11 +655,7 @@ export function Queue() {
   }, [activeTab]);
 
   if (loading) {
-    return (
-      <div className="py-12 px-8 flex items-center justify-center">
-        <p className="text-sm text-charcoal-soft font-mono">Loading drafts…</p>
-      </div>
-    );
+    return <QueueSkeleton />;
   }
 
   return (

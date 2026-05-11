@@ -7,6 +7,7 @@ import { SectionHead } from '@/components/ui/section-head';
 import { EmptyCard } from '@/components/ui/empty-card';
 import { IntentChip, INTENT_LABELS } from '@/components/intent-chip';
 import { Pill } from '@/components/ui/badge';
+import { Skeleton } from '@/components/ui/skeleton';
 import {
   Select,
   SelectContent,
@@ -118,6 +119,73 @@ function ReplyRow({ reply }: { reply: Reply }) {
   );
 }
 
+// ─── Skeleton ─────────────────────────────────────────────────────────────────
+// Mirrors the loaded replies table: SectionHead + filter strip + a card with
+// 6 rows whose columns match the live grid (44px avatar / flex name+subject /
+// 96px tone / 140px intent / 110px time).
+
+function RepliesRowSkeleton() {
+  return (
+    <li
+      className="grid gap-4 px-5 py-4 items-center border-b-[1.5px] border-line last:border-b-0"
+      style={{ gridTemplateColumns: '44px 1fr 96px 140px 110px' }}
+    >
+      <Skeleton className="w-11 h-11 rounded-full" />
+      <div className="space-y-1.5 min-w-0">
+        <Skeleton className="h-[14px] w-2/3" />
+        <Skeleton className="h-[15px] w-4/5" />
+      </div>
+      <Skeleton className="h-[22px] w-16 rounded-pill" />
+      <Skeleton className="h-[22px] w-24 rounded-pill" />
+      <Skeleton className="h-[12px] w-20" />
+    </li>
+  );
+}
+
+function RepliesSkeleton() {
+  return (
+    <div className="py-12 px-8 lg:px-12 space-y-8" aria-busy="true" aria-label="Loading replies">
+      {/* SectionHead skeleton */}
+      <div className="flex items-end justify-between gap-8 mb-12">
+        <div className="space-y-3">
+          <Skeleton className="h-[12px] w-40" />
+          <Skeleton className="h-[44px] w-[440px] max-w-full" />
+        </div>
+        <div className="space-y-1.5 max-w-[380px] w-full">
+          <Skeleton className="h-[15px] w-full ml-auto" />
+          <Skeleton className="h-[15px] w-3/4 ml-auto" />
+        </div>
+      </div>
+
+      {/* Intent filter */}
+      <div className="flex items-center gap-3">
+        <Skeleton className="h-[10px] w-28" />
+        <Skeleton className="h-9 w-48 rounded-card" />
+      </div>
+
+      {/* Table */}
+      <div className="border-[1.5px] border-charcoal rounded-card overflow-hidden">
+        {/* Column headers */}
+        <div
+          className="grid gap-4 px-5 py-2.5 bg-cream-warm border-b-[1.5px] border-charcoal"
+          style={{ gridTemplateColumns: '44px 1fr 96px 140px 110px' }}
+        >
+          <span />
+          <Skeleton className="h-[10px] w-32" />
+          <Skeleton className="h-[10px] w-12" />
+          <Skeleton className="h-[10px] w-12" />
+          <Skeleton className="h-[10px] w-16" />
+        </div>
+        <ul className="list-none m-0 p-0">
+          {Array.from({ length: 6 }).map((_, i) => (
+            <RepliesRowSkeleton key={i} />
+          ))}
+        </ul>
+      </div>
+    </div>
+  );
+}
+
 export function Replies() {
   const projectId = localStorage.getItem(ACTIVE_PROJECT_KEY);
   const [replyList, setReplyList] = useState<Reply[]>([]);
@@ -161,11 +229,7 @@ export function Replies() {
   }, [projectId, intentFilter]);
 
   if (loading) {
-    return (
-      <div className="py-12 px-8 flex items-center justify-center">
-        <p className="text-sm text-charcoal-soft font-mono">Loading replies…</p>
-      </div>
-    );
+    return <RepliesSkeleton />;
   }
 
   return (

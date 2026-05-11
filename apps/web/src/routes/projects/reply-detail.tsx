@@ -18,6 +18,7 @@ import { IntentChip } from '@/components/intent-chip';
 import { ExtractedDataCard } from '@/components/extracted-data-card';
 import { ReplyDraftPreview } from '@/components/reply-draft-preview';
 import type { ReplyDraft } from '@/lib/api-replies';
+import { Skeleton } from '@/components/ui/skeleton';
 
 const ACTIVE_PROJECT_KEY = 'arm.activeProjectId';
 
@@ -89,6 +90,81 @@ function toReplyDraft(src: Reply['latestReplyDraft']): ReplyDraft | null {
   };
 }
 
+// ─── Skeleton ─────────────────────────────────────────────────────────────────
+// Mirrors the loaded reply detail: back link + two-column grid (reply card on
+// the left at 1.4fr, tone card on the right at 1fr). Reply card has avatar
+// row, subject heading, body paragraphs, and an inset linked-draft block.
+
+function ReplyDetailSkeleton() {
+  return (
+    <div className="py-12 px-8 lg:px-12 space-y-8" aria-busy="true" aria-label="Loading reply">
+      {/* Back link */}
+      <Skeleton className="h-[14px] w-24" />
+
+      {/* Two-column grid mirroring the loaded layout */}
+      <div
+        className="grid gap-6 items-start"
+        style={{ gridTemplateColumns: 'minmax(0, 1.4fr) minmax(0, 1fr)' }}
+      >
+        {/* Left: Reply card */}
+        <div className="rounded-card border-[1.5px] border-line bg-paper p-0 overflow-hidden">
+          {/* Reply header */}
+          <div className="flex items-center gap-4 px-6 pt-6 pb-4 border-b-[1.5px] border-line">
+            <Skeleton className="w-11 h-11 rounded-full" />
+            <div className="flex-1 space-y-1.5 min-w-0">
+              <Skeleton className="h-[14px] w-2/5" />
+              <Skeleton className="h-[11px] w-3/5" />
+            </div>
+            <Skeleton className="h-[22px] w-16 rounded-pill" />
+            <Skeleton className="h-[22px] w-24 rounded-pill" />
+          </div>
+
+          {/* Subject */}
+          <div className="px-6 pt-5 pb-2">
+            <Skeleton className="h-[22px] w-3/4" />
+          </div>
+
+          {/* Body paragraphs */}
+          <div className="px-6 pb-6 space-y-4">
+            <div className="space-y-2">
+              <Skeleton className="h-4 w-full" />
+              <Skeleton className="h-4 w-full" />
+              <Skeleton className="h-4 w-11/12" />
+            </div>
+            <div className="space-y-2">
+              <Skeleton className="h-4 w-full" />
+              <Skeleton className="h-4 w-4/5" />
+            </div>
+          </div>
+
+          {/* Linked draft block */}
+          <div className="mx-6 mb-6 rounded-[10px] bg-cream border-[1.5px] border-line p-4 space-y-2">
+            <Skeleton className="h-[10px] w-32" />
+            <Skeleton className="h-[14px] w-2/3" />
+            <Skeleton className="h-[13px] w-full" />
+          </div>
+        </div>
+
+        {/* Right: Tone card */}
+        <div className="space-y-4">
+          <div className="rounded-card border-[1.5px] border-line bg-paper p-6 space-y-4">
+            <div className="space-y-2">
+              <Skeleton className="h-[10px] w-24" />
+              <Skeleton className="h-[28px] w-4/5" />
+            </div>
+            <Skeleton className="h-3 w-full" />
+            <div className="space-y-2 pt-2">
+              <Skeleton className="h-4 w-full" />
+              <Skeleton className="h-4 w-full" />
+              <Skeleton className="h-4 w-3/4" />
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+  );
+}
+
 export function ReplyDetail() {
   const { id } = useParams<{ id: string }>();
   const projectId = localStorage.getItem(ACTIVE_PROJECT_KEY);
@@ -138,11 +214,7 @@ export function ReplyDetail() {
   }
 
   if (loading) {
-    return (
-      <div className="py-12 px-8 flex items-center justify-center">
-        <p className="text-sm text-charcoal-soft font-mono">Loading reply…</p>
-      </div>
-    );
+    return <ReplyDetailSkeleton />;
   }
 
   if (error || !reply) {

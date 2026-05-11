@@ -45,6 +45,7 @@ import { ClaudeActivityTimeline } from '@/components/claude-activity-timeline';
 import { BrandProfileSection } from '@/components/brand-profile/brand-profile-section';
 import { TemplatesGrid } from '@/components/templates/TemplatesGrid';
 import { TriggerRulesSection } from '@/components/trigger-rules-section';
+import { Skeleton } from '@/components/ui/skeleton';
 
 // Mirror of EVENT_NAME_REGEX in services/api
 const EVENT_NAME_REGEX = /^[a-z][a-z0-9_]{1,79}$/;
@@ -315,8 +316,50 @@ function SendingDomainSection({ projectId }: { projectId: string }) {
 
   if (loading) {
     return (
-      <Card variant="paper" className="p-8">
-        <p className="text-sm text-charcoal-soft font-mono">Loading sending domain…</p>
+      <Card
+        variant="paper"
+        className="p-6 lg:p-7 space-y-5"
+        aria-busy="true"
+        aria-label="Loading sending domain"
+      >
+        {/* Header */}
+        <div className="flex items-start justify-between gap-4">
+          <div className="space-y-2">
+            <Skeleton className="h-[10px] w-32" />
+            <Skeleton className="h-[26px] w-56" />
+          </div>
+          <div className="flex items-center gap-3 shrink-0">
+            <Skeleton className="h-[22px] w-32 rounded-pill" />
+            <Skeleton className="h-9 w-32 rounded-pill" />
+          </div>
+        </div>
+        {/* DNS table */}
+        <div className="border-[1.5px] border-line rounded-card overflow-hidden">
+          <div
+            className="grid px-5 py-2.5 bg-cream-warm border-b-[1.5px] border-line"
+            style={{ gridTemplateColumns: '80px 1fr 130px 110px' }}
+          >
+            <Skeleton className="h-[10px] w-10" />
+            <Skeleton className="h-[10px] w-32" />
+            <Skeleton className="h-[10px] w-14" />
+            <span />
+          </div>
+          {Array.from({ length: 2 }).map((_, i) => (
+            <div
+              key={i}
+              className="grid px-5 py-4 items-center border-b-[1.5px] border-line last:border-b-0"
+              style={{ gridTemplateColumns: '80px 1fr 130px 110px' }}
+            >
+              <Skeleton className="h-5 w-12 rounded" />
+              <div className="space-y-1.5">
+                <Skeleton className="h-[14px] w-3/5" />
+                <Skeleton className="h-[12px] w-4/5" />
+              </div>
+              <Skeleton className="h-[22px] w-20 rounded-pill" />
+              <Skeleton className="h-7 w-16 rounded-pill" />
+            </div>
+          ))}
+        </div>
       </Card>
     );
   }
@@ -768,7 +811,45 @@ function KeyActionsSection({ projectId }: { projectId: string }) {
         delete and re-add.
       </p>
 
-      {loading && <p className="text-sm text-charcoal-soft font-mono">Loading key actions…</p>}
+      {loading && (
+        <div
+          className="border-[1.5px] border-line rounded-card overflow-hidden"
+          aria-busy="true"
+          aria-label="Loading key actions"
+        >
+          <div className="grid grid-cols-12 gap-3 px-5 py-2.5 bg-cream-warm border-b-[1.5px] border-line">
+            <div className="col-span-5">
+              <Skeleton className="h-[10px] w-24" />
+            </div>
+            <div className="col-span-2">
+              <Skeleton className="h-[10px] w-14" />
+            </div>
+            <div className="col-span-2">
+              <Skeleton className="h-[10px] w-12" />
+            </div>
+            <div className="col-span-3" />
+          </div>
+          {Array.from({ length: 3 }).map((_, i) => (
+            <div
+              key={i}
+              className="grid grid-cols-12 items-center gap-3 px-5 py-3 border-b-[1.5px] border-line last:border-b-0"
+            >
+              <div className="col-span-5">
+                <Skeleton className="h-[14px] w-3/4" />
+              </div>
+              <div className="col-span-2">
+                <Skeleton className="h-8 w-16" />
+              </div>
+              <div className="col-span-2">
+                <Skeleton className="h-4 w-20" />
+              </div>
+              <div className="col-span-3 flex items-center justify-end gap-2">
+                <Skeleton className="h-5 w-14" />
+              </div>
+            </div>
+          ))}
+        </div>
+      )}
       {loadError && (
         <p className="text-sm text-rust" role="alert">
           {loadError}
@@ -868,6 +949,60 @@ function KnowledgeBaseSection({ projectId }: { projectId: string }) {
   );
 }
 
+// ─── Skeleton ─────────────────────────────────────────────────────────────────
+// Mirrors the loaded settings layout: SectionHead, tab bar, and a stack of
+// SettingsSection cards (Card variant="paper" p-6 lg:p-7 space-y-5) with
+// eyebrow + title + form-row placeholders.
+
+function SettingsCardSkeleton({ rows = 2 }: { rows?: number }) {
+  return (
+    <Card variant="paper" className="p-6 lg:p-7 space-y-5">
+      <div className="space-y-1">
+        <Skeleton className="h-[10px] w-24" />
+        <Skeleton className="h-[20px] w-48" />
+        <Skeleton className="h-[13px] w-3/4" />
+      </div>
+      <div className="space-y-3">
+        {Array.from({ length: rows }).map((_, i) => (
+          <Skeleton key={i} className="h-9 w-full max-w-[320px]" />
+        ))}
+      </div>
+    </Card>
+  );
+}
+
+function SettingsSkeleton() {
+  return (
+    <div className="py-8 px-8 lg:px-12 space-y-6" aria-busy="true" aria-label="Loading settings">
+      {/* SectionHead skeleton */}
+      <div className="flex items-end justify-between gap-8 mb-2">
+        <div className="space-y-3">
+          <Skeleton className="h-[12px] w-36" />
+          <Skeleton className="h-[44px] w-[420px] max-w-full" />
+        </div>
+        <div className="space-y-1.5 max-w-[380px] w-full">
+          <Skeleton className="h-[15px] w-full ml-auto" />
+          <Skeleton className="h-[15px] w-3/4 ml-auto" />
+        </div>
+      </div>
+
+      <div className="max-w-[960px] space-y-6">
+        {/* Tab bar */}
+        <div className="flex gap-2">
+          {Array.from({ length: 4 }).map((_, i) => (
+            <Skeleton key={i} className="h-8 w-24 rounded-pill" />
+          ))}
+        </div>
+
+        {/* Section cards */}
+        <SettingsCardSkeleton rows={3} />
+        <SettingsCardSkeleton rows={2} />
+        <SettingsCardSkeleton rows={2} />
+      </div>
+    </div>
+  );
+}
+
 // ─── Main Settings route ──────────────────────────────────────────────────────
 
 export function Settings() {
@@ -948,11 +1083,7 @@ export function Settings() {
   }
 
   if (!form) {
-    return (
-      <div className="py-12 px-8 flex items-center justify-center">
-        <p className="text-sm text-charcoal-soft font-mono">Loading settings…</p>
-      </div>
-    );
+    return <SettingsSkeleton />;
   }
 
   return (
@@ -1330,9 +1461,13 @@ export function Settings() {
 
 // ── Tab definitions ──────────────────────────────────────────────────────────
 
+// The 'targeting' slug is preserved as the internal tab value so deep links
+// (LEGACY_ANCHOR_TO_TAB below) keep resolving. Only the founder-facing label
+// changed: "Targeting" → "Events" per R35 — the founder said "Targeting is
+// advertising; these are events or key events / segments."
 const SETTINGS_TABS: TabDef[] = [
   { value: 'sending', label: 'Sending' },
-  { value: 'targeting', label: 'Targeting' },
+  { value: 'targeting', label: 'Events' },
   { value: 'content', label: 'Content' },
   { value: 'integrations', label: 'Integrations' },
 ];

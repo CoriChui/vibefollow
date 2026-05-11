@@ -28,6 +28,7 @@ import { SectionHead } from '@/components/ui/section-head';
 import { EmptyCard } from '@/components/ui/empty-card';
 import { Input } from '@/components/ui/input';
 import { Checkbox } from '@/components/ui/checkbox';
+import { Skeleton } from '@/components/ui/skeleton';
 import {
   Select,
   SelectContent,
@@ -404,6 +405,48 @@ function ConfirmDialog({
   );
 }
 
+// ── Skeleton ──────────────────────────────────────────────────────────────────
+// Matches the loaded sequences table: 6-column grid (name 1fr / 100px status /
+// 60px steps / 80px enrolled / 120px last activity / 120px actions).
+
+function SequencesTableSkeleton() {
+  return (
+    <div
+      className="border-[1.5px] border-charcoal rounded-card overflow-hidden"
+      aria-busy="true"
+      aria-label="Loading sequences"
+    >
+      <div
+        className="grid px-5 py-2.5 bg-cream-warm border-b-[1.5px] border-charcoal"
+        style={{ gridTemplateColumns: '1fr 100px 60px 80px 120px 120px' }}
+      >
+        <Skeleton className="h-[10px] w-12" />
+        <Skeleton className="h-[10px] w-14" />
+        <Skeleton className="h-[10px] w-10" />
+        <Skeleton className="h-[10px] w-14" />
+        <Skeleton className="h-[10px] w-20" />
+        <span />
+      </div>
+      {Array.from({ length: 4 }).map((_, i) => (
+        <div
+          key={i}
+          className="grid px-5 py-3.5 items-center border-b-[1.5px] border-line last:border-b-0"
+          style={{ gridTemplateColumns: '1fr 100px 60px 80px 120px 120px' }}
+        >
+          <Skeleton className="h-[14px] w-3/4" />
+          <Skeleton className="h-[22px] w-20 rounded-pill" />
+          <Skeleton className="h-[14px] w-6" />
+          <Skeleton className="h-[14px] w-10" />
+          <Skeleton className="h-[12px] w-16" />
+          <div className="flex items-center justify-end">
+            <Skeleton className="h-8 w-16 rounded-pill" />
+          </div>
+        </div>
+      ))}
+    </div>
+  );
+}
+
 // ── Main component ────────────────────────────────────────────────────────────
 
 export function Sequences() {
@@ -544,7 +587,7 @@ export function Sequences() {
         </p>
       )}
 
-      {loading && <p className="text-sm text-charcoal-soft font-mono">Loading sequences…</p>}
+      {loading && <SequencesTableSkeleton />}
 
       {!loading && !error && sequences.length === 0 && (
         <EmptyCard

@@ -10,6 +10,7 @@ import { EmptyCard } from '@/components/ui/empty-card';
 import { AudienceChip } from '@/components/audience-chip';
 import { UserProfileDrawer } from '@/components/user-profile-drawer';
 import { listAudiences, type Audience } from '@/lib/api/audiences';
+import { Skeleton } from '@/components/ui/skeleton';
 
 const ACTIVE_PROJECT_KEY = 'arm.activeProjectId';
 const PAGE_SIZE = 20;
@@ -48,6 +49,46 @@ function stagePillVariant(stage: LifecycleStage): 'pending' | 'approved' | 'sent
 
 function stageLabel(stage: LifecycleStage): string {
   return stage.replace(/_/g, ' ');
+}
+
+// ─── Skeleton ─────────────────────────────────────────────────────────────────
+// Matches the loaded table: 4-column grid (email/ID flex / 140px name /
+// 130px stage / 100px created). Renders 6 placeholder rows.
+
+function UsersTableSkeleton() {
+  return (
+    <div
+      className="border-[1.5px] border-charcoal rounded-card overflow-hidden"
+      aria-busy="true"
+      aria-label="Loading users"
+    >
+      {/* Header row */}
+      <div
+        className="grid px-5 py-2.5 bg-cream-warm border-b-[1.5px] border-charcoal"
+        style={{ gridTemplateColumns: '1fr 140px 130px 100px' }}
+      >
+        <Skeleton className="h-[10px] w-24" />
+        <Skeleton className="h-[10px] w-16" />
+        <Skeleton className="h-[10px] w-14" />
+        <Skeleton className="h-[10px] w-16" />
+      </div>
+      {Array.from({ length: 6 }).map((_, i) => (
+        <div
+          key={i}
+          className="grid px-5 py-3.5 items-center border-b-[1.5px] border-line last:border-b-0"
+          style={{ gridTemplateColumns: '1fr 140px 130px 100px' }}
+        >
+          <div className="min-w-0 space-y-1.5">
+            <Skeleton className="h-[14px] w-3/5" />
+            <Skeleton className="h-[11px] w-2/5" />
+          </div>
+          <Skeleton className="h-[14px] w-24" />
+          <Skeleton className="h-[22px] w-24 rounded-pill" />
+          <Skeleton className="h-[12px] w-20" />
+        </div>
+      ))}
+    </div>
+  );
 }
 
 export function Users() {
@@ -235,7 +276,7 @@ export function Users() {
         </p>
       )}
 
-      {loading && <p className="text-sm text-charcoal-soft font-mono">Loading users…</p>}
+      {loading && users.length === 0 && <UsersTableSkeleton />}
 
       {!loading && !error && users.length === 0 && (
         <EmptyCard
