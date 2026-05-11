@@ -1,4 +1,4 @@
-import { Link, Outlet, useLocation, useParams } from 'react-router';
+import { Link, Navigate, Outlet, useLocation, useParams } from 'react-router';
 import { useWizardState } from '@/lib/use-wizard-state';
 import { Card } from '@/components/ui/card';
 import { BgOrnament } from '@/components/icons/bg-ornament';
@@ -69,6 +69,18 @@ export function WizardShell() {
   const location = useLocation();
   const params = useParams<{ projectId?: string }>();
   const projectId = params.projectId ?? localStorage.getItem('arm.activeProjectId') ?? '';
+
+  // Hard-guard against a missing project context. If the founder deep-links
+  // into an onboarding step (e.g. /onboarding/email-domain) without an active
+  // project — most often after manually clearing localStorage or arriving via
+  // a stale bookmark — fall back to the project picker instead of letting each
+  // step's API call silently 400 with an opaque "uuid is expected" error.
+  // Step 1 (`/onboarding/project`) is exempt because it CREATES the project
+  // and works with an empty projectId.
+  const isProjectCreateStep = location.pathname.startsWith('/onboarding/project');
+  if (!projectId && !isProjectCreateStep) {
+    return <Navigate to="/projects" replace />;
+  }
 
   const { state } = useWizardState(projectId);
   const currentStep = pathnameToStep(location.pathname);

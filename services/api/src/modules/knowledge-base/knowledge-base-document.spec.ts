@@ -349,9 +349,11 @@ function makeMockPrisma() {
     $executeRawUnsafe: jest.fn((...args: unknown[]) => {
       const sql = args[0] as string;
       if (sql.includes('INSERT INTO knowledge_chunks')) {
-        // New commit endpoint uses positional args:
-        // ($1=projectId, $2=sourceId, $3=content, $4=embedding, $5=tokenCount, $6=position,
-        //  $7=sourceFilename, $8=sourceSectionHeading)
+        // FILE commit path uses positional args:
+        // ($1=projectId, $2=sourceId, $3=content, $4=embedding, $5=embeddingModel,
+        //  $6=tokenCount, $7=position, $8=sourceFilename, $9=sourceSectionHeading)
+        // The `source_kind = 'FILE'` literal in the SQL distinguishes this
+        // path from the URL/text path below (which has no source_kind column).
         if (sql.includes('source_kind')) {
           const [
             ,
@@ -359,11 +361,23 @@ function makeMockPrisma() {
             sourceId,
             content,
             ,
+            ,
             tokenCount,
             position,
             sourceFilename,
             sourceSectionHeading,
-          ] = args as [string, string, string, string, string, number, number, string, string];
+          ] = args as [
+            string,
+            string,
+            string,
+            string,
+            string,
+            string,
+            number,
+            number,
+            string,
+            string,
+          ];
           const row: KnowledgeChunkRow = {
             id: nextId(),
             projectId,
@@ -379,8 +393,11 @@ function makeMockPrisma() {
           };
           knowledgeChunkStore.set(row.id, row);
         } else {
-          // Legacy ingest path (no source_kind column)
-          const [, projectId, sourceId, content, , tokenCount, position] = args as [
+          // URL/text ingest path (no source_kind column):
+          // ($1=projectId, $2=sourceId, $3=content, $4=embedding, $5=embeddingModel,
+          //  $6=tokenCount, $7=position)
+          const [, projectId, sourceId, content, , , tokenCount, position] = args as [
+            string,
             string,
             string,
             string,

@@ -8,7 +8,9 @@ import { Input } from '@/components/ui/input';
 import { StepDots, WizardBackLink } from '../_wizard-shell';
 
 const FQDN_REGEX = /^([a-z0-9]([a-z0-9-]*[a-z0-9])?\.)+[a-z]{2,}$/i;
-const LOCAL_PART_REGEX = /^[a-z0-9_-]([a-z0-9._-]*[a-z0-9_-])?$/;
+// Local-part RFC 5321 §4.1.2: dot-separated atoms, no leading/trailing dot,
+// no consecutive dots. Mirror of the server-side regex in update-settings.dto.ts.
+const LOCAL_PART_REGEX = /^[a-z0-9_-]+(\.[a-z0-9_-]+)*$/;
 
 interface Props {
   projectId: string;

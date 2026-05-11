@@ -430,6 +430,22 @@ export class KnowledgeBaseService {
   }): Promise<ExtractionPayload> {
     this.validateUploadMime(file.mimeType, file.filename);
 
+    // Reject empty uploads at the extract step. A 0-byte file (or a file
+    // markitdown can't parse) used to pass through here, then 500 deep in
+    // the OpenAI embeddings client at commit time with an opaque error.
+    // Fail loud and early — the founder gets an actionable 400 instead.
+    if (file.buffer.length === 0) {
+      throw new BadRequestException({
+        errors: [
+          {
+            code: 'file_empty',
+            message: 'The uploaded file is empty — nothing to extract.',
+            field: 'file',
+          },
+        ],
+      });
+    }
+
     let markdown: string;
     if (this.isPlainTextFile(file.mimeType, file.filename)) {
       // Read directly as UTF-8 — no markitdown round-trip needed.
@@ -439,6 +455,19 @@ export class KnowledgeBaseService {
         buffer: file.buffer,
         mimeType: file.mimeType,
         filename: file.filename,
+      });
+    }
+
+    if (!markdown.trim()) {
+      throw new BadRequestException({
+        errors: [
+          {
+            code: 'file_empty',
+            message:
+              'No readable text found in the uploaded file — it may be image-only or corrupted.',
+            field: 'file',
+          },
+        ],
       });
     }
 
@@ -523,7 +552,15 @@ export class KnowledgeBaseService {
     const texts = selectedSections.map((s) => s.fullText);
     const embeddingVectors = await this.embeddings.embedMany(texts);
 
-    // Insert chunks with FILE provenance fields
+    // Read the embedding model name once so every chunk in this batch is
+    // tagged identically. Mirror of the URL/text ingest path above.
+    const embeddingModel = this.config.get('EMBEDDING_MODEL', { infer: true });
+
+    // Insert chunks with FILE provenance fields.
+    // Critical: `embedding_model` MUST be set explicitly. Letting the column
+    // default ('text-embedding-ada-002') win would falsely tag chunks made
+    // with the new model and poison the HNSW index for RAG retrieval (see
+    // knowledge-base/CLAUDE.md "Embedding model marker" section).
     for (let i = 0; i < selectedSections.length; i++) {
       const section = selectedSections[i];
       const vector = embeddingVectors[i];
@@ -531,14 +568,16 @@ export class KnowledgeBaseService {
 
       await this.prisma.$executeRawUnsafe(
         `INSERT INTO knowledge_chunks
-           (id, project_id, source_id, content, embedding, token_count, position,
-            source_kind, source_filename, source_section_heading, ingested_at, created_at)
+           (id, project_id, source_id, content, embedding, embedding_model, token_count,
+            position, source_kind, source_filename, source_section_heading,
+            ingested_at, created_at)
          VALUES
-           (gen_random_uuid(), $1::uuid, $2::uuid, $3, $4::vector, $5, $6, 'FILE', $7, $8, now(), now())`,
+           (gen_random_uuid(), $1::uuid, $2::uuid, $3, $4::vector, $5, $6, $7, 'FILE', $8, $9, now(), now())`,
         projectId,
         source.id,
         section.fullText,
         embeddingLiteral,
+        embeddingModel,
         section.tokenCount,
         i,
         payload.filename,

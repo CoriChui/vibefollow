@@ -50,14 +50,20 @@ export class UpdateSettingsDto {
 
   /**
    * Local part of the outbound From: address. Lowercase a–z, digits, `.`, `_`, `-`.
-   * Cannot start or end with a dot. RFC 5321 limit is 64 octets — we cap at 64.
+   * Cannot start/end with a dot, cannot contain two dots in a row (RFC 5321 §4.1.2
+   * forbids consecutive dots inside a local-part — Postmark / Gmail / most relays
+   * 5xx-reject such addresses, silently breaking outbound mail). RFC 5321 limit is
+   * 64 octets — we cap at 64.
+   *
+   * Regex matches one-or-more dot-separated "atoms"; each atom is one or more
+   * alphanum / underscore / hyphen characters, so `..` between atoms can't occur.
    */
   @IsOptional()
   @MinLength(1)
   @MaxLength(64)
-  @Matches(/^[a-z0-9_-]([a-z0-9._-]*[a-z0-9_-])?$/, {
+  @Matches(/^[a-z0-9_-]+(\.[a-z0-9_-]+)*$/, {
     message:
-      'fromLocalPart must be lowercase, contain only letters, digits, dots, underscores, or dashes, and must not start or end with a dot',
+      'fromLocalPart must be lowercase letters, digits, dots, underscores, or dashes; cannot start or end with a dot; cannot contain consecutive dots',
   })
   fromLocalPart?: string;
 

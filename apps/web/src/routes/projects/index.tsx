@@ -1,5 +1,5 @@
 // Projects — portfolio card grid with operational health stats.
-import { useEffect, useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import { Link, useNavigate } from 'react-router';
 import { DateTime } from 'luxon';
 import { getProjects, createProject } from '../../lib/auth-client';
@@ -215,8 +215,16 @@ export function ProjectsPicker() {
     }
   }
 
+  // useRef guard against rapid-fire submits — React state updates are batched,
+  // so a fast Enter-keyrepeat or double-click can fire handleCreate multiple
+  // times before `creating=true` re-renders the form's disabled button.
+  // The ref flip is synchronous and stops the duplicate before the API hit.
+  const creatingRef = React.useRef(false);
+
   async function handleCreate(e: React.FormEvent) {
     e.preventDefault();
+    if (creatingRef.current) return;
+    creatingRef.current = true;
     setCreateError(null);
     setCreating(true);
     try {
@@ -247,6 +255,7 @@ export function ProjectsPicker() {
       setCreateError(err instanceof Error ? err.message : 'Failed to create project');
     } finally {
       setCreating(false);
+      creatingRef.current = false;
     }
   }
 

@@ -71,10 +71,42 @@ export class EmailDomainController {
       });
     }
 
-    const { domain, dnsRecords } = await this.emailDomainService.registerDomain(
-      projectId,
-      dto.domain,
-    );
+    // Race-safety: the existing-check above is TOCTOU — between it and the
+    // registerDomain() call, a concurrent request from the same founder (e.g.
+    // double-click on "Save & continue") can slip through. Translate the
+    // Prisma P2002 (unique-violation) and Postmark "already exists" responses
+    // that the loser will hit into the same 400 the existence check returns,
+    // instead of bubbling up as a generic 500.
+    let domain;
+    let dnsRecords;
+    try {
+      ({ domain, dnsRecords } = await this.emailDomainService.registerDomain(
+        projectId,
+        dto.domain,
+      ));
+    } catch (err) {
+      const message = err instanceof Error ? err.message : String(err);
+      const isP2002 =
+        typeof err === 'object' &&
+        err !== null &&
+        'code' in err &&
+        (err as { code: string }).code === 'P2002';
+      const isPostmarkAlreadyExists = /already exists|already registered|domain.*exists/i.test(
+        message,
+      );
+      if (isP2002 || isPostmarkAlreadyExists) {
+        throw new BadRequestException({
+          errors: [
+            {
+              code: 'domain_already_registered',
+              message: 'A domain is already registered for this project.',
+              field: 'domain',
+            },
+          ],
+        });
+      }
+      throw err;
+    }
 
     this.logger.log(
       { projectId, domain: domain.name, domainId: domain.id },
