@@ -1,7 +1,7 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { register } from '@/lib/email-domain-client';
 import type { EmailDomain } from '@/lib/email-domain-client';
-import { updateSettings } from '@/lib/settings-client';
+import { getSettings, updateSettings } from '@/lib/settings-client';
 import { Eyebrow } from '@/components/ui/eyebrow';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
@@ -35,6 +35,26 @@ export function ScreenDomain({
   const [localPartError, setLocalPartError] = useState<string | null>(null);
   const [submitting, setSubmitting] = useState(false);
   const [apiError, setApiError] = useState<string | null>(null);
+
+  // Pre-fill the sender prefix from the project's saved Settings on mount so a
+  // founder re-entering onboarding sees their actual current value instead of
+  // a hardcoded 'hello' default. Best-effort: if the fetch fails (cold project,
+  // network, etc.) the field keeps the 'hello' fallback.
+  useEffect(() => {
+    let cancelled = false;
+    void getSettings(projectId)
+      .then((s) => {
+        if (cancelled) return;
+        const saved = s.fromLocalPart;
+        if (saved && saved.trim()) setFromLocalPart(saved);
+      })
+      .catch(() => {
+        // Swallow — 'hello' fallback is fine for a fresh project.
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [projectId]);
 
   function validate(value: string): boolean {
     if (!value.trim()) {
@@ -77,25 +97,44 @@ export function ScreenDomain({
     if (!validateLocalPart(fromLocalPart)) return;
 
     setSubmitting(true);
+
+    // Helper — persist the founder's chosen sender prefix. Runs on BOTH the
+    // success and already-registered branches so re-entering onboarding for
+    // an existing project still updates the prefix. Errors surface to the
+    // founder instead of being silently swallowed; previously a swallowed
+    // failure here meant the prefix would never persist and outbound mail
+    // would silently fall back to `hello@<domain>`.
+    const persistPrefix = async (): Promise<boolean> => {
+      const trimmed = fromLocalPart.trim();
+      if (!trimmed) return true;
+      try {
+        await updateSettings(projectId, { fromLocalPart: trimmed });
+        return true;
+      } catch (err) {
+        setApiError(
+          err instanceof Error
+            ? `Sender prefix could not be saved: ${err.message}`
+            : 'Sender prefix could not be saved.',
+        );
+        return false;
+      }
+    };
+
     try {
       const result = await register(projectId, { domain: domain.trim().toLowerCase() });
-      // Persist the chosen sender prefix. Best-effort: if this fails for any
-      // reason, the founder can fix it from Settings → Sending. Failing here
-      // would force them to redo the entire domain step.
-      if (fromLocalPart.trim() && fromLocalPart.trim() !== 'hello') {
-        try {
-          await updateSettings(projectId, { fromLocalPart: fromLocalPart.trim() });
-        } catch {
-          // Swallowed by design — the domain registration succeeded.
-        }
-      }
+      const prefixOk = await persistPrefix();
+      if (!prefixOk) return; // error already surfaced
       onSuccess(result);
     } catch (err) {
       const message = err instanceof Error ? err.message : 'Failed to register domain';
-      if (
-        message.includes('already registered') ||
-        (err instanceof Error && err.message.toLowerCase().includes('already'))
-      ) {
+      const alreadyRegistered =
+        message.toLowerCase().includes('already') ||
+        (err instanceof Error && err.message.toLowerCase().includes('already'));
+      if (alreadyRegistered) {
+        // Domain already exists for this project — still let the founder set
+        // the sender prefix this run.
+        const prefixOk = await persistPrefix();
+        if (!prefixOk) return;
         onAlreadyRegistered();
       } else {
         setApiError(message);
