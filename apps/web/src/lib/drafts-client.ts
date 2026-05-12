@@ -71,6 +71,13 @@ export interface Draft {
    * Used by the queue to collapse N per-recipient rows into one cohort card.
    */
   cohortDraftId?: string | null;
+  /**
+   * Recipient's IANA timezone, flattened from the joined TrackedUser. Used
+   * by the queue's compact recipient row to surface a "in quiet hours
+   * (Asia/Almaty)" hint when the deadline-cron deferred a send. Null when
+   * the user signed up without a tz (geoip not yet resolved).
+   */
+  trackedUserTimezone?: string | null;
   /** Most recent inbound reply for this draft, or null/undefined if none has arrived. */
   latestReply?: DraftLatestReply | null;
 }

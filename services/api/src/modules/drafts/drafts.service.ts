@@ -39,7 +39,12 @@ export interface DraftListLatestReply {
 }
 
 /** Draft + the latest attached reply (or null), as returned by listForProject. */
-export type DraftWithLatestReply = Draft & { latestReply: DraftListLatestReply | null };
+export type DraftWithLatestReply = Draft & {
+  latestReply: DraftListLatestReply | null;
+  /** Flattened from the included TrackedUser relation. Powers the queue's
+   *  per-recipient "in quiet hours ({tz})" hint without a second round-trip. */
+  trackedUserTimezone: string | null;
+};
 import { EditDraftDto } from './dto/edit-draft.dto.js';
 import { PostponeDraftDto } from './dto/postpone-draft.dto.js';
 import { combineQuietHours } from './quiet-hours.combiner.js';
@@ -116,18 +121,28 @@ export class DraftActionsService {
               receivedAt: true,
             },
           },
+          // Recipient timezone flows through to the queue UI so the compact
+          // per-recipient row can surface a "in quiet hours (Asia/Almaty)"
+          // hint when the deadline-cron deferred the send. Without this, the
+          // founder sees a far-future deadline with no explanation.
+          trackedUser: { select: { timezone: true } },
         },
       }),
       this.prisma.draft.count({ where }),
     ]);
 
-    // Flatten the 0-or-1 `replies` array into a `latestReply | null` field so
-    // the frontend doesn't have to know about the relation arity. Tolerate
-    // mocked `findMany` results that omit the `replies` relation entirely.
+    // Flatten relation joins into top-level fields the frontend understands:
+    //   - `latestReply` (0-or-1 replies)
+    //   - `trackedUserTimezone` (string|null) — pulled from the tracked_user
+    //     row included above.
     const data = rawData.map((draftRow) => {
-      const { replies, ...rest } = draftRow;
+      const { replies, trackedUser, ...rest } = draftRow;
       const latestReply = Array.isArray(replies) && replies.length > 0 ? replies[0] : null;
-      return { ...rest, latestReply };
+      return {
+        ...rest,
+        latestReply,
+        trackedUserTimezone: trackedUser?.timezone ?? null,
+      };
     });
 
     return {

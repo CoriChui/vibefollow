@@ -567,14 +567,43 @@ function CompactRecipientRow({
     }
   }
 
+  // Compute a deferred-by-quiet-hours hint. The deadline cron bumps the
+  // deadline_at when the candidate fire-time lands inside the user's local
+  // 22:00–08:00 window. Heuristic: if the user's current local time is in
+  // the quiet window AND the draft is still mutable, flag it. Postmark-
+  // rejection surfacing needs a schema column to record the last-send
+  // failure — tracked as a follow-up.
+  const tz = draft.trackedUserTimezone ?? null;
+  const quietHint = (() => {
+    if (!tz) return null;
+    if (!mutable) return null;
+    try {
+      const localHour = DateTime.now().setZone(tz).hour;
+      const inQuiet = localHour >= 22 || localHour < 8;
+      return inQuiet ? `quiet hours · ${tz}` : null;
+    } catch {
+      return null;
+    }
+  })();
+
   return (
-    <div className="flex items-center gap-3 px-5 py-2 border-b border-line/40 last:border-b-0 hover:bg-cream/40 transition-colors">
-      <span className="font-medium text-charcoal text-[13px] truncate flex-1 min-w-0">{name}</span>
-      <Pill variant={pillVariantFor(draft.status)} className="shrink-0">
+    <div className="flex items-start gap-3 px-5 py-2 border-b border-line/40 last:border-b-0 hover:bg-cream/40 transition-colors">
+      <span className="font-medium text-charcoal text-[13px] truncate flex-1 min-w-0 pt-0.5">
+        {name}
+      </span>
+      <Pill variant={pillVariantFor(draft.status)} className="shrink-0 mt-0.5">
         {statusLabelFor(draft.status)}
       </Pill>
-      <div className="shrink-0 min-w-[88px] text-right">
+      <div className="shrink-0 min-w-[88px] text-right flex flex-col items-end gap-0.5">
         <Countdown draft={draft} domainVerified={domainVerified} />
+        {quietHint && (
+          <span
+            className="text-[10px] font-mono text-charcoal-soft"
+            title="Deadline-cron defers sends inside the recipient's 22:00–08:00 local window."
+          >
+            {quietHint}
+          </span>
+        )}
       </div>
       <DropdownMenu>
         <DropdownMenuTrigger asChild>

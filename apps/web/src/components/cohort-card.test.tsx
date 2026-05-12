@@ -170,6 +170,38 @@ describe('CohortCard', () => {
     });
   });
 
+  it('shows a "quiet hours · {tz}" hint for recipients in their 22-08 local window', async () => {
+    // Pin "now" to 18:00 UTC. Asia/Almaty is UTC+5 → 23:00 local, well
+    // inside the 22:00–08:00 quiet window. America/New_York is UTC-4/5 →
+    // 13:00 local, NOT in quiet hours.
+    //
+    // userEvent.setup() interacts poorly with vi.useFakeTimers (internal
+    // setTimeouts never advance), so we drive the click via fireEvent.
+    const { fireEvent } = await import('@testing-library/react');
+    vi.useFakeTimers({ now: new Date('2025-06-15T18:00:00Z') });
+    try {
+      render(
+        <CohortCard
+          projectId="p1"
+          drafts={[
+            makeDraft('d1', { trackedUserTimezone: 'Asia/Almaty' }),
+            makeDraft('d2', {
+              subject: 'Tara, your assistant is ready',
+              trackedUserTimezone: 'America/New_York',
+            }),
+          ]}
+        />,
+      );
+      fireEvent.click(screen.getByRole('button', { name: /Show 2/i }));
+
+      // Almaty recipient shows the hint; New York one does not.
+      expect(screen.getByText(/quiet hours · Asia\/Almaty/)).toBeInTheDocument();
+      expect(screen.queryByText(/quiet hours · America\/New_York/)).not.toBeInTheDocument();
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
   it('Send now (in the More menu) requires confirmation before firing the endpoint', async () => {
     const user = userEvent.setup();
     const onBulkChange = vi.fn();
