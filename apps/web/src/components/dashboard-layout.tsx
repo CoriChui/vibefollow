@@ -25,16 +25,16 @@ interface NavItem {
 // individual routes remain reachable for drill-down via "View all" links and
 // the sidebar entries below.
 //
-// Sequences + Analytics are re-surfaced in primary nav alongside Dashboard /
-// Queue / Inbox / Users so the founder can deep-link without typing URLs —
-// the dashboard does not (yet) compose every signal, and the previous
-// "Settings inline" path for cadence inspection felt buried.
+// Sequences was removed from the primary nav: the product is positioned
+// against founder-authored sequence-building (the "AI employee, not a
+// constructor" framing in idea-summary.md). The route is still reachable
+// by URL for migration/diagnostics, and the chat agent can still drive
+// sequence-level actions via MCP tools when the founder asks.
 const OPERATIONAL_ITEMS: NavItem[] = [
   { to: 'dashboard', label: 'Dashboard' },
   { to: 'queue', label: 'Queue' },
   { to: 'replies', label: 'Inbox' },
   { to: 'users', label: 'Users' },
-  { to: 'sequences', label: 'Sequences' },
   { to: 'analytics', label: 'Analytics' },
 ];
 

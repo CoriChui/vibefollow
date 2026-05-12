@@ -117,16 +117,17 @@ describe('DashboardLayout', () => {
         const nav = screen.getByRole('navigation', { name: 'Dashboard navigation' });
         expect(nav).toBeInTheDocument();
 
-        // R16 re-surfaced Dashboard (new landing), Sequences, and Analytics in
-        // primary nav alongside Queue / Inbox / Users so the founder can
-        // deep-link without typing URLs. "Replies" is labelled "Inbox" to
+        // Operational nav (post-V1.5 simplification): Sequences was removed
+        // because the product positions itself against founder-authored
+        // sequence-building; the surface contradicted the "AI employee,
+        // not a constructor" framing. "Replies" is labelled "Inbox" to
         // match the founder's spoken vocabulary in the transcript.
         expect(nav).toHaveTextContent('Dashboard');
         expect(nav).toHaveTextContent('Queue');
         expect(nav).toHaveTextContent('Inbox');
         expect(nav).toHaveTextContent('Users');
-        expect(nav).toHaveTextContent('Sequences');
         expect(nav).toHaveTextContent('Analytics');
+        expect(nav).not.toHaveTextContent('Sequences');
       });
     });
 
@@ -152,7 +153,7 @@ describe('DashboardLayout', () => {
       });
     });
 
-    it('renders 6 operational nav links in canonical order', async () => {
+    it('renders 5 operational nav links in canonical order', async () => {
       renderLayout('/projects/dashboard');
 
       await waitFor(() => {
@@ -160,8 +161,8 @@ describe('DashboardLayout', () => {
         expect(screen.getByRole('link', { name: 'Queue' })).toBeInTheDocument();
         expect(screen.getByRole('link', { name: 'Inbox' })).toBeInTheDocument();
         expect(screen.getByRole('link', { name: 'Users' })).toBeInTheDocument();
-        expect(screen.getByRole('link', { name: 'Sequences' })).toBeInTheDocument();
         expect(screen.getByRole('link', { name: 'Analytics' })).toBeInTheDocument();
+        expect(screen.queryByRole('link', { name: 'Sequences' })).not.toBeInTheDocument();
       });
     });
 
