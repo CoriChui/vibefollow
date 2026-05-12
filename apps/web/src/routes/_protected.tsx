@@ -1,11 +1,12 @@
 import { Navigate, Outlet } from 'react-router';
 import { useAuth } from '../lib/auth-context';
+import { PageSpinner } from '../components/ui/spinner';
 
 export function Protected() {
   const { status } = useAuth();
 
   if (status === 'loading') {
-    return <div>Loading…</div>;
+    return <PageSpinner />;
   }
 
   if (status === 'guest') {
