@@ -6,6 +6,7 @@ import { Eyebrow } from '@/components/ui/eyebrow';
 import { Button } from '@/components/ui/button';
 import { DnsRow } from '@/components/ui/dns-row';
 import { StepDots, WizardBackLink } from '../_wizard-shell';
+import { SenderIdentityCard } from './sender-identity-card';
 
 const POLL_INTERVAL_MS = 30_000;
 
@@ -172,6 +173,10 @@ export function ScreenDns({ projectId, domain: initialDomain, onVerified, onLate
           status={domain.dkimVerified ? 'verified' : 'pending'}
         />
       </div>
+
+      {/* Sender prefix + reply-to remain editable while DNS propagates so a
+          founder past the domain-entry sub-screen can still adjust them. */}
+      <SenderIdentityCard projectId={projectId} domainName={domain.name} />
 
       {/* Optional DMARC */}
       <div>
