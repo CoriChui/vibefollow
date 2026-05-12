@@ -207,11 +207,13 @@ export function ProjectsPicker() {
     localStorage.setItem(ACTIVE_PROJECT_KEY, id);
     setActiveId(id);
     // Route based on onboarding state: incomplete (or never started) → resume
-    // the wizard at the right step; otherwise the founder lands in the queue.
+    // the wizard at the right step; otherwise land on the single-page workspace
+    // (R16 — /projects/dashboard composes queue + inbox + metrics, /queue
+    // remains reachable via the dashboard's "View all" link).
     if (isWizardIncomplete(id)) {
       void navigate(resumeStepPath(id));
     } else {
-      void navigate('/projects/queue');
+      void navigate('/projects/dashboard');
     }
   }
 

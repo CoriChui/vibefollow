@@ -19,21 +19,23 @@ interface NavItem {
   count?: number;
 }
 
-// Sidebar surfaces only OPERATIONAL pages — things the founder acts on or
-// watches daily. Sequences are now auto-attached to every rule with sensible
-// default cadences (see `default-cadences.ts`), so the founder doesn't need
-// a top-level sequence-management surface in the autonomous flow. Cadence
-// editing lives inline on Settings → Targeting; the `/projects/sequences`
-// route stays reachable from there as an inspection view.
+// Sidebar surfaces the founder's daily operational pages. With R16 ("single
+// home page") the Dashboard is the new landing surface and composes the
+// metric strip + queue snippet + inbox snippet onto one canvas; the
+// individual routes remain reachable for drill-down via "View all" links and
+// the sidebar entries below.
 //
-// Analytics has likewise been folded into Queue via `<BenchmarksStrip />` —
-// the founder sees performance numbers + the draft list on the same page.
-// The dedicated `/projects/analytics` route is kept as a deeper drill-down
-// but is no longer surfaced in primary nav.
+// Sequences + Analytics are re-surfaced in primary nav alongside Dashboard /
+// Queue / Inbox / Users so the founder can deep-link without typing URLs —
+// the dashboard does not (yet) compose every signal, and the previous
+// "Settings inline" path for cadence inspection felt buried.
 const OPERATIONAL_ITEMS: NavItem[] = [
+  { to: 'dashboard', label: 'Dashboard' },
   { to: 'queue', label: 'Queue' },
-  { to: 'replies', label: 'Replies' },
+  { to: 'replies', label: 'Inbox' },
   { to: 'users', label: 'Users' },
+  { to: 'sequences', label: 'Sequences' },
+  { to: 'analytics', label: 'Analytics' },
 ];
 
 export function deriveInitials(name: string | null, email: string): string {

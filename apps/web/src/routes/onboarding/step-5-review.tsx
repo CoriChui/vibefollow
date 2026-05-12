@@ -44,7 +44,7 @@ interface ReviewKeyAction {
  *
  * Two CTAs:
  *   - "Save & finish" → batch-creates the checked unsaved key actions, then
- *     navigates to /projects/queue.
+ *     navigates to /projects/dashboard (single-page workspace, R16).
  *   - "Tweak in settings" → same batch save, then deep-links to /projects/settings.
  *
  * Both paths persist the founder's selections so closing the tab mid-flight
@@ -153,7 +153,9 @@ export function Step5Review() {
       const ok = await persistSelections();
       if (!ok) return;
       setStep(5);
-      await navigate('/projects/queue');
+      // Single-page workspace (R16) — the dashboard is the founder's daily
+      // surface; queue is reachable from there via "View all".
+      await navigate('/projects/dashboard');
     } finally {
       setSubmitting(false);
     }

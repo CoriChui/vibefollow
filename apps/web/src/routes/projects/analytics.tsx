@@ -14,7 +14,10 @@ import { Skeleton } from '@/components/ui/skeleton';
 const ACTIVE_PROJECT_KEY = 'arm.activeProjectId';
 const CLIENT_TZ = 'UTC';
 
-interface MetricCardProps {
+// Exported for reuse by /projects/dashboard composition (R16). Lifted-as-is —
+// TODO(ui-primitive): if a third consumer appears, move this into
+// `src/components/ui/metric-card.tsx` alongside the other primitives.
+export interface MetricCardProps {
   label: string;
   value: React.ReactNode;
   sub?: string;
@@ -28,7 +31,7 @@ const TONE_TEXT_CLASS: Record<NonNullable<MetricCardProps['tone']>, string> = {
   rust: 'text-rust',
 };
 
-function MetricCard({ label, value, sub, tone = 'teal' }: MetricCardProps) {
+export function MetricCard({ label, value, sub, tone = 'teal' }: MetricCardProps) {
   return (
     <Card variant="paper" className="p-6 space-y-2">
       <Eyebrow tone="teal" prefix="none" className="text-[10px]">
@@ -110,7 +113,7 @@ function formatMicroUsd(micro: number): string {
 // Mirrors the loaded analytics layout: SectionHead, hero StatBlock row, MTD
 // MetricCard grid (3 columns), sender quality (3 columns), AI cost (4 columns).
 
-function MetricCardSkeleton() {
+export function MetricCardSkeleton() {
   return (
     <Card variant="paper" className="p-6 space-y-2">
       <Skeleton className="h-[10px] w-24" />

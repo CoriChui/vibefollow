@@ -459,7 +459,9 @@ function DraftActions({ draft, onUpdate }: { draft: Draft; onUpdate: (updated: D
 
 // ─── Draft card — mid-century styled, semantics preserved for test compat ─────
 
-function DraftCard({ draft, onUpdate }: { draft: Draft; onUpdate: (d: Draft) => void }) {
+// Exported for reuse by /projects/dashboard (R16) so the queue snippet on the
+// dashboard renders rows that are byte-for-byte identical to the full queue.
+export function DraftCard({ draft, onUpdate }: { draft: Draft; onUpdate: (d: Draft) => void }) {
   const reply = draft.latestReply ?? null;
   return (
     <div className="border-b-[1.5px] border-line last:border-b-0 bg-paper hover:bg-cream transition-colors">

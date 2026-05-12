@@ -10,6 +10,7 @@ import { GoogleCallback } from './routes/auth/google-callback';
 import { Protected } from './routes/_protected';
 import { DashboardLayout } from './components/dashboard-layout';
 import { ProjectsPicker } from './routes/projects/index';
+import { Dashboard } from './routes/projects/dashboard';
 import { Queue } from './routes/projects/queue';
 import { Replies } from './routes/projects/replies';
 import { ReplyDetail } from './routes/projects/reply-detail';
@@ -86,6 +87,13 @@ const router = createBrowserRouter([
       {
         element: <DashboardLayout />,
         children: [
+          {
+            // R16 single-page workspace — composes metrics + queue + inbox.
+            // This is the post-auth landing route; /queue and /replies remain
+            // reachable for drill-downs via "View all" links.
+            path: 'dashboard',
+            element: <Dashboard />,
+          },
           {
             path: 'queue',
             element: <Queue />,

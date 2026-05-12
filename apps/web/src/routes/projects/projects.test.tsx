@@ -73,7 +73,7 @@ function renderProjects() {
           <Route path="/" element={<ProjectsPicker />} />
           <Route path="/onboarding/project" element={<div>Onboarding</div>} />
           <Route path="/onboarding" element={<div>Onboarding Home</div>} />
-          <Route path="/projects/queue" element={<div>Queue</div>} />
+          <Route path="/projects/dashboard" element={<div>Dashboard</div>} />
           <Route path="/auth/login" element={<div>Login</div>} />
         </Routes>
       </MemoryRouter>
@@ -119,11 +119,13 @@ describe('ProjectsPicker', () => {
     expect(screen.getByRole('button', { name: /create project/i })).toBeInTheDocument();
   });
 
-  it('persists selected project id to localStorage and navigates to queue', async () => {
+  it('persists selected project id to localStorage and navigates to dashboard', async () => {
     const user = userEvent.setup();
     mockGetProjects.mockResolvedValueOnce([sampleProject]);
-    // Explicitly mark this project as fully onboarded so the click goes to /queue,
-    // not /onboarding (the picker treats missing markers as "needs onboarding").
+    // Explicitly mark this project as fully onboarded so the click goes to
+    // /dashboard, not /onboarding (picker treats missing markers as "needs
+    // onboarding"). R16 changed the post-pick landing surface from queue to
+    // the unified dashboard.
     localStorageMock.setItem('arm.onboarding.proj-1', JSON.stringify({ highestStep: 8 }));
 
     renderProjects();
@@ -133,7 +135,7 @@ describe('ProjectsPicker', () => {
 
     expect(localStorage.getItem('arm.activeProjectId')).toBe('proj-1');
     await waitFor(() => {
-      expect(screen.getByText('Queue')).toBeInTheDocument();
+      expect(screen.getByText('Dashboard')).toBeInTheDocument();
     });
   });
 

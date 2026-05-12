@@ -53,7 +53,7 @@ const authClientMock = await import('../lib/auth-client');
 const { DashboardLayout } = await import('./dashboard-layout');
 const { ChatLauncherProvider } = await import('../lib/chat-launcher');
 
-function renderLayout(initialPath = '/projects/queue') {
+function renderLayout(initialPath = '/projects/dashboard') {
   return render(
     <ChatLauncherProvider>
       <MemoryRouter initialEntries={[initialPath]}>
@@ -61,9 +61,11 @@ function renderLayout(initialPath = '/projects/queue') {
           {/* Simulate the project picker outside dashboard */}
           <Route path="/projects" element={<div>Project Picker</div>} />
           <Route path="/projects/*" element={<DashboardLayout />}>
+            <Route path="dashboard" element={<div>Dashboard content</div>} />
             <Route path="queue" element={<div>Queue content</div>} />
             <Route path="users" element={<div>Users content</div>} />
             <Route path="replies" element={<div>Replies content</div>} />
+            <Route path="sequences" element={<div>Sequences content</div>} />
             <Route path="analytics" element={<div>Analytics content</div>} />
             <Route path="settings" element={<div>Settings content</div>} />
           </Route>
@@ -108,25 +110,28 @@ describe('DashboardLayout', () => {
   });
 
   describe('sidebar structure', () => {
-    it('renders a Dashboard navigation nav with 3 operational links', async () => {
-      renderLayout('/projects/queue');
+    it('renders a Dashboard navigation nav with all 6 operational links', async () => {
+      renderLayout('/projects/dashboard');
 
       await waitFor(() => {
         const nav = screen.getByRole('navigation', { name: 'Dashboard navigation' });
         expect(nav).toBeInTheDocument();
 
-        // The 3 operational links must be inside this nav. Sequences +
-        // Analytics intentionally NOT here — cadences are autonomous-by-
-        // default (edited inline in Settings → Targeting), and analytics
-        // is now embedded in the Queue page via BenchmarksStrip.
+        // R16 re-surfaced Dashboard (new landing), Sequences, and Analytics in
+        // primary nav alongside Queue / Inbox / Users so the founder can
+        // deep-link without typing URLs. "Replies" is labelled "Inbox" to
+        // match the founder's spoken vocabulary in the transcript.
+        expect(nav).toHaveTextContent('Dashboard');
         expect(nav).toHaveTextContent('Queue');
-        expect(nav).toHaveTextContent('Replies');
+        expect(nav).toHaveTextContent('Inbox');
         expect(nav).toHaveTextContent('Users');
+        expect(nav).toHaveTextContent('Sequences');
+        expect(nav).toHaveTextContent('Analytics');
       });
     });
 
     it('Settings link exists outside the Dashboard navigation nav', async () => {
-      renderLayout('/projects/queue');
+      renderLayout('/projects/dashboard');
 
       await waitFor(() => {
         const nav = screen.getByRole('navigation', { name: 'Dashboard navigation' });
@@ -136,18 +141,27 @@ describe('DashboardLayout', () => {
       });
     });
 
-    it('renders 3 operational nav links: Queue, Replies, Users', async () => {
-      renderLayout('/projects/queue');
+    it('Dashboard is the first link in the operational nav (R16)', async () => {
+      renderLayout('/projects/dashboard');
 
       await waitFor(() => {
+        const nav = screen.getByRole('navigation', { name: 'Dashboard navigation' });
+        const links = nav.querySelectorAll('a');
+        expect(links.length).toBeGreaterThan(0);
+        expect(links[0]).toHaveTextContent('Dashboard');
+      });
+    });
+
+    it('renders 6 operational nav links in canonical order', async () => {
+      renderLayout('/projects/dashboard');
+
+      await waitFor(() => {
+        expect(screen.getByRole('link', { name: 'Dashboard' })).toBeInTheDocument();
         expect(screen.getByRole('link', { name: 'Queue' })).toBeInTheDocument();
-        expect(screen.getByRole('link', { name: 'Replies' })).toBeInTheDocument();
+        expect(screen.getByRole('link', { name: 'Inbox' })).toBeInTheDocument();
         expect(screen.getByRole('link', { name: 'Users' })).toBeInTheDocument();
-        // Sequences + Analytics intentionally absent — cadences are
-        // auto-managed (edited inline on Settings → Targeting), and
-        // analytics is folded into Queue via BenchmarksStrip.
-        expect(screen.queryByRole('link', { name: 'Sequences' })).not.toBeInTheDocument();
-        expect(screen.queryByRole('link', { name: 'Analytics' })).not.toBeInTheDocument();
+        expect(screen.getByRole('link', { name: 'Sequences' })).toBeInTheDocument();
+        expect(screen.getByRole('link', { name: 'Analytics' })).toBeInTheDocument();
       });
     });
 

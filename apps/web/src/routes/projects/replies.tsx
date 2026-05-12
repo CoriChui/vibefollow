@@ -73,7 +73,9 @@ function avatarColor(id: string): string {
   return AVATAR_COLORS[Math.abs(hash) % AVATAR_COLORS.length];
 }
 
-function ReplyRow({ reply }: { reply: Reply }) {
+// Exported for reuse by /projects/dashboard (R16) so the inbox snippet on the
+// dashboard renders rows that are byte-for-byte identical to the full inbox.
+export function ReplyRow({ reply }: { reply: Reply }) {
   const color = avatarColor(reply.id);
   const initials = emailInitials(reply.fromEmail);
   return (
