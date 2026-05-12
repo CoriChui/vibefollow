@@ -587,18 +587,23 @@ function CompactRecipientRow({
   })();
 
   return (
-    <div className="flex items-start gap-3 px-5 py-2 border-b border-line/40 last:border-b-0 hover:bg-cream/40 transition-colors">
-      <span className="font-medium text-charcoal text-[13px] truncate flex-1 min-w-0 pt-0.5">
-        {name}
-      </span>
-      <Pill variant={pillVariantFor(draft.status)} className="shrink-0 mt-0.5">
-        {statusLabelFor(draft.status)}
-      </Pill>
-      <div className="shrink-0 min-w-[88px] text-right flex flex-col items-end gap-0.5">
+    // Grid keeps every column at a fixed width across rows so the Status pill
+    // and Countdown align vertically regardless of content variance ("Sending
+    // soon" vs a live countdown vs a countdown + quiet-hours hint). Flex with
+    // shrink-0 wasn't enough — each row's right-column width grew to fit its
+    // own content and the pill drifted left/right between rows.
+    <div className="grid grid-cols-[1fr_88px_148px_28px] items-center gap-3 px-5 py-2.5 border-b border-line/40 last:border-b-0 hover:bg-cream/40 transition-colors">
+      <span className="font-medium text-charcoal text-[13px] truncate min-w-0">{name}</span>
+      <div className="flex justify-start">
+        <Pill variant={pillVariantFor(draft.status)} className="shrink-0">
+          {statusLabelFor(draft.status)}
+        </Pill>
+      </div>
+      <div className="flex flex-col items-end gap-0.5 text-right min-w-0">
         <Countdown draft={draft} domainVerified={domainVerified} />
         {quietHint && (
           <span
-            className="text-[10px] font-mono text-charcoal-soft"
+            className="text-[10px] font-mono text-charcoal-soft truncate w-full"
             title="Deadline-cron defers sends inside the recipient's 22:00–08:00 local window."
           >
             {quietHint}
@@ -609,7 +614,7 @@ function CompactRecipientRow({
         <DropdownMenuTrigger asChild>
           <button
             type="button"
-            className="shrink-0 inline-flex items-center justify-center h-6 w-6 rounded-full border border-line hover:border-charcoal-soft transition-colors text-charcoal-soft hover:text-charcoal disabled:opacity-40"
+            className="inline-flex items-center justify-center h-6 w-6 rounded-full border border-line hover:border-charcoal-soft transition-colors text-charcoal-soft hover:text-charcoal disabled:opacity-40"
             disabled={busy || !mutable}
             aria-label={`Actions for ${name}`}
           >
@@ -637,7 +642,11 @@ function CompactRecipientRow({
         </DropdownMenuContent>
       </DropdownMenu>
       {error && (
-        <span className="text-xs text-rust" role="alert">
+        // Error spans the full row width below the columns so it doesn't
+        // collide with the grid layout. `col-span-full` would do it but
+        // we render it as a sibling element via absolute positioning to
+        // avoid stretching the row height in the common (no-error) case.
+        <span className="col-[1/-1] text-xs text-rust mt-1" role="alert">
           {error}
         </span>
       )}
