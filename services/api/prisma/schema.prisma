@@ -582,6 +582,12 @@ model Draft {
   cohortDraftId          String? @map("cohort_draft_id") @db.Uuid
   generationStrategy     String  @default("per_user_sonnet") @map("generation_strategy")
 
+  // Set by founder-driven "Send now" actions (cluster or per-draft). Tells
+  // the deadline-cron to skip the quiet-hours combiner for this draft so
+  // the founder's explicit immediate-send intent is honored. Throttle +
+  // DKIM gate still apply. Stays true after the send for audit visibility.
+  forceSend              Boolean @default(false) @map("force_send")
+
   // REQ-101 (per-user-mode hallucination-log durability, 2026-05-11). At
   // generation time, DraftOrchestrator stores the structural prompt inputs
   // + RAG retrievals here. SendOrchestrator's default-context fallback reads

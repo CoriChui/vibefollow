@@ -46,6 +46,7 @@ interface DueDraftRow {
   deadline_at: Date;
   tracked_user_id: string;
   user_timezone: string | null;
+  force_send: boolean;
 }
 
 interface ProjectTickResult {
@@ -222,6 +223,7 @@ export class DraftsDeadlineProcessor extends WorkerHost {
         d.id,
         d.deadline_at,
         d.tracked_user_id,
+        d.force_send,
         tu.timezone AS user_timezone
       FROM drafts d
       JOIN tracked_users tu ON tu.id = d.tracked_user_id
@@ -237,17 +239,23 @@ export class DraftsDeadlineProcessor extends WorkerHost {
     for (const draft of dueDrafts) {
       const userTz = draft.user_timezone ?? null;
 
-      // Run quiet-hours combiner: combines project quiet window + user night window.
-      const combined = combineQuietHours(now, projectTz, userTz, quietHoursStart, quietHoursEnd);
+      // force_send is set by founder-driven "Send now" actions. It bypasses
+      // the quiet-hours combiner so a draft whose recipient is in their
+      // local 22-08 window still ships. Throttle (already applied via
+      // `budget`) and DKIM gate (already applied above) still bound it.
+      if (!draft.force_send) {
+        // Run quiet-hours combiner: combines project quiet window + user night window.
+        const combined = combineQuietHours(now, projectTz, userTz, quietHoursStart, quietHoursEnd);
 
-      if (combined > now) {
-        // We are inside a quiet window. Bump deadline_at and skip for this tick.
-        await this.prisma.draft.update({
-          where: { id: draft.id },
-          data: { deadlineAt: combined.toJSDate() },
-        });
-        result.skipped_quiet++;
-        continue;
+        if (combined > now) {
+          // We are inside a quiet window. Bump deadline_at and skip for this tick.
+          await this.prisma.draft.update({
+            where: { id: draft.id },
+            data: { deadlineAt: combined.toJSDate() },
+          });
+          result.skipped_quiet++;
+          continue;
+        }
       }
 
       // Outside quiet hours — delegate to SendOrchestrator.

@@ -56,6 +56,7 @@ function makeDraft(): Draft {
     llmModel: null,
     cohortDraftId: null,
     generationStrategy: 'per_user_sonnet',
+    forceSend: false,
     prompt: null,
     retrievedChunks: null,
   };

@@ -287,14 +287,16 @@ describe('CohortActionsService', () => {
 
       const result = await service.sendCohortNow('founder-1', 'cohort-1');
 
-      // Status flip + deadline backdate applied to every mutable child.
+      // Status flip + deadline backdate + force_send applied to every
+      // mutable child. force_send tells the cron to bypass the quiet-hours
+      // combiner so recipients in their local 22-08 window still ship.
       expect(prisma.draft.updateMany).toHaveBeenCalledWith({
         where: {
           cohortDraftId: 'cohort-1',
           status: { in: ['pending', 'approved', 'edited', 'postponed'] },
         },
         // eslint-disable-next-line @typescript-eslint/no-unsafe-assignment
-        data: { status: 'approved', deadlineAt: expect.any(Date) },
+        data: { status: 'approved', deadlineAt: expect.any(Date), forceSend: true },
       });
       // Off-schedule deadline-cron poke fired so the founder sees a flip to
       // auto_sent within seconds rather than within the next minute.

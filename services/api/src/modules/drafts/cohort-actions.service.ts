@@ -292,11 +292,11 @@ export class CohortActionsService {
    * Idempotent: drafts already in terminal states (auto_sent / skipped /
    * expired) are left alone and counted under `skipped` in the result.
    *
-   * Quiet-hours + throttle gates still apply during the actual send tick —
-   * "Send now" doesn't bypass the founder's own quiet-hours setting or the
-   * 20/h throttle. A draft in a quiet window will be re-deferred by the
-   * deadline cron, which is the right semantics ("send now, but respect my
-   * compliance rules").
+   * Quiet hours are explicitly bypassed via `forceSend = true` on each
+   * affected child — "now" means now, even if the recipient is in their
+   * local 22-08 window. The 20/h throttle + DKIM verification gate still
+   * apply; the founder cannot blast through an unverified domain or exceed
+   * the per-hour rate cap.
    */
   async sendCohortNow(founderId: string, cohortDraftId: string): Promise<CohortActionResult> {
     const cohort = await this.loadOwnedCohort(founderId, cohortDraftId);
@@ -305,7 +305,7 @@ export class CohortActionsService {
     const [affected, total] = await this.prisma.$transaction([
       this.prisma.draft.updateMany({
         where: { cohortDraftId, status: { in: MUTABLE_STATUSES } },
-        data: { status: 'approved', deadlineAt: now },
+        data: { status: 'approved', deadlineAt: now, forceSend: true },
       }),
       this.prisma.draft.count({ where: { cohortDraftId } }),
     ]);

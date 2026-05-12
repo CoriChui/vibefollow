@@ -269,6 +269,36 @@ describe('DraftsDeadlineProcessor', () => {
       const newDeadline = DateTime.fromJSDate(updateArgs[0].data.deadlineAt, { zone: 'UTC' });
       expect(newDeadline.hour).toBe(16);
     });
+
+    it('force_send=true bypasses the quiet-hours combiner and sends through the window', async () => {
+      // Same setup as the previous case (FIXED_NOW=14:00 UTC, quiet 13–16),
+      // but the row has force_send=true — set by founder-driven Send now.
+      // The processor must skip the combiner and delegate to SendOrchestrator
+      // immediately rather than bumping the deadline.
+      prisma.project.findMany.mockResolvedValue([{ id: 'proj-1', timezone: 'UTC' }]);
+      prisma.setting.findUnique.mockResolvedValue(
+        makeSettingOn({ quietHoursStart: 13, quietHoursEnd: 16 }),
+      );
+      prisma.draft.count.mockResolvedValue(0);
+
+      const dueDraft = {
+        id: 'draft-force-send-1',
+        deadline_at: new Date('2024-06-15T13:30:00Z'),
+        tracked_user_id: 'user-1',
+        user_timezone: null,
+        force_send: true,
+      };
+      prisma.$queryRaw.mockResolvedValue([dueDraft]);
+
+      await processor.process(makeJob());
+
+      // No deadline bump — combiner was skipped entirely.
+      expect(prisma.draft.update).not.toHaveBeenCalled();
+      // Send delegated normally.
+      expect(sendOrchestrator.sendDraft).toHaveBeenCalledWith('draft-force-send-1', {
+        targetStatus: 'auto_sent',
+      });
+    });
   });
 
   // ──────────────────────────────────────────────────────────────────────────────
