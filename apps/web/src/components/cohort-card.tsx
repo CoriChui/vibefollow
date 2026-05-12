@@ -89,6 +89,22 @@ function statusLabelFor(status: Draft['status']): string {
   return status === 'auto_sent' ? 'Sent' : status.charAt(0).toUpperCase() + status.slice(1);
 }
 
+/** Maps SendOrchestrator's persisted rejection code to a short user-visible
+ *  label. Keep these phrasings terse — they render inside a 148-px column on
+ *  the compact recipient row. */
+function failureLabelFor(code: string): string {
+  switch (code) {
+    case 'inactive_recipient':
+      return 'recipient inactive';
+    case 'provider_auth':
+      return 'provider auth failed';
+    case 'provider_rejected':
+      return 'rejected by provider';
+    default:
+      return 'send failed';
+  }
+}
+
 /** Extract the recipient's first name from the rendered subject. Cohort
  *  templates start with `{{first_name}}, ` so the part before the comma is
  *  the per-recipient name after substitution. Fallback: a portion of the
@@ -567,14 +583,17 @@ function CompactRecipientRow({
     }
   }
 
-  // Compute a deferred-by-quiet-hours hint. The deadline cron bumps the
-  // deadline_at when the candidate fire-time lands inside the user's local
-  // 22:00–08:00 window. Heuristic: if the user's current local time is in
-  // the quiet window AND the draft is still mutable, flag it. Postmark-
-  // rejection surfacing needs a schema column to record the last-send
-  // failure — tracked as a follow-up.
+  // Two mutually-exclusive hints can render under the countdown:
+  //   1. Provider rejection (from Draft.lastSendFailureCode). Takes priority
+  //      because the cron will keep retrying and hitting the same failure —
+  //      the countdown is misleading in this case.
+  //   2. Quiet-hours deferral (from Draft.trackedUserTimezone). The cron
+  //      bumps deadline_at when the candidate fire-time lands inside the
+  //      user's local 22:00-08:00 window.
   const tz = draft.trackedUserTimezone ?? null;
+  const failureCode = mutable ? (draft.lastSendFailureCode ?? null) : null;
   const quietHint = (() => {
+    if (failureCode) return null;
     if (!tz) return null;
     if (!mutable) return null;
     try {
@@ -600,7 +619,19 @@ function CompactRecipientRow({
         </Pill>
       </div>
       <div className="flex flex-col items-end gap-0.5 text-right min-w-0">
-        <Countdown draft={draft} domainVerified={domainVerified} />
+        {failureCode ? (
+          // Replaces the countdown — a draft that keeps getting rejected
+          // doesn't have a meaningful time-to-send. Rust colour matches
+          // other error surfaces in the queue.
+          <span
+            className="font-mono text-rust text-[12px] font-medium truncate w-full"
+            title={`Last attempt was rejected by the email provider (${draft.lastSendFailureCode}). The cron will retry until you skip, edit, or the underlying issue resolves.`}
+          >
+            {failureLabelFor(failureCode)}
+          </span>
+        ) : (
+          <Countdown draft={draft} domainVerified={domainVerified} />
+        )}
         {quietHint && (
           <span
             className="text-[10px] font-mono text-charcoal-soft truncate w-full"

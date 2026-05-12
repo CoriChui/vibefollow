@@ -588,6 +588,14 @@ model Draft {
   // DKIM gate still apply. Stays true after the send for audit visibility.
   forceSend              Boolean @default(false) @map("force_send")
 
+  // Last definite send-rejection code from the email provider, captured by
+  // SendOrchestrator's compensation path. Surfaced inline in the queue UI
+  // so founders see WHY a draft keeps retrying (e.g. Postmark inactive
+  // recipient) instead of a silent loop. Cleared when a subsequent send
+  // succeeds. NULL when no failed attempt is on record.
+  lastSendFailureCode    String?   @map("last_send_failure_code")
+  lastSendFailureAt      DateTime? @map("last_send_failure_at") @db.Timestamptz
+
   // REQ-101 (per-user-mode hallucination-log durability, 2026-05-11). At
   // generation time, DraftOrchestrator stores the structural prompt inputs
   // + RAG retrievals here. SendOrchestrator's default-context fallback reads

@@ -70,6 +70,20 @@ function isAmbiguousSendError(err: unknown): boolean {
   return err instanceof PostmarkServerError || err instanceof PostmarkNetworkError;
 }
 
+/**
+ * Maps a definite-rejection error to a short machine code persisted on
+ * Draft.lastSendFailureCode. The frontend renders these as user-visible
+ * hints on the queue's cluster recipient row, so codes must be stable and
+ * mappable client-side. Keep this list narrow — when in doubt, return
+ * `provider_rejected` rather than inventing a new code.
+ */
+function rejectionCodeFor(err: unknown): string {
+  if (err instanceof PostmarkInactiveRecipientError) return 'inactive_recipient';
+  if (err instanceof PostmarkAuthError) return 'provider_auth';
+  if (err instanceof PostmarkClientError) return 'provider_rejected';
+  return 'provider_rejected';
+}
+
 // ---------------------------------------------------------------------------
 // Tiny inline HTML escaper (no extra deps — mirrors email-renderer pattern)
 // ---------------------------------------------------------------------------
@@ -344,7 +358,15 @@ export class SendOrchestrator {
 
       await tx.draft.update({
         where: { id: draftId },
-        data: { status: targetStatus, sentAt: now },
+        data: {
+          status: targetStatus,
+          sentAt: now,
+          // Successful send clears any prior provider-rejection record so
+          // a retried-then-succeeded draft doesn't carry stale failure
+          // info into terminal state.
+          lastSendFailureCode: null,
+          lastSendFailureAt: null,
+        },
       });
     });
 
@@ -371,12 +393,22 @@ export class SendOrchestrator {
     } catch (err) {
       if (isDefiniteSendRejection(err)) {
         this.logger.error({ draftId, err }, 'Email send rejected by Postmark — compensating');
+        const failureCode = rejectionCodeFor(err);
+        const failureAt = DateTime.utc().toJSDate();
         try {
           await this.prisma.$transaction(async (tx) => {
             await tx.emailSendLog.delete({ where: { id: logId! } });
             await tx.draft.update({
               where: { id: draftId },
-              data: { status: priorStatus, sentAt: null },
+              data: {
+                status: priorStatus,
+                sentAt: null,
+                // Persist the rejection code so the queue UI can render
+                // "rejected by provider" / "recipient inactive" inline on
+                // the next list-drafts response. Cleared on later success.
+                lastSendFailureCode: failureCode,
+                lastSendFailureAt: failureAt,
+              },
             });
           });
         } catch (compensationErr) {

@@ -202,6 +202,30 @@ describe('CohortCard', () => {
     }
   });
 
+  it('renders a provider-rejection hint instead of the countdown when lastSendFailureCode is set', async () => {
+    const { fireEvent } = await import('@testing-library/react');
+    render(
+      <CohortCard
+        projectId="p1"
+        drafts={[
+          makeDraft('d1', {
+            status: 'approved',
+            lastSendFailureCode: 'inactive_recipient',
+            lastSendFailureAt: '2026-05-12T20:04:01Z',
+          }),
+          makeDraft('d2'),
+        ]}
+      />,
+    );
+    fireEvent.click(screen.getByRole('button', { name: /Show 2/i }));
+
+    // Failure label renders. Countdown for d1 does NOT (it's been replaced).
+    expect(screen.getByText('recipient inactive')).toBeInTheDocument();
+    expect(screen.queryByTestId('countdown-d1')).not.toBeInTheDocument();
+    // d2 still has its countdown — only the failed row swaps it out.
+    expect(screen.getByTestId('countdown-d2')).toBeInTheDocument();
+  });
+
   it('Send now (in the More menu) requires confirmation before firing the endpoint', async () => {
     const user = userEvent.setup();
     const onBulkChange = vi.fn();

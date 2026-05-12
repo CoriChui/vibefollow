@@ -78,6 +78,14 @@ export interface Draft {
    * the user signed up without a tz (geoip not yet resolved).
    */
   trackedUserTimezone?: string | null;
+  /**
+   * Last definite provider-rejection code (e.g. "inactive_recipient",
+   * "provider_auth", "provider_rejected"). Written by the backend's
+   * SendOrchestrator compensation path. Drives the inline error hint in
+   * the cluster recipient row. Cleared on successful send.
+   */
+  lastSendFailureCode?: string | null;
+  lastSendFailureAt?: string | null;
   /** Most recent inbound reply for this draft, or null/undefined if none has arrived. */
   latestReply?: DraftLatestReply | null;
 }

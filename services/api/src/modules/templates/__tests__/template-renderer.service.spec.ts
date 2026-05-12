@@ -58,6 +58,8 @@ function makeDraft(overrides: Partial<Draft> = {}): Draft {
     cohortDraftId: null,
     generationStrategy: 'per_user_sonnet',
     forceSend: false,
+    lastSendFailureCode: null,
+    lastSendFailureAt: null,
     prompt: null,
     retrievedChunks: null,
     ...overrides,
