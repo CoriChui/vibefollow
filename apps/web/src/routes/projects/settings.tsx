@@ -2,6 +2,7 @@
 // ALL existing forms, form fields, queries, mutations, and data-hooks are
 // byte-identical to the previous implementation; only styling has changed.
 import { useEffect, useState } from 'react';
+import { DateTime } from 'luxon';
 import { useChatContext } from '@/lib/chat-context';
 import {
   getSettings,
@@ -562,9 +563,31 @@ function KeyActionRow({ action, onUpdate, onDelete }: KeyActionRowProps) {
     }
   }
 
+  // R36: a KeyAction is "Active" once the backend has fired at least one Event
+  // matching one of its eventNames — that's what tells the founder their
+  // integration is wired up. `lastSeenAt` is server-side aggregated max(
+  // events.occurred_at) across the action's event names; null = never seen.
+  const isActive = Boolean(action.lastSeenAt);
+  const lastSeenLabel = action.lastSeenAt
+    ? (DateTime.fromISO(action.lastSeenAt).toRelative() ?? action.lastSeenAt)
+    : 'No events received yet';
+
   return (
     <div className="grid grid-cols-12 items-center gap-3 px-5 py-3 hover:bg-cream border-b-[1.5px] border-line last:border-b-0">
-      <div className="col-span-5 min-w-0">
+      <div className="col-span-5 min-w-0 flex items-center gap-2">
+        <span
+          className={
+            isActive
+              ? 'shrink-0 rounded-pill bg-charcoal px-2 py-0.5 text-[10px] font-mono uppercase tracking-[0.12em] text-cream'
+              : 'shrink-0 rounded-pill border-[1.5px] border-line px-2 py-0.5 text-[10px] font-mono uppercase tracking-[0.12em] text-charcoal-soft'
+          }
+          title={`Last event: ${lastSeenLabel}`}
+          aria-label={
+            isActive ? `Active, last seen ${lastSeenLabel}` : 'Inactive, no events received'
+          }
+        >
+          {isActive ? 'Active' : 'Inactive'}
+        </span>
         <p className="font-mono text-[13px] text-charcoal truncate" title={action.eventNames[0]}>
           {action.eventNames[0]}
         </p>

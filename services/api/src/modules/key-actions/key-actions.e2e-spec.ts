@@ -372,6 +372,12 @@ function makeMockPrisma() {
         deleteManyKeyActions(opts),
       ),
     },
+    // R36: KeyActionsService.listForProjectWithLastSeen aggregates Event rows
+    // grouped by name to compute the Active/Inactive indicator. The e2e suite
+    // doesn't seed events, so an empty groupBy result is the realistic shape.
+    event: {
+      groupBy: jest.fn().mockResolvedValue([]),
+    },
     onModuleInit: jest.fn().mockResolvedValue(undefined),
     onModuleDestroy: jest.fn().mockResolvedValue(undefined),
     $connect: jest.fn().mockResolvedValue(undefined),

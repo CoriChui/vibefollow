@@ -144,6 +144,12 @@ export interface KeyAction {
   isConversion: boolean;
   position: number;
   createdAt: string;
+  /**
+   * R36: most recent `occurredAt` across every Event matching this
+   * KeyAction's eventNames, or null when the backend has never fired one.
+   * Drives the Active / Inactive indicator in Settings → Events.
+   */
+  lastSeenAt?: string | null;
 }
 
 /** List existing KeyActions for a project. Used by step 4 to pre-populate the

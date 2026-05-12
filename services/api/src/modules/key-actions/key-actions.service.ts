@@ -60,6 +60,42 @@ export class KeyActionsService {
     });
   }
 
+  /**
+   * Same as listForProject(), plus the most recent `occurred_at` timestamp
+   * across every Event whose name matches the KeyAction's `eventNames`. Used
+   * by the Settings → Events UI to render an Active / Inactive indicator —
+   * the founder sees instantly whether their backend is actually wiring the
+   * event up (R36). One round-trip: aggregate Events once, then map results
+   * back to each KeyAction in memory.
+   */
+  async listForProjectWithLastSeen(
+    projectId: string,
+  ): Promise<Array<KeyAction & { lastSeenAt: Date | null }>> {
+    const [actions, eventRows] = await Promise.all([
+      this.listForProject(projectId),
+      this.prisma.event.groupBy({
+        by: ['name'],
+        where: { projectId },
+        _max: { occurredAt: true },
+      }),
+    ]);
+
+    const lastSeenByName = new Map<string, Date>();
+    for (const row of eventRows) {
+      const occurredAt = row._max.occurredAt;
+      if (occurredAt) lastSeenByName.set(row.name, occurredAt);
+    }
+
+    return actions.map((action) => {
+      let lastSeenAt: Date | null = null;
+      for (const eventName of action.eventNames) {
+        const seen = lastSeenByName.get(eventName);
+        if (seen && (!lastSeenAt || seen > lastSeenAt)) lastSeenAt = seen;
+      }
+      return { ...action, lastSeenAt };
+    });
+  }
+
   async get(projectId: string, id: string): Promise<KeyAction> {
     const row = await this.prisma.keyAction.findFirst({
       where: { id, projectId },

@@ -50,9 +50,12 @@ export class KeyActionsController {
   async list(
     @CurrentFounder() founder: FounderWithoutPassword,
     @Param('projectId', ParseUUIDPipe) projectId: string,
-  ): Promise<{ data: KeyAction[] }> {
+  ): Promise<{ data: Array<KeyAction & { lastSeenAt: Date | null }> }> {
     await this.projectsService.getOwned(founder.id, projectId);
-    const keyActions = await this.keyActionsService.listForProject(projectId);
+    // R36: include lastSeenAt so the Settings → Events UI can render
+    // Active/Inactive without a second round-trip. Cheap — one extra
+    // GROUP BY against the project's events table per list call.
+    const keyActions = await this.keyActionsService.listForProjectWithLastSeen(projectId);
     return { data: keyActions };
   }
 
