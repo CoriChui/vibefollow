@@ -129,7 +129,8 @@ describe('CohortCard', () => {
       />,
     );
     expect(screen.queryByTestId('recipient-d1')).not.toBeInTheDocument();
-    await user.click(screen.getByRole('button', { name: /Expand · 2/i }));
+    // The expand affordance is now a chevron + "Show N" button.
+    await user.click(screen.getByRole('button', { name: /Show 2/i }));
     expect(screen.getByTestId('recipient-d1')).toBeInTheDocument();
     expect(screen.getByTestId('recipient-d2')).toBeInTheDocument();
   });

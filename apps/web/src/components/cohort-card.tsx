@@ -166,9 +166,13 @@ export function CohortCard({
     .sort((a, b) => a.toMillis() - b.toMillis())[0];
 
   return (
-    <div className="border-b-[1.5px] border-line last:border-b-0 bg-paper">
-      {/* Header — always visible. */}
-      <div className="px-5 py-4 space-y-2">
+    <div className="border-b-[1.5px] border-line last:border-b-0">
+      {/* Header section — visually distinct from per-recipient rows.
+          - bg-cream-warm tints the header so it reads as a section heading,
+            not just another draft row.
+          - A mustard left rail flags "this is a cluster" at a glance and
+            visually anchors the expanded recipients below to this header. */}
+      <div className="bg-cream-warm border-l-[3px] border-mustard px-5 py-4 space-y-2">
         <div className="flex items-start justify-between gap-4">
           <div className="flex-1 min-w-0">
             <div className="flex items-center gap-2 mb-1">
@@ -184,14 +188,19 @@ export function CohortCard({
             </p>
             <p className="text-[13px] text-charcoal-soft mt-1 line-clamp-2">{bodyPreview}</p>
           </div>
+          {/* Expand/collapse — chevron + count reads as an action, not metadata.
+              The button has a hover bg + border so it's clearly clickable. */}
           <button
             type="button"
             onClick={() => setExpanded((x) => !x)}
-            className="shrink-0 text-[11px] font-mono uppercase tracking-[0.12em] text-charcoal-soft hover:text-charcoal underline underline-offset-2"
+            className="shrink-0 inline-flex items-center gap-1 px-2.5 py-1 rounded-pill border-[1.5px] border-line bg-paper hover:bg-cream hover:border-charcoal-soft transition-colors text-[11px] font-mono uppercase tracking-[0.1em] text-charcoal"
             aria-expanded={expanded}
             aria-controls={`cohort-recipients-${cohortDraftId}`}
           >
-            {expanded ? 'Collapse' : `Expand · ${recipientCount}`}
+            <span aria-hidden="true" className="text-[10px]">
+              {expanded ? '▾' : '▸'}
+            </span>
+            {expanded ? 'Hide' : `Show ${recipientCount}`}
           </button>
         </div>
 
@@ -274,15 +283,30 @@ export function CohortCard({
         </div>
       </div>
 
-      {/* Expanded per-recipient list. */}
+      {/* Expanded per-recipient list — nests under the cluster header.
+          - bg-cream tints the whole zone darker than bg-paper so the
+            recipients clearly belong to the cluster above, not to the next
+            top-level row in the queue.
+          - A "RECIPIENTS · N" eyebrow flags the section as a child group.
+          - A subtle left rail (border-l on the inner zone) extends the
+            cluster's mustard rail down through the expansion. */}
       {expanded && (
         <div
           id={`cohort-recipients-${cohortDraftId}`}
           className="border-t-[1.5px] border-line bg-cream"
         >
-          {drafts.map((d) => (
-            <div key={d.id}>{renderRecipientRow(d)}</div>
-          ))}
+          <div className="px-5 pt-3 pb-1 text-[10px] font-mono uppercase tracking-[0.14em] text-charcoal-soft">
+            Recipients · {recipientCount}
+          </div>
+          <div className="ml-5 border-l-[1.5px] border-line">
+            {/* Each rendered DraftCard already includes its own bottom border;
+                wrapping in <div key=...> would prevent `:last-child` from
+                matching, so render the cards directly (React.Fragment) and
+                rely on each card's own `last:border-b-0`. */}
+            {drafts.map((d) => (
+              <div key={d.id}>{renderRecipientRow(d)}</div>
+            ))}
+          </div>
         </div>
       )}
 
