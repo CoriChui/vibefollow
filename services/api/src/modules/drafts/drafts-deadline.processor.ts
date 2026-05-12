@@ -203,9 +203,18 @@ export class DraftsDeadlineProcessor extends WorkerHost {
       return result;
     }
 
-    // 4b. Select up to `budget` due pending drafts ordered by engagement score DESC,
+    // 4b. Select up to `budget` due drafts ordered by engagement score DESC,
     //     deadline ASC. We use $queryRaw here because Prisma's relation include +
     //     manual sort cannot be combined with LIMIT while preserving JOIN ordering.
+    //
+    // Status set: every non-terminal draft is sendable when its deadline hits.
+    //   - pending   — AI-generated, no founder action; autopilot's default path
+    //   - approved  — founder explicitly approved (per-draft Approve, or via
+    //                 the cluster's "Approve cluster" bulk action) — MUST send
+    //   - edited    — founder rewrote the content (per-draft Edit, or via
+    //                 the cluster's "Edit cluster" body refresh) — MUST send
+    //   - postponed — deadline was bumped; when the new deadline hits we send
+    // Terminal states (auto_sent / skipped / expired) are deliberately absent.
     // Use JS Date directly — Prisma's $queryRaw handles Date serialization to timestamptz.
     const nowDate = now.toJSDate();
     const dueDrafts = await this.prisma.$queryRaw<DueDraftRow[]>`
@@ -218,7 +227,7 @@ export class DraftsDeadlineProcessor extends WorkerHost {
       JOIN tracked_users tu ON tu.id = d.tracked_user_id
       WHERE
         d.project_id = ${Prisma.sql`${projectId}::uuid`}
-        AND d.status = 'pending'
+        AND d.status IN ('pending', 'approved', 'edited', 'postponed')
         AND d.deadline_at <= ${nowDate}
       ORDER BY tu.engagement_score DESC, d.deadline_at ASC
       LIMIT ${budget}
