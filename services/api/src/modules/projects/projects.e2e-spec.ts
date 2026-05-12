@@ -232,6 +232,19 @@ function makeMockPrisma() {
       findFirst: jest.fn((opts: { where: { id: string; founderId: string } }) =>
         findFirstProject(opts),
       ),
+      update: jest.fn(),
+    },
+    // ProjectsService.create() seeds 8 default TriggerRuleConfig rows plus a
+    // matching Sequence per rule (see seedDefaultRuleConfigsForProject). The
+    // e2e suite only asserts the controller envelope, so it's enough to
+    // satisfy the calls — we return shaped-but-empty results.
+    triggerRuleConfig: {
+      findFirst: jest.fn().mockResolvedValue(null),
+      create: jest.fn().mockImplementation(() => Promise.resolve({ id: nextId() })),
+    },
+    sequence: {
+      findFirst: jest.fn().mockResolvedValue(null),
+      create: jest.fn().mockResolvedValue({ id: nextId() }),
     },
     onModuleInit: jest.fn().mockResolvedValue(undefined),
     onModuleDestroy: jest.fn().mockResolvedValue(undefined),

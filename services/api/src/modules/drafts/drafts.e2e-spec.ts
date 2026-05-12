@@ -144,7 +144,11 @@ class MockGoogleStrategy extends PassportStrategy(Strategy, 'google') {
 
 let idSeq = 0;
 function nextId(): string {
-  return `e2e-uuid-${++idSeq}`;
+  // RFC 4122 v4 layout — required by `@Param(..., new ParseUUIDPipe())` on
+  // the drafts controller. Previously emitted `e2e-uuid-N` strings, which
+  // the pipe rejected with 400 before any business logic ran.
+  const hex = (++idSeq).toString(16).padStart(32, '0');
+  return `${hex.slice(0, 8)}-${hex.slice(8, 12)}-4${hex.slice(13, 16)}-8${hex.slice(17, 20)}-${hex.slice(20, 32)}`;
 }
 
 const founders = new Map<string, FounderRow>();
