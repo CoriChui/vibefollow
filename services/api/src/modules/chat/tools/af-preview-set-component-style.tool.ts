@@ -56,17 +56,24 @@ const StyleOverridesSchema = z
 export const afPreviewSetComponentStyleTool = defineTool({
   name: 'af_preview_set_component_style',
   description:
-    'Preview applying bounded style overrides to one component (font-size, font-style, ' +
-    'color, padding, border, etc.). Returns before/after HTML and a confirmationToken ' +
-    'bound to af_apply_component_change. Pick values strictly from the enum sets — ' +
-    'no free-form CSS.',
+    'Preview applying bounded style overrides to EXACTLY ONE component, identified by ' +
+    'componentId (font-size, font-style, color, padding, border, etc.). Adjacent components ' +
+    'MUST NOT be modified — if the founders intent requires editing more than one, call ' +
+    'this tool once per componentId. Returns before/after HTML and a confirmationToken bound ' +
+    'to af_apply_component_change. Pick values strictly from the enum sets — no free-form CSS.',
   destructive: false,
   confirmationRequired: false,
   idempotencyRequired: false,
   scopes: ['templates:read'] as const,
   inputSchema: z.object({
     templateId: z.string().uuid(),
-    componentId: z.string().describe('UUID of the component — get from af_list_components.'),
+    componentId: z
+      .string()
+      .describe(
+        'UUID of the SINGLE component to edit — get from af_list_components. This is a hard ' +
+          'boundary: only the component with this exact id will be touched. To change two ' +
+          'components, call this tool twice with two different componentIds.',
+      ),
     overrides: StyleOverridesSchema,
     merge: z
       .boolean()

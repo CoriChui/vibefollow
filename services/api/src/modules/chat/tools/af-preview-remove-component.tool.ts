@@ -17,9 +17,11 @@ import type { Composition } from '../../templates/components/types.js';
 export const afPreviewRemoveComponentTool = defineTool({
   name: 'af_preview_remove_component',
   description:
-    'Preview removing an optional component from a Template. The component-patch ' +
-    'service refuses required components and body variants. Returns before/after HTML ' +
-    '+ a confirmationToken bound to af_apply_component_change.',
+    'Preview removing EXACTLY ONE optional component from a Template, identified by ' +
+    'componentId. Adjacent components MUST NOT be removed — call this tool once per ' +
+    'componentId if the founder asks to remove several. The component-patch service ' +
+    'refuses required components and body variants. Returns before/after HTML + a ' +
+    'confirmationToken bound to af_apply_component_change.',
   destructive: false,
   confirmationRequired: false,
   idempotencyRequired: false,
@@ -28,7 +30,11 @@ export const afPreviewRemoveComponentTool = defineTool({
     templateId: z.string().uuid(),
     componentId: z
       .string()
-      .describe('UUID of the component to remove — get from af_list_components.'),
+      .describe(
+        'UUID of the SINGLE component to remove — get from af_list_components. This is a ' +
+          'hard boundary: only the component with this exact id will be removed. To remove ' +
+          'two components, call this tool twice with two different componentIds.',
+      ),
   }),
   handler: async (args, ctx) => {
     const services = ctx.services as ChatToolServices;

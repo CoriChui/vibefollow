@@ -60,8 +60,10 @@ const SlotPatchSchema = z.object({
 export const afPreviewSetComponentSlotTool = defineTool({
   name: 'af_preview_set_component_slot',
   description:
-    'Preview replacing slot text on one component (e.g. greeting text, body paragraphs, ' +
-    'CTA label). Returns before/after HTML and a confirmationToken bound to ' +
+    'Preview replacing slot text on EXACTLY ONE component, identified by componentId ' +
+    '(e.g. greeting text, body paragraphs, CTA label). Adjacent components MUST NOT be ' +
+    'modified — if the founders intent spans more than one component, call this tool once ' +
+    'per componentId. Returns before/after HTML and a confirmationToken bound to ' +
     'af_apply_component_change. Patch.type MUST match the target components type.',
   destructive: false,
   confirmationRequired: false,
@@ -71,7 +73,11 @@ export const afPreviewSetComponentSlotTool = defineTool({
     templateId: z.string().uuid(),
     componentId: z
       .string()
-      .describe('UUID of the component to patch — get from af_list_components.'),
+      .describe(
+        'UUID of the SINGLE component to patch — get from af_list_components. This is a ' +
+          'hard boundary: only the component with this exact id will be touched. To change ' +
+          'two components, call this tool twice with two different componentIds.',
+      ),
     patch: SlotPatchSchema,
   }),
   handler: async (args, ctx) => {

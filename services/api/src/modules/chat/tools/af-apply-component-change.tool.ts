@@ -24,9 +24,11 @@ const OperationSchema = z.enum(['set_slot', 'set_style', 'add', 'remove']);
 export const afApplyComponentChangeTool = defineTool({
   name: 'af_apply_component_change',
   description:
-    'Apply a previously-previewed component change. Operation + targets + payload are ' +
-    'pulled from the pending action stored when the matching af_preview_* tool ran. ' +
-    'Always preview first; never call this without a confirmationToken.',
+    'Apply a previously-previewed change to EXACTLY ONE component (identified by ' +
+    'componentId for set_slot / set_style / remove). Operation + targets + payload are ' +
+    'pulled from the pending action stored when the matching af_preview_* tool ran. The ' +
+    'componentId boundary is hard: adjacent components MUST NOT be modified. Always ' +
+    'preview first; never call this without a confirmationToken.',
   destructive: true,
   confirmationRequired: true,
   idempotencyRequired: true,
@@ -34,7 +36,14 @@ export const afApplyComponentChangeTool = defineTool({
   inputSchema: z.object({
     operation: OperationSchema,
     templateId: z.string().uuid(),
-    componentId: z.string().optional(),
+    componentId: z
+      .string()
+      .optional()
+      .describe(
+        'UUID of the SINGLE component being changed (required for set_slot / set_style / ' +
+          'remove). This is a hard boundary: only the component with this exact id will be ' +
+          'touched. To change two components, run two preview/apply cycles.',
+      ),
     patch: z.record(z.unknown()).optional(),
     overrides: z.record(z.unknown()).optional(),
     merge: z.boolean().optional(),
