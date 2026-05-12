@@ -5,6 +5,7 @@ import type { EmailDomain } from '@/lib/email-domain-client';
 import { useWizardState } from '@/lib/use-wizard-state';
 import { Eyebrow } from '@/components/ui/eyebrow';
 import { Skeleton } from '@/components/ui/skeleton';
+import { WizardBackLink, StepDots } from './_wizard-shell';
 import { ScreenDomain } from './step-3/screen-domain';
 import { ScreenDns } from './step-3/screen-dns';
 import { ScreenTrial } from './step-3/screen-trial';
@@ -128,18 +129,42 @@ export function Step3EmailDomain() {
     // Navigation is handled inside ScreenTrial — nothing to do here
   }
 
-  // Render a neutral skeleton while we determine which sub-screen applies.
-  // Skeleton dimensions mirror the eyebrow + headline + first card of each
-  // sub-screen so the layout doesn't jump when the real screen swaps in.
+  // Skeleton shown while the mount-effect's revalidate + get round-trip is in
+  // flight. The chrome (back link, eyebrow, headline) is byte-identical across
+  // all three sub-screens, so we render it for real — only the per-sub-screen
+  // bits below (the paragraph caption and the main content card) get skeletoned.
+  // Result: no chrome jump when the real screen swaps in; only the paragraph
+  // and the main content settle from pulse → text/card.
   if (booting) {
     return (
-      <div className="max-w-[640px]" aria-busy="true" aria-live="polite">
-        <Eyebrow tone="rust" prefix="arrow">
+      <div aria-busy="true" aria-live="polite">
+        <div className="mb-8">
+          <WizardBackLink to="/onboarding/kb" label="Knowledge base" />
+        </div>
+        <Eyebrow tone="rust" prefix="arrow" className="mb-3">
           Step 03 / 05 — Sending domain
         </Eyebrow>
-        <Skeleton className="h-[42px] w-[80%] mt-3 mb-3" />
-        <Skeleton className="h-[18px] w-[60%] mb-8" />
-        <Skeleton className="h-[120px] w-full rounded-card" />
+        <h2 className="font-serif font-black text-[42px] leading-none tracking-tight mt-3 mb-3 font-fraunces-display">
+          Mail from <em className="font-fraunces-display-soft italic text-orange">your</em> own
+          letterhead.
+        </h2>
+        {/* Caption — matches the real paragraph dimensions
+            (text-base ≈ 16px line-height 1.5 → ~18px; max-w-[540px]). */}
+        <div className="mb-8 max-w-[540px] space-y-1.5">
+          <Skeleton className="h-[18px] w-full" />
+          <Skeleton className="h-[18px] w-[68%]" />
+        </div>
+        {/* Main content placeholder — matches the average of the three sub-
+            screens (form ~280px / dns table ~220px / trial cards ~360px). */}
+        <Skeleton className="h-[280px] w-full max-w-[640px] rounded-card" />
+        {/* Footer chrome — every sub-screen has a footer with StepDots on the
+            left and an action on the right. */}
+        <footer className="flex items-center pt-6 mt-8 border-t-[1.5px] border-line">
+          <StepDots current={3} total={5} />
+          <div className="ml-auto">
+            <Skeleton className="h-[36px] w-[156px] rounded-pill" />
+          </div>
+        </footer>
       </div>
     );
   }

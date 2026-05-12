@@ -14,6 +14,7 @@ import { getSettings, updateSettings } from '@/lib/settings-client';
 import { Eyebrow } from '@/components/ui/eyebrow';
 import { Input } from '@/components/ui/input';
 import { Button } from '@/components/ui/button';
+import { Skeleton } from '@/components/ui/skeleton';
 
 // Mirrors of the server-side regexes in update-settings.dto.ts. Pre-flight
 // validation; the server is the source of truth.
@@ -130,7 +131,39 @@ export function SenderIdentityCard({ projectId, domainName }: Props) {
     }
   }
 
-  if (loading) return null;
+  // Match the real card's layout exactly while the initial getSettings fetch
+  // is in flight, so the DNS sub-screen doesn't jump when the card pops in.
+  if (loading) {
+    return (
+      <section
+        aria-busy="true"
+        aria-live="polite"
+        className="rounded-card border-[1.5px] border-line bg-paper px-5 py-5 space-y-4"
+      >
+        <div>
+          <Eyebrow tone="rust" prefix="none">
+            Sender details
+          </Eyebrow>
+          <Skeleton className="h-[20px] w-[68%] mt-1.5 max-w-[420px]" />
+        </div>
+        <div className="grid gap-4 sm:grid-cols-2">
+          <div>
+            <Skeleton className="h-[14px] w-[80px] mb-1.5" />
+            <Skeleton className="h-[36px] w-full rounded-pill" />
+            <Skeleton className="h-[11px] w-[60%] mt-1.5" />
+          </div>
+          <div>
+            <Skeleton className="h-[14px] w-[140px] mb-1.5" />
+            <Skeleton className="h-[36px] w-full rounded-pill" />
+            <Skeleton className="h-[11px] w-[80%] mt-1.5" />
+          </div>
+        </div>
+        <div className="flex items-center justify-end">
+          <Skeleton className="h-[36px] w-[156px] rounded-pill" />
+        </div>
+      </section>
+    );
+  }
 
   return (
     <section
