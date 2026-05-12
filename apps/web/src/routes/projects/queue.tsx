@@ -44,6 +44,7 @@ import { Pill } from '@/components/ui/badge';
 import { IntentChip } from '@/components/intent-chip';
 import { toneVariant } from './replies';
 import { Skeleton } from '@/components/ui/skeleton';
+import { CohortCard } from '@/components/cohort-card';
 
 const ACTIVE_PROJECT_KEY = 'arm.activeProjectId';
 const POLL_INTERVAL_MS = 10_000;
@@ -91,6 +92,38 @@ function statusLabel(status: DraftStatus): string {
     default:
       return status.charAt(0).toUpperCase() + status.slice(1);
   }
+}
+
+/**
+ * Groups a flat list of drafts into a stable ordering of cohort-cards and
+ * loose per-recipient cards. Drafts sharing a `cohortDraftId` collapse into
+ * one `CohortGroup`; drafts without one stay as `SingleGroup`. The first
+ * occurrence of a draft determines the group's position so the order in the
+ * queue is deterministic and matches the upstream `createdAt asc` sort.
+ */
+type DraftGroup =
+  | { kind: 'cohort'; cohortDraftId: string; drafts: Draft[] }
+  | { kind: 'single'; draft: Draft };
+
+function groupByCohort(drafts: Draft[]): DraftGroup[] {
+  const groups: DraftGroup[] = [];
+  const cohortIndex = new Map<string, number>();
+  for (const d of drafts) {
+    const cid = d.cohortDraftId ?? null;
+    if (cid) {
+      const at = cohortIndex.get(cid);
+      if (at === undefined) {
+        cohortIndex.set(cid, groups.length);
+        groups.push({ kind: 'cohort', cohortDraftId: cid, drafts: [d] });
+      } else {
+        const existing = groups[at];
+        if (existing.kind === 'cohort') existing.drafts.push(d);
+      }
+    } else {
+      groups.push({ kind: 'single', draft: d });
+    }
+  }
+  return groups;
 }
 
 /**
@@ -846,14 +879,32 @@ export function Queue() {
 
       {activeDrafts.length > 0 && (
         <div className="border-[1.5px] border-charcoal rounded-card overflow-hidden">
-          {activeDrafts.map((draft) => (
-            <DraftCard
-              key={draft.id}
-              draft={draft}
-              onUpdate={handleDraftUpdate}
-              domainVerified={domainVerified}
-            />
-          ))}
+          {groupByCohort(activeDrafts).map((group) =>
+            group.kind === 'cohort' ? (
+              <CohortCard
+                key={`cohort-${group.cohortDraftId}`}
+                projectId={projectId ?? ''}
+                drafts={group.drafts}
+                renderRecipientRow={(d) => (
+                  <DraftCard
+                    draft={d}
+                    onUpdate={handleDraftUpdate}
+                    domainVerified={domainVerified}
+                  />
+                )}
+                onBulkChange={() => {
+                  if (projectId) void fetchDrafts(projectId, activeTab);
+                }}
+              />
+            ) : (
+              <DraftCard
+                key={group.draft.id}
+                draft={group.draft}
+                onUpdate={handleDraftUpdate}
+                domainVerified={domainVerified}
+              />
+            ),
+          )}
         </div>
       )}
 

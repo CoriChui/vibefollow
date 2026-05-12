@@ -63,6 +63,14 @@ export interface Draft {
   skippedAt: string | null;
   createdAt: string;
   updatedAt: string;
+  /**
+   * Cohort linkage — when the project's draft-generation strategy is
+   * `cohort_only` or `cohort_with_opener`, every per-recipient Draft derived
+   * from one cohort body shares the same `cohortDraftId`. Null/undefined for
+   * drafts produced by `per_user_sonnet` / `per_user_haiku` strategies.
+   * Used by the queue to collapse N per-recipient rows into one cohort card.
+   */
+  cohortDraftId?: string | null;
   /** Most recent inbound reply for this draft, or null/undefined if none has arrived. */
   latestReply?: DraftLatestReply | null;
 }
