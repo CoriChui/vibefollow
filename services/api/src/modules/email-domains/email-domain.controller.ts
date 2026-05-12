@@ -137,6 +137,25 @@ export class EmailDomainController {
   }
 
   /**
+   * POST /api/projects/:id/email-domain/revalidate
+   *
+   * Called by the wizard on mount of the post-verify screens so a founder who
+   * removed their DNS records after first verify doesn't keep seeing the
+   * "DNS verified" state. Asks Postmark for fresh state and flips the local
+   * row back to `pending_dns` when DKIM no longer validates. No-op when the
+   * domain is missing or already unverified.
+   */
+  @Post('revalidate')
+  async revalidateDomain(
+    @CurrentFounder() founder: FounderWithoutPassword,
+    @Param('id', new ParseUUIDPipe()) projectId: string,
+  ): Promise<{ data: { stillVerified: boolean } }> {
+    await this.assertProjectOwnership(founder.id, projectId);
+    const result = await this.emailDomainService.revalidateDkim(projectId);
+    return { data: result };
+  }
+
+  /**
    * GET /api/projects/:id/email-domain
    *
    * Returns the current Domain row + DNS records. Used by the frontend for

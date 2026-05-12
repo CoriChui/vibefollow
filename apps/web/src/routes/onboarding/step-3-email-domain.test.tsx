@@ -31,6 +31,11 @@ Object.defineProperty(globalThis, 'localStorage', {
 vi.mock('@/lib/email-domain-client', () => ({
   register: vi.fn(),
   get: vi.fn(),
+  // revalidate() is called by the parent's mount-effect before the GET so a
+  // founder who removed their DNS records gets routed back to the DNS screen.
+  // The tests only care about post-revalidate state — default to a no-op so
+  // the existing get() mock drives the assertions.
+  revalidate: vi.fn().mockResolvedValue({ stillVerified: true }),
 }));
 
 vi.mock('@/lib/use-wizard-state', () => ({
@@ -106,7 +111,7 @@ describe('Step3EmailDomain', () => {
     _localStorageMock.clear();
   });
 
-  it('starts on the domain screen', () => {
+  it('starts on the domain screen', async () => {
     makeWizardHook();
 
     render(
@@ -115,7 +120,9 @@ describe('Step3EmailDomain', () => {
       </MemoryRouter>,
     );
 
-    expect(screen.getByLabelText('Sending domain')).toBeInTheDocument();
+    // The wizard renders a skeleton until the mount-effect's revalidate+get
+    // resolve. findBy* waits for the swap to the real screen.
+    expect(await screen.findByLabelText('Sending domain')).toBeInTheDocument();
     // DNS records are not yet shown on the domain entry screen
     expect(screen.queryByText('pm._domainkey.acme.io')).not.toBeInTheDocument();
   });
@@ -132,7 +139,7 @@ describe('Step3EmailDomain', () => {
       </MemoryRouter>,
     );
 
-    await user.type(screen.getByLabelText('Sending domain'), 'acme.io');
+    await user.type(await screen.findByLabelText('Sending domain'), 'acme.io');
     await user.click(screen.getByLabelText('Register domain and continue'));
 
     await waitFor(() => {
@@ -151,7 +158,7 @@ describe('Step3EmailDomain', () => {
       </MemoryRouter>,
     );
 
-    await user.type(screen.getByLabelText('Sending domain'), 'not-a-domain');
+    await user.type(await screen.findByLabelText('Sending domain'), 'not-a-domain');
     await user.click(screen.getByLabelText('Register domain and continue'));
 
     expect(screen.getByRole('alert')).toBeInTheDocument();
@@ -165,11 +172,17 @@ describe('Step3EmailDomain', () => {
     makeWizardHook();
 
     vi.mocked(emailDomainClientMock.register).mockResolvedValue(REGISTERED_DOMAIN);
-    vi.mocked(emailDomainClientMock.get).mockResolvedValue({
-      ...REGISTERED_DOMAIN,
-      dkimVerified: true,
-      status: 'verified',
-    });
+    // First get() call comes from the parent's mount-effect (before register
+    // is clicked) — return null so the parent stays on the 'domain' screen.
+    // All subsequent get() calls (the DNS screen's 30s poll) return verified,
+    // which is what this test is actually checking.
+    vi.mocked(emailDomainClientMock.get)
+      .mockResolvedValueOnce(null as unknown as never)
+      .mockResolvedValue({
+        ...REGISTERED_DOMAIN,
+        dkimVerified: true,
+        status: 'verified',
+      });
 
     const { fireEvent } = await import('@testing-library/react');
 
@@ -178,6 +191,13 @@ describe('Step3EmailDomain', () => {
         <Step3EmailDomain />
       </MemoryRouter>,
     );
+
+    // The wizard renders a skeleton until the mount-effect's revalidate + get
+    // chain resolves. Drain microtasks so the domain-entry form is in the DOM
+    // before we type into it.
+    await act(async () => {
+      for (let i = 0; i < 20; i++) await Promise.resolve();
+    });
 
     // Submit via fireEvent (avoids pointer-delay issues with fake timers)
     const domainInput = screen.getByLabelText('Sending domain');

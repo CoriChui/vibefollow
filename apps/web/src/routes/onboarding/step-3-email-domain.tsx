@@ -1,8 +1,10 @@
 import { useEffect, useState } from 'react';
 import { useNavigate } from 'react-router';
-import { get } from '@/lib/email-domain-client';
+import { get, revalidate } from '@/lib/email-domain-client';
 import type { EmailDomain } from '@/lib/email-domain-client';
 import { useWizardState } from '@/lib/use-wizard-state';
+import { Eyebrow } from '@/components/ui/eyebrow';
+import { Skeleton } from '@/components/ui/skeleton';
 import { ScreenDomain } from './step-3/screen-domain';
 import { ScreenDns } from './step-3/screen-dns';
 import { ScreenTrial } from './step-3/screen-trial';
@@ -41,6 +43,12 @@ export function Step3EmailDomain() {
 
   const [screen, setScreen] = useState<Screen>('domain');
   const [emailDomain, setEmailDomain] = useState<EmailDomain | null>(null);
+  // `booting` keeps the wizard rendering a neutral skeleton until the mount
+  // effect has determined which sub-screen to show. Without this, the
+  // founder sees a flash of the 'domain' input form on every page load,
+  // even when their domain is already registered + verified — the screen
+  // state defaults to 'domain' and only flips after revalidate+get resolve.
+  const [booting, setBooting] = useState(true);
 
   // Pre-fetch the current domain status on mount so a founder who navigated
   // away (e.g. clicked the WizardBackLink to /onboarding/kb and walked back
@@ -49,17 +57,31 @@ export function Step3EmailDomain() {
   //   no domain row              → 'domain' (re-register, but already-registered branch handles)
   //   exists, !dkimVerified      → 'dns' (founder is mid-verification)
   //   exists, dkimVerified        → 'trial' (celebration screen)
+  //
+  // We call POST /revalidate first so Postmark re-checks the DNS records: a
+  // founder who tore down the records after first verify gets routed back to
+  // the DNS screen instead of seeing a misleading "verified" celebration.
+  // revalidate() no-ops on rows that aren't currently verified.
   useEffect(() => {
-    if (!projectId) return;
+    if (!projectId) {
+      setBooting(false);
+      return;
+    }
     let cancelled = false;
-    void get(projectId)
+    void revalidate(projectId)
+      .catch(() => undefined)
+      .then(() => (cancelled ? null : get(projectId)))
       .then((d) => {
-        if (cancelled || !d) return;
-        setEmailDomain(d);
-        setScreen(d.dkimVerified ? 'trial' : 'dns');
+        if (cancelled) return;
+        if (d) {
+          setEmailDomain(d);
+          setScreen(d.dkimVerified ? 'trial' : 'dns');
+        }
+        setBooting(false);
       })
       .catch(() => {
         // Fresh project — no domain yet, stay on 'domain' screen.
+        if (!cancelled) setBooting(false);
       });
     return () => {
       cancelled = true;
@@ -104,6 +126,22 @@ export function Step3EmailDomain() {
   /** Called when the trial screen's "Continue to next step" is clicked. */
   function handleTrialComplete() {
     // Navigation is handled inside ScreenTrial — nothing to do here
+  }
+
+  // Render a neutral skeleton while we determine which sub-screen applies.
+  // Skeleton dimensions mirror the eyebrow + headline + first card of each
+  // sub-screen so the layout doesn't jump when the real screen swaps in.
+  if (booting) {
+    return (
+      <div className="max-w-[640px]" aria-busy="true" aria-live="polite">
+        <Eyebrow tone="rust" prefix="arrow">
+          Step 03 / 05 — Sending domain
+        </Eyebrow>
+        <Skeleton className="h-[42px] w-[80%] mt-3 mb-3" />
+        <Skeleton className="h-[18px] w-[60%] mb-8" />
+        <Skeleton className="h-[120px] w-full rounded-card" />
+      </div>
+    );
   }
 
   switch (screen) {

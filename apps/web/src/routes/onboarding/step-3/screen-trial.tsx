@@ -9,15 +9,18 @@ import { StepDots, WizardBackLink } from '../_wizard-shell';
 
 const TRIAL_PARENT_DOMAIN = 'send.aifollowups.kaonstudio.uk';
 
-/** Derives the plus-addressed trial From address from a project name.
- *  Mirrors the server-side slugify + plus-addressing in SendOrchestrator. */
-function buildTrialFromAddress(projectName: string): string {
+/** Derives the plus-addressed trial From address from a project name and the
+ *  configured sender local-part. Mirrors the server-side slugify +
+ *  plus-addressing in SendOrchestrator.resolveFromAddress — outbound mail uses
+ *  `${localPart}+${slug}@TRIAL_PARENT`, so the display must too. Defaulting to
+ *  `hello` matches the server-side fallback when no Setting row exists. */
+function buildTrialFromAddress(projectName: string, localPart: string): string {
   const slug = projectName
     .toLowerCase()
     .replace(/[^a-z0-9]+/g, '-')
     .replace(/^-+|-+$/g, '')
     .slice(0, 50);
-  return `hello+${slug}@${TRIAL_PARENT_DOMAIN}`;
+  return `${localPart}+${slug}@${TRIAL_PARENT_DOMAIN}`;
 }
 
 interface Props {
@@ -40,12 +43,12 @@ export function ScreenTrial({ projectId, projectName, domainName, onComplete }: 
   const navigate = useNavigate();
   const { setStep } = useWizardState(projectId);
 
-  const trialFromAddress = buildTrialFromAddress(projectName);
-
-  // Read the actual sender prefix from Settings so the celebration text
-  // shows the real From address (e.g. "aiagent@acme.io"), not a hardcoded
-  // "hello@<domain>" that lies about what the send-orchestrator will use.
+  // Read the actual sender prefix from Settings so both the celebration text
+  // and the trial-period From display reflect what SendOrchestrator will
+  // actually use on outbound mail. Defaulting to 'hello' matches the
+  // server-side fallback when no Setting row exists.
   const [fromLocalPart, setFromLocalPart] = useState<string>('hello');
+  const trialFromAddress = buildTrialFromAddress(projectName, fromLocalPart);
   useEffect(() => {
     let cancelled = false;
     void getSettings(projectId)
@@ -125,9 +128,9 @@ export function ScreenTrial({ projectId, projectName, domainName, onComplete }: 
           <li>DKIM signature active on outbound mail</li>
           <li>Return-Path bounces routed back to Postmark for tracking</li>
           <li>
-            While your domain DKIM-verified, the AI Revenue Manager sent from{' '}
-            <span className="font-mono">{trialFromAddress}</span>. This trial address auto-routes
-            back to us now that your domain is verified.
+            While your domain was being DKIM-verified, the AI Revenue Manager sent from{' '}
+            <span className="font-mono">{trialFromAddress}</span>. That trial address has now been
+            retired — all future mail goes from your verified domain.
           </li>
         </ul>
       </Card>

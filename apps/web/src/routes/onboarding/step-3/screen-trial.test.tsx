@@ -102,6 +102,49 @@ describe('ScreenTrial', () => {
     ).toBeInTheDocument();
   });
 
+  it('renders the trial From address with the configured fromLocalPart (not hardcoded "hello")', async () => {
+    // Override the default settings stub so getSettings reports a custom
+    // prefix. The trial display must reflect what SendOrchestrator uses on
+    // outbound mail — anything else is a display-vs-reality lie.
+    const settingsClient = await import('@/lib/settings-client');
+    vi.mocked(settingsClient.getSettings).mockResolvedValueOnce({
+      fromLocalPart: 'aiagent',
+    } as unknown as Awaited<ReturnType<typeof settingsClient.getSettings>>);
+
+    render(
+      <ScreenTrial
+        projectId="proj-1"
+        projectName="StartClaw"
+        domainName="startclaw.ai"
+        onComplete={vi.fn()}
+      />,
+    );
+
+    // Real From in the celebration copy.
+    await screen.findByText(/aiagent@startclaw\.ai/);
+    // Trial-period address in the "Trial address retired" card.
+    expect(
+      screen.getByText(/aiagent\+startclaw@send\.aifollowups\.kaonstudio\.uk/),
+    ).toBeInTheDocument();
+  });
+
+  it('uses the corrected past-tense copy in the "Trial address retired" card', () => {
+    render(
+      <ScreenTrial
+        projectId="proj-1"
+        projectName="StartClaw"
+        domainName="startclaw.ai"
+        onComplete={vi.fn()}
+      />,
+    );
+
+    // Original copy "While your domain DKIM-verified, ... auto-routes back to us
+    // now that your domain is verified." was both ungrammatical and
+    // contradictory with the card's title. Assert the corrected wording.
+    expect(screen.getByText(/While your domain was being DKIM-verified/)).toBeInTheDocument();
+    expect(screen.getByText(/That trial address has now been retired/)).toBeInTheDocument();
+  });
+
   it('slugifies multi-word project names with hyphens', () => {
     render(
       <ScreenTrial

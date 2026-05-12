@@ -14,6 +14,7 @@
  *   the operator-managed inbox; founders do not need to set this up themselves.
  */
 
+import { promises as dnsPromises } from 'node:dns';
 import { Injectable, Logger, OnModuleInit } from '@nestjs/common';
 import { InjectQueue } from '@nestjs/bullmq';
 import { Queue } from 'bullmq';
@@ -171,6 +172,149 @@ export class EmailDomainService implements OnModuleInit {
 
     this.logger.log({ domainId, name: updated.name }, 'Domain DKIM-verified and flipped to active');
     return updated;
+  }
+
+  /**
+   * Re-validate an already-verified domain. Used on every visit to the
+   * post-verify wizard screens so a founder who tore down their DNS records
+   * doesn't keep seeing "DNS verified".
+   *
+   * We lead with a direct public-DNS lookup against the DKIM host rather than
+   * trusting Postmark's cached view — Postmark's own resolver caches TXT
+   * records for their TTL and won't downgrade a once-verified domain on a
+   * single missed lookup. A direct lookup is the only signal that reflects
+   * the public-DNS state right now. If the lookup is inconclusive (resolver
+   * error / SERVFAIL / other transient) we fall through to Postmark and
+   * leave the row unchanged unless Postmark itself reports broken.
+   *
+   * Flips the row to `pending_dns` (with `transientSendActive=true`) when:
+   *   - the DKIM host returns NXDOMAIN / NODATA, or
+   *   - the DKIM host resolves but the published public key no longer matches
+   *     what we stored at first-verify, or
+   *   - DNS is inconclusive AND Postmark independently reports broken.
+   *
+   * No-ops on missing domain, on already-unverified rows, and on transient
+   * resolver/Postmark failures.
+   */
+  async revalidateDkim(projectId: string): Promise<{ stillVerified: boolean }> {
+    const domain = await this.getDomainForProject(projectId);
+    if (!domain || !domain.postmarkDomainId) {
+      return { stillVerified: false };
+    }
+    if (!domain.dkimVerified) {
+      return { stillVerified: false };
+    }
+
+    // dkimHost / dkimTextValue are nullable in the schema (legacy rows from
+    // the early client-mapping bug — see getDomainForProject self-heal). If
+    // either is missing we can't do a direct lookup; fall through to Postmark.
+    const dnsState =
+      domain.dkimHost && domain.dkimTextValue
+        ? await this.lookupDkimRecord(domain.dkimHost, domain.dkimTextValue)
+        : ('unknown' as const);
+
+    if (dnsState === 'live') {
+      return { stillVerified: true };
+    }
+
+    if (dnsState === 'absent') {
+      await this.flipBackToPendingDns(domain, 'public DNS reports DKIM record absent or changed');
+      return { stillVerified: false };
+    }
+
+    // DNS resolver inconclusive (timeout, SERVFAIL, etc.) — fall through to
+    // Postmark. Mirrors the dkim-poll processor's verify+get pattern.
+    const pmDomainId = Number(domain.postmarkDomainId);
+    try {
+      await this.postmarkDomains.verifyDkim(pmDomainId);
+    } catch (err) {
+      this.logger.warn(
+        { projectId, domainId: domain.id, err: err instanceof Error ? err.message : String(err) },
+        'revalidateDkim: verifyDkim threw — falling through to getDomain',
+      );
+    }
+
+    let postmarkVerified: boolean;
+    try {
+      const fresh = await this.postmarkDomains.getDomain(pmDomainId);
+      postmarkVerified = fresh.dkimVerified;
+    } catch (err) {
+      this.logger.warn(
+        { projectId, domainId: domain.id, err: err instanceof Error ? err.message : String(err) },
+        'revalidateDkim: getDomain threw — leaving local state unchanged',
+      );
+      return { stillVerified: true };
+    }
+
+    if (postmarkVerified) {
+      return { stillVerified: true };
+    }
+
+    await this.flipBackToPendingDns(domain, 'Postmark reports DKIM no longer verifies');
+    return { stillVerified: false };
+  }
+
+  /**
+   * Direct DNS lookup against the project's DKIM host. The DKIM TXT value
+   * contains a `p=<base64-public-key>` substring; we extract it from the
+   * stored value (set at first-verify) and check whether any TXT record at
+   * the host contains the same public key.
+   *
+   *   'live'    → record present and public key matches what we stored.
+   *   'absent'  → NXDOMAIN, NODATA, or the host resolved but no record carries
+   *               the expected public key (founder rotated keys or removed them).
+   *   'unknown' → resolver error we cannot interpret (transient — caller must
+   *               not downgrade on this signal alone).
+   */
+  private async lookupDkimRecord(
+    dkimHost: string,
+    expectedTextValue: string,
+  ): Promise<'live' | 'absent' | 'unknown'> {
+    const pMatch = expectedTextValue.match(/p=([A-Za-z0-9+/=]+)/);
+    if (!pMatch) {
+      // Stored TXT value lacks a p= key — we cannot meaningfully compare.
+      // Treat as inconclusive rather than guessing.
+      return 'unknown';
+    }
+    const expectedPubKey = pMatch[1];
+
+    let records: string[][];
+    try {
+      records = await dnsPromises.resolveTxt(dkimHost);
+    } catch (err) {
+      const code = (err as NodeJS.ErrnoException).code;
+      // ENOTFOUND === NXDOMAIN, ENODATA === record type doesn't exist at host.
+      // Both are definitive negatives — the founder removed the record.
+      if (code === 'ENOTFOUND' || code === 'ENODATA') {
+        return 'absent';
+      }
+      return 'unknown';
+    }
+
+    for (const chunks of records) {
+      // Postmark splits long TXT values into 255-char chunks; resolveTxt
+      // returns each chunk separately. Join before substring-matching.
+      if (chunks.join('').includes(expectedPubKey)) {
+        return 'live';
+      }
+    }
+    return 'absent';
+  }
+
+  private async flipBackToPendingDns(domain: Domain, reason: string): Promise<void> {
+    await this.prisma.domain.update({
+      where: { id: domain.id },
+      data: {
+        dkimVerified: false,
+        dkimVerifiedAt: null,
+        status: 'pending_dns',
+        transientSendActive: true,
+      },
+    });
+    this.logger.warn(
+      { domainId: domain.id, projectId: domain.projectId, name: domain.name, reason },
+      'revalidateDkim: flipped domain back to pending_dns',
+    );
   }
 
   /**

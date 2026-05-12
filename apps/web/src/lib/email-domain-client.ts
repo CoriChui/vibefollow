@@ -119,6 +119,26 @@ export async function recheck(projectId: string): Promise<{ enqueued: boolean }>
 }
 
 /**
+ * Re-validate an already-verified domain against Postmark's current state.
+ * Called by the wizard on mount of the post-verify screens. The backend flips
+ * `dkimVerified` back to `false` when Postmark reports DKIM no longer validates
+ * (e.g. founder removed the DNS records); a subsequent `get()` returns the
+ * fresh row. No-ops on transient Postmark failures.
+ */
+export async function revalidate(projectId: string): Promise<{ stillVerified: boolean }> {
+  const res = await fetch(`${API_URL}/projects/${projectId}/email-domain/revalidate`, {
+    method: 'POST',
+    credentials: 'include',
+    headers: makeHeaders(),
+  });
+  if (!res.ok) {
+    await handleApiError(res);
+  }
+  const envelope = (await res.json()) as ApiEnvelope<{ stillVerified: boolean }>;
+  return envelope.data;
+}
+
+/**
  * Register a new sending domain for the project.
  * Throws a structured Error on 4xx / 5xx.
  */
