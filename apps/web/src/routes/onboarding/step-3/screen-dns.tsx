@@ -158,17 +158,25 @@ export function ScreenDns({ projectId, domain: initialDomain, onVerified, onLate
 
       <StatusBanner status={domain.status} />
 
-      {/* DNS records using the new DnsRow component */}
+      {/* DNS records using the new DnsRow component.
+          `parentDomain` lets the row strip the project's zone from the
+          displayed hostname and copy only the relative prefix (e.g.
+          `pm-bounces` rather than `pm-bounces.startclaw.ai`). Modern DNS
+          UIs (Cloudflare, Namecheap, GoDaddy) auto-append the zone to the
+          host field; surfacing the FQDN there causes the doubled-suffix
+          gotcha we've already seen in the field. */}
       <div className="rounded-card border-[1.5px] border-charcoal overflow-hidden">
         <DnsRow
           type="TXT"
           name={domain.dkimHost}
+          parentDomain={domain.name}
           value={domain.dkimTextValue}
           status={domain.dkimVerified ? 'verified' : 'pending'}
         />
         <DnsRow
           type="CNAME"
           name={domain.returnPathHost}
+          parentDomain={domain.name}
           value={domain.returnPathCNAMEValue}
           status={domain.dkimVerified ? 'verified' : 'pending'}
         />

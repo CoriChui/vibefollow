@@ -107,9 +107,12 @@ describe('ScreenDns', () => {
       />,
     );
 
-    // The DnsRow components render the host/value values in the DOM
-    expect(screen.getByText('pm._domainkey.acme.io')).toBeInTheDocument();
-    expect(screen.getByText('pm-bounces.acme.io')).toBeInTheDocument();
+    // The DnsRow components now strip the parent zone — the user sees
+    // just the relative prefix (e.g. `pm._domainkey`) so modern DNS UIs
+    // that auto-append the zone don't end up with the doubled-suffix
+    // gotcha. The full FQDN remains accessible via the row's aria-label.
+    expect(screen.getByText('pm._domainkey')).toBeInTheDocument();
+    expect(screen.getByText('pm-bounces')).toBeInTheDocument();
 
     // DMARC is collapsed initially — its record should not be visible
     expect(

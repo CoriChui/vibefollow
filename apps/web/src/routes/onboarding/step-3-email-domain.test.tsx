@@ -124,7 +124,7 @@ describe('Step3EmailDomain', () => {
     // resolve. findBy* waits for the swap to the real screen.
     expect(await screen.findByLabelText('Sending domain')).toBeInTheDocument();
     // DNS records are not yet shown on the domain entry screen
-    expect(screen.queryByText('pm._domainkey.acme.io')).not.toBeInTheDocument();
+    expect(screen.queryByText('pm._domainkey')).not.toBeInTheDocument();
   });
 
   it('advances to DNS screen after successful domain registration', async () => {
@@ -144,7 +144,7 @@ describe('Step3EmailDomain', () => {
 
     await waitFor(() => {
       // On the DNS screen, the DKIM host record is visible
-      expect(screen.getByText('pm._domainkey.acme.io')).toBeInTheDocument();
+      expect(screen.getByText('pm._domainkey')).toBeInTheDocument();
     });
   });
 
@@ -211,7 +211,7 @@ describe('Step3EmailDomain', () => {
     });
 
     // On the DNS screen, the DKIM host record is visible
-    expect(screen.getByText('pm._domainkey.acme.io')).toBeInTheDocument();
+    expect(screen.getByText('pm._domainkey')).toBeInTheDocument();
 
     // Trigger the 30s poll tick + drain microtasks for get() to resolve
     await act(async () => {
@@ -242,7 +242,7 @@ describe('Step3EmailDomain', () => {
       expect(emailDomainClientMock.get).toHaveBeenCalledWith('proj-1');
       // We land on the DNS screen — the dkim CNAME host is the canonical
       // marker that the dns sub-screen is rendered.
-      expect(screen.getByText('pm._domainkey.acme.io')).toBeInTheDocument();
+      expect(screen.getByText('pm._domainkey')).toBeInTheDocument();
     });
   });
 
