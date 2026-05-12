@@ -11,6 +11,9 @@ const FQDN_REGEX = /^([a-z0-9]([a-z0-9-]*[a-z0-9])?\.)+[a-z]{2,}$/i;
 // Local-part RFC 5321 §4.1.2: dot-separated atoms, no leading/trailing dot,
 // no consecutive dots. Mirror of the server-side regex in update-settings.dto.ts.
 const LOCAL_PART_REGEX = /^[a-z0-9_-]+(\.[a-z0-9_-]+)*$/;
+// Pragmatic email check — server-side IsEmail validator is the source of
+// truth; this only catches typos so the founder gets feedback before submit.
+const EMAIL_REGEX = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 
 interface Props {
   projectId: string;
@@ -33,8 +36,14 @@ export function ScreenDomain({
 }: Props) {
   const [domain, setDomain] = useState(defaultDomain);
   const [fromLocalPart, setFromLocalPart] = useState('hello');
+  // Optional reply-to. Blank → server-side fallback to the Postmark inbound
+  // alias, which routes replies through our webhook for AI tone-classification
+  // (REQ-072). A founder-supplied value overrides the alias and sends replies
+  // directly to the founder's inbox; we still receive a copy via the webhook.
+  const [replyTo, setReplyTo] = useState('');
   const [validationError, setValidationError] = useState<string | null>(null);
   const [localPartError, setLocalPartError] = useState<string | null>(null);
+  const [replyToError, setReplyToError] = useState<string | null>(null);
   const [submitting, setSubmitting] = useState(false);
   const [apiError, setApiError] = useState<string | null>(null);
 
@@ -47,8 +56,10 @@ export function ScreenDomain({
     void getSettings(projectId)
       .then((s) => {
         if (cancelled) return;
-        const saved = s.fromLocalPart;
-        if (saved && saved.trim()) setFromLocalPart(saved);
+        const savedPrefix = s.fromLocalPart;
+        if (savedPrefix && savedPrefix.trim()) setFromLocalPart(savedPrefix);
+        const savedReplyTo = s.replyTo;
+        if (savedReplyTo && savedReplyTo.trim()) setReplyTo(savedReplyTo);
       })
       .catch(() => {
         // Swallow — 'hello' fallback is fine for a fresh project.
@@ -91,32 +102,55 @@ export function ScreenDomain({
     return true;
   }
 
+  /**
+   * Reply-to is optional — blank is the default and routes replies through
+   * our Postmark inbound webhook. Only validate when a value is present.
+   */
+  function validateReplyTo(value: string): boolean {
+    const trimmed = value.trim();
+    if (!trimmed) {
+      setReplyToError(null);
+      return true;
+    }
+    if (!EMAIL_REGEX.test(trimmed)) {
+      setReplyToError('Enter a valid email address, e.g. founder@acme.io');
+      return false;
+    }
+    setReplyToError(null);
+    return true;
+  }
+
   async function handleSubmit(e: React.FormEvent) {
     e.preventDefault();
     setApiError(null);
 
     if (!validate(domain)) return;
     if (!validateLocalPart(fromLocalPart)) return;
+    if (!validateReplyTo(replyTo)) return;
 
     setSubmitting(true);
 
-    // Helper — persist the founder's chosen sender prefix. Runs on BOTH the
-    // success and already-registered branches so re-entering onboarding for
-    // an existing project still updates the prefix. Errors surface to the
-    // founder instead of being silently swallowed; previously a swallowed
-    // failure here meant the prefix would never persist and outbound mail
-    // would silently fall back to `hello@<domain>`.
-    const persistPrefix = async (): Promise<boolean> => {
-      const trimmed = fromLocalPart.trim();
-      if (!trimmed) return true;
+    // Helper — persist the founder's chosen sender prefix + reply-to. Runs on
+    // BOTH the success and already-registered branches so re-entering
+    // onboarding for an existing project still updates them. Errors surface to
+    // the founder instead of being silently swallowed; previously a swallowed
+    // failure meant the prefix would never persist and outbound mail would
+    // silently fall back to `hello@<domain>`.
+    const persistSenderIdentity = async (): Promise<boolean> => {
+      const trimmedPrefix = fromLocalPart.trim();
+      const trimmedReplyTo = replyTo.trim();
+      const patch: { fromLocalPart?: string; replyTo?: string } = {};
+      if (trimmedPrefix) patch.fromLocalPart = trimmedPrefix;
+      if (trimmedReplyTo) patch.replyTo = trimmedReplyTo;
+      if (Object.keys(patch).length === 0) return true;
       try {
-        await updateSettings(projectId, { fromLocalPart: trimmed });
+        await updateSettings(projectId, patch);
         return true;
       } catch (err) {
         setApiError(
           err instanceof Error
-            ? `Sender prefix could not be saved: ${err.message}`
-            : 'Sender prefix could not be saved.',
+            ? `Sender details could not be saved: ${err.message}`
+            : 'Sender details could not be saved.',
         );
         return false;
       }
@@ -124,7 +158,7 @@ export function ScreenDomain({
 
     try {
       const result = await register(projectId, { domain: domain.trim().toLowerCase() });
-      const prefixOk = await persistPrefix();
+      const prefixOk = await persistSenderIdentity();
       if (!prefixOk) return; // error already surfaced
       onSuccess(result);
     } catch (err) {
@@ -135,7 +169,7 @@ export function ScreenDomain({
       if (alreadyRegistered) {
         // Domain already exists for this project — still let the founder set
         // the sender prefix this run.
-        const prefixOk = await persistPrefix();
+        const prefixOk = await persistSenderIdentity();
         if (!prefixOk) return;
         onAlreadyRegistered();
       } else {
@@ -224,6 +258,43 @@ export function ScreenDomain({
           {localPartError && (
             <p id="local-part-error" className="mt-1 text-xs text-rust" role="alert">
               {localPartError}
+            </p>
+          )}
+        </div>
+
+        <div>
+          <label htmlFor="reply-to" className="block text-sm font-medium text-charcoal mb-1">
+            Reply-to address <span className="text-charcoal-soft font-normal">(optional)</span>
+          </label>
+          {/* Intentionally type="text" + inputMode="email" rather than type="email".
+              Native HTML5 type="email" validation blocks form submission on invalid
+              input BEFORE our React handler runs, which would swallow our inline
+              error message and leave the founder without feedback. inputMode="email"
+              still surfaces the email keyboard on mobile. */}
+          <Input
+            id="reply-to"
+            type="text"
+            inputMode="email"
+            value={replyTo}
+            onChange={(e) => {
+              setReplyTo(e.target.value);
+              if (replyToError) validateReplyTo(e.target.value);
+            }}
+            placeholder="founder@acme.io"
+            aria-label="Reply-to address"
+            aria-describedby={replyToError ? 'reply-to-error' : 'reply-to-help'}
+            autoComplete="email"
+            spellCheck={false}
+            className="font-mono"
+          />
+          {replyToError ? (
+            <p id="reply-to-error" className="mt-1 text-xs text-rust" role="alert">
+              {replyToError}
+            </p>
+          ) : (
+            <p id="reply-to-help" className="mt-1 text-xs text-charcoal-soft">
+              Where customer replies should land. Leave blank to route replies through us — the AI
+              will tone-classify them and auto-pause negative threads.
             </p>
           )}
         </div>

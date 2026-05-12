@@ -245,6 +245,67 @@ describe('Step3EmailDomain', () => {
       expect(screen.getByText('pm._domainkey.acme.io')).toBeInTheDocument();
     });
   });
+
+  // ── Reply-to ────────────────────────────────────────────────────────────────
+  // Optional field on the domain-entry screen; persists via updateSettings
+  // alongside the sender prefix. Blank → backend falls back to the Postmark
+  // inbound alias (REQ-072); a value here overrides that.
+
+  it('renders the optional Reply-to field on the domain-entry screen', async () => {
+    makeWizardHook();
+    render(
+      <MemoryRouter>
+        <Step3EmailDomain />
+      </MemoryRouter>,
+    );
+    expect(await screen.findByLabelText('Reply-to address')).toBeInTheDocument();
+    expect(screen.getByText(/Leave blank to route replies through us/i)).toBeInTheDocument();
+  });
+
+  it('persists reply-to via updateSettings when submitted with a valid email', async () => {
+    const user = userEvent.setup();
+    makeWizardHook();
+    vi.mocked(emailDomainClientMock.register).mockResolvedValue(REGISTERED_DOMAIN);
+    const settingsClient = await import('@/lib/settings-client');
+    vi.mocked(settingsClient.updateSettings).mockResolvedValue(
+      undefined as unknown as Awaited<ReturnType<typeof settingsClient.updateSettings>>,
+    );
+
+    render(
+      <MemoryRouter>
+        <Step3EmailDomain />
+      </MemoryRouter>,
+    );
+
+    await user.type(await screen.findByLabelText('Sending domain'), 'acme.io');
+    await user.type(screen.getByLabelText('Reply-to address'), 'founder@acme.io');
+    await user.click(screen.getByLabelText('Register domain and continue'));
+
+    await waitFor(() => {
+      expect(settingsClient.updateSettings).toHaveBeenCalledWith(
+        'proj-1',
+        expect.objectContaining({ replyTo: 'founder@acme.io' }),
+      );
+    });
+  });
+
+  it('shows an inline error and does NOT submit when reply-to is malformed', async () => {
+    const user = userEvent.setup();
+    makeWizardHook();
+
+    render(
+      <MemoryRouter>
+        <Step3EmailDomain />
+      </MemoryRouter>,
+    );
+
+    await user.type(await screen.findByLabelText('Sending domain'), 'acme.io');
+    await user.type(screen.getByLabelText('Reply-to address'), 'not-an-email');
+    await user.click(screen.getByLabelText('Register domain and continue'));
+
+    expect(screen.getByText(/Enter a valid email address/i)).toBeInTheDocument();
+    expect(emailDomainClientMock.register).not.toHaveBeenCalled();
+  });
 });
 
 describe('extractDefaultDomain (R33 prefill helper)', () => {
