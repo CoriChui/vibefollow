@@ -12,6 +12,7 @@ import {
   type Draft,
 } from '@/lib/drafts-client';
 import { getSettings } from '@/lib/settings-client';
+import { get as getEmailDomain } from '@/lib/email-domain-client';
 import { BenchmarksStrip } from '@/components/benchmarks-strip';
 import { Button } from '@/components/ui/button';
 import {
@@ -92,11 +93,24 @@ function statusLabel(status: DraftStatus): string {
   }
 }
 
-function computeCountdown(deadlineAt: string): string {
+/**
+ * Resolves the label shown for a non-terminal draft's deadline cell.
+ *   - future deadline → live `hh:mm:ss` countdown
+ *   - past deadline + DKIM not verified → "Awaiting domain verification"
+ *   - past deadline + DKIM verified     → "Sending soon" (cron will pick it up)
+ *
+ * Previously this returned the bare literal "Sending..." for any past-deadline
+ * draft, which read as "send in progress" but really meant "the timer ran out
+ * and we're waiting on something." The DKIM-aware split makes the actual
+ * blocker legible to the founder.
+ */
+function computeCountdown(deadlineAt: string, domainVerified: boolean): string {
   const deadline = DateTime.fromISO(deadlineAt, { zone: 'UTC' });
   const now = DateTime.utc();
   const diff = deadline.diff(now, ['hours', 'minutes', 'seconds']);
-  if (diff.as('seconds') <= 0) return 'Sending...';
+  if (diff.as('seconds') <= 0) {
+    return domainVerified ? 'Sending soon' : 'Awaiting domain verification';
+  }
   const dur = Duration.fromObject({
     hours: Math.floor(diff.hours),
     minutes: Math.floor(diff.minutes),
@@ -105,12 +119,18 @@ function computeCountdown(deadlineAt: string): string {
   return dur.toFormat('hh:mm:ss');
 }
 
-function useCountdown(deadlineAt: string): string {
-  const [display, setDisplay] = useState<string>(() => computeCountdown(deadlineAt));
+function useCountdown(deadlineAt: string, domainVerified: boolean): string {
+  const [display, setDisplay] = useState<string>(() =>
+    computeCountdown(deadlineAt, domainVerified),
+  );
   useEffect(() => {
-    const id = setInterval(() => setDisplay(computeCountdown(deadlineAt)), COUNTDOWN_INTERVAL_MS);
+    setDisplay(computeCountdown(deadlineAt, domainVerified));
+    const id = setInterval(
+      () => setDisplay(computeCountdown(deadlineAt, domainVerified)),
+      COUNTDOWN_INTERVAL_MS,
+    );
     return () => clearInterval(id);
-  }, [deadlineAt]);
+  }, [deadlineAt, domainVerified]);
   return display;
 }
 
@@ -130,8 +150,11 @@ function formatRelativePast(iso: string | null): string {
 // Sub-component: live countdown cell. Only ticks for "still might send"
 // statuses; terminal rows (auto_sent / skipped / expired) show a static
 // timestamp instead so the countdown doesn't keep counting toward a
-// deadline that no longer matters.
-function Countdown({ draft }: { draft: Draft }) {
+// deadline that no longer matters. `domainVerified=null` means "unknown
+// yet" (queue is still fetching); the ticker treats it as conservatively
+// verified so the past-deadline label doesn't flash "Awaiting domain
+// verification" before the truth arrives.
+function Countdown({ draft, domainVerified }: { draft: Draft; domainVerified: boolean | null }) {
   // Render a static label for terminal statuses — short-circuit before
   // arming the countdown setInterval.
   if (draft.status === 'auto_sent') {
@@ -155,17 +178,23 @@ function Countdown({ draft }: { draft: Draft }) {
       </span>
     );
   }
-  return <CountdownTicker deadlineAt={draft.deadlineAt} />;
+  return <CountdownTicker deadlineAt={draft.deadlineAt} domainVerified={domainVerified ?? true} />;
 }
 
-function CountdownTicker({ deadlineAt }: { deadlineAt: string }) {
-  const display = useCountdown(deadlineAt);
-  const isSending = display === 'Sending...';
+function CountdownTicker({
+  deadlineAt,
+  domainVerified,
+}: {
+  deadlineAt: string;
+  domainVerified: boolean;
+}) {
+  const display = useCountdown(deadlineAt, domainVerified);
+  const isPastDeadline = display === 'Sending soon' || display === 'Awaiting domain verification';
   return (
     <span
       role="status"
       aria-live="polite"
-      className={`font-mono tabular-nums text-[13px] font-medium ${isSending ? 'text-rust font-semibold' : 'text-charcoal'}`}
+      className={`font-mono tabular-nums text-[13px] font-medium ${isPastDeadline ? 'text-rust font-semibold' : 'text-charcoal'}`}
     >
       {display}
     </span>
@@ -461,7 +490,18 @@ function DraftActions({ draft, onUpdate }: { draft: Draft; onUpdate: (updated: D
 
 // Exported for reuse by /projects/dashboard (R16) so the queue snippet on the
 // dashboard renders rows that are byte-for-byte identical to the full queue.
-export function DraftCard({ draft, onUpdate }: { draft: Draft; onUpdate: (d: Draft) => void }) {
+// `domainVerified` is optional + nullable: callers that haven't yet wired the
+// domain-status fetch pass `null` / undefined and the countdown defaults to
+// the conservative "verified" past-deadline label.
+export function DraftCard({
+  draft,
+  onUpdate,
+  domainVerified,
+}: {
+  draft: Draft;
+  onUpdate: (d: Draft) => void;
+  domainVerified?: boolean | null;
+}) {
   const reply = draft.latestReply ?? null;
   return (
     <div className="border-b-[1.5px] border-line last:border-b-0 bg-paper hover:bg-cream transition-colors">
@@ -501,7 +541,7 @@ export function DraftCard({ draft, onUpdate }: { draft: Draft; onUpdate: (d: Dra
       </div>
       {/* Footer row */}
       <div className="px-5 pb-3 flex items-center justify-between">
-        <Countdown draft={draft} />
+        <Countdown draft={draft} domainVerified={domainVerified ?? null} />
         <DraftActions draft={draft} onUpdate={onUpdate} />
       </div>
     </div>
@@ -617,6 +657,11 @@ export function Queue() {
   // Settings → Sending, leading founders to think pending drafts would
   // auto-send when they wouldn't.
   const [autoSendEnabled, setAutoSendEnabled] = useState<boolean | null>(null);
+  // Domain DKIM state — drives the past-deadline label on each draft row.
+  // `null` means "still loading"; the countdown treats null as conservatively
+  // verified so the label doesn't flash "Awaiting domain verification" on
+  // mount before the fetch resolves.
+  const [domainVerified, setDomainVerified] = useState<boolean | null>(null);
   const pollingRef = useRef<ReturnType<typeof setInterval> | null>(null);
 
   async function fetchDrafts(id: string, tab: QueueTab) {
@@ -645,6 +690,13 @@ export function Queue() {
       .then((s) => setAutoSendEnabled(s.autoSendEnabled))
       .catch(() => {
         // Non-fatal: leave the banner in its conservative "loading" state.
+      });
+    void getEmailDomain(projectId)
+      .then((d) => setDomainVerified(d?.dkimVerified ?? false))
+      .catch(() => {
+        // No domain registered yet → conservatively unverified so the
+        // past-deadline label reflects the actual blocker.
+        setDomainVerified(false);
       });
 
     pollingRef.current = setInterval(() => {
@@ -795,7 +847,12 @@ export function Queue() {
       {activeDrafts.length > 0 && (
         <div className="border-[1.5px] border-charcoal rounded-card overflow-hidden">
           {activeDrafts.map((draft) => (
-            <DraftCard key={draft.id} draft={draft} onUpdate={handleDraftUpdate} />
+            <DraftCard
+              key={draft.id}
+              draft={draft}
+              onUpdate={handleDraftUpdate}
+              domainVerified={domainVerified}
+            />
           ))}
         </div>
       )}

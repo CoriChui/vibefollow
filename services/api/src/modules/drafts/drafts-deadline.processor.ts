@@ -131,14 +131,21 @@ export class DraftsDeadlineProcessor extends WorkerHost {
     //     this gate only affects the automated cron-driven send.
     const domain = await this.emailDomainService.getDomainForProject(projectId);
     if (!domain || !domain.dkimVerified) {
-      // Bump deadline_at for all pending drafts that are past their deadline
-      // so they do not expire during the verification window.
+      // Bump deadline_at for ALL non-terminal drafts whose deadline has passed,
+      // not just `pending`. Approved / edited / postponed drafts are also blocked
+      // by the DKIM gate (the cron can't actually send them), so leaving their
+      // deadlines frozen in the past makes the UI's countdown read "Sending..."
+      // forever — a misleading state. Bumping them keeps the countdown moving
+      // and the founder-visible status accurate to "queued, waiting for DKIM."
       const now2 = this.clock.nowUtc();
       const nowPlus1h = now2.plus({ hours: 1 });
 
-      // Find drafts past deadline to bump.
       const staleDrafts = await this.prisma.draft.findMany({
-        where: { projectId, status: 'pending', deadlineAt: { lte: now.toJSDate() } },
+        where: {
+          projectId,
+          status: { in: ['pending', 'approved', 'edited', 'postponed'] },
+          deadlineAt: { lte: now.toJSDate() },
+        },
         select: { id: true, deadlineAt: true },
       });
 

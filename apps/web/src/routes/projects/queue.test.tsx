@@ -44,12 +44,24 @@ vi.mock('@/lib/drafts-client', () => ({
   skipDraft: vi.fn(),
 }));
 
+// Queue fetches settings (autoSendEnabled banner) + email-domain (drives the
+// Countdown's past-deadline label — "Sending soon" vs "Awaiting domain
+// verification"). Stub both so the past-deadline tests can pin the label by
+// toggling `dkimVerified` on the email-domain mock.
+vi.mock('@/lib/settings-client', () => ({
+  getSettings: vi.fn().mockResolvedValue({ autoSendEnabled: true }),
+}));
+vi.mock('@/lib/email-domain-client', () => ({
+  get: vi.fn().mockResolvedValue({ dkimVerified: true }),
+}));
+
 // Mock env
 vi.mock('@/lib/env', () => ({
   parseWebEnv: () => ({ VITE_API_URL: 'http://localhost:4730/api' }),
 }));
 
 const draftsClientMock = await import('@/lib/drafts-client');
+const emailDomainClientMock = await import('@/lib/email-domain-client');
 const { Queue } = await import('./queue');
 
 function makeDraft(
@@ -148,11 +160,14 @@ describe('Queue route', () => {
       expect(screen.getByRole('status')).toHaveTextContent('00:59:59');
     });
 
-    it('shows "Sending..." when deadline is in the past', async () => {
+    it('shows "Sending soon" when deadline is in the past and DKIM is verified', async () => {
       vi.useFakeTimers({ now: new Date('2025-06-01T12:00:00Z') });
 
       const draft = makeDraft('d1', 'pending', { deadlineAt: '2025-06-01T11:00:00Z' });
       vi.mocked(draftsClientMock.listDrafts).mockResolvedValue(makeListResponse([draft]));
+      vi.mocked(emailDomainClientMock.get).mockResolvedValue({
+        dkimVerified: true,
+      } as Awaited<ReturnType<typeof emailDomainClientMock.get>>);
 
       render(
         <MemoryRouter>
@@ -164,7 +179,38 @@ describe('Queue route', () => {
         await flushMicrotasks();
       });
 
-      expect(screen.getByRole('status')).toHaveTextContent('Sending...');
+      // After two microtask flushes the email-domain fetch resolves and the
+      // ticker re-renders with the verified label.
+      await act(async () => {
+        await flushMicrotasks();
+      });
+
+      expect(screen.getByText('Sending soon')).toBeInTheDocument();
+    });
+
+    it('shows "Awaiting domain verification" when deadline is past and DKIM is not verified', async () => {
+      vi.useFakeTimers({ now: new Date('2025-06-01T12:00:00Z') });
+
+      const draft = makeDraft('d1', 'pending', { deadlineAt: '2025-06-01T11:00:00Z' });
+      vi.mocked(draftsClientMock.listDrafts).mockResolvedValue(makeListResponse([draft]));
+      vi.mocked(emailDomainClientMock.get).mockResolvedValue({
+        dkimVerified: false,
+      } as Awaited<ReturnType<typeof emailDomainClientMock.get>>);
+
+      render(
+        <MemoryRouter>
+          <Queue />
+        </MemoryRouter>,
+      );
+
+      await act(async () => {
+        await flushMicrotasks();
+      });
+      await act(async () => {
+        await flushMicrotasks();
+      });
+
+      expect(screen.getByText('Awaiting domain verification')).toBeInTheDocument();
     });
   });
 

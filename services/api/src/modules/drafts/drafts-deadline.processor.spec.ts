@@ -354,6 +354,35 @@ describe('DraftsDeadlineProcessor', () => {
       expect(result.totalExpired).toBe(0);
     });
 
+    it('bumps deadline_at for approved / edited / postponed drafts too — not just pending', async () => {
+      // The DKIM gate blocks ALL non-terminal drafts from sending, so all of
+      // them risk frozen past-deadlines if we only bump 'pending'. The
+      // findMany where-clause must pull in pending + approved + edited +
+      // postponed so the cron keeps their countdowns moving forward.
+      emailDomainService.getDomainForProject.mockResolvedValue({
+        id: 'domain-unverified',
+        dkimVerified: false,
+      });
+      prisma.project.findMany.mockResolvedValue([{ id: 'proj-1', timezone: 'UTC' }]);
+      prisma.setting.findUnique.mockResolvedValue(makeSettingOn());
+      prisma.draft.findMany.mockResolvedValue([]);
+      prisma.draft.update.mockResolvedValue({});
+
+      await processor.process(makeJob());
+
+      // Verify the where clause includes all non-terminal statuses.
+      const findManyCalls = prisma.draft.findMany.mock.calls as Array<
+        [{ where: { projectId: string; status: { in: string[] }; deadlineAt: { lte: Date } } }]
+      >;
+      expect(findManyCalls.length).toBeGreaterThan(0);
+      const [firstCallArgs] = findManyCalls[0];
+      expect(firstCallArgs.where.projectId).toBe('proj-1');
+      expect(firstCallArgs.where.status).toEqual({
+        in: ['pending', 'approved', 'edited', 'postponed'],
+      });
+      expect(firstCallArgs.where.deadlineAt.lte).toBeInstanceOf(Date);
+    });
+
     it('skips send and returns early when domain is null (no domain registered)', async () => {
       emailDomainService.getDomainForProject.mockResolvedValue(null);
 
