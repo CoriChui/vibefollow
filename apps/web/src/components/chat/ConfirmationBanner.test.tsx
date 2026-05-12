@@ -31,7 +31,9 @@ describe('ConfirmationBanner', () => {
         })}
       />,
     );
-    expect(screen.getByText(/pause users \(cohort:/i)).toBeInTheDocument();
+    // Wire-name `mode: 'cohort'` stays in args; founder-facing label now
+    // renders as "cluster" per the UI rename.
+    expect(screen.getByText(/pause users \(cluster:/i)).toBeInTheDocument();
   });
 
   it('renders fallback label for unknown tool', () => {

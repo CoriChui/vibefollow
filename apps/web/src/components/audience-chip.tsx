@@ -133,7 +133,7 @@ export function AudienceChip({
                 // For now, close the menu (pausing requires chat tool af_pause_audience)
               }}
             >
-              Pause cohort
+              Pause cluster
             </button>
             <button
               type="button"

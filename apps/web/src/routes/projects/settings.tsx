@@ -1347,13 +1347,13 @@ export function Settings() {
                           [
                             {
                               value: 'cohort_with_opener',
-                              label: 'Cohort + Haiku opener',
+                              label: 'Cluster + Haiku opener',
                               hint: 'Recommended. One Sonnet call per user cluster + a per-recipient Haiku opener. Best cost/quality balance.',
                             },
                             {
                               value: 'cohort_only',
-                              label: 'Cohort body only',
-                              hint: 'One Sonnet call per user cluster; merge-tag substitution per recipient. Cheapest cohort option; same body for everyone in the cohort.',
+                              label: 'Cluster body only',
+                              hint: 'One Sonnet call per user cluster; merge-tag substitution per recipient. Cheapest cluster option; same body for everyone in the cluster.',
                             },
                             {
                               value: 'per_user_haiku',

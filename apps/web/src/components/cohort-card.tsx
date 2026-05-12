@@ -173,7 +173,7 @@ export function CohortCard({
           <div className="flex-1 min-w-0">
             <div className="flex items-center gap-2 mb-1">
               <Pill variant="approved" className="shrink-0">
-                Cohort
+                Cluster
               </Pill>
               <span className="text-[11px] font-mono uppercase tracking-[0.1em] text-charcoal-soft">
                 {triggerRule} · {recipientCount} recipient{recipientCount === 1 ? '' : 's'}
@@ -238,25 +238,25 @@ export function CohortCard({
               void run('approve');
             }}
             disabled={busy !== null || pendingCount === 0}
-            aria-label="Approve cohort"
+            aria-label="Approve cluster"
           >
-            {busy === 'approve' ? 'Approving…' : `Approve cohort`}
+            {busy === 'approve' ? 'Approving…' : `Approve cluster`}
           </Button>
           <Button
             type="button"
             variant="outline"
             onClick={() => setEditOpen(true)}
             disabled={busy !== null || pendingCount === 0}
-            aria-label="Edit cohort body"
+            aria-label="Edit cluster body"
           >
-            Edit cohort
+            Edit cluster
           </Button>
           <Button
             type="button"
             variant="outline"
             onClick={() => setPostponeOpen(true)}
             disabled={busy !== null || pendingCount === 0}
-            aria-label="Postpone cohort"
+            aria-label="Postpone cluster"
           >
             Postpone
           </Button>
@@ -267,7 +267,7 @@ export function CohortCard({
               void run('skip');
             }}
             disabled={busy !== null || pendingCount === 0}
-            aria-label="Skip cohort"
+            aria-label="Skip cluster"
           >
             {busy === 'skip' ? 'Skipping…' : 'Skip all'}
           </Button>
@@ -290,11 +290,11 @@ export function CohortCard({
       <Dialog open={postponeOpen} onOpenChange={setPostponeOpen}>
         <DialogContent>
           <DialogHeader>
-            <DialogTitle>Postpone cohort</DialogTitle>
+            <DialogTitle>Postpone cluster</DialogTitle>
           </DialogHeader>
           <div className="space-y-3">
             <p className="text-sm text-charcoal-soft">
-              Bump the deadline for all {pendingCount} pending recipients in this cohort.
+              Bump the deadline for all {pendingCount} pending recipients in this cluster.
             </p>
             <div>
               <Label htmlFor="cohort-postpone-hours">Hours</Label>
@@ -337,7 +337,7 @@ export function CohortCard({
       <Dialog open={editOpen} onOpenChange={setEditOpen}>
         <DialogContent>
           <DialogHeader>
-            <DialogTitle>Edit cohort body</DialogTitle>
+            <DialogTitle>Edit cluster body</DialogTitle>
           </DialogHeader>
           <div className="space-y-3">
             <p className="text-xs text-charcoal-soft">

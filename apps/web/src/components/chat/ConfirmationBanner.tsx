@@ -27,7 +27,10 @@ function humanLabel(toolName: string, args: Record<string, unknown>): string {
     if (args['mode'] === 'cohort') {
       const cohort = args['cohort'];
       const filterStr = cohort ? JSON.stringify(cohort) : '';
-      return `pause users (cohort: ${filterStr})`;
+      // `mode === 'cohort'` is the chat tool's wire-name; keep the backend
+      // arg names verbatim for grep-discoverability, but render "cluster"
+      // in the founder-facing confirmation banner.
+      return `pause users (cluster: ${filterStr})`;
     }
   }
   if (toolName === 'af_edit_draft') {

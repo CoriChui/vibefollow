@@ -97,7 +97,7 @@ describe('CohortCard', () => {
         onBulkChange={onBulkChange}
       />,
     );
-    await user.click(screen.getByLabelText('Approve cohort'));
+    await user.click(screen.getByLabelText('Approve cluster'));
     await waitFor(() => {
       expect(cohortClient.approveCohort).toHaveBeenCalledWith('p1', 'c1');
       expect(onBulkChange).toHaveBeenCalled();
@@ -113,7 +113,7 @@ describe('CohortCard', () => {
         renderRecipientRow={(d) => <div data-testid={`recipient-${d.id}`}>{d.subject}</div>}
       />,
     );
-    await user.click(screen.getByLabelText('Skip cohort'));
+    await user.click(screen.getByLabelText('Skip cluster'));
     await waitFor(() => {
       expect(cohortClient.skipCohort).toHaveBeenCalledWith('p1', 'c1');
     });
@@ -143,7 +143,7 @@ describe('CohortCard', () => {
         renderRecipientRow={(d) => <div data-testid={`recipient-${d.id}`}>{d.subject}</div>}
       />,
     );
-    await user.click(screen.getByLabelText('Edit cohort body'));
+    await user.click(screen.getByLabelText('Edit cluster body'));
     // The dialog is now open; the subject input is prefilled with the
     // exemplar's subject. Replace it via clear + type.
     const subjectInput = screen.getByLabelText('Subject template') as HTMLInputElement;
