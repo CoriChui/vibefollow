@@ -20,6 +20,23 @@ vi.mock('@/lib/env', () => ({
   parseWebEnv: () => ({ VITE_API_URL: 'http://localhost:54676/api' }),
 }));
 
+// The compact per-recipient row inside an expanded cluster calls the
+// per-draft endpoints (approveDraft / skipDraft) directly. Mock the same
+// surface the queue page uses.
+vi.mock('@/lib/drafts-client', () => ({
+  approveDraft: vi.fn().mockResolvedValue(undefined),
+  skipDraft: vi.fn().mockResolvedValue(undefined),
+}));
+
+// CompactRecipientRow renders the existing Countdown component from queue.tsx.
+// Stub the whole queue module so we don't pull in its heavy dependency graph
+// in this unit test.
+vi.mock('@/routes/projects/queue', () => ({
+  Countdown: ({ draft }: { draft: { id: string; status: string } }) => (
+    <span data-testid={`countdown-${draft.id}`}>{draft.status}</span>
+  ),
+}));
+
 vi.mock('@/lib/cohort-actions-client', () => ({
   approveCohort: vi.fn().mockResolvedValue({ cohortDraftId: 'c1', affected: 2, skipped: 0 }),
   skipCohort: vi.fn().mockResolvedValue({ cohortDraftId: 'c1', affected: 2, skipped: 0 }),
@@ -73,13 +90,7 @@ describe('CohortCard', () => {
   });
 
   it('renders recipient count + shared body preview in the header', async () => {
-    render(
-      <CohortCard
-        projectId="p1"
-        drafts={[makeDraft('d1'), makeDraft('d2')]}
-        renderRecipientRow={(d) => <div data-testid={`recipient-${d.id}`}>{d.subject}</div>}
-      />,
-    );
+    render(<CohortCard projectId="p1" drafts={[makeDraft('d1'), makeDraft('d2')]} />);
     // Meta is rendered across multiple spans for typographic spacing; assert
     // the trigger-rule + recipient-count are both present.
     expect(screen.getByText(/welcome/i)).toBeInTheDocument();
@@ -90,14 +101,13 @@ describe('CohortCard', () => {
     expect(screen.queryByText(/Welcome opener line/)).not.toBeInTheDocument();
   });
 
-  it('calls approveCohort when "Approve cohort" is clicked', async () => {
+  it('calls approveCohort when "Approve cluster" is clicked', async () => {
     const user = userEvent.setup();
     const onBulkChange = vi.fn();
     render(
       <CohortCard
         projectId="p1"
         drafts={[makeDraft('d1'), makeDraft('d2')]}
-        renderRecipientRow={(d) => <div data-testid={`recipient-${d.id}`}>{d.subject}</div>}
         onBulkChange={onBulkChange}
       />,
     );
@@ -108,47 +118,39 @@ describe('CohortCard', () => {
     });
   });
 
-  it('calls skipCohort when "Skip all" is clicked', async () => {
+  it('calls skipCohort when "Skip all" is selected from the More menu', async () => {
     const user = userEvent.setup();
-    render(
-      <CohortCard
-        projectId="p1"
-        drafts={[makeDraft('d1'), makeDraft('d2')]}
-        renderRecipientRow={(d) => <div data-testid={`recipient-${d.id}`}>{d.subject}</div>}
-      />,
-    );
-    await user.click(screen.getByLabelText('Skip cluster'));
+    render(<CohortCard projectId="p1" drafts={[makeDraft('d1'), makeDraft('d2')]} />);
+    // Secondary actions now live in a dropdown.
+    await user.click(screen.getByLabelText('More cluster actions'));
+    await user.click(await screen.findByText(/^Skip all$/));
     await waitFor(() => {
       expect(cohortClient.skipCohort).toHaveBeenCalledWith('p1', 'c1');
     });
   });
 
-  it('expand toggle reveals per-recipient rows via renderRecipientRow', async () => {
+  it('expand toggle reveals compact per-recipient rows (name + status + countdown)', async () => {
     const user = userEvent.setup();
-    render(
-      <CohortCard
-        projectId="p1"
-        drafts={[makeDraft('d1'), makeDraft('d2')]}
-        renderRecipientRow={(d) => <div data-testid={`recipient-${d.id}`}>{d.subject}</div>}
-      />,
-    );
-    expect(screen.queryByTestId('recipient-d1')).not.toBeInTheDocument();
-    // The expand affordance is now a chevron + "Show N" button.
+    render(<CohortCard projectId="p1" drafts={[makeDraft('d1'), makeDraft('d2')]} />);
+    // Names not visible while collapsed (the rendered subject starts with
+    // "Tessa, …" — but that's only inside the recipient row).
+    expect(screen.queryByTestId('countdown-d1')).not.toBeInTheDocument();
+    // The expand affordance is a chevron + "Show N" button.
     await user.click(screen.getByRole('button', { name: /Show 2/i }));
-    expect(screen.getByTestId('recipient-d1')).toBeInTheDocument();
-    expect(screen.getByTestId('recipient-d2')).toBeInTheDocument();
+    // Compact rows render name + countdown (countdown is stubbed in this
+    // test to assert on the wiring).
+    expect(screen.getByTestId('countdown-d1')).toBeInTheDocument();
+    expect(screen.getByTestId('countdown-d2')).toBeInTheDocument();
+    // Name is extracted from the subject prefix ("Tessa, …" → "Tessa").
+    expect(screen.getAllByText('Tessa').length).toBeGreaterThanOrEqual(1);
   });
 
   it('submitting the edit dialog calls editCohort with the patched templates', async () => {
     const user = userEvent.setup();
-    render(
-      <CohortCard
-        projectId="p1"
-        drafts={[makeDraft('d1'), makeDraft('d2')]}
-        renderRecipientRow={(d) => <div data-testid={`recipient-${d.id}`}>{d.subject}</div>}
-      />,
-    );
-    await user.click(screen.getByLabelText('Edit cluster body'));
+    render(<CohortCard projectId="p1" drafts={[makeDraft('d1'), makeDraft('d2')]} />);
+    // Edit lives in the More menu now.
+    await user.click(screen.getByLabelText('More cluster actions'));
+    await user.click(await screen.findByText(/^Edit cluster$/));
     // The dialog is now open; the subject input is prefilled with the
     // exemplar's subject. Replace it via clear + type.
     const subjectInput = screen.getByLabelText('Subject template') as HTMLInputElement;
@@ -168,22 +170,22 @@ describe('CohortCard', () => {
     });
   });
 
-  it('Send now requires confirmation via the dialog before calling sendCohortNow', async () => {
+  it('Send now (in the More menu) requires confirmation before firing the endpoint', async () => {
     const user = userEvent.setup();
     const onBulkChange = vi.fn();
     render(
       <CohortCard
         projectId="p1"
         drafts={[makeDraft('d1'), makeDraft('d2')]}
-        renderRecipientRow={(d) => <div data-testid={`recipient-${d.id}`}>{d.subject}</div>}
         onBulkChange={onBulkChange}
       />,
     );
 
-    // Clicking "Send now" opens the confirm dialog — does NOT fire the API yet.
-    await user.click(screen.getByLabelText('Send cluster now'));
+    // Send now is in the overflow menu, separated from skip by a divider.
+    await user.click(screen.getByLabelText('More cluster actions'));
+    await user.click(await screen.findByText(/^Send now$/));
+    // Menu click opens the confirm dialog — does NOT fire the API yet.
     expect(cohortClient.sendCohortNow).not.toHaveBeenCalled();
-    // Confirm dialog visible
     expect(screen.getByText(/bypassing the autopilot deadline/i)).toBeInTheDocument();
 
     // Confirming actually fires the endpoint.

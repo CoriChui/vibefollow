@@ -13,6 +13,7 @@
 import { useEffect, useState } from 'react';
 import { DateTime } from 'luxon';
 import type { Draft } from '@/lib/drafts-client';
+import { approveDraft, skipDraft } from '@/lib/drafts-client';
 import {
   approveCohort,
   editCohort,
@@ -30,6 +31,13 @@ import {
   DialogHeader,
   DialogTitle,
 } from '@/components/ui/dialog';
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuSeparator,
+  DropdownMenuTrigger,
+} from '@/components/ui/dropdown-menu';
 import { Textarea } from '@/components/ui/textarea';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
@@ -40,29 +48,60 @@ import {
   SelectTrigger,
   SelectValue,
 } from '@/components/ui/select';
+import { Pill } from '@/components/ui/badge';
 import { Skeleton } from '@/components/ui/skeleton';
+import { Countdown } from '@/routes/projects/queue';
 
 interface CohortCardProps {
   projectId: string;
   /** All drafts in this cohort. At least one element; first is treated as the
    *  exemplar for body / subject / cohortDraftId. */
   drafts: Draft[];
-  /** Render the per-recipient row when the card is expanded. Wired by the
-   *  parent so cohort-grouped DraftCards share the same action handlers as
-   *  ungrouped ones. */
-  renderRecipientRow: (draft: Draft) => React.ReactNode;
-  /** Called after a bulk action so the parent can refetch + re-merge state. */
+  /** DKIM-verified flag, threaded through to each compact recipient row's
+   *  countdown so it renders the right past-deadline label ("Sending soon"
+   *  vs "Awaiting domain verification"). */
+  domainVerified?: boolean | null;
+  /** Called after any per-draft or per-cluster mutation so the parent can
+   *  refetch + re-merge state. */
   onBulkChange?: () => void;
+}
+
+/** Local status → Pill variant mapping. Matches queue.tsx's
+ *  statusPillVariant — duplicated to keep cohort-card self-contained. */
+function pillVariantFor(status: Draft['status']): 'pending' | 'approved' | 'sent' | 'skipped' {
+  switch (status) {
+    case 'pending':
+    case 'postponed':
+    case 'escalated':
+      return 'pending';
+    case 'approved':
+    case 'edited':
+      return 'approved';
+    case 'auto_sent':
+      return 'sent';
+    case 'skipped':
+    case 'expired':
+      return 'skipped';
+  }
+}
+
+function statusLabelFor(status: Draft['status']): string {
+  return status === 'auto_sent' ? 'Sent' : status.charAt(0).toUpperCase() + status.slice(1);
+}
+
+/** Extract the recipient's first name from the rendered subject. Cohort
+ *  templates start with `{{first_name}}, ` so the part before the comma is
+ *  the per-recipient name after substitution. Fallback: a portion of the
+ *  draft id if no prefix is detectable. */
+function recipientNameFromDraft(draft: Draft): string {
+  const match = draft.subject.match(/^([A-Za-z0-9_.+\- ]+?),\s/);
+  if (match) return match[1].trim();
+  return draft.id.slice(0, 8);
 }
 
 const POSTPONE_HOURS: ReadonlyArray<1 | 2 | 3 | 4 | 8 | 24> = [1, 2, 3, 4, 8, 24];
 
-export function CohortCard({
-  projectId,
-  drafts,
-  renderRecipientRow,
-  onBulkChange,
-}: CohortCardProps) {
+export function CohortCard({ projectId, drafts, domainVerified, onBulkChange }: CohortCardProps) {
   const exemplar = drafts[0];
   const cohortDraftId = exemplar.cohortDraftId ?? '';
   const recipientCount = drafts.length;
@@ -229,33 +268,52 @@ export function CohortCard({
               stripped). */}
           <p className="text-[13px] text-charcoal-soft mt-0.5 line-clamp-1">{bodyPreview}</p>
 
-          {/* Stats — one tight mono line. earliest-send pushed to the right. */}
+          {/* Stats — one tight mono line. Only non-zero counts render so a
+              fresh approved cluster reads as "4 pending" instead of being
+              drowned in zero-value chatter ("0 sent · 0 skipped · 0 replies").
+              Pending always renders even when 0 — it's the load-bearing stat. */}
           <div className="flex items-center justify-between gap-3 mt-2.5 text-[11px] font-mono uppercase tracking-[0.12em] text-charcoal-soft">
             <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
               <span>
                 <strong className="font-semibold text-charcoal">{pendingCount}</strong> pending
               </span>
-              <span aria-hidden="true" className="opacity-40">
-                ·
-              </span>
-              <span>
-                <strong className="font-semibold text-charcoal">{sentCount}</strong> sent
-              </span>
-              <span aria-hidden="true" className="opacity-40">
-                ·
-              </span>
-              <span>
-                <strong className="font-semibold text-charcoal">{skippedCount}</strong> skipped
-              </span>
-              <span aria-hidden="true" className="opacity-40">
-                ·
-              </span>
-              {stats === null ? (
-                <Skeleton className="h-[12px] w-[60px] inline-block align-middle" />
-              ) : (
-                <span>
-                  <strong className="font-semibold text-charcoal">{stats.replies}</strong> replies
-                </span>
+              {sentCount > 0 && (
+                <>
+                  <span aria-hidden="true" className="opacity-40">
+                    ·
+                  </span>
+                  <span>
+                    <strong className="font-semibold text-charcoal">{sentCount}</strong> sent
+                  </span>
+                </>
+              )}
+              {skippedCount > 0 && (
+                <>
+                  <span aria-hidden="true" className="opacity-40">
+                    ·
+                  </span>
+                  <span>
+                    <strong className="font-semibold text-charcoal">{skippedCount}</strong> skipped
+                  </span>
+                </>
+              )}
+              {stats === null && (
+                <>
+                  <span aria-hidden="true" className="opacity-40">
+                    ·
+                  </span>
+                  <Skeleton className="h-[12px] w-[60px] inline-block align-middle" />
+                </>
+              )}
+              {stats !== null && stats.replies > 0 && (
+                <>
+                  <span aria-hidden="true" className="opacity-40">
+                    ·
+                  </span>
+                  <span>
+                    <strong className="font-semibold text-charcoal">{stats.replies}</strong> replies
+                  </span>
+                </>
               )}
             </div>
             {earliestDeadline && (
@@ -271,7 +329,10 @@ export function CohortCard({
             </p>
           )}
 
-          {/* Bulk actions — compact, less chrome (sm size, single primary). */}
+          {/* Bulk actions — one primary, everything else in an overflow menu.
+              Reasoning: Approve is the default path 95% of the time; Edit /
+              Postpone / Skip all / Send now are situational. Stacking five
+              equal-weight buttons flattens the hierarchy. */}
           <div className="flex flex-wrap items-center gap-2 mt-3">
             <Button
               type="button"
@@ -285,65 +346,52 @@ export function CohortCard({
             >
               {busy === 'approve' ? 'Approving…' : `Approve cluster`}
             </Button>
-            <Button
-              type="button"
-              variant="outline"
-              size="sm"
-              onClick={() => setEditOpen(true)}
-              disabled={busy !== null || pendingCount === 0}
-              aria-label="Edit cluster body"
-            >
-              Edit
-            </Button>
-            <Button
-              type="button"
-              variant="outline"
-              size="sm"
-              onClick={() => setPostponeOpen(true)}
-              disabled={busy !== null || pendingCount === 0}
-              aria-label="Postpone cluster"
-            >
-              Postpone
-            </Button>
-            <Button
-              type="button"
-              variant="outline"
-              size="sm"
-              onClick={() => {
-                void run('skip');
-              }}
-              disabled={busy !== null || pendingCount === 0}
-              aria-label="Skip cluster"
-            >
-              {busy === 'skip' ? 'Skipping…' : 'Skip all'}
-            </Button>
-            {/* "Send now" sits to the right with a separator — it's a stronger,
-                less-reversible action than the others (bypasses the deadline
-                and goes straight to Postmark), so we give it spatial distance
-                + a confirmation dialog instead of placing it next to Approve. */}
-            <span aria-hidden="true" className="text-charcoal-soft/40 mx-1">
-              ·
-            </span>
-            <Button
-              type="button"
-              variant="outline"
-              size="sm"
-              onClick={() => setSendNowOpen(true)}
-              disabled={busy !== null || pendingCount === 0}
-              aria-label="Send cluster now"
-            >
-              Send now
-            </Button>
+            <DropdownMenu>
+              <DropdownMenuTrigger asChild>
+                <Button
+                  type="button"
+                  variant="outline"
+                  size="sm"
+                  disabled={busy !== null || pendingCount === 0}
+                  aria-label="More cluster actions"
+                >
+                  More ▾
+                </Button>
+              </DropdownMenuTrigger>
+              <DropdownMenuContent align="start">
+                <DropdownMenuItem onSelect={() => setEditOpen(true)}>Edit cluster</DropdownMenuItem>
+                <DropdownMenuItem onSelect={() => setPostponeOpen(true)}>
+                  Postpone cluster
+                </DropdownMenuItem>
+                <DropdownMenuItem
+                  onSelect={() => {
+                    void run('skip');
+                  }}
+                >
+                  {busy === 'skip' ? 'Skipping…' : 'Skip all'}
+                </DropdownMenuItem>
+                <DropdownMenuSeparator />
+                <DropdownMenuItem onSelect={() => setSendNowOpen(true)}>Send now</DropdownMenuItem>
+              </DropdownMenuContent>
+            </DropdownMenu>
           </div>
         </div>
 
-        {/* Expanded per-recipient list — same mustard rail flows through.
-            No second eyebrow, no extra bg tint. A thin top divider + slight
-            indent are enough to read the rows as children of the cluster. */}
+        {/* Expanded per-recipient list — compact rows.
+            The shared body is already visible in the cluster header above,
+            so per-recipient rows skip the body and show only the per-
+            recipient signal: name, status, countdown, and a small actions
+            menu. One row per line, ~32px each — a 4-recipient expansion is
+            ~128px instead of ~320px of duplicated content. */}
         {expanded && (
-          <div id={`cohort-recipients-${cohortDraftId}`} className="border-t border-line/60 pl-3">
+          <div id={`cohort-recipients-${cohortDraftId}`} className="border-t border-line/60">
             {drafts.map((d) => (
-              <div key={d.id}>{renderRecipientRow(d)}</div>
+              <CompactRecipientRow
+                key={d.id}
+                draft={d}
+                domainVerified={domainVerified ?? null}
+                onChanged={onBulkChange}
+              />
             ))}
           </div>
         )}
@@ -478,6 +526,92 @@ export function CohortCard({
           </DialogFooter>
         </DialogContent>
       </Dialog>
+    </div>
+  );
+}
+
+/**
+ * CompactRecipientRow — single-line per-recipient row used inside an expanded
+ * cluster card. Shows just the per-recipient signal: name, status pill, live
+ * countdown, and a small actions menu (Approve / Skip — Edit + Postpone stay
+ * at the cluster level since their dialogs apply to the shared body).
+ *
+ * The shared body + subject are already in the cluster header above; this
+ * row deliberately omits them to keep the expanded list scannable.
+ */
+function CompactRecipientRow({
+  draft,
+  domainVerified,
+  onChanged,
+}: {
+  draft: Draft;
+  domainVerified: boolean | null;
+  onChanged?: () => void;
+}) {
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const name = recipientNameFromDraft(draft);
+  const mutable = ['pending', 'approved', 'edited', 'postponed'].includes(draft.status);
+
+  async function run(action: 'approve' | 'skip'): Promise<void> {
+    setBusy(true);
+    setError(null);
+    try {
+      if (action === 'approve') await approveDraft(draft.id);
+      else await skipDraft(draft.id);
+      onChanged?.();
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Action failed');
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  return (
+    <div className="flex items-center gap-3 px-5 py-2 border-b border-line/40 last:border-b-0 hover:bg-cream/40 transition-colors">
+      <span className="font-medium text-charcoal text-[13px] truncate flex-1 min-w-0">{name}</span>
+      <Pill variant={pillVariantFor(draft.status)} className="shrink-0">
+        {statusLabelFor(draft.status)}
+      </Pill>
+      <div className="shrink-0 min-w-[88px] text-right">
+        <Countdown draft={draft} domainVerified={domainVerified} />
+      </div>
+      <DropdownMenu>
+        <DropdownMenuTrigger asChild>
+          <button
+            type="button"
+            className="shrink-0 inline-flex items-center justify-center h-6 w-6 rounded-full border border-line hover:border-charcoal-soft transition-colors text-charcoal-soft hover:text-charcoal disabled:opacity-40"
+            disabled={busy || !mutable}
+            aria-label={`Actions for ${name}`}
+          >
+            <span aria-hidden="true" className="text-[11px] leading-none">
+              ⋯
+            </span>
+          </button>
+        </DropdownMenuTrigger>
+        <DropdownMenuContent align="end">
+          <DropdownMenuItem
+            disabled={draft.status === 'approved'}
+            onSelect={() => {
+              void run('approve');
+            }}
+          >
+            Approve
+          </DropdownMenuItem>
+          <DropdownMenuItem
+            onSelect={() => {
+              void run('skip');
+            }}
+          >
+            Skip
+          </DropdownMenuItem>
+        </DropdownMenuContent>
+      </DropdownMenu>
+      {error && (
+        <span className="text-xs text-rust" role="alert">
+          {error}
+        </span>
+      )}
     </div>
   );
 }

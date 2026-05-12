@@ -187,7 +187,15 @@ function formatRelativePast(iso: string | null): string {
 // yet" (queue is still fetching); the ticker treats it as conservatively
 // verified so the past-deadline label doesn't flash "Awaiting domain
 // verification" before the truth arrives.
-function Countdown({ draft, domainVerified }: { draft: Draft; domainVerified: boolean | null }) {
+// Exported so the compact per-recipient row inside a cluster card can
+// reuse the exact same countdown semantics without duplication.
+export function Countdown({
+  draft,
+  domainVerified,
+}: {
+  draft: Draft;
+  domainVerified: boolean | null;
+}) {
   // Render a static label for terminal statuses — short-circuit before
   // arming the countdown setInterval.
   if (draft.status === 'auto_sent') {
@@ -885,13 +893,7 @@ export function Queue() {
                 key={`cohort-${group.cohortDraftId}`}
                 projectId={projectId ?? ''}
                 drafts={group.drafts}
-                renderRecipientRow={(d) => (
-                  <DraftCard
-                    draft={d}
-                    onUpdate={handleDraftUpdate}
-                    domainVerified={domainVerified}
-                  />
-                )}
+                domainVerified={domainVerified}
                 onBulkChange={() => {
                   if (projectId) void fetchDrafts(projectId, activeTab);
                 }}
