@@ -39,7 +39,6 @@ import {
   SelectTrigger,
   SelectValue,
 } from '@/components/ui/select';
-import { Pill } from '@/components/ui/badge';
 import { Skeleton } from '@/components/ui/skeleton';
 
 interface CohortCardProps {
@@ -167,148 +166,151 @@ export function CohortCard({
 
   return (
     <div className="border-b-[1.5px] border-line last:border-b-0">
-      {/* Header section — visually distinct from per-recipient rows.
-          - bg-cream-warm tints the header so it reads as a section heading,
-            not just another draft row.
-          - A mustard left rail flags "this is a cluster" at a glance and
-            visually anchors the expanded recipients below to this header. */}
-      <div className="bg-cream-warm border-l-[3px] border-mustard px-5 py-4 space-y-2">
-        <div className="flex items-start justify-between gap-4">
-          <div className="flex-1 min-w-0">
-            <div className="flex items-center gap-2 mb-1">
-              <Pill variant="approved" className="shrink-0">
-                Cluster
-              </Pill>
-              <span className="text-[11px] font-mono uppercase tracking-[0.1em] text-charcoal-soft">
-                {triggerRule} · {recipientCount} recipient{recipientCount === 1 ? '' : 's'}
+      {/* One continuous mustard rail wraps the cluster header AND the expanded
+          recipients so the visual hierarchy is uninterrupted. No tinted
+          backgrounds — we rely on the rail + typography + density instead of
+          color blocks, which was reading as noisy on top of the queue's own
+          cream background. */}
+      <div className="border-l-[3px] border-mustard">
+        {/* Header — single row of compact meta + subject + tight stats line. */}
+        <div className="px-5 py-3.5">
+          {/* Meta line: CLUSTER · trigger · count                            chevron toggle */}
+          <div className="flex items-center justify-between gap-3 mb-1.5">
+            <div className="flex items-center gap-2 text-[11px] font-mono uppercase tracking-[0.12em] text-charcoal-soft min-w-0">
+              <span className="text-rust font-semibold tracking-[0.16em]">Cluster</span>
+              <span aria-hidden="true">·</span>
+              <span className="text-charcoal">{triggerRule}</span>
+              <span aria-hidden="true">·</span>
+              <span>
+                {recipientCount} recipient{recipientCount === 1 ? '' : 's'}
               </span>
             </div>
-            <p className="font-serif text-[15px] font-medium text-charcoal leading-snug truncate">
-              {exemplar.subject.replace(/^[A-Za-z0-9_.+-]+, /, '')}
-            </p>
-            <p className="text-[13px] text-charcoal-soft mt-1 line-clamp-2">{bodyPreview}</p>
+            <button
+              type="button"
+              onClick={() => setExpanded((x) => !x)}
+              className="shrink-0 inline-flex items-center gap-1 text-[11px] font-mono uppercase tracking-[0.12em] text-charcoal-soft hover:text-charcoal transition-colors"
+              aria-expanded={expanded}
+              aria-controls={`cohort-recipients-${cohortDraftId}`}
+            >
+              <span aria-hidden="true" className="text-[9px] leading-none">
+                {expanded ? '▾' : '▸'}
+              </span>
+              {expanded ? 'Hide' : `Show ${recipientCount}`}
+            </button>
           </div>
-          {/* Expand/collapse — chevron + count reads as an action, not metadata.
-              The button has a hover bg + border so it's clearly clickable. */}
-          <button
-            type="button"
-            onClick={() => setExpanded((x) => !x)}
-            className="shrink-0 inline-flex items-center gap-1 px-2.5 py-1 rounded-pill border-[1.5px] border-line bg-paper hover:bg-cream hover:border-charcoal-soft transition-colors text-[11px] font-mono uppercase tracking-[0.1em] text-charcoal"
-            aria-expanded={expanded}
-            aria-controls={`cohort-recipients-${cohortDraftId}`}
-          >
-            <span aria-hidden="true" className="text-[10px]">
-              {expanded ? '▾' : '▸'}
-            </span>
-            {expanded ? 'Hide' : `Show ${recipientCount}`}
-          </button>
-        </div>
 
-        {/* Stats row — recipients / pending / sent / skipped / replies. */}
-        <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-[11px] font-mono uppercase tracking-[0.12em] text-charcoal-soft pt-1">
-          <span>
-            <strong className="font-semibold text-charcoal">{recipientCount}</strong> recipients
-          </span>
-          <span>
-            <strong className="font-semibold text-charcoal">{pendingCount}</strong> pending
-          </span>
-          <span>
-            <strong className="font-semibold text-charcoal">{sentCount}</strong> sent
-          </span>
-          <span>
-            <strong className="font-semibold text-charcoal">{skippedCount}</strong> skipped
-          </span>
-          {stats === null ? (
-            <Skeleton className="h-[14px] w-[60px] inline-block align-middle" />
-          ) : (
-            <span>
-              <strong className="font-semibold text-charcoal">{stats.replies}</strong> replies
-            </span>
-          )}
-          {earliestDeadline && (
-            <span className="ml-auto">
-              Earliest send: {earliestDeadline.toRelative() ?? earliestDeadline.toISO()}
-            </span>
-          )}
-        </div>
-
-        {error && (
-          <p className="text-xs text-rust pt-1" role="alert">
-            {error}
+          {/* Subject — strip the recipient-name prefix ("Tessa, ") so the
+              shared subject reads cleanly. */}
+          <p className="font-serif text-[15px] font-medium text-charcoal leading-snug truncate">
+            {exemplar.subject.replace(/^[A-Za-z0-9_.+-]+, /, '')}
           </p>
-        )}
 
-        {/* Bulk actions row. */}
-        <div className="flex flex-wrap items-center gap-2 pt-2">
-          <Button
-            type="button"
-            variant="default"
-            onClick={() => {
-              void run('approve');
-            }}
-            disabled={busy !== null || pendingCount === 0}
-            aria-label="Approve cluster"
-          >
-            {busy === 'approve' ? 'Approving…' : `Approve cluster`}
-          </Button>
-          <Button
-            type="button"
-            variant="outline"
-            onClick={() => setEditOpen(true)}
-            disabled={busy !== null || pendingCount === 0}
-            aria-label="Edit cluster body"
-          >
-            Edit cluster
-          </Button>
-          <Button
-            type="button"
-            variant="outline"
-            onClick={() => setPostponeOpen(true)}
-            disabled={busy !== null || pendingCount === 0}
-            aria-label="Postpone cluster"
-          >
-            Postpone
-          </Button>
-          <Button
-            type="button"
-            variant="outline"
-            onClick={() => {
-              void run('skip');
-            }}
-            disabled={busy !== null || pendingCount === 0}
-            aria-label="Skip cluster"
-          >
-            {busy === 'skip' ? 'Skipping…' : 'Skip all'}
-          </Button>
-        </div>
-      </div>
+          {/* Body preview — one line of the shared cohort body (opener
+              stripped). */}
+          <p className="text-[13px] text-charcoal-soft mt-0.5 line-clamp-1">{bodyPreview}</p>
 
-      {/* Expanded per-recipient list — nests under the cluster header.
-          - bg-cream tints the whole zone darker than bg-paper so the
-            recipients clearly belong to the cluster above, not to the next
-            top-level row in the queue.
-          - A "RECIPIENTS · N" eyebrow flags the section as a child group.
-          - A subtle left rail (border-l on the inner zone) extends the
-            cluster's mustard rail down through the expansion. */}
-      {expanded && (
-        <div
-          id={`cohort-recipients-${cohortDraftId}`}
-          className="border-t-[1.5px] border-line bg-cream"
-        >
-          <div className="px-5 pt-3 pb-1 text-[10px] font-mono uppercase tracking-[0.14em] text-charcoal-soft">
-            Recipients · {recipientCount}
+          {/* Stats — one tight mono line. earliest-send pushed to the right. */}
+          <div className="flex items-center justify-between gap-3 mt-2.5 text-[11px] font-mono uppercase tracking-[0.12em] text-charcoal-soft">
+            <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
+              <span>
+                <strong className="font-semibold text-charcoal">{pendingCount}</strong> pending
+              </span>
+              <span aria-hidden="true" className="opacity-40">
+                ·
+              </span>
+              <span>
+                <strong className="font-semibold text-charcoal">{sentCount}</strong> sent
+              </span>
+              <span aria-hidden="true" className="opacity-40">
+                ·
+              </span>
+              <span>
+                <strong className="font-semibold text-charcoal">{skippedCount}</strong> skipped
+              </span>
+              <span aria-hidden="true" className="opacity-40">
+                ·
+              </span>
+              {stats === null ? (
+                <Skeleton className="h-[12px] w-[60px] inline-block align-middle" />
+              ) : (
+                <span>
+                  <strong className="font-semibold text-charcoal">{stats.replies}</strong> replies
+                </span>
+              )}
+            </div>
+            {earliestDeadline && (
+              <span className="shrink-0 normal-case tracking-normal text-[11px] font-mono text-charcoal-soft">
+                earliest: {earliestDeadline.toRelative() ?? earliestDeadline.toISO()}
+              </span>
+            )}
           </div>
-          <div className="ml-5 border-l-[1.5px] border-line">
-            {/* Each rendered DraftCard already includes its own bottom border;
-                wrapping in <div key=...> would prevent `:last-child` from
-                matching, so render the cards directly (React.Fragment) and
-                rely on each card's own `last:border-b-0`. */}
+
+          {error && (
+            <p className="text-xs text-rust mt-2" role="alert">
+              {error}
+            </p>
+          )}
+
+          {/* Bulk actions — compact, less chrome (sm size, single primary). */}
+          <div className="flex flex-wrap items-center gap-2 mt-3">
+            <Button
+              type="button"
+              variant="default"
+              size="sm"
+              onClick={() => {
+                void run('approve');
+              }}
+              disabled={busy !== null || pendingCount === 0}
+              aria-label="Approve cluster"
+            >
+              {busy === 'approve' ? 'Approving…' : `Approve cluster`}
+            </Button>
+            <Button
+              type="button"
+              variant="outline"
+              size="sm"
+              onClick={() => setEditOpen(true)}
+              disabled={busy !== null || pendingCount === 0}
+              aria-label="Edit cluster body"
+            >
+              Edit
+            </Button>
+            <Button
+              type="button"
+              variant="outline"
+              size="sm"
+              onClick={() => setPostponeOpen(true)}
+              disabled={busy !== null || pendingCount === 0}
+              aria-label="Postpone cluster"
+            >
+              Postpone
+            </Button>
+            <Button
+              type="button"
+              variant="outline"
+              size="sm"
+              onClick={() => {
+                void run('skip');
+              }}
+              disabled={busy !== null || pendingCount === 0}
+              aria-label="Skip cluster"
+            >
+              {busy === 'skip' ? 'Skipping…' : 'Skip all'}
+            </Button>
+          </div>
+        </div>
+
+        {/* Expanded per-recipient list — same mustard rail flows through.
+            No second eyebrow, no extra bg tint. A thin top divider + slight
+            indent are enough to read the rows as children of the cluster. */}
+        {expanded && (
+          <div id={`cohort-recipients-${cohortDraftId}`} className="border-t border-line/60 pl-3">
             {drafts.map((d) => (
               <div key={d.id}>{renderRecipientRow(d)}</div>
             ))}
           </div>
-        </div>
-      )}
+        )}
+      </div>
 
       {/* Postpone dialog. */}
       <Dialog open={postponeOpen} onOpenChange={setPostponeOpen}>

@@ -79,7 +79,10 @@ describe('CohortCard', () => {
         renderRecipientRow={(d) => <div data-testid={`recipient-${d.id}`}>{d.subject}</div>}
       />,
     );
-    expect(screen.getByText(/welcome · 2 recipients/i)).toBeInTheDocument();
+    // Meta is rendered across multiple spans for typographic spacing; assert
+    // the trigger-rule + recipient-count are both present.
+    expect(screen.getByText(/welcome/i)).toBeInTheDocument();
+    expect(screen.getByText(/2 recipients/i)).toBeInTheDocument();
     // The body preview strips the opener (first paragraph) — only the shared
     // body shows up.
     expect(screen.getByText(/Shared cohort body that all recipients see/)).toBeInTheDocument();
