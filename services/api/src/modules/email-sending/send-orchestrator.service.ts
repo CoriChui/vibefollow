@@ -628,9 +628,16 @@ export class SendOrchestrator {
    * Resolves the From: address for the given project from its Domain row +
    * Setting.fromLocalPart (default 'hello').
    *
-   * - dkimVerified → <localPart>@<domain.name>            (production)
-   * - not verified → <localPart>+<slug>@<TRIAL_PARENT>    (trial via plus-addressing)
+   * - dkimVerified → <localPart>@<domain.name>     (production)
+   * - not verified → <localPart>@<TRIAL_PARENT>    (trial on the shared parent)
    * - no domain    → throws (draft should not have been queued without a domain)
+   *
+   * The trial path used to plus-address the slug (`<localPart>+<slug>@…`) for
+   * a tenant-eyeball aid in Postmark logs, but the founder-facing address
+   * looked noisy ("kaon+startclaw@…") and the slug was redundant with the
+   * project_id metadata header already set on every send. Inbound replies
+   * route through a separate Postmark inbound alias keyed by projectId
+   * (`reply-to-alias.util.ts`), so dropping the slug doesn't affect routing.
    */
   private async resolveFromAddress(projectId: string): Promise<string> {
     const domain = await this.emailDomainService.getDomainForProject(projectId);
@@ -651,17 +658,7 @@ export class SendOrchestrator {
       return `${localpart}@${domain.name}`;
     }
 
-    // Trial path: parent domain + plus-addressing for tenant isolation (RFC 5321).
     const parentDomain = this.config.get('EMAIL_TRIAL_PARENT_DOMAIN', { infer: true });
-    const project = await this.prisma.project.findUniqueOrThrow({
-      where: { id: projectId },
-      select: { name: true },
-    });
-    const slug = project.name
-      .toLowerCase()
-      .replace(/[^a-z0-9]+/g, '-')
-      .replace(/^-+|-+$/g, '')
-      .slice(0, 50);
-    return `${localpart}+${slug}@${parentDomain}`;
+    return `${localpart}@${parentDomain}`;
   }
 }

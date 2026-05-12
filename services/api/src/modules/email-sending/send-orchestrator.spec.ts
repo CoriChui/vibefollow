@@ -413,7 +413,7 @@ describe('SendOrchestrator', () => {
       );
     });
 
-    it('passes fromAddress=hello+<slug>@<parent> (plus-addressing) when dkimVerified=false', async () => {
+    it('passes fromAddress=hello@<parent> on the trial parent when dkimVerified=false', async () => {
       const draft = makeDraft();
       logRepo.findByDraftId.mockResolvedValueOnce(null);
       prisma.draft.findUnique.mockResolvedValueOnce(draft);
@@ -427,9 +427,11 @@ describe('SendOrchestrator', () => {
 
       await orchestrator.sendDraft('draft-uuid-1');
 
+      // Plus-addressing was dropped — the trial parent gets the bare local-part
+      // since the project_id metadata header already provides tenant attribution.
       expect(renderer.render).toHaveBeenCalledWith(
         expect.objectContaining({
-          fromAddress: 'hello+test-project@send.aifollowups.kaonstudio.uk',
+          fromAddress: 'hello@send.aifollowups.kaonstudio.uk',
         }),
       );
     });

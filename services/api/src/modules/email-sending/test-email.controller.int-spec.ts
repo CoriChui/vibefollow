@@ -7,7 +7,7 @@
  *
  * Tests:
  *  1. No JWT → 401
- *  2. Trial path (dkimVerified=false) → 200 + messageId, From uses plus-addressing (hello+<slug>@<parent>)
+ *  2. Trial path (dkimVerified=false) → 200 + messageId, From = hello@<parent> (no plus-slug)
  *  3. Verified path (dkimVerified=true) → 200 + messageId, From uses founder domain
  *  4. No Domain row → 400 domain_not_registered
  *  5. Foreign founder → 404
@@ -378,9 +378,9 @@ describe('TestEmailController (int)', () => {
       .expect(401);
   });
 
-  // ── 2. Trial path (dkimVerified=false) → 200, From = hello+<slug>@<parent> ─
+  // ── 2. Trial path (dkimVerified=false) → 200, From = hello@<parent> ─
 
-  it('returns 200 + messageId on trial path; From uses plus-addressing (hello+<slug>@<parent>)', async () => {
+  it('returns 200 + messageId on trial path; From uses the bare local-part on the parent (no plus-slug)', async () => {
     domainStore.set(PROJECT_ID, {
       id: DOMAIN_ID,
       projectId: PROJECT_ID,
@@ -410,9 +410,10 @@ describe('TestEmailController (int)', () => {
     expect(body.ok).toBe(true);
     expect(body.messageId).toBeDefined();
 
-    // From address must use plus-addressing on the trial parent.
+    // From address is the bare local-part on the trial parent — slug-based
+    // plus-addressing was dropped (see SendOrchestrator.resolveFromAddress).
     expect(senderCalls.length).toBe(1);
-    expect(senderCalls[0].from).toMatch(/^hello\+test-project@send\.aifollowups\.com$/);
+    expect(senderCalls[0].from).toMatch(/^hello@send\.aifollowups\.com$/);
   });
 
   // ── 3. Verified path (dkimVerified=true) → 200, From = hello@<domain.name> ─

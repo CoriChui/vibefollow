@@ -1,8 +1,10 @@
 /**
  * ScreenTrial unit tests.
  *
- * Asserts the new plus-addressed trial From-address pattern introduced in
- * feature 09 (parent-domain-sending).
+ * Asserts the trial From-address rendering on the shared parent domain.
+ * Plus-slug addressing (feature 09's original design) was dropped: the
+ * project_id metadata header already carries tenant attribution, and
+ * `kaon+startclaw@…` looked noisy to founders.
  *
  * TZ=UTC enforced by vitest.setup.ts.
  */
@@ -86,7 +88,7 @@ describe('ScreenTrial', () => {
     expect(screen.getByText(/hello@startclaw\.ai/)).toBeInTheDocument();
   });
 
-  it('renders trial From address as hello+<slug>@<parent> (plus-addressing)', () => {
+  it('renders trial From address as <localPart>@<parent> on the shared parent (no plus-slug)', () => {
     render(
       <ScreenTrial
         projectId="proj-1"
@@ -96,10 +98,8 @@ describe('ScreenTrial', () => {
       />,
     );
 
-    // The trial address should use plus-addressing on the parent domain.
-    expect(
-      screen.getByText(/hello\+startclaw@send\.aifollowups\.kaonstudio\.uk/),
-    ).toBeInTheDocument();
+    // Plus-slug was dropped — the trial parent gets the bare local-part.
+    expect(screen.getByText(/hello@send\.aifollowups\.kaonstudio\.uk/)).toBeInTheDocument();
   });
 
   it('renders the trial From address with the configured fromLocalPart (not hardcoded "hello")', async () => {
@@ -122,10 +122,9 @@ describe('ScreenTrial', () => {
 
     // Real From in the celebration copy.
     await screen.findByText(/aiagent@startclaw\.ai/);
-    // Trial-period address in the "Trial address retired" card.
-    expect(
-      screen.getByText(/aiagent\+startclaw@send\.aifollowups\.kaonstudio\.uk/),
-    ).toBeInTheDocument();
+    // Trial-period address in the "Trial address retired" card — also the
+    // configured prefix, no slug appended.
+    expect(screen.getByText(/aiagent@send\.aifollowups\.kaonstudio\.uk/)).toBeInTheDocument();
   });
 
   it('uses the corrected past-tense copy in the "Trial address retired" card', () => {
@@ -145,7 +144,7 @@ describe('ScreenTrial', () => {
     expect(screen.getByText(/That trial address has now been retired/)).toBeInTheDocument();
   });
 
-  it('slugifies multi-word project names with hyphens', () => {
+  it('does not embed the project name in the trial From address (slug was dropped)', () => {
     render(
       <ScreenTrial
         projectId="proj-1"
@@ -155,9 +154,9 @@ describe('ScreenTrial', () => {
       />,
     );
 
-    expect(
-      screen.getByText(/hello\+my-awesome-saas@send\.aifollowups\.kaonstudio\.uk/),
-    ).toBeInTheDocument();
+    // No plus-addressed slug — the trial parent gets the bare local-part.
+    expect(screen.getByText(/hello@send\.aifollowups\.kaonstudio\.uk/)).toBeInTheDocument();
+    expect(screen.queryByText(/\+my-awesome-saas/)).not.toBeInTheDocument();
   });
 
   it('renders "Continue to next step" button', () => {

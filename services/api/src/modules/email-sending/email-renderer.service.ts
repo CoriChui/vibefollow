@@ -65,7 +65,7 @@ export interface RenderInput {
    * Resolved From: address for this project's domain.
    * Determined by the caller (SendOrchestrator) from the Domain row:
    *   - dkimVerified → hello@<domain.name>
-   *   - trial period → hello+<slug>@<EMAIL_TRIAL_PARENT_DOMAIN>
+   *   - trial period → hello@<EMAIL_TRIAL_PARENT_DOMAIN>
    * Must be non-empty; renderer will throw EmailRendererError if empty.
    */
   fromAddress: string;

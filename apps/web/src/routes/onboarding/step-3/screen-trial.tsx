@@ -9,18 +9,14 @@ import { StepDots, WizardBackLink } from '../_wizard-shell';
 
 const TRIAL_PARENT_DOMAIN = 'send.aifollowups.kaonstudio.uk';
 
-/** Derives the plus-addressed trial From address from a project name and the
- *  configured sender local-part. Mirrors the server-side slugify +
- *  plus-addressing in SendOrchestrator.resolveFromAddress — outbound mail uses
- *  `${localPart}+${slug}@TRIAL_PARENT`, so the display must too. Defaulting to
- *  `hello` matches the server-side fallback when no Setting row exists. */
-function buildTrialFromAddress(projectName: string, localPart: string): string {
-  const slug = projectName
-    .toLowerCase()
-    .replace(/[^a-z0-9]+/g, '-')
-    .replace(/^-+|-+$/g, '')
-    .slice(0, 50);
-  return `${localPart}+${slug}@${TRIAL_PARENT_DOMAIN}`;
+/** Derives the trial From address from the configured sender local-part.
+ *  Mirrors SendOrchestrator.resolveFromAddress — outbound trial mail goes
+ *  from `${localPart}@TRIAL_PARENT` (the slug-based plus-addressing was
+ *  dropped because the project_id metadata header already carries tenant
+ *  attribution). Defaulting to `hello` matches the server-side fallback
+ *  when no Setting row exists. */
+function buildTrialFromAddress(localPart: string): string {
+  return `${localPart}@${TRIAL_PARENT_DOMAIN}`;
 }
 
 interface Props {
@@ -48,7 +44,7 @@ export function ScreenTrial({ projectId, projectName, domainName, onComplete }: 
   // actually use on outbound mail. Defaulting to 'hello' matches the
   // server-side fallback when no Setting row exists.
   const [fromLocalPart, setFromLocalPart] = useState<string>('hello');
-  const trialFromAddress = buildTrialFromAddress(projectName, fromLocalPart);
+  const trialFromAddress = buildTrialFromAddress(fromLocalPart);
   useEffect(() => {
     let cancelled = false;
     void getSettings(projectId)
