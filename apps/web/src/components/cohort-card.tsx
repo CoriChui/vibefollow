@@ -18,6 +18,7 @@ import {
   editCohort,
   getCohortStats,
   postponeCohort,
+  sendCohortNow,
   skipCohort,
   type CohortStats,
 } from '@/lib/cohort-actions-client';
@@ -77,10 +78,15 @@ export function CohortCard({
   const skippedCount = drafts.filter((d) => d.status === 'skipped').length;
 
   const [expanded, setExpanded] = useState(false);
-  const [busy, setBusy] = useState<null | 'approve' | 'skip' | 'postpone' | 'edit'>(null);
+  const [busy, setBusy] = useState<null | 'approve' | 'skip' | 'postpone' | 'edit' | 'send_now'>(
+    null,
+  );
   const [error, setError] = useState<string | null>(null);
   const [postponeOpen, setPostponeOpen] = useState(false);
   const [postponeHours, setPostponeHours] = useState<1 | 2 | 3 | 4 | 8 | 24>(1);
+  // "Send now" bypasses autopilot's deadline — gate behind an explicit
+  // confirmation dialog so a stray click can't blast a cluster early.
+  const [sendNowOpen, setSendNowOpen] = useState(false);
   const [editOpen, setEditOpen] = useState(false);
   const [editForm, setEditForm] = useState({
     subjectTemplate: exemplar.subject,
@@ -143,6 +149,20 @@ export function CohortCard({
       onBulkChange?.();
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Edit failed');
+    } finally {
+      setBusy(null);
+    }
+  }
+
+  async function handleSendNow(): Promise<void> {
+    setBusy('send_now');
+    setError(null);
+    try {
+      await sendCohortNow(projectId, cohortDraftId);
+      setSendNowOpen(false);
+      onBulkChange?.();
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Send now failed');
     } finally {
       setBusy(null);
     }
@@ -297,6 +317,23 @@ export function CohortCard({
             >
               {busy === 'skip' ? 'Skipping…' : 'Skip all'}
             </Button>
+            {/* "Send now" sits to the right with a separator — it's a stronger,
+                less-reversible action than the others (bypasses the deadline
+                and goes straight to Postmark), so we give it spatial distance
+                + a confirmation dialog instead of placing it next to Approve. */}
+            <span aria-hidden="true" className="text-charcoal-soft/40 mx-1">
+              ·
+            </span>
+            <Button
+              type="button"
+              variant="outline"
+              size="sm"
+              onClick={() => setSendNowOpen(true)}
+              disabled={busy !== null || pendingCount === 0}
+              aria-label="Send cluster now"
+            >
+              Send now
+            </Button>
           </div>
         </div>
 
@@ -354,6 +391,40 @@ export function CohortCard({
               disabled={busy === 'postpone'}
             >
               {busy === 'postpone' ? 'Postponing…' : 'Postpone'}
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
+
+      {/* Send now confirmation dialog. */}
+      <Dialog open={sendNowOpen} onOpenChange={setSendNowOpen}>
+        <DialogContent>
+          <DialogHeader>
+            <DialogTitle>Send cluster now?</DialogTitle>
+          </DialogHeader>
+          <div className="space-y-3">
+            <p className="text-sm text-charcoal">
+              This will send all {pendingCount} pending recipient
+              {pendingCount === 1 ? '' : 's'} immediately, bypassing the autopilot deadline.
+            </p>
+            <p className="text-xs text-charcoal-soft">
+              Quiet-hours + the per-hour throttle still apply — drafts that fall inside the
+              project's quiet window will be re-deferred to the next valid send time.
+            </p>
+          </div>
+          <DialogFooter>
+            <Button variant="outline" type="button" onClick={() => setSendNowOpen(false)}>
+              Cancel
+            </Button>
+            <Button
+              variant="default"
+              type="button"
+              onClick={() => {
+                void handleSendNow();
+              }}
+              disabled={busy === 'send_now'}
+            >
+              {busy === 'send_now' ? 'Sending…' : 'Send now'}
             </Button>
           </DialogFooter>
         </DialogContent>

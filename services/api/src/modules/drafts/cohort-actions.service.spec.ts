@@ -10,9 +10,11 @@
 
 import { Test, TestingModule } from '@nestjs/testing';
 import { NotFoundException, BadRequestException } from '@nestjs/common';
+import { getQueueToken } from '@nestjs/bullmq';
 import { DraftStatus } from '@prisma/client';
 import { CohortActionsService } from './cohort-actions.service.js';
 import { PrismaService } from '../../database/prisma.service.js';
+import { QueueName } from '../../queues/queue-names.js';
 
 function makePrismaMock() {
   return {
@@ -112,15 +114,23 @@ function makeDraft(overrides: Partial<Record<string, unknown>> = {}): Record<str
 describe('CohortActionsService', () => {
   let service: CohortActionsService;
   let prisma: ReturnType<typeof makePrismaMock>;
+  let queueAdd: jest.Mock;
 
   beforeEach(async () => {
     jest.clearAllMocks();
     prisma = makePrismaMock();
     // Default: $transaction passes through its array of promises.
     prisma.$transaction.mockImplementation(async (ops: Promise<unknown>[]) => Promise.all(ops));
+    queueAdd = jest.fn().mockResolvedValue({ id: 'mock-job-1' });
 
     const module: TestingModule = await Test.createTestingModule({
-      providers: [CohortActionsService, { provide: PrismaService, useValue: prisma }],
+      providers: [
+        CohortActionsService,
+        { provide: PrismaService, useValue: prisma },
+        // BullMQ queue mock — sendCohortNow enqueues an off-schedule
+        // deadline-cron job. The other methods don't touch the queue.
+        { provide: getQueueToken(QueueName.DraftsDeadline), useValue: { add: queueAdd } },
+      ],
     }).compile();
     service = module.get(CohortActionsService);
   });
@@ -265,6 +275,59 @@ describe('CohortActionsService', () => {
       expect(updateCall[0].data.status).toBe('edited');
       expect(updateCall[0].data.editedAt).toBeInstanceOf(Date);
       expect(result).toEqual({ cohortDraftId: 'cohort-1', affected: 1, skipped: 0 });
+    });
+  });
+
+  // ── sendCohortNow ──────────────────────────────────────────────────────────
+  describe('sendCohortNow', () => {
+    it('backdates deadline + flips mutable children to approved + enqueues off-schedule cron tick', async () => {
+      prisma.cohortDraft.findFirst.mockResolvedValueOnce(makeCohort());
+      prisma.draft.updateMany.mockResolvedValueOnce({ count: 4 });
+      prisma.draft.count.mockResolvedValueOnce(4);
+
+      const result = await service.sendCohortNow('founder-1', 'cohort-1');
+
+      // Status flip + deadline backdate applied to every mutable child.
+      expect(prisma.draft.updateMany).toHaveBeenCalledWith({
+        where: {
+          cohortDraftId: 'cohort-1',
+          status: { in: ['pending', 'approved', 'edited', 'postponed'] },
+        },
+        // eslint-disable-next-line @typescript-eslint/no-unsafe-assignment
+        data: { status: 'approved', deadlineAt: expect.any(Date) },
+      });
+      // Off-schedule deadline-cron poke fired so the founder sees a flip to
+      // auto_sent within seconds rather than within the next minute.
+      expect(queueAdd).toHaveBeenCalledWith(
+        'drafts-deadline-tick',
+        {},
+        expect.objectContaining({ removeOnComplete: 50, removeOnFail: 100 }),
+      );
+      expect(result).toEqual({ cohortDraftId: 'cohort-1', affected: 4, skipped: 0 });
+    });
+
+    it('does NOT enqueue the off-schedule cron when no drafts were affected (all terminal)', async () => {
+      prisma.cohortDraft.findFirst.mockResolvedValueOnce(makeCohort());
+      prisma.draft.updateMany.mockResolvedValueOnce({ count: 0 });
+      prisma.draft.count.mockResolvedValueOnce(3);
+
+      const result = await service.sendCohortNow('founder-1', 'cohort-1');
+
+      expect(queueAdd).not.toHaveBeenCalled();
+      expect(result).toEqual({ cohortDraftId: 'cohort-1', affected: 0, skipped: 3 });
+    });
+
+    it('does NOT fail when the off-schedule queue enqueue throws — falls back to regular tick', async () => {
+      prisma.cohortDraft.findFirst.mockResolvedValueOnce(makeCohort());
+      prisma.draft.updateMany.mockResolvedValueOnce({ count: 2 });
+      prisma.draft.count.mockResolvedValueOnce(2);
+      queueAdd.mockRejectedValueOnce(new Error('Redis down'));
+
+      const result = await service.sendCohortNow('founder-1', 'cohort-1');
+
+      // Status flip persisted; only the optional poke failed.
+      expect(prisma.draft.updateMany).toHaveBeenCalled();
+      expect(result).toEqual({ cohortDraftId: 'cohort-1', affected: 2, skipped: 0 });
     });
   });
 

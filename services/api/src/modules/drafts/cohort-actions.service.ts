@@ -22,9 +22,13 @@
  */
 
 import { Injectable, Logger, NotFoundException, BadRequestException } from '@nestjs/common';
+import { InjectQueue } from '@nestjs/bullmq';
+import { Queue } from 'bullmq';
 import { Draft, DraftStatus, CohortDraft } from '@prisma/client';
 import { DateTime } from 'luxon';
 import { PrismaService } from '../../database/prisma.service.js';
+import { QueueName } from '../../queues/queue-names.js';
+import { DRAFTS_DEADLINE_JOB_NAME } from './drafts-deadline.constants.js';
 import {
   resolveSubstitutions,
   substituteSubject,
@@ -53,7 +57,10 @@ export interface CohortActionResult {
 export class CohortActionsService {
   private readonly logger = new Logger(CohortActionsService.name);
 
-  constructor(private readonly prisma: PrismaService) {}
+  constructor(
+    private readonly prisma: PrismaService,
+    @InjectQueue(QueueName.DraftsDeadline) private readonly deadlineQueue: Queue,
+  ) {}
 
   /**
    * Loads the cohort row + asserts the founder owns its project. Throws
@@ -271,6 +278,63 @@ export class CohortActionsService {
       'cohort edited and re-rendered',
     );
     return { cohortDraftId, affected, skipped };
+  }
+
+  /**
+   * Fire the cluster immediately, bypassing autopilot's deadline window.
+   * Sets every still-mutable child draft's status → `approved` (founder
+   * commitment captured) AND `deadline_at = now()` so the next deadline-cron
+   * tick picks them up. To make the action feel instantaneous, we ALSO
+   * enqueue an off-schedule deadline-cron job — the regular per-minute
+   * tick would also catch the backdated deadlines, but founders clicking
+   * "Send now" expect sub-second latency, not sub-minute.
+   *
+   * Idempotent: drafts already in terminal states (auto_sent / skipped /
+   * expired) are left alone and counted under `skipped` in the result.
+   *
+   * Quiet-hours + throttle gates still apply during the actual send tick —
+   * "Send now" doesn't bypass the founder's own quiet-hours setting or the
+   * 20/h throttle. A draft in a quiet window will be re-deferred by the
+   * deadline cron, which is the right semantics ("send now, but respect my
+   * compliance rules").
+   */
+  async sendCohortNow(founderId: string, cohortDraftId: string): Promise<CohortActionResult> {
+    const cohort = await this.loadOwnedCohort(founderId, cohortDraftId);
+    const now = DateTime.utc().toJSDate();
+
+    const [affected, total] = await this.prisma.$transaction([
+      this.prisma.draft.updateMany({
+        where: { cohortDraftId, status: { in: MUTABLE_STATUSES } },
+        data: { status: 'approved', deadlineAt: now },
+      }),
+      this.prisma.draft.count({ where: { cohortDraftId } }),
+    ]);
+    const skipped = total - affected.count;
+
+    // Off-schedule deadline-cron poke so the founder sees the flip to
+    // auto_sent within seconds, not within the next per-minute tick.
+    if (affected.count > 0) {
+      try {
+        await this.deadlineQueue.add(
+          DRAFTS_DEADLINE_JOB_NAME,
+          {},
+          { removeOnComplete: 50, removeOnFail: 100 },
+        );
+      } catch (err) {
+        // Queue enqueue failure is non-fatal — the regular per-minute
+        // scheduler will still pick the backdated deadlines up.
+        this.logger.warn(
+          { cohortDraftId, err: err instanceof Error ? err.message : String(err) },
+          'sendCohortNow: off-schedule queue enqueue failed — relying on regular tick',
+        );
+      }
+    }
+
+    this.logger.log(
+      { cohortDraftId, projectId: cohort.projectId, affected: affected.count, skipped },
+      'cohort send-now',
+    );
+    return { cohortDraftId, affected: affected.count, skipped };
   }
 
   /**

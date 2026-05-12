@@ -25,6 +25,7 @@ vi.mock('@/lib/cohort-actions-client', () => ({
   skipCohort: vi.fn().mockResolvedValue({ cohortDraftId: 'c1', affected: 2, skipped: 0 }),
   postponeCohort: vi.fn().mockResolvedValue({ cohortDraftId: 'c1', affected: 2, skipped: 0 }),
   editCohort: vi.fn().mockResolvedValue({ cohortDraftId: 'c1', affected: 2, skipped: 0 }),
+  sendCohortNow: vi.fn().mockResolvedValue({ cohortDraftId: 'c1', affected: 2, skipped: 0 }),
   getCohortStats: vi.fn().mockResolvedValue({
     cohortDraftId: 'c1',
     recipients: 2,
@@ -164,6 +165,32 @@ describe('CohortCard', () => {
         'c1',
         expect.objectContaining({ subjectTemplate: 'New subject for {{first_name}}' }),
       );
+    });
+  });
+
+  it('Send now requires confirmation via the dialog before calling sendCohortNow', async () => {
+    const user = userEvent.setup();
+    const onBulkChange = vi.fn();
+    render(
+      <CohortCard
+        projectId="p1"
+        drafts={[makeDraft('d1'), makeDraft('d2')]}
+        renderRecipientRow={(d) => <div data-testid={`recipient-${d.id}`}>{d.subject}</div>}
+        onBulkChange={onBulkChange}
+      />,
+    );
+
+    // Clicking "Send now" opens the confirm dialog — does NOT fire the API yet.
+    await user.click(screen.getByLabelText('Send cluster now'));
+    expect(cohortClient.sendCohortNow).not.toHaveBeenCalled();
+    // Confirm dialog visible
+    expect(screen.getByText(/bypassing the autopilot deadline/i)).toBeInTheDocument();
+
+    // Confirming actually fires the endpoint.
+    await user.click(screen.getByRole('button', { name: /^Send now$/i }));
+    await waitFor(() => {
+      expect(cohortClient.sendCohortNow).toHaveBeenCalledWith('p1', 'c1');
+      expect(onBulkChange).toHaveBeenCalled();
     });
   });
 });

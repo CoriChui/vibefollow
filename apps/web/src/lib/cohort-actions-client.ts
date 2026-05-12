@@ -81,6 +81,26 @@ export async function skipCohort(
   return handle<CohortActionResult>(res);
 }
 
+/**
+ * Send a cluster's still-mutable children immediately — bypasses the autopilot
+ * deadline window. Backend: flips status → approved and deadline_at → now() for
+ * every non-terminal child, then enqueues an off-schedule deadline-cron tick
+ * so the flip to auto_sent happens within seconds. Quiet-hours + throttle
+ * gates still apply (a draft inside the founder's quiet window will be re-
+ * deferred by the cron, which is the intended "send now, respect compliance"
+ * semantics).
+ */
+export async function sendCohortNow(
+  projectId: string,
+  cohortDraftId: string,
+): Promise<CohortActionResult> {
+  const res = await fetch(
+    `${API_URL}/projects/${projectId}/cohort-drafts/${cohortDraftId}/send-now`,
+    { method: 'POST', credentials: 'include', headers: makeHeaders() },
+  );
+  return handle<CohortActionResult>(res);
+}
+
 export async function postponeCohort(
   projectId: string,
   cohortDraftId: string,

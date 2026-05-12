@@ -45,6 +45,16 @@ export class CohortActionsController {
     return { data: await this.cohortActions.skipCohort(founder.id, id) };
   }
 
+  @Post(':id/send-now')
+  @HttpCode(200)
+  async sendNow(
+    @CurrentFounder() founder: FounderWithoutPassword,
+    @Param('projectId', new ParseUUIDPipe()) _projectId: string,
+    @Param('id', new ParseUUIDPipe()) id: string,
+  ) {
+    return { data: await this.cohortActions.sendCohortNow(founder.id, id) };
+  }
+
   @Post(':id/postpone')
   @HttpCode(200)
   async postpone(
