@@ -554,12 +554,17 @@ export function BrandProfileSection({ projectId }: BrandProfileSectionProps) {
             <SelectValue />
           </SelectTrigger>
           <SelectContent>
-            <SelectItem value="minimal">minimal</SelectItem>
-            <SelectItem value="branded_card">branded_card</SelectItem>
-            <SelectItem value="editorial">editorial</SelectItem>
-            <SelectItem value="plain">plain</SelectItem>
+            <SelectItem value="minimal">Minimal — small component set</SelectItem>
+            <SelectItem value="branded_card">Branded card — hero + CTA</SelectItem>
+            <SelectItem value="editorial">Editorial — long-form layout</SelectItem>
+            <SelectItem value="plain">Plain letter — no editing affordances</SelectItem>
           </SelectContent>
         </Select>
+        <p className="text-[11px] text-charcoal-soft mt-1.5 max-w-[420px]">
+          Pick <span className="font-mono">Plain letter</span> when you want short, human-tone
+          emails without the in-app component editor — the AI still drafts them, and you can edit
+          via chat. The other vibes expose the component overlay for direct edits.
+        </p>
       </div>
 
       {/* Save / Cancel */}

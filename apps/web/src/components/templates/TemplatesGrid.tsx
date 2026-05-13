@@ -21,7 +21,7 @@
 
 import { useEffect, useState } from 'react';
 import { listTemplates, setDefaultTemplate, type TemplateListItem } from '@/lib/api/templates';
-import { recaptureBrandProfile } from '@/lib/brand-profile-client';
+import { recaptureBrandProfile, getBrandProfile, type BrandVibe } from '@/lib/brand-profile-client';
 import { Pill } from '@/components/ui/badge';
 import { TemplatePreviewIframe } from './TemplatePreviewIframe';
 import { RegenerateTemplatesButton } from './RegenerateTemplatesButton';
@@ -37,6 +37,11 @@ export function TemplatesGrid({ projectId }: Props) {
   const [settingDefault, setSettingDefault] = useState<string | null>(null);
   const [settingDefaultError, setSettingDefaultError] = useState<string | null>(null);
   const [successMessage, setSuccessMessage] = useState<string | null>(null);
+  // R5: when the brand profile's vibe is `plain` ("Plain letter, no editing"),
+  // the cards hide their component-overlay affordances (labels toggle + Edit
+  // components button). The chat agent can still mutate the templates via
+  // MCP tools; the dashboard surface just removes the builder-first UI.
+  const [vibe, setVibe] = useState<BrandVibe | null>(null);
 
   function fetchTemplates() {
     let cancelled = false;
@@ -56,6 +61,24 @@ export function TemplatesGrid({ projectId }: Props) {
     const cancel = fetchTemplates();
     return cancel;
   }, [projectId]);
+
+  // Fetch the active brand profile once on mount to know the vibe. We don't
+  // gate the grid on this — if it fails or 404s, fall through to the default
+  // (overlay visible). Independent fetch so a brand-profile failure does not
+  // break the templates list.
+  useEffect(() => {
+    let cancelled = false;
+    void getBrandProfile(projectId)
+      .then((res) => {
+        if (!cancelled && res.active) setVibe(res.active.vibe);
+      })
+      .catch(() => undefined);
+    return () => {
+      cancelled = true;
+    };
+  }, [projectId]);
+
+  const overlayHidden = vibe === 'plain';
 
   // Refetch when the chat's Apply button (or any other surface) successfully
   // runs a template-mutating tool. The chat-client emits `arm:tool-applied`
@@ -193,6 +216,7 @@ export function TemplatesGrid({ projectId }: Props) {
               void handleSetDefault(template.id);
             }}
             onCompositionChanged={fetchTemplates}
+            overlayHidden={overlayHidden}
           />
         ))}
       </div>
@@ -271,6 +295,10 @@ type CardProps = {
   /** Called after the component sidebar successfully mutates the composition,
    *  so the parent re-fetches the rendered preview. */
   onCompositionChanged: () => void;
+  /** R5: when true (vibe='plain'), hides the component-overlay affordances
+   *  — the "Labels" toggle and the "Edit components" button. The card still
+   *  renders the iframe preview and "Set as default" button. */
+  overlayHidden: boolean;
 };
 
 function TemplateCard({
@@ -279,9 +307,12 @@ function TemplateCard({
   isSettingDefault,
   onSetDefault,
   onCompositionChanged,
+  overlayHidden,
 }: CardProps) {
   const [editorOpen, setEditorOpen] = useState(false);
-  const [showLabels, setShowLabels] = useState(true);
+  // R5: when overlayHidden, the labels toggle is gone so default to off too —
+  // there's no UI to turn them back on within the card.
+  const [showLabels, setShowLabels] = useState(!overlayHidden);
   return (
     <div
       className="rounded-card border-[1.5px] border-line bg-paper overflow-hidden flex flex-col"
@@ -294,15 +325,17 @@ function TemplateCard({
           title={template.name}
           showLabels={showLabels}
         />
-        <button
-          type="button"
-          onClick={() => setShowLabels((v) => !v)}
-          aria-pressed={showLabels}
-          aria-label="Toggle component labels"
-          className="absolute top-2 right-2 rounded-pill bg-charcoal/85 text-cream px-2.5 py-1 text-[10px] font-mono uppercase tracking-[0.1em] hover:bg-charcoal transition-colors"
-        >
-          {showLabels ? '✓ Labels' : 'Labels'}
-        </button>
+        {!overlayHidden && (
+          <button
+            type="button"
+            onClick={() => setShowLabels((v) => !v)}
+            aria-pressed={showLabels}
+            aria-label="Toggle component labels"
+            className="absolute top-2 right-2 rounded-pill bg-charcoal/85 text-cream px-2.5 py-1 text-[10px] font-mono uppercase tracking-[0.1em] hover:bg-charcoal transition-colors"
+          >
+            {showLabels ? '✓ Labels' : 'Labels'}
+          </button>
+        )}
       </div>
 
       {/* Card footer */}
@@ -319,14 +352,16 @@ function TemplateCard({
         </div>
 
         <div className="flex items-center gap-2 shrink-0">
-          <button
-            type="button"
-            onClick={() => setEditorOpen(true)}
-            className="rounded-pill border-[1.5px] border-charcoal px-2.5 py-1 text-xs font-medium font-sans text-charcoal hover:bg-charcoal hover:text-cream transition-colors"
-            aria-label={`Edit components of ${template.name}`}
-          >
-            Edit components
-          </button>
+          {!overlayHidden && (
+            <button
+              type="button"
+              onClick={() => setEditorOpen(true)}
+              className="rounded-pill border-[1.5px] border-charcoal px-2.5 py-1 text-xs font-medium font-sans text-charcoal hover:bg-charcoal hover:text-cream transition-colors"
+              aria-label={`Edit components of ${template.name}`}
+            >
+              Edit components
+            </button>
+          )}
 
           <button
             type="button"
@@ -340,6 +375,10 @@ function TemplateCard({
         </div>
       </div>
 
+      {/* ComponentSidebar is still mounted (it persists when editorOpen
+          toggles, and we never open it in plain-letter mode). When
+          overlayHidden, editorOpen stays false forever, so the sidebar
+          stays closed and inert. */}
       <ComponentSidebar
         projectId={projectId}
         templateId={template.id}

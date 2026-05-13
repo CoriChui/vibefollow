@@ -14,6 +14,18 @@ vi.mock('@/lib/api/templates', () => ({
   regenerateTemplates: vi.fn(),
 }));
 
+// R5: TemplatesGrid reads the active brand profile's `vibe` to decide whether
+// to show the component-overlay affordances. Default the mock to a non-plain
+// vibe so existing tests keep their previous behaviour; the R5 test overrides
+// per-call.
+vi.mock('@/lib/brand-profile-client', () => ({
+  getBrandProfile: vi.fn().mockResolvedValue({
+    active: { vibe: 'minimal' },
+    history: [],
+  }),
+  recaptureBrandProfile: vi.fn(),
+}));
+
 // localStorage shim
 const _store: Record<string, string> = {};
 const _localStorageMock = {
@@ -39,6 +51,7 @@ Object.defineProperty(globalThis, 'localStorage', {
 // ── Imports (after mocks) ─────────────────────────────────────────────────────
 
 const templatesApi = await import('@/lib/api/templates');
+const brandProfileClient = await import('@/lib/brand-profile-client');
 const { TemplatesGrid } = await import('./TemplatesGrid');
 
 // ── Fixtures ──────────────────────────────────────────────────────────────────
@@ -194,5 +207,61 @@ describe('TemplatesGrid', () => {
       .getAllByRole('button', { name: /set.*as default/i })
       .find((btn) => (btn as HTMLButtonElement).disabled);
     expect(defaultTemplateCard).toBeDefined();
+  });
+
+  // ── R5: Plain-letter vibe hides component-overlay affordances ─────────────
+
+  it('hides "Edit components" and the labels toggle when vibe="plain"', async () => {
+    const templates = makeTemplateList(2);
+    vi.mocked(templatesApi.listTemplates).mockResolvedValue({ data: templates });
+    vi.mocked(brandProfileClient.getBrandProfile).mockResolvedValueOnce({
+      active: {
+        id: 'bp-1',
+        projectId: 'proj-1',
+        capturedVersion: 1,
+        palette: {},
+        typography: {},
+        voiceTokens: {},
+        vibe: 'plain',
+        imageHints: {},
+        capturedFromUrl: null,
+        capturedAt: null,
+        triggeredBy: 'auto',
+        createdAt: '',
+        updatedAt: '',
+      } as unknown as Awaited<ReturnType<typeof brandProfileClient.getBrandProfile>>['active'],
+      history: [],
+    });
+
+    render(<TemplatesGrid projectId="proj-1" />);
+
+    await waitFor(() => {
+      // Iframe + "Set as default" remain.
+      expect(screen.getAllByRole('button', { name: /set.*as default/i }).length).toBeGreaterThan(0);
+    });
+
+    // Wait long enough for the brand-profile fetch to resolve and trigger the
+    // overlay-hidden re-render.
+    await waitFor(() => {
+      // No "Edit components" buttons.
+      expect(screen.queryByRole('button', { name: /edit components/i })).not.toBeInTheDocument();
+      // No "Labels" toggle.
+      expect(
+        screen.queryByRole('button', { name: /toggle component labels/i }),
+      ).not.toBeInTheDocument();
+    });
+  });
+
+  it('keeps the overlay affordances visible for non-plain vibes', async () => {
+    const templates = makeTemplateList(2);
+    vi.mocked(templatesApi.listTemplates).mockResolvedValue({ data: templates });
+    // Default mock returns vibe='minimal' — overlay must still render.
+
+    render(<TemplatesGrid projectId="proj-1" />);
+
+    await waitFor(() => {
+      expect(screen.getAllByRole('button', { name: /edit components/i }).length).toBe(2);
+      expect(screen.getAllByRole('button', { name: /toggle component labels/i }).length).toBe(2);
+    });
   });
 });
