@@ -1,210 +1,221 @@
 /**
- * MessageInput — R24 dictation tests.
+ * MessageInput tests for the gpt-4o-transcribe path.
  *
- * The Web Speech API is browser-only and jsdom doesn't ship it. We install
- * a minimal mock on `window.webkitSpeechRecognition` for the "supported"
- * cases so we can drive `onresult` + `onend` callbacks deterministically.
+ * The previous Web Speech API path was replaced by a MediaRecorder +
+ * fetch-SSE pipeline. jsdom doesn't ship either, so we install minimal
+ * mocks for MediaRecorder, navigator.mediaDevices.getUserMedia, and
+ * window.fetch (returning a hand-built ReadableStream of SSE events).
  */
 
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { render, screen, fireEvent, act, waitFor } from '@testing-library/react';
 import { MessageInput } from './MessageInput';
 
-// Capture the most recent mock instance so each test can fire onresult.
-let lastInstance: MockRecognition | null = null;
+vi.mock('@/lib/env', () => ({
+  parseWebEnv: () => ({ VITE_API_URL: 'http://localhost:4730/api' }),
+}));
 
-class MockRecognition {
-  lang = 'en-US';
-  continuous = false;
-  interimResults = false;
-  onresult: ((ev: { resultIndex: number; results: unknown }) => void) | null = null;
-  onend: (() => void) | null = null;
-  onerror: (() => void) | null = null;
-  startCalls = 0;
-  stopCalls = 0;
-  abortCalls = 0;
+// ── Mock MediaRecorder ───────────────────────────────────────────────────────
+let lastRecorder: MockMediaRecorder | null = null;
+
+class MockMediaRecorder {
+  mimeType: string;
+  ondataavailable: ((ev: { data: Blob }) => void) | null = null;
+  onstop: (() => void) | null = null;
+  state: 'inactive' | 'recording' | 'paused' = 'inactive';
+  constructor(_stream: MediaStream, options?: MediaRecorderOptions) {
+    this.mimeType = options?.mimeType ?? 'audio/webm';
+    // eslint-disable-next-line @typescript-eslint/no-this-alias
+    lastRecorder = this;
+  }
   start(): void {
-    this.startCalls += 1;
+    this.state = 'recording';
   }
   stop(): void {
-    this.stopCalls += 1;
-    this.onend?.();
-  }
-  abort(): void {
-    this.abortCalls += 1;
-  }
-  /** Test-only helper: simulate a finalised phrase. */
-  fireResult(transcript: string): void {
-    if (!this.onresult) return;
-    this.onresult({
-      resultIndex: 0,
-      results: {
-        length: 1,
-        0: {
-          length: 1,
-          isFinal: true,
-          0: { transcript, confidence: 0.95 },
-        },
-      },
+    this.state = 'inactive';
+    // Hand over a tiny synthetic audio chunk so the resulting Blob is
+    // non-empty (the component skips upload on size === 0).
+    this.ondataavailable?.({
+      data: new Blob([new Uint8Array([1, 2, 3])], { type: this.mimeType }),
     });
+    this.onstop?.();
   }
-
-  /** Test-only helper: simulate an interim (in-flight) phrase. */
-  fireInterim(transcript: string): void {
-    if (!this.onresult) return;
-    this.onresult({
-      resultIndex: 0,
-      results: {
-        length: 1,
-        0: {
-          length: 1,
-          isFinal: false,
-          0: { transcript, confidence: 0.5 },
-        },
-      },
-    });
+  static isTypeSupported(_: string): boolean {
+    return true;
   }
 }
 
-function installMockSpeechRecognition() {
-  // A regular function returning an object behaves as a constructor when
-  // called with `new` — JavaScript hands back the explicit return value. We
-  // exploit that to avoid the `extends class` + `this`-capture pattern that
-  // trips eslint's no-this-alias rule.
-  function Ctor(this: unknown): MockRecognition {
-    const instance = new MockRecognition();
-    lastInstance = instance;
-    return instance;
+// ── Mock getUserMedia ────────────────────────────────────────────────────────
+function installMediaMocks() {
+  Object.defineProperty(window, 'MediaRecorder', {
+    value: MockMediaRecorder,
+    configurable: true,
+    writable: true,
+  });
+  Object.defineProperty(navigator, 'mediaDevices', {
+    value: {
+      getUserMedia: vi.fn().mockResolvedValue({
+        getTracks: () => [{ stop: vi.fn() }],
+      }),
+    },
+    configurable: true,
+  });
+}
+function uninstallMediaMocks() {
+  // Best-effort tear-down — jsdom tolerates leaving these defined.
+  try {
+    delete (window as unknown as { MediaRecorder?: unknown }).MediaRecorder;
+  } catch {
+    // ignore
   }
-  (window as unknown as { webkitSpeechRecognition: unknown }).webkitSpeechRecognition = Ctor;
+  lastRecorder = null;
 }
 
-function uninstallMockSpeechRecognition() {
-  delete (window as unknown as { webkitSpeechRecognition?: unknown }).webkitSpeechRecognition;
-  delete (window as unknown as { SpeechRecognition?: unknown }).SpeechRecognition;
-  lastInstance = null;
+// ── Mock fetch returning an SSE stream ───────────────────────────────────────
+function makeSseStream(events: Array<{ event: string; data: Record<string, unknown> }>) {
+  const encoder = new TextEncoder();
+  return new ReadableStream<Uint8Array>({
+    start(controller) {
+      for (const e of events) {
+        controller.enqueue(
+          encoder.encode(`event: ${e.event}\ndata: ${JSON.stringify(e.data)}\n\n`),
+        );
+      }
+      controller.close();
+    },
+  });
 }
 
-describe('MessageInput — R24 dictation', () => {
+function installFetchMock(events: Array<{ event: string; data: Record<string, unknown> }>) {
+  const fetchMock = vi.fn().mockResolvedValue({
+    ok: true,
+    status: 200,
+    body: makeSseStream(events),
+  } as unknown as Response);
+  vi.stubGlobal('fetch', fetchMock);
+  return fetchMock;
+}
+
+// ── Tests ────────────────────────────────────────────────────────────────────
+
+describe('MessageInput — server-side dictation', () => {
   beforeEach(() => {
-    uninstallMockSpeechRecognition();
+    installMediaMocks();
   });
 
   afterEach(() => {
-    uninstallMockSpeechRecognition();
+    uninstallMediaMocks();
+    vi.unstubAllGlobals();
   });
 
-  it('hides the mic button when SpeechRecognition is not available', () => {
-    render(<MessageInput onSubmit={vi.fn()} disabled={false} />);
-    expect(screen.queryByRole('button', { name: /start dictation/i })).not.toBeInTheDocument();
-    // Helper line should NOT mention the mic affordance.
-    expect(screen.getByText(/Enter to send/i).textContent).not.toMatch(/dictate/i);
-  });
-
-  it('renders the mic button when the browser supports SpeechRecognition', () => {
-    installMockSpeechRecognition();
+  it('renders the mic button when MediaRecorder is available', () => {
     render(<MessageInput onSubmit={vi.fn()} disabled={false} />);
     expect(screen.getByRole('button', { name: /start dictation/i })).toBeInTheDocument();
-    expect(screen.getByText(/dictate/i)).toBeInTheDocument();
   });
 
-  it('clicking the mic starts recognition and flips aria-pressed', () => {
-    installMockSpeechRecognition();
+  it('hides the mic button when MediaRecorder is not available', () => {
+    // Remove MediaRecorder so the support check fails on mount.
+    delete (window as unknown as { MediaRecorder?: unknown }).MediaRecorder;
     render(<MessageInput onSubmit={vi.fn()} disabled={false} />);
+    expect(screen.queryByRole('button', { name: /start dictation/i })).not.toBeInTheDocument();
+  });
 
+  it('clicking the mic starts recording and flips aria-pressed', async () => {
+    render(<MessageInput onSubmit={vi.fn()} disabled={false} />);
     const mic = screen.getByRole('button', { name: /start dictation/i });
     expect(mic).toHaveAttribute('aria-pressed', 'false');
 
     fireEvent.click(mic);
 
-    expect(lastInstance?.startCalls).toBe(1);
-    const recBtn = screen.getByRole('button', { name: /stop dictation/i });
-    expect(recBtn).toHaveAttribute('aria-pressed', 'true');
+    await waitFor(() => {
+      expect(screen.getByRole('button', { name: /stop dictation/i })).toHaveAttribute(
+        'aria-pressed',
+        'true',
+      );
+    });
+    expect(lastRecorder?.state).toBe('recording');
   });
 
-  it('appends a finalised transcript into the textarea', () => {
-    installMockSpeechRecognition();
+  it('stopping recording uploads to /chat/transcribe and appends the final text', async () => {
+    const fetchMock = installFetchMock([
+      { event: 'delta', data: { delta: 'hello ' } },
+      { event: 'delta', data: { delta: 'world' } },
+      { event: 'done', data: { text: 'hello world' } },
+    ]);
+
     render(<MessageInput onSubmit={vi.fn()} disabled={false} />);
-    const mic = screen.getByRole('button', { name: /start dictation/i });
     const textarea = screen.getByLabelText('Chat message input') as HTMLTextAreaElement;
 
-    // Pre-fill the textarea to confirm append vs replace.
-    fireEvent.change(textarea, { target: { value: 'pause' } });
-    fireEvent.click(mic);
-    lastInstance?.fireResult('the welcome sequence');
-
-    expect(textarea.value).toBe('pause the welcome sequence');
-  });
-
-  it('clicking the recording button stops recognition and clears the pressed state', () => {
-    installMockSpeechRecognition();
-    render(<MessageInput onSubmit={vi.fn()} disabled={false} />);
-
     fireEvent.click(screen.getByRole('button', { name: /start dictation/i }));
-    expect(lastInstance?.startCalls).toBe(1);
-
-    fireEvent.click(screen.getByRole('button', { name: /stop dictation/i }));
-    expect(lastInstance?.stopCalls).toBe(1);
-    expect(screen.getByRole('button', { name: /start dictation/i })).toHaveAttribute(
-      'aria-pressed',
-      'false',
+    await waitFor(() =>
+      expect(screen.getByRole('button', { name: /stop dictation/i })).toBeInTheDocument(),
     );
+    act(() => {
+      fireEvent.click(screen.getByRole('button', { name: /stop dictation/i }));
+    });
+
+    await waitFor(() => {
+      expect(fetchMock).toHaveBeenCalledWith(
+        'http://localhost:4730/api/chat/transcribe',
+        expect.objectContaining({ method: 'POST' }),
+      );
+    });
+
+    await waitFor(() => {
+      expect(textarea.value).toBe('hello world');
+    });
   });
 
-  it('submit also stops any in-flight dictation so the recognition does not leak', () => {
-    installMockSpeechRecognition();
+  it('renders streaming interim text while transcribing', async () => {
+    installFetchMock([
+      { event: 'delta', data: { delta: 'partial transcript' } },
+      // Deliberately no `done` — interim should still be visible.
+    ]);
+
+    render(<MessageInput onSubmit={vi.fn()} disabled={false} />);
+    fireEvent.click(screen.getByRole('button', { name: /start dictation/i }));
+    await waitFor(() =>
+      expect(screen.getByRole('button', { name: /stop dictation/i })).toBeInTheDocument(),
+    );
+    act(() => {
+      fireEvent.click(screen.getByRole('button', { name: /stop dictation/i }));
+    });
+
+    await waitFor(() => {
+      // The stream-only fallback path appends aggregate to the textarea
+      // when `done` is missing; verify the textarea contains the aggregate.
+      const textarea = screen.getByLabelText('Chat message input') as HTMLTextAreaElement;
+      expect(textarea.value).toBe('partial transcript');
+    });
+  });
+
+  it('surfaces an error from an SSE error event', async () => {
+    installFetchMock([
+      { event: 'error', data: { message: 'Transcription provider auth failed.' } },
+    ]);
+
+    render(<MessageInput onSubmit={vi.fn()} disabled={false} />);
+    fireEvent.click(screen.getByRole('button', { name: /start dictation/i }));
+    await waitFor(() =>
+      expect(screen.getByRole('button', { name: /stop dictation/i })).toBeInTheDocument(),
+    );
+    act(() => {
+      fireEvent.click(screen.getByRole('button', { name: /stop dictation/i }));
+    });
+
+    await waitFor(() => {
+      expect(screen.getByRole('alert').textContent).toContain('Transcription provider auth failed');
+    });
+  });
+
+  it('hand-typed text submits via Send and does NOT trigger a transcribe call', () => {
+    const fetchMock = installFetchMock([]);
     const onSubmit = vi.fn();
     render(<MessageInput onSubmit={onSubmit} disabled={false} />);
-
     const textarea = screen.getByLabelText('Chat message input') as HTMLTextAreaElement;
     fireEvent.change(textarea, { target: { value: 'list users' } });
-    fireEvent.click(screen.getByRole('button', { name: /start dictation/i }));
     fireEvent.click(screen.getByRole('button', { name: /send message/i }));
-
     expect(onSubmit).toHaveBeenCalledWith('list users');
-    expect(lastInstance?.stopCalls).toBe(1);
-  });
-
-  it('enables interim streaming on the recogniser and renders interim text as a preview', async () => {
-    installMockSpeechRecognition();
-    render(<MessageInput onSubmit={vi.fn()} disabled={false} />);
-    fireEvent.click(screen.getByRole('button', { name: /start dictation/i }));
-
-    // interimResults must be true for streaming UX.
-    expect(lastInstance?.interimResults).toBe(true);
-
-    // Simulate the recogniser yielding partial text. Direct callback
-    // invocation bypasses React's event system, so wrap in act() to flush
-    // the resulting state update before asserting.
-    act(() => {
-      lastInstance?.fireInterim('pause the welcome');
-    });
-    await waitFor(() => {
-      expect(screen.getByTestId('dictation-interim').textContent).toContain('pause the welcome');
-    });
-
-    // The interim text should NOT have been committed to the textarea yet —
-    // only finalised phrases land there.
-    const textarea = screen.getByLabelText('Chat message input') as HTMLTextAreaElement;
-    expect(textarea.value).toBe('');
-
-    // When the phrase finalises, it lands in the textarea and the interim
-    // preview clears.
-    act(() => {
-      lastInstance?.fireResult('pause the welcome sequence');
-    });
-    expect(textarea.value).toBe('pause the welcome sequence');
-  });
-
-  it('renders the language picker only when dictation is supported', () => {
-    installMockSpeechRecognition();
-    render(<MessageInput onSubmit={vi.fn()} disabled={false} />);
-    expect(screen.getByRole('combobox', { name: /dictation language/i })).toBeInTheDocument();
-  });
-
-  it('does not render the language picker when speech is unsupported', () => {
-    // No installMockSpeechRecognition — webkitSpeechRecognition is absent.
-    render(<MessageInput onSubmit={vi.fn()} disabled={false} />);
-    expect(screen.queryByRole('combobox', { name: /dictation language/i })).not.toBeInTheDocument();
+    expect(fetchMock).not.toHaveBeenCalled();
   });
 });

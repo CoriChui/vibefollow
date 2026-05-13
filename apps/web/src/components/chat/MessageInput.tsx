@@ -1,12 +1,6 @@
 import { useEffect, useRef, useState, type KeyboardEvent } from 'react';
 import { Textarea } from '@/components/ui/textarea';
-import {
-  Select,
-  SelectContent,
-  SelectItem,
-  SelectTrigger,
-  SelectValue,
-} from '@/components/ui/select';
+import { parseWebEnv } from '@/lib/env';
 
 interface MessageInputProps {
   onSubmit: (text: string) => void;
@@ -18,94 +12,40 @@ interface MessageInputProps {
   disabledPlaceholder?: string;
 }
 
-// ── Web Speech API ───────────────────────────────────────────────────────────
+// ── Server-side STT via gpt-4o-transcribe ────────────────────────────────────
 //
-// Browser support: Chrome, Edge, Safari (under `webkitSpeechRecognition`).
-// Firefox does not implement it. The mic button is hidden when no
-// constructor is available, so unsupported browsers see the same input they
-// had before. We deliberately avoid pulling in a server-side STT fallback —
-// the cost/latency isn't worth it until a customer asks for it.
+// Replaces the prior Web Speech API path so the feature works in Firefox,
+// auto-detects language across 100+ tongues, and benefits from a notably
+// lower word-error rate. Audio is captured by the browser's MediaRecorder,
+// uploaded as a single blob when the founder stops dictating, then streamed
+// back as Server-Sent Events from `POST /api/chat/transcribe`.
 
-interface SpeechRecognitionAlternative {
-  readonly transcript: string;
-  readonly confidence: number;
-}
-interface SpeechRecognitionResult {
-  readonly length: number;
-  readonly isFinal: boolean;
-  item(index: number): SpeechRecognitionAlternative;
-  [index: number]: SpeechRecognitionAlternative;
-}
-interface SpeechRecognitionResultList {
-  readonly length: number;
-  item(index: number): SpeechRecognitionResult;
-  [index: number]: SpeechRecognitionResult;
-}
-interface SpeechRecognitionEvent extends Event {
-  readonly resultIndex: number;
-  readonly results: SpeechRecognitionResultList;
-}
-interface SpeechRecognitionLike extends EventTarget {
-  lang: string;
-  continuous: boolean;
-  interimResults: boolean;
-  start(): void;
-  stop(): void;
-  abort(): void;
-  onresult: ((ev: SpeechRecognitionEvent) => void) | null;
-  onend: (() => void) | null;
-  onerror: (() => void) | null;
-}
-type SpeechRecognitionCtor = new () => SpeechRecognitionLike;
+const TRANSCRIBE_PATH = '/chat/transcribe';
 
-function getSpeechRecognitionCtor(): SpeechRecognitionCtor | null {
-  if (typeof window === 'undefined') return null;
-  const w = window as Window &
-    typeof globalThis & {
-      SpeechRecognition?: SpeechRecognitionCtor;
-      webkitSpeechRecognition?: SpeechRecognitionCtor;
-    };
-  return w.SpeechRecognition ?? w.webkitSpeechRecognition ?? null;
-}
-
-// ── Languages ────────────────────────────────────────────────────────────────
-//
-// Curated set covering the founders we expect to reach in the first wave.
-// Web Speech API accepts BCP-47 codes. The picker is keyboard-friendly and
-// persists the last choice in localStorage so a founder doesn't have to
-// re-pick every session.
-
-const DICTATION_LANGUAGES: ReadonlyArray<{ value: string; label: string }> = [
-  { value: 'en-US', label: 'English (US)' },
-  { value: 'en-GB', label: 'English (UK)' },
-  { value: 'es-ES', label: 'Español' },
-  { value: 'fr-FR', label: 'Français' },
-  { value: 'de-DE', label: 'Deutsch' },
-  { value: 'pt-BR', label: 'Português' },
-  { value: 'ru-RU', label: 'Русский' },
-  { value: 'ja-JP', label: '日本語' },
-  { value: 'zh-CN', label: '中文 (简体)' },
-];
-
-const DICTATION_LANG_KEY = 'arm.chat.dictation.lang';
-
-function resolveDefaultLang(): string {
-  // Wrap localStorage access — jsdom test environments don't always provide
-  // it, and a SecurityError on private-browsing Safari would otherwise crash
-  // the whole component on mount.
+function getApiUrl(): string {
   try {
-    const stored = globalThis.localStorage?.getItem(DICTATION_LANG_KEY);
-    if (stored && DICTATION_LANGUAGES.some((l) => l.value === stored)) return stored;
+    return parseWebEnv(import.meta.env).VITE_API_URL;
   } catch {
-    // ignore
+    const raw = (import.meta.env as Record<string, string | undefined>).VITE_API_URL;
+    return raw ?? '';
   }
-  const nav = typeof navigator !== 'undefined' ? navigator.language : '';
-  // Try exact match first (e.g. 'en-US'), then prefix-match (e.g. 'en' → 'en-US').
-  const exact = DICTATION_LANGUAGES.find((l) => l.value === nav);
-  if (exact) return exact.value;
-  const prefix = nav.split('-')[0];
-  const fuzzy = DICTATION_LANGUAGES.find((l) => l.value.startsWith(`${prefix}-`));
-  return fuzzy?.value ?? 'en-US';
+}
+
+function mediaRecorderSupported(): boolean {
+  if (typeof window === 'undefined') return false;
+  return (
+    typeof window.MediaRecorder !== 'undefined' && Boolean(navigator.mediaDevices?.getUserMedia)
+  );
+}
+
+/** Pick the most universally-supported audio mimetype for the runtime. */
+function pickMimeType(): string {
+  if (typeof MediaRecorder === 'undefined') return '';
+  const candidates = ['audio/webm;codecs=opus', 'audio/webm', 'audio/ogg;codecs=opus', 'audio/mp4'];
+  for (const c of candidates) {
+    if (MediaRecorder.isTypeSupported?.(c)) return c;
+  }
+  return '';
 }
 
 // ── Icon + animated bars ─────────────────────────────────────────────────────
@@ -170,7 +110,21 @@ function SoundwaveBars({ className }: { className?: string }) {
   );
 }
 
+function SpinnerDot() {
+  return (
+    <span
+      role="img"
+      aria-label="Transcribing"
+      className="inline-block w-3 h-3 rounded-full border-[1.5px] border-current border-t-transparent animate-spin"
+    />
+  );
+}
+
 // ── Component ────────────────────────────────────────────────────────────────
+
+type DictationPhase = 'idle' | 'recording' | 'transcribing';
+
+const TOKEN_KEY = 'arm.token';
 
 export function MessageInput({
   onSubmit,
@@ -178,46 +132,35 @@ export function MessageInput({
   disabledPlaceholder = 'Waiting for response…',
 }: MessageInputProps) {
   const ref = useRef<HTMLTextAreaElement>(null);
-  const recognitionRef = useRef<SpeechRecognitionLike | null>(null);
-  const [recording, setRecording] = useState(false);
+  const recorderRef = useRef<MediaRecorder | null>(null);
+  const streamRef = useRef<MediaStream | null>(null);
+  const chunksRef = useRef<Blob[]>([]);
+  const abortRef = useRef<AbortController | null>(null);
+
+  const [phase, setPhase] = useState<DictationPhase>('idle');
   const [dictationSupported, setDictationSupported] = useState(false);
   const [dictationError, setDictationError] = useState<string | null>(null);
-  const [lang, setLang] = useState<string>('en-US');
-  // The latest interim transcript — what the recogniser thinks it heard but
-  // hasn't committed yet. Rendered as a small "listening: …" preview line so
-  // the founder sees their words appearing in real time without polluting the
-  // textarea (which would force them to delete the interim if it was wrong).
+  // Interim transcript streamed back from the server as SSE `delta` events
+  // arrive. Rendered as a small italic "listening" preview so the founder
+  // sees their words appearing live, without polluting the textarea with
+  // text they might need to delete.
   const [interim, setInterim] = useState('');
 
-  // Detect support + resolve initial language once on mount.
   useEffect(() => {
-    setDictationSupported(getSpeechRecognitionCtor() !== null);
-    setLang(resolveDefaultLang());
+    setDictationSupported(mediaRecorderSupported());
   }, []);
 
-  // Persist language preference so the next session opens with the same
-  // choice. Wrapped in try/catch — private-browsing Safari throws on
-  // localStorage.setItem, and we don't want a persistence failure to kill
-  // the chat input.
-  useEffect(() => {
-    if (!lang) return;
-    try {
-      globalThis.localStorage?.setItem(DICTATION_LANG_KEY, lang);
-    } catch {
-      // ignore
-    }
-  }, [lang]);
-
-  // Clean up an in-flight recognition session on unmount so we don't leak the
-  // microphone permission or stall the next mount with a stuck session.
+  // Release the mic + abort any in-flight transcription on unmount so we
+  // don't leak the OS-level permission or a server-side stream.
   useEffect(() => {
     return () => {
       try {
-        recognitionRef.current?.abort();
+        recorderRef.current?.stop();
       } catch {
         // best-effort
       }
-      recognitionRef.current = null;
+      streamRef.current?.getTracks().forEach((t) => t.stop());
+      abortRef.current?.abort();
     };
   }, []);
 
@@ -231,7 +174,9 @@ export function MessageInput({
   function submit() {
     const text = ref.current?.value.trim() ?? '';
     if (!text || disabled) return;
-    if (recording) stopDictation();
+    // Submitting while still recording: stop the recorder, but don't wait
+    // for the transcription to finish — the founder explicitly committed.
+    if (phase === 'recording') stopRecording({ discardTranscript: true });
     if (ref.current) ref.current.value = '';
     setInterim('');
     onSubmit(text);
@@ -244,77 +189,171 @@ export function MessageInput({
     ref.current.value = existing + (needsSpace ? ' ' : '') + text.trim();
   }
 
-  function startDictation() {
+  async function startRecording() {
     setDictationError(null);
     setInterim('');
-    const Ctor = getSpeechRecognitionCtor();
-    if (!Ctor) {
-      setDictationError('Speech recognition not supported in this browser.');
+    let stream: MediaStream;
+    try {
+      stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+    } catch {
+      setDictationError('Microphone permission denied.');
       return;
     }
-    const recognition = new Ctor();
-    recognition.lang = lang;
-    recognition.continuous = true;
-    // Streaming on — partial phrases stream in as the recogniser is still
-    // listening so the founder sees their words appearing live. We split
-    // finalised vs interim per onresult tick (see below).
-    recognition.interimResults = true;
+    streamRef.current = stream;
+    const mimeType = pickMimeType();
+    const recorder = new MediaRecorder(stream, mimeType ? { mimeType } : undefined);
+    chunksRef.current = [];
+    recorder.ondataavailable = (e) => {
+      if (e.data && e.data.size > 0) chunksRef.current.push(e.data);
+    };
+    recorder.onstop = () => {
+      // Tracks released here, not on `stopRecording`, so we keep the mic
+      // alive across short pauses inside MediaRecorder's internal state.
+      streamRef.current?.getTracks().forEach((t) => t.stop());
+      streamRef.current = null;
+    };
+    recorder.start();
+    recorderRef.current = recorder;
+    setPhase('recording');
+  }
 
-    recognition.onresult = (event) => {
-      let finalised = '';
-      let nextInterim = '';
-      for (let i = event.resultIndex; i < event.results.length; i++) {
-        const result = event.results[i];
-        if (!result || !result[0]) continue;
-        if (result.isFinal) {
-          finalised += result[0].transcript;
-        } else {
-          nextInterim += result[0].transcript;
-        }
+  function stopRecording(opts?: { discardTranscript?: boolean }) {
+    const recorder = recorderRef.current;
+    if (!recorder) {
+      setPhase('idle');
+      return;
+    }
+    const mimeType = recorder.mimeType || 'audio/webm';
+    recorder.onstop = () => {
+      streamRef.current?.getTracks().forEach((t) => t.stop());
+      streamRef.current = null;
+      const blob = new Blob(chunksRef.current, { type: mimeType });
+      chunksRef.current = [];
+      recorderRef.current = null;
+      if (opts?.discardTranscript || blob.size === 0) {
+        setPhase('idle');
+        return;
       }
-      if (finalised.length > 0) {
-        appendToTextarea(finalised);
-      }
-      setInterim(nextInterim.trim());
+      void transcribeBlob(blob, mimeType);
     };
-    recognition.onerror = () => {
-      // Permission denied, no-speech, network glitch — fall through to the
-      // graceful "off" state. The button stays clickable so the founder can
-      // retry. We surface a short banner so they know why.
-      setDictationError('Dictation stopped. Check microphone permissions.');
-      setRecording(false);
-      setInterim('');
-    };
-    recognition.onend = () => {
-      setRecording(false);
-      setInterim('');
-    };
-
     try {
-      recognition.start();
-      recognitionRef.current = recognition;
-      setRecording(true);
+      recorder.stop();
     } catch {
-      setDictationError('Could not start dictation. Try again.');
+      // Already stopped — fall through.
+      setPhase('idle');
     }
   }
 
-  function stopDictation() {
-    try {
-      recognitionRef.current?.stop();
-    } catch {
-      // best-effort — onend will still fire and reset state
+  async function transcribeBlob(blob: Blob, mimeType: string) {
+    setPhase('transcribing');
+    const apiUrl = getApiUrl();
+    if (!apiUrl) {
+      setDictationError('API URL not configured.');
+      setPhase('idle');
+      return;
     }
-    setRecording(false);
+    const controller = new AbortController();
+    abortRef.current = controller;
+
+    const form = new FormData();
+    const ext = mimeType.includes('mp4') ? 'mp4' : mimeType.includes('ogg') ? 'ogg' : 'webm';
+    form.append('audio', blob, `speech.${ext}`);
+
+    const headers: Record<string, string> = {};
+    const token = (() => {
+      try {
+        return globalThis.localStorage?.getItem(TOKEN_KEY) ?? null;
+      } catch {
+        return null;
+      }
+    })();
+    if (token) headers['Authorization'] = `Bearer ${token}`;
+
+    let response: Response;
+    try {
+      response = await fetch(`${apiUrl}${TRANSCRIBE_PATH}`, {
+        method: 'POST',
+        body: form,
+        credentials: 'include',
+        signal: controller.signal,
+        headers,
+      });
+    } catch {
+      setDictationError('Could not reach the transcription service.');
+      setPhase('idle');
+      return;
+    }
+
+    if (!response.ok || !response.body) {
+      setDictationError(`Transcription failed (HTTP ${response.status}).`);
+      setPhase('idle');
+      return;
+    }
+
+    const reader = response.body.getReader();
+    const decoder = new TextDecoder('utf-8');
+    let buffer = '';
+    let aggregate = '';
+    let finalText: string | null = null;
+
+    try {
+      while (true) {
+        const { done, value } = await reader.read();
+        if (done) break;
+        buffer += decoder.decode(value, { stream: true });
+        let sepIdx: number;
+        while ((sepIdx = buffer.indexOf('\n\n')) !== -1) {
+          const rawEvent = buffer.slice(0, sepIdx);
+          buffer = buffer.slice(sepIdx + 2);
+          const parsed = parseClientSseEvent(rawEvent);
+          if (!parsed) continue;
+          if (parsed.event === 'delta' && typeof parsed.data.delta === 'string') {
+            aggregate += parsed.data.delta;
+            setInterim(aggregate.trim());
+          } else if (parsed.event === 'done' && typeof parsed.data.text === 'string') {
+            finalText = parsed.data.text;
+          } else if (parsed.event === 'error' && typeof parsed.data.message === 'string') {
+            setDictationError(parsed.data.message);
+          }
+        }
+      }
+    } catch {
+      setDictationError('Transcription stream interrupted.');
+    }
+
+    if (finalText && finalText.trim().length > 0) {
+      appendToTextarea(finalText);
+    } else if (aggregate.trim().length > 0) {
+      // Fall back to whatever we streamed if the server never sent `done`.
+      appendToTextarea(aggregate);
+    }
     setInterim('');
+    setPhase('idle');
+    abortRef.current = null;
   }
 
   function toggleDictation() {
-    if (recording) stopDictation();
-    else startDictation();
+    if (phase === 'recording') {
+      stopRecording();
+    } else if (phase === 'idle') {
+      void startRecording();
+    }
+    // phase === 'transcribing' is non-cancellable from the UI — let it
+    // finish so we don't strand partial state.
   }
 
-  const currentLangLabel = DICTATION_LANGUAGES.find((l) => l.value === lang)?.label ?? lang;
+  const recording = phase === 'recording';
+  const transcribing = phase === 'transcribing';
+  const buttonLabel = recording
+    ? 'Stop dictation'
+    : transcribing
+      ? 'Transcribing…'
+      : 'Start dictation';
+  const buttonTitle = recording
+    ? 'Stop dictation'
+    : transcribing
+      ? 'Waiting for transcript'
+      : 'Dictate a message';
 
   return (
     <div className="px-4 py-3 border-t border-charcoal shrink-0">
@@ -329,55 +368,32 @@ export function MessageInput({
           aria-label="Chat message input"
         />
         {dictationSupported && (
-          <>
-            {/* Language picker — shown next to the mic. Compact code-only
-                trigger keeps the bottom row tight; full label appears in the
-                dropdown items. */}
-            <div className="shrink-0 w-[68px]">
-              <Select value={lang} onValueChange={setLang}>
-                <SelectTrigger
-                  aria-label="Dictation language"
-                  title={`Dictation language: ${currentLangLabel}`}
-                  className="h-[34px] px-2 text-[11px] font-mono"
-                >
-                  <SelectValue>{lang.split('-')[0].toUpperCase()}</SelectValue>
-                </SelectTrigger>
-                <SelectContent>
-                  {DICTATION_LANGUAGES.map((l) => (
-                    <SelectItem key={l.value} value={l.value} className="text-[12px]">
-                      <span className="font-mono text-charcoal-soft mr-2">
-                        {l.value.split('-')[0].toUpperCase()}
-                      </span>
-                      {l.label}
-                    </SelectItem>
-                  ))}
-                </SelectContent>
-              </Select>
-            </div>
-
-            <button
-              type="button"
-              onClick={toggleDictation}
-              disabled={disabled}
-              aria-pressed={recording}
-              aria-label={recording ? 'Stop dictation' : 'Start dictation'}
-              title={recording ? 'Stop dictation' : `Dictate (${currentLangLabel})`}
-              className={`shrink-0 inline-flex items-center justify-center gap-1.5 rounded-pill border-[1.5px] h-[34px] min-w-[34px] px-2.5 transition-colors disabled:opacity-50 disabled:cursor-not-allowed ${
-                recording
-                  ? 'border-rust bg-rust text-cream'
+          <button
+            type="button"
+            onClick={toggleDictation}
+            disabled={disabled || transcribing}
+            aria-pressed={recording}
+            aria-label={buttonLabel}
+            title={buttonTitle}
+            className={`shrink-0 inline-flex items-center justify-center gap-1.5 rounded-pill border-[1.5px] h-[34px] min-w-[34px] px-2.5 transition-colors disabled:opacity-50 disabled:cursor-not-allowed ${
+              recording
+                ? 'border-rust bg-rust text-cream'
+                : transcribing
+                  ? 'border-charcoal text-charcoal'
                   : 'border-charcoal text-charcoal hover:bg-charcoal hover:text-cream'
-              }`}
-            >
-              {recording ? (
-                <>
-                  <SoundwaveBars />
-                  <span className="sr-only">Listening</span>
-                </>
-              ) : (
-                <MicIcon />
-              )}
-            </button>
-          </>
+            }`}
+          >
+            {recording ? (
+              <>
+                <SoundwaveBars />
+                <span className="sr-only">Listening</span>
+              </>
+            ) : transcribing ? (
+              <SpinnerDot />
+            ) : (
+              <MicIcon />
+            )}
+          </button>
         )}
         <button
           type="button"
@@ -390,11 +406,10 @@ export function MessageInput({
         </button>
       </div>
 
-      {/* Live interim transcript — shown only while the recogniser is
-          listening and has heard something but not yet committed it. Italic
-          to mirror "still being heard, not final yet"; rust dot mirrors the
-          mic-button state. */}
-      {recording && interim && (
+      {/* Live transcript preview — populated by SSE deltas during the
+          transcribing phase, then cleared on done. Stays on screen during
+          recording too (empty) to avoid layout jump. */}
+      {(transcribing || (recording && interim)) && interim && (
         <p
           className="mt-2 text-[12px] font-serif italic text-charcoal-soft flex items-start gap-2"
           role="status"
@@ -412,12 +427,8 @@ export function MessageInput({
           <>
             {' · '}
             <span aria-hidden="true">🎙</span> to dictate
-            {recording && (
-              <>
-                {' · '}
-                <span className="text-rust">Listening in {currentLangLabel}</span>
-              </>
-            )}
+            {recording && <span className="text-rust"> · Recording</span>}
+            {transcribing && <span className="text-charcoal-soft"> · Transcribing…</span>}
           </>
         )}
       </p>
@@ -429,4 +440,29 @@ export function MessageInput({
       )}
     </div>
   );
+}
+
+/** Same SSE parser shape as the backend's, scoped to the three event
+ *  kinds the transcribe controller emits (delta / done / error). */
+function parseClientSseEvent(raw: string): { event: string; data: Record<string, unknown> } | null {
+  const lines = raw.split('\n');
+  let eventName = 'message';
+  const dataLines: string[] = [];
+  for (const line of lines) {
+    if (line.startsWith(':') || line.length === 0) continue;
+    if (line.startsWith('event:')) {
+      eventName = line.slice(6).trim();
+    } else if (line.startsWith('data:')) {
+      dataLines.push(line.slice(5).trim());
+    }
+  }
+  if (dataLines.length === 0) return null;
+  try {
+    return {
+      event: eventName,
+      data: JSON.parse(dataLines.join('\n')) as Record<string, unknown>,
+    };
+  } catch {
+    return null;
+  }
 }

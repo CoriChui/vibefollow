@@ -49,6 +49,8 @@ import { ChatSummarizerModule } from './chat.summarizer.module.js';
 import { ConfirmationModule } from './confirmation/confirmation.module.js';
 import { ChatModelRouterService } from './model-router/chat-model-router.service.js';
 import { AgentActionWriter } from './agent-action-writer.service.js';
+import { ChatTranscribeController } from './transcribe.controller.js';
+import { ChatTranscribeService } from './transcribe.service.js';
 
 @Module({
   imports: [
@@ -69,7 +71,7 @@ import { AgentActionWriter } from './agent-action-writer.service.js';
     ChatSummarizerModule,
     ConfirmationModule,
   ],
-  controllers: [ChatController],
+  controllers: [ChatController, ChatTranscribeController],
   providers: [
     ChatOrchestrator,
     ChatSessionService,
@@ -77,6 +79,7 @@ import { AgentActionWriter } from './agent-action-writer.service.js';
     ChatBudgetService,
     ChatModelRouterService,
     AgentActionWriter,
+    ChatTranscribeService,
   ],
   exports: [ChatOrchestrator, ChatSessionService],
 })
