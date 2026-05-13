@@ -7,7 +7,7 @@
  */
 
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
-import { render, screen, fireEvent } from '@testing-library/react';
+import { render, screen, fireEvent, act, waitFor } from '@testing-library/react';
 import { MessageInput } from './MessageInput';
 
 // Capture the most recent mock instance so each test can fire onresult.
@@ -44,6 +44,22 @@ class MockRecognition {
           length: 1,
           isFinal: true,
           0: { transcript, confidence: 0.95 },
+        },
+      },
+    });
+  }
+
+  /** Test-only helper: simulate an interim (in-flight) phrase. */
+  fireInterim(transcript: string): void {
+    if (!this.onresult) return;
+    this.onresult({
+      resultIndex: 0,
+      results: {
+        length: 1,
+        0: {
+          length: 1,
+          isFinal: false,
+          0: { transcript, confidence: 0.5 },
         },
       },
     });
@@ -147,5 +163,48 @@ describe('MessageInput — R24 dictation', () => {
 
     expect(onSubmit).toHaveBeenCalledWith('list users');
     expect(lastInstance?.stopCalls).toBe(1);
+  });
+
+  it('enables interim streaming on the recogniser and renders interim text as a preview', async () => {
+    installMockSpeechRecognition();
+    render(<MessageInput onSubmit={vi.fn()} disabled={false} />);
+    fireEvent.click(screen.getByRole('button', { name: /start dictation/i }));
+
+    // interimResults must be true for streaming UX.
+    expect(lastInstance?.interimResults).toBe(true);
+
+    // Simulate the recogniser yielding partial text. Direct callback
+    // invocation bypasses React's event system, so wrap in act() to flush
+    // the resulting state update before asserting.
+    act(() => {
+      lastInstance?.fireInterim('pause the welcome');
+    });
+    await waitFor(() => {
+      expect(screen.getByTestId('dictation-interim').textContent).toContain('pause the welcome');
+    });
+
+    // The interim text should NOT have been committed to the textarea yet —
+    // only finalised phrases land there.
+    const textarea = screen.getByLabelText('Chat message input') as HTMLTextAreaElement;
+    expect(textarea.value).toBe('');
+
+    // When the phrase finalises, it lands in the textarea and the interim
+    // preview clears.
+    act(() => {
+      lastInstance?.fireResult('pause the welcome sequence');
+    });
+    expect(textarea.value).toBe('pause the welcome sequence');
+  });
+
+  it('renders the language picker only when dictation is supported', () => {
+    installMockSpeechRecognition();
+    render(<MessageInput onSubmit={vi.fn()} disabled={false} />);
+    expect(screen.getByRole('combobox', { name: /dictation language/i })).toBeInTheDocument();
+  });
+
+  it('does not render the language picker when speech is unsupported', () => {
+    // No installMockSpeechRecognition — webkitSpeechRecognition is absent.
+    render(<MessageInput onSubmit={vi.fn()} disabled={false} />);
+    expect(screen.queryByRole('combobox', { name: /dictation language/i })).not.toBeInTheDocument();
   });
 });
