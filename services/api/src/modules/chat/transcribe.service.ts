@@ -108,12 +108,14 @@ export class ChatTranscribeService {
       return;
     }
 
-    // Stream the SSE response. OpenAI returns events of two kinds:
-    //   - `transcript.text.delta` — { delta: "...", type: ... }
-    //   - `transcript.text.done`  — { text: "...full transcript..." }
-    // Events are separated by blank lines; each event has multiple
-    // `event:` / `data:` lines. We parse incrementally so the first delta
-    // lands in the founder's preview within ~200ms of speech ending.
+    // Stream the SSE response. OpenAI encodes the event kind inside the
+    // JSON `data` payload's `type` field — it does NOT use the standard
+    // SSE `event:` header. Verified by curling the live endpoint:
+    //   data: {"type":"transcript.text.delta","delta":"비"}
+    //   data: {"type":"transcript.text.done","text":"비실습"}
+    //   data: [DONE]
+    // We parse incrementally so the first delta lands in the founder's
+    // preview within ~200ms of speech ending.
     const reader = response.body.getReader();
     const decoder = new TextDecoder('utf-8');
     let buffer = '';
@@ -132,12 +134,11 @@ export class ChatTranscribeService {
           buffer = buffer.slice(separatorIdx + 2);
           const parsed = parseSseEvent(rawEvent);
           if (!parsed) continue;
-          if (parsed.event === 'transcript.text.delta' && typeof parsed.data.delta === 'string') {
+          const kind = parsed.data.type ?? parsed.event;
+          if (kind === 'transcript.text.delta' && typeof parsed.data.delta === 'string') {
             handlers.onDelta(parsed.data.delta);
-          } else if (parsed.event === 'transcript.text.done') {
-            if (typeof parsed.data.text === 'string') {
-              fullText = parsed.data.text;
-            }
+          } else if (kind === 'transcript.text.done' && typeof parsed.data.text === 'string') {
+            fullText = parsed.data.text;
           }
         }
       }

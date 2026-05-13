@@ -79,13 +79,15 @@ describe('ChatTranscribeService', () => {
   });
 
   it('emits a delta for each SSE delta event and a done event with the final text', async () => {
+    // Matches the wire format OpenAI actually returns: event type lives in
+    // the JSON `data.type` field, not the SSE `event:` header.
     fetchSpy.mockResolvedValue({
       ok: true,
       status: 200,
       body: makeSseBody([
-        { event: 'transcript.text.delta', data: { delta: 'hello ' } },
-        { event: 'transcript.text.delta', data: { delta: 'world' } },
-        { event: 'transcript.text.done', data: { text: 'hello world' } },
+        { event: 'message', data: { type: 'transcript.text.delta', delta: 'hello ' } },
+        { event: 'message', data: { type: 'transcript.text.delta', delta: 'world' } },
+        { event: 'message', data: { type: 'transcript.text.done', text: 'hello world' } },
       ]),
     });
 
