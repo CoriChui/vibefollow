@@ -3,7 +3,7 @@
  *
  * The postmark SDK's AccountClient is mocked at the module level.
  * Tests verify:
- *   - createSignature under `*.send.aifollowups.com` parent domain
+ *   - createSignature under `*.send.vibefollow.com` parent domain
  *   - deleteSignature returns void (no error on success)
  *
  * TZ=UTC enforced by jest.setup.cjs.
@@ -111,15 +111,15 @@ describe('PostmarkSignaturesClient', () => {
     client = module.get<PostmarkSignaturesClient>(PostmarkSignaturesClient);
   });
 
-  // ── Case 1: createSignature under *.send.aifollowups.com ──────────────────
+  // ── Case 1: createSignature under *.send.vibefollow.com ──────────────────
 
-  it('createSignature under *.send.aifollowups.com parent returns id, fromEmail, confirmed', async () => {
+  it('createSignature under *.send.vibefollow.com parent returns id, fromEmail, confirmed', async () => {
     mockCreateSenderSignature.mockResolvedValueOnce({
       ID: 42,
       Name: 'Acme Project',
       Confirmed: true,
-      Domain: 'acme.send.aifollowups.com',
-      EmailAddress: 'hello@acme.send.aifollowups.com',
+      Domain: 'acme.send.vibefollow.com',
+      EmailAddress: 'hello@acme.send.vibefollow.com',
       ReplyToEmailAddress: '',
       DKIMVerified: true,
       SPFVerified: true,
@@ -141,20 +141,20 @@ describe('PostmarkSignaturesClient', () => {
     });
 
     const result = await client.createSignature({
-      fromEmail: 'hello@acme.send.aifollowups.com',
+      fromEmail: 'hello@acme.send.vibefollow.com',
       name: 'Acme Project',
     });
 
     expect(result.id).toBe(42);
-    expect(result.fromEmail).toBe('hello@acme.send.aifollowups.com');
+    expect(result.fromEmail).toBe('hello@acme.send.vibefollow.com');
     expect(result.confirmed).toBe(true);
 
-    // Verify the fromEmail domain includes send.aifollowups.com parent.
-    expect(result.fromEmail).toContain('send.aifollowups.com');
+    // Verify the fromEmail domain includes send.vibefollow.com parent.
+    expect(result.fromEmail).toContain('send.vibefollow.com');
 
     expect(mockCreateSenderSignature).toHaveBeenCalledWith({
       Name: 'Acme Project',
-      FromEmail: 'hello@acme.send.aifollowups.com',
+      FromEmail: 'hello@acme.send.vibefollow.com',
       ReplyToEmail: undefined,
     });
   });

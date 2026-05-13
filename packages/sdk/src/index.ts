@@ -5,7 +5,7 @@ import { STANDARD_EVENT_NAMES } from '@ai-revenue-manager/shared';
 export interface AIFollowupsOptions {
   /** Bearer token for Authorization header */
   apiKey: string;
-  /** Base URL (no trailing slash). Defaults to 'https://api.aifollowups.com'. */
+  /** Base URL (no trailing slash). Defaults to 'https://api.vibefollow.com'. */
   baseUrl?: string;
   /** Injectable fetch implementation (useful in tests). Defaults to global fetch. */
   fetchImpl?: typeof fetch;
@@ -134,7 +134,7 @@ export class AIFollowups {
 
   constructor(options: AIFollowupsOptions) {
     this.apiKey = options.apiKey;
-    this.baseUrl = (options.baseUrl ?? 'https://api.aifollowups.com').replace(/\/$/, '');
+    this.baseUrl = (options.baseUrl ?? 'https://api.vibefollow.com').replace(/\/$/, '');
     this.fetchImpl = options.fetchImpl ?? globalThis.fetch;
     this.users = new UsersAPI(this);
   }

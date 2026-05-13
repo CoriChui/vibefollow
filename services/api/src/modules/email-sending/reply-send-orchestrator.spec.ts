@@ -189,7 +189,7 @@ describe('SendOrchestrator.sendReplyDraft', () => {
         { provide: EmailDomainService, useValue: emailDomainService },
         {
           provide: ConfigService,
-          useValue: { get: jest.fn().mockReturnValue('send.aifollowups.com') },
+          useValue: { get: jest.fn().mockReturnValue('send.vibefollow.com') },
         },
         { provide: EMAIL_SENDER, useValue: sender },
         {

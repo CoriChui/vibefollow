@@ -299,7 +299,7 @@ describe('SendOrchestrator (integration)', () => {
         },
         {
           provide: ConfigService,
-          useValue: { get: jest.fn().mockReturnValue('send.aifollowups.com') },
+          useValue: { get: jest.fn().mockReturnValue('send.vibefollow.com') },
         },
         { provide: EMAIL_SENDER, useValue: senderMock },
         // TemplateRendererService: default returns null (flag off) so legacy path used.

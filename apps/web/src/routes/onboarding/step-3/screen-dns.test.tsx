@@ -68,7 +68,7 @@ const BASE_DOMAIN: EmailDomain = {
   dkimVerified: false,
   transientSendActive: true,
   status: 'pending_dns',
-  recommendedDmarcTxt: 'v=DMARC1; p=quarantine; rua=mailto:dmarc@aifollowups.com',
+  recommendedDmarcTxt: 'v=DMARC1; p=quarantine; rua=mailto:dmarc@vibefollow.com',
 };
 
 describe('ScreenDns', () => {
@@ -116,13 +116,13 @@ describe('ScreenDns', () => {
 
     // DMARC is collapsed initially — its record should not be visible
     expect(
-      screen.queryByText('v=DMARC1; p=quarantine; rua=mailto:dmarc@aifollowups.com'),
+      screen.queryByText('v=DMARC1; p=quarantine; rua=mailto:dmarc@vibefollow.com'),
     ).not.toBeInTheDocument();
 
     // Reveal DMARC via disclosure button
     await user.click(screen.getByLabelText('Show optional DMARC record'));
     expect(
-      screen.getByText('v=DMARC1; p=quarantine; rua=mailto:dmarc@aifollowups.com'),
+      screen.getByText('v=DMARC1; p=quarantine; rua=mailto:dmarc@vibefollow.com'),
     ).toBeInTheDocument();
   });
 

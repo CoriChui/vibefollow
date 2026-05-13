@@ -2,12 +2,24 @@ import { useEffect, useState } from 'react';
 import { useNavigate } from 'react-router';
 import { useWizardState } from '@/lib/use-wizard-state';
 import { getSettings, sendTestEmail } from '@/lib/settings-client';
+import { parseWebEnv } from '@/lib/env';
 import { Eyebrow } from '@/components/ui/eyebrow';
 import { Card } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
 import { StepDots, WizardBackLink } from '../_wizard-shell';
 
-const TRIAL_PARENT_DOMAIN = 'send.aifollowups.kaonstudio.uk';
+// Resolved at module load. Falls back to the dev default when the env var is
+// missing or parseWebEnv throws (covers tests that mock parseWebEnv without
+// every field).
+const DEV_TRIAL_PARENT = 'send.aifollowups.kaonstudio.uk';
+function getTrialParentDomain(): string {
+  try {
+    return parseWebEnv(import.meta.env).VITE_TRIAL_PARENT_DOMAIN || DEV_TRIAL_PARENT;
+  } catch {
+    return DEV_TRIAL_PARENT;
+  }
+}
+const TRIAL_PARENT_DOMAIN = getTrialParentDomain();
 
 /** Derives the trial From address from the configured sender local-part.
  *  Mirrors SendOrchestrator.resolveFromAddress — outbound trial mail goes

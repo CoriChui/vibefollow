@@ -34,7 +34,7 @@ process.env['POSTMARK_WEBHOOK_PASS'] = 'postmark-pass-secret';
 process.env['UNSUBSCRIBE_HMAC_SECRET'] = 'test-hmac-secret-for-integration-tests-min32';
 process.env['UNSUBSCRIBE_PUBLIC_URL_BASE'] = 'http://localhost:4730';
 process.env['EMAIL_FROM_FALLBACK'] = 'fallback@example.com';
-process.env['EMAIL_TRIAL_PARENT_DOMAIN'] = 'send.aifollowups.com';
+process.env['EMAIL_TRIAL_PARENT_DOMAIN'] = 'send.vibefollow.com';
 
 import { Injectable, RequestMethod, ValidationPipe } from '@nestjs/common';
 import { PassportStrategy } from '@nestjs/passport';

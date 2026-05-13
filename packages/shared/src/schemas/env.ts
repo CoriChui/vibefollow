@@ -44,12 +44,16 @@ const baseSchema = z.object({
 
   // Pre-verified parent domain on operator Postmark account; trial-period sends go from
   // hello+<slug>@<this domain> using plus-addressing for tenant isolation.
+  // The default below is the local-development parent (Cloudflare-tunneled,
+  // DKIM-verified at Postmark on the dev account). Production deployments
+  // override with `send.vibefollow.com` (Postmark DKIM must be provisioned
+  // for that parent before flipping the prod env).
   EMAIL_TRIAL_PARENT_DOMAIN: z
     .string()
     .min(1)
     .default('send.aifollowups.kaonstudio.uk')
     .describe(
-      'Pre-verified parent domain on operator Postmark account. Trial-period From = hello+<projectSlug>@<this>.',
+      'Pre-verified parent domain on operator Postmark account. Trial-period From = hello+<projectSlug>@<this>. Dev default: send.aifollowups.kaonstudio.uk; prod: send.vibefollow.com.',
     ),
   RESEND_API_KEY: z.string().optional(),
   AWS_ACCESS_KEY_ID: z.string().optional(),
@@ -72,7 +76,7 @@ const baseSchema = z.object({
   // When unset (or replyTo unset), no forwarding happens.
   POSTMARK_INBOUND_ADDRESS: z.string().email().optional(),
 
-  // Operator-noreply address (e.g. noreply@aifollowups.com). Used for system emails
+  // Operator-noreply address (e.g. noreply@vibefollow.com). Used for system emails
   // (e.g., trial-mode founder verification reminders) where no project-Domain context exists.
   // NOT used for autopilot drafts — those derive From from Domain.name.
   EMAIL_FROM_FALLBACK: z
@@ -80,7 +84,7 @@ const baseSchema = z.object({
     .email()
     .optional()
     .describe(
-      'Operator-noreply address (e.g. noreply@aifollowups.com). Used for system emails (e.g., trial-mode founder verification reminders) where no project-Domain context exists. NOT used for autopilot drafts — those derive From from Domain.name.',
+      'Operator-noreply address (e.g. noreply@vibefollow.com). Used for system emails (e.g., trial-mode founder verification reminders) where no project-Domain context exists. NOT used for autopilot drafts — those derive From from Domain.name.',
     ),
 
   // Unsubscribe (RFC 8058 one-click) — required in production, must be https://

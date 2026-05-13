@@ -89,7 +89,7 @@ export function EventVerificationPanel({
 
   // ── Curl example snippet ────────────────────────────────────────────────────
 
-  const curlExample = `curl -X POST ${typeof window !== 'undefined' ? window.location.origin : 'https://api.aifollowups.com'}/api/v1/events \\
+  const curlExample = `curl -X POST ${typeof window !== 'undefined' ? window.location.origin : 'https://api.vibefollow.com'}/api/v1/events \\
   -H "Authorization: Bearer ${apiKey ?? '<your-api-key>'}" \\
   -H "Content-Type: application/json" \\
   -d '{"external_user_id":"test_user","name":"user_signed_up","properties":{"plan":"trial"}}'`;

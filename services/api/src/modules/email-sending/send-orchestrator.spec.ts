@@ -202,7 +202,7 @@ function makeEmailDomainServiceMock() {
 
 function makeConfigServiceMock() {
   return {
-    get: jest.fn().mockReturnValue('send.aifollowups.com'),
+    get: jest.fn().mockReturnValue('send.vibefollow.com'),
   };
 }
 

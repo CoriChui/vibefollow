@@ -50,7 +50,7 @@ const RAW_DNS_RECORDS = {
   dkimHost: 'pm._domainkey.acme.io',
   dkimTextValue: 'k=rsa; p=AAAA...',
   returnPathCnameValue: 'pm.mtasv.net',
-  recommendedDmarcTxt: 'v=DMARC1; p=quarantine; rua=mailto:dmarc@aifollowups.com',
+  recommendedDmarcTxt: 'v=DMARC1; p=quarantine; rua=mailto:dmarc@vibefollow.com',
 };
 
 function makeOkResponse(data: unknown, status = 200) {
@@ -132,7 +132,7 @@ describe('email-domain-client', () => {
       expect(result.transientSendActive).toBe(true);
       expect(result.status).toBe('pending_dns');
       expect(result.recommendedDmarcTxt).toBe(
-        'v=DMARC1; p=quarantine; rua=mailto:dmarc@aifollowups.com',
+        'v=DMARC1; p=quarantine; rua=mailto:dmarc@vibefollow.com',
       );
     });
 

@@ -76,7 +76,7 @@ const REGISTERED_DOMAIN: EmailDomain = {
   dkimVerified: false,
   transientSendActive: true,
   status: 'pending_dns',
-  recommendedDmarcTxt: 'v=DMARC1; p=quarantine; rua=mailto:dmarc@aifollowups.com',
+  recommendedDmarcTxt: 'v=DMARC1; p=quarantine; rua=mailto:dmarc@vibefollow.com',
 };
 
 function makeWizardHook() {

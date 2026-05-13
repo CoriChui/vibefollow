@@ -119,7 +119,7 @@ const descriptions: Record<string, string> = {
   POSTMARK_INBOUND_ADDRESS:
     'Postmark inbound stream address (<hash>@inbound.postmarkapp.com). Outbound Reply-To uses this so replies fire the inbound webhook + are forwarded to settings.replyTo.',
   EMAIL_FROM_FALLBACK:
-    'Operator-noreply address (e.g. noreply@aifollowups.com). Used for system emails where no project-Domain context exists. NOT used for autopilot drafts. Required in prod.',
+    'Operator-noreply address (e.g. noreply@vibefollow.com). Used for system emails where no project-Domain context exists. NOT used for autopilot drafts. Required in prod.',
   UNSUBSCRIBE_HMAC_SECRET:
     'Unsubscribe (RFC 8058 one-click) HMAC secret — required in prod, min 32 chars',
   UNSUBSCRIBE_PUBLIC_URL_BASE:

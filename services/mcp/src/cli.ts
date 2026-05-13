@@ -15,6 +15,6 @@ if (!apiKey || !apiKey.startsWith('AF_MCP_')) {
   process.exit(1);
 }
 
-const apiBaseUrl = process.env['AF_API_BASE_URL'] ?? 'https://app.aifollowups.com/api';
+const apiBaseUrl = process.env['AF_API_BASE_URL'] ?? 'https://app.vibefollow.com/api';
 
 await startMcpServer({ apiKey, apiBaseUrl });

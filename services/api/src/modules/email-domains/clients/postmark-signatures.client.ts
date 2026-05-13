@@ -3,7 +3,8 @@
  *
  * Uses POSTMARK_ACCOUNT_TOKEN (account-level).
  * Each project in trial mode gets its own per-project Sender Signature under
- * the operator's pre-verified `*.send.aifollowups.com` parent domain.
+ * the operator's pre-verified `*.send.vibefollow.com` parent domain (prod);
+ * `*.send.aifollowups.kaonstudio.uk` in local dev.
  *
  * Methods:
  *   POST   /senders             → createSignature
@@ -22,7 +23,7 @@ import {
 } from './postmark-error.js';
 
 export interface CreateSignatureParams {
-  /** Full from-address, e.g. `hello@acme.send.aifollowups.com`. */
+  /** Full from-address, e.g. `hello@acme.send.vibefollow.com`. */
   fromEmail: string;
   /** Display name, typically the project name. */
   name: string;
