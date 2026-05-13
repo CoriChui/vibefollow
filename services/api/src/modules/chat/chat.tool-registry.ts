@@ -16,8 +16,19 @@ import { afApplyComponentChangeTool } from './tools/af-apply-component-change.to
 import { afApproveDraftTool } from './tools/af-approve-draft.tool.js';
 import { afChangeSettingsTool } from './tools/af-change-settings.tool.js';
 import { afEditDraftTool } from './tools/af-edit-draft.tool.js';
+import { afGetBrandProfileTool } from './tools/af-get-brand-profile.tool.js';
+import { afGetEmailDomainTool } from './tools/af-get-email-domain.tool.js';
 import { afGetMetricsTool } from './tools/af-get-metrics.tool.js';
+import { afGetReplyThreadTool } from './tools/af-get-reply-thread.tool.js';
+import { afGetSettingsTool } from './tools/af-get-settings.tool.js';
+import { afListAgentActionsTool } from './tools/af-list-agent-actions.tool.js';
+import { afListApiKeysTool } from './tools/af-list-api-keys.tool.js';
 import { afListDraftsTool } from './tools/af-list-drafts.tool.js';
+import { afListEventsTool } from './tools/af-list-events.tool.js';
+import { afListKeyActionsTool } from './tools/af-list-key-actions.tool.js';
+import { afListRepliesTool } from './tools/af-list-replies.tool.js';
+import { afListSequencesTool } from './tools/af-list-sequences.tool.js';
+import { afListTriggerRulesTool } from './tools/af-list-trigger-rules.tool.js';
 import { afGetUserProfileTool } from './tools/af-get-user-profile.tool.js';
 import { afListComponentsTool } from './tools/af-list-components.tool.js';
 import { afListUsersTool } from './tools/af-list-users.tool.js';
@@ -58,12 +69,23 @@ export class ChatToolRegistry implements OnModuleInit {
     // Read / non-destructive tools (incl. component preview tools, which
     // are non-destructive but pre-bind a confirmation token for the
     // destructive af_apply_component_change to consume).
+    this.registry.register(afGetBrandProfileTool);
+    this.registry.register(afGetEmailDomainTool);
     this.registry.register(afGetMetricsTool);
+    this.registry.register(afGetReplyThreadTool);
+    this.registry.register(afGetSettingsTool);
     this.registry.register(afGetUserProfileTool);
+    this.registry.register(afListAgentActionsTool);
+    this.registry.register(afListApiKeysTool);
     this.registry.register(afListAudiencesTool);
     this.registry.register(afListComponentsTool);
     this.registry.register(afListDraftsTool);
+    this.registry.register(afListEventsTool);
+    this.registry.register(afListKeyActionsTool);
+    this.registry.register(afListRepliesTool);
+    this.registry.register(afListSequencesTool);
     this.registry.register(afListTemplatesTool);
+    this.registry.register(afListTriggerRulesTool);
     this.registry.register(afListUsersTool);
     this.registry.register(afPreviewAddComponentTool);
     this.registry.register(afPreviewRemoveComponentTool);
@@ -100,7 +122,7 @@ export class ChatToolRegistry implements OnModuleInit {
     this.registry.register(afEnrollUserInSequenceTool);
     this.registry.register(afPauseSequenceTool);
     this.registry.register(afResumeSequenceTool);
-    this.logger.log('Chat tool registry initialized with 32 tools (8 read + 24 write)');
+    this.logger.log('Chat tool registry initialized with 42 tools (18 read + 24 write)');
   }
 
   async execute<O>(
