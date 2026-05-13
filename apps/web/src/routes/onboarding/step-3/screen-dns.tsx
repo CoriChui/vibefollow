@@ -204,21 +204,22 @@ export function ScreenDns({ projectId, domain: initialDomain, onVerified, onLate
         )}
       </div>
 
+      {/* R28: polling already auto-advances on DKIM verify, so the
+          "Finish DNS setup later" affordance was competing for attention
+          with no real founder need. Demote to a small tertiary link with
+          no extra warning text — kept reachable for the founder whose
+          DNS provider takes hours/days, but no longer a primary action. */}
       <footer className="flex justify-between items-center pt-6 mt-4 border-t-[1.5px] border-line">
         <StepDots current={3} total={5} />
-        <div className="flex flex-col items-end gap-1">
-          <button
-            type="button"
-            onClick={onLater}
-            className="text-sm text-charcoal-soft hover:text-charcoal underline"
-            aria-label="Skip DNS setup and go to dashboard"
-          >
-            Finish DNS setup later
-          </button>
-          <span className="text-xs text-charcoal-soft">
-            Email won&apos;t auto-send until verified.
-          </span>
-        </div>
+        <button
+          type="button"
+          onClick={onLater}
+          title="Polling continues. Autopilot stays gated until DKIM verifies."
+          className="font-mono text-[11px] text-charcoal-soft hover:text-charcoal"
+          aria-label="Come back to DNS verification later"
+        >
+          I'll come back to this →
+        </button>
       </footer>
     </div>
   );

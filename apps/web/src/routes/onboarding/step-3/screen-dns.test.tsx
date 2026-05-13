@@ -195,7 +195,7 @@ describe('ScreenDns', () => {
     expect(onVerified).toHaveBeenCalled();
   });
 
-  it('calls onLater when "I\'ll do this later" is clicked', async () => {
+  it('calls onLater when the "come back later" affordance is clicked', async () => {
     const user = userEvent.setup();
     const onVerified = vi.fn();
     const onLater = vi.fn();
@@ -209,7 +209,7 @@ describe('ScreenDns', () => {
       />,
     );
 
-    await user.click(screen.getByLabelText('Skip DNS setup and go to dashboard'));
+    await user.click(screen.getByLabelText('Come back to DNS verification later'));
     expect(onLater).toHaveBeenCalled();
   });
 

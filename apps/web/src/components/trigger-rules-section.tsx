@@ -83,6 +83,7 @@ interface TriggerRuleRowProps {
   rule: TriggerRule;
   projectId: string;
   attachedSequence: Sequence | null;
+  showAdvanced: boolean;
   onUpdate: (updated: TriggerRule) => void;
   onDelete: (id: string) => void;
   onSequenceCreated: (seq: Sequence) => void;
@@ -400,6 +401,7 @@ function TriggerRuleRow({
   rule,
   projectId,
   attachedSequence,
+  showAdvanced,
   onUpdate,
   onDelete,
   onSequenceCreated,
@@ -475,8 +477,9 @@ function TriggerRuleRow({
           </span>
         </div>
 
-        {/* Name */}
-        <div className="col-span-2 min-w-0">
+        {/* Name — widens when advanced columns are hidden so the row stays
+            full-width on a 12-col grid. */}
+        <div className={`${showAdvanced ? 'col-span-2' : 'col-span-5'} min-w-0`}>
           <p className="font-medium text-[13px] text-charcoal truncate" title={rule.name}>
             {rule.name || <span className="italic text-charcoal-soft">(unnamed)</span>}
           </p>
@@ -508,29 +511,33 @@ function TriggerRuleRow({
           </button>
         </div>
 
-        {/* Priority */}
-        <div className="col-span-1">
-          <span className="font-mono text-[12px] text-charcoal-soft">{rule.priority}</span>
-        </div>
+        {/* Priority (advanced) */}
+        {showAdvanced && (
+          <div className="col-span-1">
+            <span className="font-mono text-[12px] text-charcoal-soft">{rule.priority}</span>
+          </div>
+        )}
 
-        {/* Predicate preview */}
-        <div className="col-span-2">
-          <button
-            type="button"
-            onClick={() => setPredicateOpen((o) => !o)}
-            className="font-mono text-[11px] text-charcoal-soft hover:text-charcoal truncate max-w-full"
-            aria-expanded={predicateOpen}
-            aria-label="Toggle predicate preview"
-          >
-            {predicateOpen ? '▾' : '▸'}{' '}
-            {Object.keys(rule.predicateJson).length > 0
-              ? `{${Object.keys(rule.predicateJson).join(', ')}}`
-              : '(empty)'}
-          </button>
-        </div>
+        {/* Predicate preview (advanced) */}
+        {showAdvanced && (
+          <div className="col-span-2">
+            <button
+              type="button"
+              onClick={() => setPredicateOpen((o) => !o)}
+              className="font-mono text-[11px] text-charcoal-soft hover:text-charcoal truncate max-w-full"
+              aria-expanded={predicateOpen}
+              aria-label="Toggle predicate preview"
+            >
+              {predicateOpen ? '▾' : '▸'}{' '}
+              {Object.keys(rule.predicateJson).length > 0
+                ? `{${Object.keys(rule.predicateJson).join(', ')}}`
+                : '(empty)'}
+            </button>
+          </div>
+        )}
 
         {/* Audience size */}
-        <div className="col-span-1">
+        <div className={showAdvanced ? 'col-span-1' : 'col-span-2'}>
           <span
             className="font-mono text-[12px] text-charcoal"
             title={rule.lastDryRunAt ? `Last run: ${formatIso(rule.lastDryRunAt)}` : undefined}
@@ -539,22 +546,28 @@ function TriggerRuleRow({
           </span>
         </div>
 
-        {/* Template */}
-        <div className="col-span-1">
-          <span className="font-mono text-[11px] text-charcoal-soft">
-            {rule.templateId ? rule.templateId.slice(0, 8) + '…' : '—'}
-          </span>
-        </div>
+        {/* Template (advanced) */}
+        {showAdvanced && (
+          <div className="col-span-1">
+            <span className="font-mono text-[11px] text-charcoal-soft">
+              {rule.templateId ? rule.templateId.slice(0, 8) + '…' : '—'}
+            </span>
+          </div>
+        )}
 
-        {/* Updated at */}
-        <div className="col-span-1">
-          <span className="font-mono text-[11px] text-charcoal-soft">
-            {formatIso(rule.updatedAt)}
-          </span>
-        </div>
+        {/* Updated at (advanced) */}
+        {showAdvanced && (
+          <div className="col-span-1">
+            <span className="font-mono text-[11px] text-charcoal-soft">
+              {formatIso(rule.updatedAt)}
+            </span>
+          </div>
+        )}
 
-        {/* Actions */}
-        <div className="col-span-1 flex items-center justify-end gap-2">
+        {/* Actions — widens when advanced columns are hidden. */}
+        <div
+          className={`${showAdvanced ? 'col-span-1' : 'col-span-2'} flex items-center justify-end gap-2`}
+        >
           <button
             type="button"
             onClick={() => setSequenceOpen((o) => !o)}
@@ -730,15 +743,32 @@ export function TriggerRulesSection({ projectId }: Props) {
   const standardCount = rules.filter((r) => r.kind !== 'custom_segment').length;
   const customCount = rules.filter((r) => r.kind === 'custom_segment').length;
 
+  // R9: defaults already work; the per-rule Pri / Predicate / Template /
+  // Updated columns are operator-debug surfaces, not daily founder UX.
+  // Hide them behind a toggle so the section reads "five managed rules"
+  // by default rather than "configure these knobs".
+  const [showAdvanced, setShowAdvanced] = useState(false);
+
   return (
     <div className="space-y-4">
-      {/* Stats */}
+      {/* Stats + advanced toggle */}
       {!loading && !loadError && (
-        <p className="text-[11px] font-mono text-charcoal-soft">
-          {standardCount} standard rule{standardCount !== 1 ? 's' : ''} · {customCount} custom rule
-          {customCount !== 1 ? 's' : ''}. Standard rules cannot be deleted — only
-          toggled&nbsp;on/off.
-        </p>
+        <div className="flex items-center justify-between">
+          <p className="text-[11px] font-mono text-charcoal-soft">
+            {standardCount} standard rule{standardCount !== 1 ? 's' : ''} · {customCount} custom
+            rule{customCount !== 1 ? 's' : ''}. Standard rules cannot be deleted — only
+            toggled&nbsp;on/off.
+          </p>
+          <button
+            type="button"
+            onClick={() => setShowAdvanced((s) => !s)}
+            className="font-mono text-[11px] text-teal-deep hover:opacity-70"
+            aria-pressed={showAdvanced}
+            aria-label="Toggle advanced rule columns"
+          >
+            {showAdvanced ? '− Hide advanced' : '+ Show advanced'}
+          </button>
+        </div>
       )}
 
       {loading && <p className="text-sm text-charcoal-soft font-mono">Loading trigger rules…</p>}
@@ -750,17 +780,17 @@ export function TriggerRulesSection({ projectId }: Props) {
 
       {!loading && !loadError && (
         <div className="border-[1.5px] border-line rounded-card overflow-hidden">
-          {/* Column headers */}
+          {/* Column headers — mirror the row's conditional columns. */}
           <div className="grid grid-cols-12 gap-2 px-5 py-2.5 bg-cream-warm border-b-[1.5px] border-line text-[10px] font-mono uppercase tracking-[0.14em] text-charcoal-soft">
             <div className="col-span-2">Kind</div>
-            <div className="col-span-2">Name</div>
+            <div className={showAdvanced ? 'col-span-2' : 'col-span-5'}>Name</div>
             <div className="col-span-1">On</div>
-            <div className="col-span-1">Pri</div>
-            <div className="col-span-2">Predicate</div>
-            <div className="col-span-1">Audience</div>
-            <div className="col-span-1">Template</div>
-            <div className="col-span-1">Updated</div>
-            <div className="col-span-1" />
+            {showAdvanced && <div className="col-span-1">Pri</div>}
+            {showAdvanced && <div className="col-span-2">Predicate</div>}
+            <div className={showAdvanced ? 'col-span-1' : 'col-span-2'}>Audience</div>
+            {showAdvanced && <div className="col-span-1">Template</div>}
+            {showAdvanced && <div className="col-span-1">Updated</div>}
+            <div className={showAdvanced ? 'col-span-1' : 'col-span-2'} />
           </div>
 
           {rules.length === 0 ? (
@@ -772,6 +802,7 @@ export function TriggerRulesSection({ projectId }: Props) {
                 rule={rule}
                 projectId={projectId}
                 attachedSequence={sequencesByRuleConfigId.get(rule.id) ?? null}
+                showAdvanced={showAdvanced}
                 onUpdate={handleUpdate}
                 onDelete={handleDelete}
                 onSequenceCreated={handleSequenceCreated}
