@@ -15,9 +15,12 @@ import {
   SelectTrigger,
   SelectValue,
 } from '@/components/ui/select';
+import { Input } from '@/components/ui/input';
 
 const ACTIVE_PROJECT_KEY = 'arm.activeProjectId';
 const POLL_INTERVAL_MS = 10_000;
+/** Debounce window for the free-text search before firing the API call. */
+const SEARCH_DEBOUNCE_MS = 300;
 
 const INTENT_OPTIONS: Array<{ value: ReplyIntent | 'all'; label: string }> = [
   { value: 'all', label: 'All intents' },
@@ -29,6 +32,13 @@ const INTENT_OPTIONS: Array<{ value: ReplyIntent | 'all'; label: string }> = [
   { value: 'support_issue', label: INTENT_LABELS.support_issue },
   { value: 'out_of_office', label: INTENT_LABELS.out_of_office },
   { value: 'other', label: INTENT_LABELS.other },
+];
+
+const TONE_OPTIONS: Array<{ value: 'all' | 'positive' | 'neutral' | 'negative'; label: string }> = [
+  { value: 'all', label: 'All tones' },
+  { value: 'positive', label: 'Positive' },
+  { value: 'neutral', label: 'Neutral' },
+  { value: 'negative', label: 'Negative' },
 ];
 
 type ReplyTone = NonNullable<Reply['tone']>;
@@ -195,12 +205,27 @@ export function Replies() {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [intentFilter, setIntentFilter] = useState<ReplyIntent | 'all'>('all');
+  const [toneFilter, setToneFilter] = useState<'all' | 'positive' | 'neutral' | 'negative'>('all');
+  // searchInput is what the user types; debouncedSearch is what we actually
+  // hit the API with. Keeping them separate avoids a network round-trip on
+  // every keystroke.
+  const [searchInput, setSearchInput] = useState('');
+  const [debouncedSearch, setDebouncedSearch] = useState('');
   const pollingRef = useRef<ReturnType<typeof setInterval> | null>(null);
 
-  async function fetchReplies(id: string, intent: ReplyIntent | 'all') {
+  async function fetchReplies(
+    id: string,
+    intent: ReplyIntent | 'all',
+    tone: 'all' | 'positive' | 'neutral' | 'negative',
+    search: string,
+  ) {
     try {
-      const opts: { limit: number; intent?: string } = { limit: 50 };
+      const opts: { limit: number; intent?: string; tone?: string; search?: string } = {
+        limit: 50,
+      };
       if (intent !== 'all') opts.intent = intent;
+      if (tone !== 'all') opts.tone = tone;
+      if (search.trim().length > 0) opts.search = search.trim();
       const result = await listReplies(id, opts);
       setReplyList(result.data);
       setTotal(result.meta.pagination.total);
@@ -212,6 +237,15 @@ export function Replies() {
     }
   }
 
+  // Debounce the search input — only fire the fetch effect when the user has
+  // paused typing for SEARCH_DEBOUNCE_MS.
+  useEffect(() => {
+    const timer = setTimeout(() => {
+      setDebouncedSearch(searchInput);
+    }, SEARCH_DEBOUNCE_MS);
+    return () => clearTimeout(timer);
+  }, [searchInput]);
+
   useEffect(() => {
     if (!projectId) {
       setLoading(false);
@@ -219,16 +253,16 @@ export function Replies() {
       return;
     }
 
-    void fetchReplies(projectId, intentFilter);
+    void fetchReplies(projectId, intentFilter, toneFilter, debouncedSearch);
 
     pollingRef.current = setInterval(() => {
-      void fetchReplies(projectId, intentFilter);
+      void fetchReplies(projectId, intentFilter, toneFilter, debouncedSearch);
     }, POLL_INTERVAL_MS);
 
     return () => {
       if (pollingRef.current !== null) clearInterval(pollingRef.current);
     };
-  }, [projectId, intentFilter]);
+  }, [projectId, intentFilter, toneFilter, debouncedSearch]);
 
   if (loading) {
     return <RepliesSkeleton />;
@@ -254,11 +288,26 @@ export function Replies() {
         sub="Inbound replies are tone-classified before they touch your inbox. The AI never replies for you — it just lights the path."
       />
 
-      {/* Intent filter */}
-      <div className="flex items-center gap-3">
-        <span className="font-mono text-[10px] uppercase tracking-[0.14em] text-charcoal-soft">
-          Filter by intent
-        </span>
+      {/* Filters — tone + intent dropdowns and a debounced free-text search.
+          All three filters are AND-combined on the backend. Clear button
+          appears when any non-default filter is active so the founder can
+          reset back to the full inbox in one click. */}
+      <div className="flex flex-wrap items-center gap-3">
+        <div className="w-44">
+          <Select value={toneFilter} onValueChange={(v) => setToneFilter(v as typeof toneFilter)}>
+            <SelectTrigger aria-label="Filter by tone">
+              <SelectValue />
+            </SelectTrigger>
+            <SelectContent>
+              {TONE_OPTIONS.map((opt) => (
+                <SelectItem key={opt.value} value={opt.value}>
+                  {opt.label}
+                </SelectItem>
+              ))}
+            </SelectContent>
+          </Select>
+        </div>
+
         <div className="w-48">
           <Select
             value={intentFilter}
@@ -276,6 +325,31 @@ export function Replies() {
             </SelectContent>
           </Select>
         </div>
+
+        <div className="flex-1 min-w-[220px] max-w-[400px]">
+          <Input
+            type="search"
+            value={searchInput}
+            onChange={(e) => setSearchInput(e.target.value)}
+            placeholder="Search by sender, subject, or body"
+            aria-label="Search replies"
+          />
+        </div>
+
+        {(toneFilter !== 'all' || intentFilter !== 'all' || searchInput !== '') && (
+          <button
+            type="button"
+            onClick={() => {
+              setToneFilter('all');
+              setIntentFilter('all');
+              setSearchInput('');
+            }}
+            className="font-mono text-[11px] uppercase tracking-[0.12em] text-teal-deep hover:opacity-70"
+            aria-label="Clear all filters"
+          >
+            Clear
+          </button>
+        )}
       </div>
 
       {error && (
@@ -286,8 +360,18 @@ export function Replies() {
 
       {!error && replyList.length === 0 && (
         <EmptyCard
-          heading={<>No replies yet.</>}
-          description="When customers reply to your AI-drafted emails they'll appear here, tone-classified and ready for your review."
+          heading={
+            toneFilter !== 'all' || intentFilter !== 'all' || debouncedSearch !== '' ? (
+              <>No replies match these filters.</>
+            ) : (
+              <>No replies yet.</>
+            )
+          }
+          description={
+            toneFilter !== 'all' || intentFilter !== 'all' || debouncedSearch !== ''
+              ? 'Try clearing the tone, intent, or search filter to see the full inbox.'
+              : "When customers reply to your AI-drafted emails they'll appear here, tone-classified and ready for your review."
+          }
         />
       )}
 

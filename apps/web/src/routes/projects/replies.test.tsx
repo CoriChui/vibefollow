@@ -279,6 +279,87 @@ describe('Replies route', () => {
     });
   });
 
+  describe('tone filter + search (R15)', () => {
+    it('renders the tone select and search input alongside the intent select', async () => {
+      vi.mocked(repliesClientMock.listReplies).mockResolvedValue(makeListResponse([]));
+
+      render(
+        <MemoryRouter>
+          <Replies />
+        </MemoryRouter>,
+      );
+
+      await waitFor(() => {
+        expect(repliesClientMock.listReplies).toHaveBeenCalled();
+      });
+
+      expect(screen.getByRole('combobox', { name: /filter by tone/i })).toBeInTheDocument();
+      expect(screen.getByRole('combobox', { name: /filter by intent/i })).toBeInTheDocument();
+      expect(screen.getByRole('searchbox', { name: /search replies/i })).toBeInTheDocument();
+    });
+
+    it('passes a debounced search string to listReplies after typing', async () => {
+      vi.mocked(repliesClientMock.listReplies).mockResolvedValue(makeListResponse([]));
+      const { fireEvent } = await import('@testing-library/react');
+
+      render(
+        <MemoryRouter>
+          <Replies />
+        </MemoryRouter>,
+      );
+
+      await waitFor(() => {
+        expect(repliesClientMock.listReplies).toHaveBeenCalledTimes(1);
+      });
+
+      // Default call has no search param.
+      const initialCalls = vi.mocked(repliesClientMock.listReplies).mock.calls;
+      const [, initialOpts] = initialCalls[0] as [string, { search?: string }];
+      expect(initialOpts?.search).toBeUndefined();
+
+      const searchInput = screen.getByRole('searchbox', { name: /search replies/i });
+      fireEvent.change(searchInput, { target: { value: 'pricing' } });
+
+      // After debounce (~300ms) + fetch, listReplies should be called with the search.
+      await waitFor(
+        () => {
+          const calls = vi.mocked(repliesClientMock.listReplies).mock.calls;
+          const lastCall = calls[calls.length - 1] as [string, { search?: string }];
+          expect(lastCall[1]?.search).toBe('pricing');
+        },
+        { timeout: 1500 },
+      );
+    });
+
+    it('clears all filters when the Clear button is clicked', async () => {
+      vi.mocked(repliesClientMock.listReplies).mockResolvedValue(makeListResponse([]));
+      const { fireEvent } = await import('@testing-library/react');
+
+      render(
+        <MemoryRouter>
+          <Replies />
+        </MemoryRouter>,
+      );
+
+      await waitFor(() => {
+        expect(repliesClientMock.listReplies).toHaveBeenCalled();
+      });
+
+      // No clear button when all filters are default.
+      expect(screen.queryByRole('button', { name: /clear all filters/i })).not.toBeInTheDocument();
+
+      // Type something to activate the clear affordance.
+      const searchInput = screen.getByRole('searchbox', { name: /search replies/i });
+      fireEvent.change(searchInput, { target: { value: 'x' } });
+
+      const clearBtn = await screen.findByRole('button', { name: /clear all filters/i });
+      fireEvent.click(clearBtn);
+
+      // Search input should be empty after clear.
+      expect((searchInput as HTMLInputElement).value).toBe('');
+    });
+  });
+
   describe('error and no-project states', () => {
     it('shows error message when no project is selected', async () => {
       _localStorageMock.clear(); // Remove projectId

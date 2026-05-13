@@ -64,9 +64,22 @@ export class RepliesService {
   }> {
     await this.assertProjectOwnership(founderId, projectId);
 
+    // Build the where clause from the optional filters. `search` ORs across
+    // the three text fields a founder might recognise (sender address,
+    // subject line, body); intent and tone are simple equality matches.
     const where: Prisma.ReplyWhereInput = {
       projectId,
       ...(opts.tone !== undefined ? { tone: opts.tone } : {}),
+      ...(opts.intent !== undefined ? { intent: opts.intent } : {}),
+      ...(opts.search !== undefined && opts.search.trim().length > 0
+        ? {
+            OR: [
+              { fromEmail: { contains: opts.search, mode: 'insensitive' } },
+              { subject: { contains: opts.search, mode: 'insensitive' } },
+              { bodyText: { contains: opts.search, mode: 'insensitive' } },
+            ],
+          }
+        : {}),
     };
 
     const [rawData, total] = await Promise.all([

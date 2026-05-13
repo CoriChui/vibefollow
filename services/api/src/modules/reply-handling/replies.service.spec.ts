@@ -9,7 +9,7 @@
 
 import { Test, TestingModule } from '@nestjs/testing';
 import { NotFoundException } from '@nestjs/common';
-import { ReplyState, ReplyTone } from '@prisma/client';
+import { ReplyState, ReplyTone, ReplyIntent } from '@prisma/client';
 import { RepliesService } from './replies.service.js';
 import { PrismaService } from '../../database/prisma.service.js';
 
@@ -194,6 +194,58 @@ describe('RepliesService', () => {
 
       const call = mockPrisma.reply.findMany.mock.calls[0] as [{ where: Record<string, unknown> }];
       expect(call[0].where).not.toHaveProperty('tone');
+    });
+
+    it('applies intent filter when provided (R15)', async () => {
+      mockPrisma.reply.findMany.mockResolvedValue([]);
+      mockPrisma.reply.count.mockResolvedValue(0);
+
+      await service.listForProject(FOUNDER_ID, PROJECT_ID, {
+        offset: 0,
+        limit: 50,
+        intent: ReplyIntent.unsubscribe_intent,
+      });
+
+      expect(mockPrisma.reply.findMany).toHaveBeenCalledWith(
+        expect.objectContaining({
+          // eslint-disable-next-line @typescript-eslint/no-unsafe-assignment
+          where: expect.objectContaining({ intent: ReplyIntent.unsubscribe_intent }),
+        }),
+      );
+    });
+
+    it('applies a case-insensitive search across fromEmail / subject / bodyText (R15)', async () => {
+      mockPrisma.reply.findMany.mockResolvedValue([]);
+      mockPrisma.reply.count.mockResolvedValue(0);
+
+      await service.listForProject(FOUNDER_ID, PROJECT_ID, {
+        offset: 0,
+        limit: 50,
+        search: 'pricing',
+      });
+
+      const call = mockPrisma.reply.findMany.mock.calls[0] as [
+        { where: { OR?: Array<Record<string, unknown>> } },
+      ];
+      expect(call[0].where.OR).toEqual([
+        { fromEmail: { contains: 'pricing', mode: 'insensitive' } },
+        { subject: { contains: 'pricing', mode: 'insensitive' } },
+        { bodyText: { contains: 'pricing', mode: 'insensitive' } },
+      ]);
+    });
+
+    it('ignores empty / whitespace-only search strings (R15)', async () => {
+      mockPrisma.reply.findMany.mockResolvedValue([]);
+      mockPrisma.reply.count.mockResolvedValue(0);
+
+      await service.listForProject(FOUNDER_ID, PROJECT_ID, {
+        offset: 0,
+        limit: 50,
+        search: '   ',
+      });
+
+      const call = mockPrisma.reply.findMany.mock.calls[0] as [{ where: Record<string, unknown> }];
+      expect(call[0].where).not.toHaveProperty('OR');
     });
 
     it('returns replies ordered newest-first when mock data has timestamps', async () => {

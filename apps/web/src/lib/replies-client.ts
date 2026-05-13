@@ -134,11 +134,21 @@ async function handleResponse<T>(res: Response): Promise<T> {
 
 export async function listReplies(
   projectId: string,
-  opts: { tone?: string; intent?: string; offset?: number; limit?: number } = {},
+  opts: {
+    tone?: string;
+    intent?: string;
+    /** Case-insensitive substring match against fromEmail / subject / bodyText. */
+    search?: string;
+    offset?: number;
+    limit?: number;
+  } = {},
 ): Promise<RepliesListResponse> {
   const params = new URLSearchParams();
   if (opts.tone !== undefined) params.set('tone', opts.tone);
   if (opts.intent !== undefined) params.set('intent', opts.intent);
+  if (opts.search !== undefined && opts.search.trim().length > 0) {
+    params.set('search', opts.search.trim());
+  }
   if (opts.offset !== undefined) params.set('offset', String(opts.offset));
   if (opts.limit !== undefined) params.set('limit', String(opts.limit));
 
