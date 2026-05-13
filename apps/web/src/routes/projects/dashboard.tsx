@@ -26,6 +26,7 @@ import { Card } from '@/components/ui/card';
 import { Skeleton } from '@/components/ui/skeleton';
 import { MetricCard, MetricCardSkeleton } from './analytics';
 import { DraftCard } from './queue';
+import { InsightsSection } from '@/components/dashboard/insights-section';
 import { ReplyRow } from './replies';
 
 const ACTIVE_PROJECT_KEY = 'arm.activeProjectId';
@@ -264,34 +265,6 @@ function RepliesSnippet({ loading, error, replies }: RepliesSnippetProps) {
   );
 }
 
-// ─── Section: Insights placeholder ────────────────────────────────────────────
-// Reserved for R19 (hot-case banner). Today this renders static placeholder
-// copy with a mustard-accent eyebrow so the layout is stable but no fake
-// recommendations are surfaced.
-
-function InsightsPlaceholder() {
-  return (
-    <section className="space-y-4" aria-label="Insights">
-      <div>
-        <div
-          className="inline-flex items-center gap-2 font-mono text-[11px] uppercase tracking-[0.22em] text-mustard mb-2"
-          data-testid="insights-eyebrow"
-        >
-          <span className="flex-none w-7 h-[1.5px] bg-mustard" aria-hidden="true" />§ 03 — Insights
-        </div>
-        <h3 className="font-serif font-bold text-[28px] leading-none tracking-[-0.02em] [&_em]:italic [&_em]:text-orange">
-          What the AI <em>flagged.</em>
-        </h3>
-      </div>
-      <Card variant="paper" className="p-6">
-        <p className="text-[14px] text-charcoal-soft leading-relaxed">
-          No outstanding items the AI flagged today.
-        </p>
-      </Card>
-    </section>
-  );
-}
-
 // ─── Main component ───────────────────────────────────────────────────────────
 
 export function Dashboard() {
@@ -401,7 +374,7 @@ export function Dashboard() {
 
       <RepliesSnippet loading={repliesLoading} error={repliesError} replies={replies} />
 
-      <InsightsPlaceholder />
+      {projectId && <InsightsSection projectId={projectId} />}
     </div>
   );
 }

@@ -60,6 +60,9 @@ vi.mock('@/lib/replies-client', () => ({
 vi.mock('@/lib/usage-client', () => ({
   getMonthlyUsage: vi.fn(),
 }));
+vi.mock('@/lib/insights-client', () => ({
+  listInsights: vi.fn().mockResolvedValue([]),
+}));
 
 // Mock env
 vi.mock('@/lib/env', () => ({
@@ -205,8 +208,12 @@ describe('Dashboard route (R16)', () => {
       expect(screen.getByText('r1@example.com')).toBeInTheDocument();
       expect(screen.getByText('r2@example.com')).toBeInTheDocument();
 
-      // Insights placeholder — static copy until R19 lands.
-      expect(screen.getByText('No outstanding items the AI flagged today.')).toBeInTheDocument();
+      // Insights section — empty state copy when no insights are returned.
+      await waitFor(() => {
+        expect(
+          screen.getByText('Nothing flagged today. The AI is on top of things.'),
+        ).toBeInTheDocument();
+      });
     });
 
     it('only fetches limited rows for the snippets', async () => {
