@@ -21,6 +21,7 @@ import type { SequencesService } from '../sequences/sequences.service.js';
 import type { SequenceEnrollmentService } from '../sequences/sequence-enrollment.service.js';
 import type { TestEmailService } from '../email-sending/test-email.service.js';
 import type { InsightsService } from '../insights/insights.service.js';
+import type { MetricsCatalogueService } from './metrics-catalogue.service.js';
 import type { ConfirmationStore } from '@ai-revenue-manager/mcp-tools';
 import type { ChatSseEvent } from './chat.sse-events.js';
 
@@ -54,6 +55,8 @@ export interface ChatToolServices {
   testEmailService?: TestEmailService;
   /** InsightsService — present when af_list_insights is registered. */
   insightsService?: InsightsService;
+  /** MetricsCatalogueService — present when af_list_metrics / af_query_metric are registered. */
+  metricsCatalogue?: MetricsCatalogueService;
   /**
    * ConfirmationStore — exposed so non-destructive preview tools (e.g.
    * af_preview_set_component_slot, af_preview_set_component_style) can

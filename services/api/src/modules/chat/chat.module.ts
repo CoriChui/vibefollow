@@ -52,6 +52,7 @@ import { ChatModelRouterService } from './model-router/chat-model-router.service
 import { AgentActionWriter } from './agent-action-writer.service.js';
 import { ChatTranscribeController } from './transcribe.controller.js';
 import { ChatTranscribeService } from './transcribe.service.js';
+import { MetricsCatalogueService } from './metrics-catalogue.service.js';
 
 @Module({
   imports: [
@@ -82,6 +83,7 @@ import { ChatTranscribeService } from './transcribe.service.js';
     ChatModelRouterService,
     AgentActionWriter,
     ChatTranscribeService,
+    MetricsCatalogueService,
   ],
   exports: [ChatOrchestrator, ChatSessionService],
 })
