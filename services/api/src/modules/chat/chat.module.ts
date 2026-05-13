@@ -40,6 +40,7 @@ import { ReplyHandlingModule } from '../reply-handling/reply-handling.module.js'
 import { AudiencesModule } from '../audiences/audiences.module.js';
 import { SequencesModule } from '../sequences/sequences.module.js';
 import { EmailSendingModule } from '../email-sending/email-sending.module.js';
+import { InsightsModule } from '../insights/insights.module.js';
 import { ChatOrchestrator } from './chat.orchestrator.js';
 import { ChatSessionService } from './chat.session.service.js';
 import { ChatToolRegistry } from './chat.tool-registry.js';
@@ -68,6 +69,7 @@ import { ChatTranscribeService } from './transcribe.service.js';
     AudiencesModule,
     SequencesModule,
     EmailSendingModule,
+    InsightsModule,
     ChatSummarizerModule,
     ConfirmationModule,
   ],

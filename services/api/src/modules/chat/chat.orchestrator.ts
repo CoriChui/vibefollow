@@ -46,6 +46,7 @@ import { AudiencesService } from '../audiences/audiences.service.js';
 import { SequencesService } from '../sequences/sequences.service.js';
 import { SequenceEnrollmentService } from '../sequences/sequence-enrollment.service.js';
 import { TestEmailService } from '../email-sending/test-email.service.js';
+import { InsightsService } from '../insights/insights.service.js';
 import { AgentActionWriter } from './agent-action-writer.service.js';
 import { ChatSessionService } from './chat.session.service.js';
 import { ChatToolRegistry } from './chat.tool-registry.js';
@@ -96,6 +97,7 @@ export class ChatOrchestrator {
     private readonly sequencesService: SequencesService,
     private readonly sequenceEnrollmentService: SequenceEnrollmentService,
     private readonly testEmailService: TestEmailService,
+    private readonly insightsService: InsightsService,
   ) {}
 
   /**
@@ -161,6 +163,7 @@ export class ChatOrchestrator {
       sequencesService: this.sequencesService,
       sequenceEnrollmentService: this.sequenceEnrollmentService,
       testEmailService: this.testEmailService,
+      insightsService: this.insightsService,
       confirmationStore: this.confirmationStore,
     };
 
@@ -247,6 +250,7 @@ export class ChatOrchestrator {
       sequencesService: this.sequencesService,
       sequenceEnrollmentService: this.sequenceEnrollmentService,
       testEmailService: this.testEmailService,
+      insightsService: this.insightsService,
       confirmationStore: this.confirmationStore,
     };
 

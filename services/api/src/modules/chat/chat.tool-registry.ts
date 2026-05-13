@@ -25,7 +25,9 @@ import { afListAgentActionsTool } from './tools/af-list-agent-actions.tool.js';
 import { afListApiKeysTool } from './tools/af-list-api-keys.tool.js';
 import { afListDraftsTool } from './tools/af-list-drafts.tool.js';
 import { afListEventsTool } from './tools/af-list-events.tool.js';
+import { afListInsightsTool } from './tools/af-list-insights.tool.js';
 import { afListKeyActionsTool } from './tools/af-list-key-actions.tool.js';
+import { afListProjectsTool } from './tools/af-list-projects.tool.js';
 import { afListRepliesTool } from './tools/af-list-replies.tool.js';
 import { afListSequencesTool } from './tools/af-list-sequences.tool.js';
 import { afListTriggerRulesTool } from './tools/af-list-trigger-rules.tool.js';
@@ -81,7 +83,9 @@ export class ChatToolRegistry implements OnModuleInit {
     this.registry.register(afListComponentsTool);
     this.registry.register(afListDraftsTool);
     this.registry.register(afListEventsTool);
+    this.registry.register(afListInsightsTool);
     this.registry.register(afListKeyActionsTool);
+    this.registry.register(afListProjectsTool);
     this.registry.register(afListRepliesTool);
     this.registry.register(afListSequencesTool);
     this.registry.register(afListTemplatesTool);
@@ -122,7 +126,7 @@ export class ChatToolRegistry implements OnModuleInit {
     this.registry.register(afEnrollUserInSequenceTool);
     this.registry.register(afPauseSequenceTool);
     this.registry.register(afResumeSequenceTool);
-    this.logger.log('Chat tool registry initialized with 42 tools (18 read + 24 write)');
+    this.logger.log('Chat tool registry initialized with 44 tools (20 read + 24 write)');
   }
 
   async execute<O>(
