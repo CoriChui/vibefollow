@@ -125,7 +125,12 @@ export class ChatTranscribeService {
       while (true) {
         const { done, value } = await reader.read();
         if (done) break;
-        buffer += decoder.decode(value, { stream: true });
+        // Normalise CRLF → LF up-front. OpenAI's audio transcriptions
+        // endpoint emits `\r\n\r\n` between events; the chat-completions
+        // endpoint uses `\n\n`. Normalising lets the same parser handle
+        // either, and means the `\n\n` separator scan downstream stays
+        // simple.
+        buffer += decoder.decode(value, { stream: true }).replace(/\r\n/g, '\n');
 
         // SSE events are separated by `\n\n`. Pull one event at a time.
         let separatorIdx: number;
