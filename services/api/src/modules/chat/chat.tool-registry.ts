@@ -17,6 +17,7 @@ import { afApproveDraftTool } from './tools/af-approve-draft.tool.js';
 import { afChangeSettingsTool } from './tools/af-change-settings.tool.js';
 import { afEditDraftTool } from './tools/af-edit-draft.tool.js';
 import { afGetMetricsTool } from './tools/af-get-metrics.tool.js';
+import { afListDraftsTool } from './tools/af-list-drafts.tool.js';
 import { afGetUserProfileTool } from './tools/af-get-user-profile.tool.js';
 import { afListComponentsTool } from './tools/af-list-components.tool.js';
 import { afListUsersTool } from './tools/af-list-users.tool.js';
@@ -61,6 +62,7 @@ export class ChatToolRegistry implements OnModuleInit {
     this.registry.register(afGetUserProfileTool);
     this.registry.register(afListAudiencesTool);
     this.registry.register(afListComponentsTool);
+    this.registry.register(afListDraftsTool);
     this.registry.register(afListTemplatesTool);
     this.registry.register(afListUsersTool);
     this.registry.register(afPreviewAddComponentTool);
@@ -98,7 +100,7 @@ export class ChatToolRegistry implements OnModuleInit {
     this.registry.register(afEnrollUserInSequenceTool);
     this.registry.register(afPauseSequenceTool);
     this.registry.register(afResumeSequenceTool);
-    this.logger.log('Chat tool registry initialized with 31 tools (7 read + 24 write)');
+    this.logger.log('Chat tool registry initialized with 32 tools (8 read + 24 write)');
   }
 
   async execute<O>(
