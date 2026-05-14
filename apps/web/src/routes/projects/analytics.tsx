@@ -7,7 +7,6 @@ import { getCostSummary, type CostSummary } from '@/lib/benchmarks-client';
 import { formatInClientZone } from '@/lib/date-utils';
 import { Card } from '@/components/ui/card';
 import { SectionHead } from '@/components/ui/section-head';
-import { StatBlock } from '@/components/ui/stat-block';
 import { Eyebrow } from '@/components/ui/eyebrow';
 import { Skeleton } from '@/components/ui/skeleton';
 
@@ -50,13 +49,15 @@ export function MetricCard({ label, value, sub, tone = 'teal' }: MetricCardProps
 }
 
 /**
- * Below this volume, individual bounces or complaints can swing rates wildly
- * (1 bounce in 1 send = "100%"). Hide the rate and tone until we have enough
- * sends to make the percentage meaningful. Pulled from typical email-provider
- * dashboards (Postmark, SES) which similarly suppress quality scores below
- * a few dozen sends.
+ * Below this volume, the composite Sender Health verdict and the rate-card
+ * tones (red / yellow) lean on a denominator too small to score against the
+ * 2% bounce and 0.05% complaint targets. We still SHOW the rate value and
+ * raw count — those are honest data — we just suppress the colour-coded
+ * verdict so a single bounce on a test batch doesn't read as "At risk".
+ * ESP guidance (Postmark, SES, Mailgun) calibrates at ≥1k sends; 200 is a
+ * pragmatic compromise reachable inside a normal first month.
  */
-const SENDER_QUALITY_MIN_SAMPLES = 50;
+const SENDER_QUALITY_MIN_SAMPLES = 200;
 
 /** Format a 0-1 rate as a percentage with sensible precision. */
 function formatRate(rate: number): string {
@@ -123,15 +124,6 @@ export function MetricCardSkeleton() {
   );
 }
 
-function HeroStatSkeleton() {
-  return (
-    <div className="space-y-1.5">
-      <Skeleton className="h-[34px] w-24" />
-      <Skeleton className="h-[11px] w-32" />
-    </div>
-  );
-}
-
 function AnalyticsSkeleton() {
   return (
     <div className="py-12 px-8 lg:px-12 space-y-10" aria-busy="true" aria-label="Loading analytics">
@@ -146,14 +138,8 @@ function AnalyticsSkeleton() {
         </div>
       </div>
 
-      {/* Hero stat row — 4 StatBlocks separated by border lines */}
-      <div className="flex gap-10 py-6 border-y-[1.5px] border-line">
-        {Array.from({ length: 4 }).map((_, i) => (
-          <HeroStatSkeleton key={i} />
-        ))}
-      </div>
-
-      {/* MTD metric cards — 3 across */}
+      {/* MTD metric cards — 3 across (the duplicate hero StatBlock row above
+          this in the loaded layout was removed; skeleton matches). */}
       <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
         {Array.from({ length: 3 }).map((_, i) => (
           <MetricCardSkeleton key={i} />
@@ -191,8 +177,8 @@ function AnalyticsSkeleton() {
             <Skeleton className="h-[15px] w-3/4 ml-auto" />
           </div>
         </div>
-        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
-          {Array.from({ length: 4 }).map((_, i) => (
+        <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
+          {Array.from({ length: 3 }).map((_, i) => (
             <MetricCardSkeleton key={i} />
           ))}
         </div>
@@ -245,10 +231,10 @@ export function Analytics() {
   return (
     <div className="py-12 px-8 lg:px-12 space-y-10">
       <SectionHead
-        eyebrow="§ 04 — Analytics"
+        eyebrow="Analytics"
         heading={
           <>
-            Month-to-date <em>performance.</em>
+            Month-to-date <em>performance</em>
           </>
         }
         sub={usage ? `Reporting period: ${usage.yearMonth}.` : undefined}
@@ -260,24 +246,10 @@ export function Analytics() {
         </p>
       )}
 
-      {/* Hero stat row */}
-      {usage && (
-        <div className="flex gap-10 py-6 border-y-[1.5px] border-line">
-          <StatBlock value={safeNum(usage.emailsSent).toLocaleString()} label="Emails sent · MTD" />
-          <StatBlock
-            value={safeNum(usage.draftsQueued).toLocaleString()}
-            label="Drafts queued · MTD"
-          />
-          <StatBlock
-            value={safeNum(usage.repliesReceived).toLocaleString()}
-            label="Replies received · MTD"
-          />
-          {/* Pipeline influenced — not in API; render dash */}
-          <StatBlock value="—" label="Pipeline influenced" />
-        </div>
-      )}
-
-      {/* Metric cards grid */}
+      {/* MTD snapshot — single canvas; the big card trio above this used to
+          duplicate these same numbers and was cut as visual redundancy.
+          "Pipeline influenced" was a dash with no definition — removed
+          until there's a real attribution model behind it. */}
       {usage && (
         <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
           <MetricCard
@@ -299,12 +271,8 @@ export function Analytics() {
       {usage?.senderQuality && (
         <section className="space-y-4">
           <SectionHead
-            eyebrow="§ 04.2 — Sender quality"
-            heading={
-              <>
-                Inbox <em>reputation.</em>
-              </>
-            }
+            eyebrow="Sender quality"
+            heading="Inbox reputation"
             sub="Provider-level signals — values above the warning band put your domain at risk of throttling."
           />
           {(() => {
@@ -330,23 +298,21 @@ export function Analytics() {
                 : compositeTone === 'mustard'
                   ? 'Watch'
                   : 'Healthy';
-            const samplesNote = insufficient
-              ? `Calibrating — needs ≥${SENDER_QUALITY_MIN_SAMPLES} sends to be meaningful`
-              : null;
+            const calibratingNote = insufficient
+              ? ` · calibrating below ${SENDER_QUALITY_MIN_SAMPLES.toLocaleString()} sends`
+              : '';
             return (
               <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
                 <MetricCard
                   label="Bounce rate"
-                  value={insufficient ? '—' : formatRate(sq.bounceRate)}
-                  sub={
-                    samplesNote ?? `${sq.bouncedCount} hard bounces · target < 2% · escalates at 5%`
-                  }
+                  value={formatRate(sq.bounceRate)}
+                  sub={`${sq.bouncedCount} hard bounces · target < 2%${calibratingNote}`}
                   tone={bRate}
                 />
                 <MetricCard
                   label="Complaint rate"
-                  value={insufficient ? '—' : formatRate(sq.complaintRate)}
-                  sub={samplesNote ?? `${sq.complainedCount} spam reports · target < 0.05%`}
+                  value={formatRate(sq.complaintRate)}
+                  sub={`${sq.complainedCount} spam reports · target < 0.05%${calibratingNote}`}
                   tone={cRate}
                 />
                 <MetricCard
@@ -354,8 +320,12 @@ export function Analytics() {
                   value={compositeLabel}
                   sub={
                     insufficient
-                      ? 'Composite scoring resumes after enough sends land'
-                      : 'Composite of bounce + complaint thresholds'
+                      ? `Composite verdict activates after ${SENDER_QUALITY_MIN_SAMPLES.toLocaleString()} sends`
+                      : compositeTone === 'rust'
+                        ? 'Pause sends and investigate before deliverability drops further'
+                        : compositeTone === 'mustard'
+                          ? 'Monitor and tighten send criteria if it climbs'
+                          : 'Both metrics inside target — no action needed'
                   }
                   tone={compositeTone}
                 />
@@ -371,15 +341,11 @@ export function Analytics() {
       {cost && (
         <section className="space-y-4">
           <SectionHead
-            eyebrow="§ 04.3 — AI cost"
-            heading={
-              <>
-                Draft <em>generation cost.</em>
-              </>
-            }
-            sub="LLM token spend on Anthropic for autopilot draft generation this period. Cache hit rate measures Phase-1 prompt-caching effectiveness — higher is cheaper."
+            eyebrow="AI cost"
+            heading="Draft generation cost"
+            sub="LLM spend on Anthropic for autopilot drafts this period. Cache hit rate shows how much of the prompt is reused across drafts — higher is cheaper."
           />
-          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
+          <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
             <MetricCard
               label="Total spend (MTD)"
               value={formatMicroUsd(cost.totalCostMicroUsd)}
@@ -401,41 +367,16 @@ export function Analytics() {
               }
             />
             <MetricCard
-              label="Cache hit rate"
+              label="Prompt reuse"
               value={
                 cost.cacheHitRatio !== null ? `${(cost.cacheHitRatio * 100).toFixed(1)}%` : '—'
               }
               sub={
                 cost.cacheHitRatio !== null
-                  ? cost.cacheHitRatio >= 0.85
-                    ? 'Healthy — prompt cache active'
-                    : cost.cacheHitRatio >= 0.5
-                      ? 'Warming up'
-                      : 'Low — cache may not be reused'
+                  ? 'Share of prompt tokens served from cache. Climbs as cohorts mature.'
                   : 'No tokens recorded yet'
               }
-              tone={
-                cost.cacheHitRatio !== null
-                  ? cost.cacheHitRatio >= 0.85
-                    ? 'teal'
-                    : cost.cacheHitRatio >= 0.5
-                      ? 'mustard'
-                      : 'rust'
-                  : 'teal'
-              }
-            />
-            <MetricCard
-              label="Tokens (in + cached + out)"
-              value={(
-                cost.totalInputTokens +
-                cost.totalCachedInputTokens +
-                cost.totalOutputTokens
-              ).toLocaleString()}
-              sub={
-                cost.modelsUsed.length > 0
-                  ? `${cost.modelsUsed.join(', ')}`
-                  : 'Awaiting first generation'
-              }
+              tone="teal"
             />
           </div>
         </section>

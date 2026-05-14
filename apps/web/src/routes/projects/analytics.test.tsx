@@ -193,4 +193,104 @@ describe('Analytics route', () => {
       });
     });
   });
+
+  describe('sender quality threshold', () => {
+    // The threshold logic was the source of the "1.0% complaint rate at n=92
+    // reads as At risk" alarm pattern. These tests lock the behaviour so the
+    // calibrating-below-N regime can't silently regress: below the threshold
+    // we show rate values but suppress tone + composite verdict; above it
+    // both tone and verdict activate.
+
+    it('below 200 sends: shows rate values + Calibrating composite, suppresses tone', async () => {
+      vi.mocked(usageClientMock.getMonthlyUsage).mockResolvedValue(
+        makeUsage({
+          emailsSent: 92,
+          senderQuality: {
+            bouncedCount: 1,
+            complainedCount: 1,
+            bounceRate: 0.01087,
+            complaintRate: 0.01087,
+          },
+        }),
+      );
+
+      render(
+        <MemoryRouter>
+          <Analytics />
+        </MemoryRouter>,
+      );
+
+      await waitFor(() => {
+        // Rates show their real value on both cards (aria-label is the
+        // unambiguous selector since both render the same percentage).
+        expect(screen.getByLabelText('Bounce rate: 1.1%')).toBeInTheDocument();
+        expect(screen.getByLabelText('Complaint rate: 1.1%')).toBeInTheDocument();
+        // Calibrating footnote present on both rate cards
+        expect(screen.getAllByText(/calibrating below 200 sends/i)).toHaveLength(2);
+        // Composite verdict suppressed
+        expect(screen.getByLabelText('Sender health: Calibrating')).toBeInTheDocument();
+        expect(
+          screen.getByText(/composite verdict activates after 200 sends/i),
+        ).toBeInTheDocument();
+        // No "At risk" alarm at this sample size
+        expect(screen.queryByLabelText(/Sender health: At risk/i)).not.toBeInTheDocument();
+      });
+    });
+
+    it('above 200 sends with healthy rates: composite verdict activates as Healthy', async () => {
+      vi.mocked(usageClientMock.getMonthlyUsage).mockResolvedValue(
+        makeUsage({
+          emailsSent: 1000,
+          senderQuality: {
+            bouncedCount: 5,
+            complainedCount: 0,
+            bounceRate: 0.005,
+            complaintRate: 0,
+          },
+        }),
+      );
+
+      render(
+        <MemoryRouter>
+          <Analytics />
+        </MemoryRouter>,
+      );
+
+      await waitFor(() => {
+        expect(screen.getByLabelText('Sender health: Healthy')).toBeInTheDocument();
+        expect(
+          screen.getByText(/both metrics inside target — no action needed/i),
+        ).toBeInTheDocument();
+        // Calibrating footnote gone above threshold
+        expect(screen.queryByText(/calibrating below 200 sends/i)).not.toBeInTheDocument();
+      });
+    });
+
+    it('above 200 sends with bad rates: composite verdict activates as At risk', async () => {
+      vi.mocked(usageClientMock.getMonthlyUsage).mockResolvedValue(
+        makeUsage({
+          emailsSent: 1000,
+          senderQuality: {
+            bouncedCount: 60,
+            complainedCount: 10,
+            bounceRate: 0.06,
+            complaintRate: 0.01,
+          },
+        }),
+      );
+
+      render(
+        <MemoryRouter>
+          <Analytics />
+        </MemoryRouter>,
+      );
+
+      await waitFor(() => {
+        expect(screen.getByLabelText('Sender health: At risk')).toBeInTheDocument();
+        expect(
+          screen.getByText(/pause sends and investigate before deliverability drops further/i),
+        ).toBeInTheDocument();
+      });
+    });
+  });
 });
