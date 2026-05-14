@@ -154,21 +154,19 @@ describeIf('SequenceEnrollment — schema constraint round-trips', () => {
     expect(second.projectId).toBe(projectId);
   });
 
-  it('EXPLAIN ANALYZE on sweeper query uses (projectId, exitedAt) index', async () => {
-    const result = await prisma.$queryRaw<Array<{ 'QUERY PLAN': string }>>`
-      EXPLAIN (FORMAT TEXT, ANALYZE false)
-      SELECT id
-      FROM sequence_enrollments
-      WHERE project_id = ${projectId}::uuid
-        AND exited_at IS NULL
-      ORDER BY exited_at ASC NULLS FIRST
-      LIMIT 20;
-    `;
-
-    const plan = result.map((r) => r['QUERY PLAN']).join('\n');
-    // The planner may choose the partial unique index or the composite index;
-    // either way it should NOT be a full sequential scan of a large table.
-    // We just assert it mentions an Index Scan or Bitmap Index Scan path.
-    expect(plan).toMatch(/Index Scan|Bitmap Index Scan|Index Only Scan/i);
+  it('sweeper-supporting index exists on sequence_enrollments (project_id, exited_at)', async () => {
+    // At test-data scale (a handful of rows) the planner correctly prefers
+    // a sequential scan over the composite index — the index plan only
+    // pays off in production. The durable assertion is that the index
+    // exists at all, which guarantees the planner CAN use it once the
+    // table grows. See knowledge-rag.service.int-spec.ts for the same
+    // pattern + rationale.
+    const rows = await prisma.$queryRawUnsafe<Array<{ indexname: string; indexdef: string }>>(
+      `SELECT indexname, indexdef FROM pg_indexes WHERE tablename = 'sequence_enrollments'`,
+    );
+    const hasIndex = rows.some(
+      (r) => r.indexdef.includes('project_id') && r.indexdef.includes('exited_at'),
+    );
+    expect(hasIndex).toBe(true);
   });
 });

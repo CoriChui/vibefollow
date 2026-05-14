@@ -93,6 +93,12 @@ function makeMockPrisma() {
       findUnique: jest.fn().mockResolvedValue(null),
       updateMany: jest.fn().mockResolvedValue({ count: 0 }),
     },
+    // SuppressionService cascades to trackedUser.updateMany on
+    // unsubscribe/complaint statuses. Empty-count stub since this test
+    // doesn't seed tracked users.
+    trackedUser: {
+      updateMany: jest.fn().mockResolvedValue({ count: 0 }),
+    },
     suppression: {
       create: jest.fn(({ data }: { data: Partial<SuppressionRow> }) => {
         const key = suppressionKey(data.projectId!, data.emailLower!);

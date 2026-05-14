@@ -125,6 +125,11 @@ function resetStores() {
 
 function makeMockPrisma() {
   const self = {
+    // SendOrchestrator reads Setting.avatarData/avatarUpdatedAt for the
+    // signature avatar block. No avatar in this test → null is correct.
+    setting: {
+      findUnique: jest.fn().mockResolvedValue({ avatarData: null, avatarUpdatedAt: null }),
+    },
     draft: {
       findUnique: jest.fn(
         ({ where, include }: { where: { id: string }; include?: Record<string, unknown> }) => {
@@ -356,9 +361,19 @@ describe('SendOrchestrator (integration)', () => {
   describe('sender failure', () => {
     it('removes EmailSendLog and reverts draft status to pending on send failure', async () => {
       seedPendingDraft();
-      senderMock.send.mockRejectedValue(new Error('SMTP timeout'));
+      // SendOrchestrator only compensates for DEFINITE-reject errors (the
+      // 4xx / auth / inactive-recipient family). Ambiguous errors like a
+      // generic 'SMTP timeout' leave the log in place so a reconciliation
+      // job can query Postmark — compensating would risk duplicate sends.
+      // Use PostmarkInactiveRecipientError to exercise the compensation
+      // path the test was written for.
+      const { PostmarkInactiveRecipientError } =
+        await import('../email-domains/clients/postmark-error.js');
+      senderMock.send.mockRejectedValue(new PostmarkInactiveRecipientError('user@example.com'));
 
-      await expect(orchestrator.sendDraft('draft-uuid-1')).rejects.toThrow('SMTP timeout');
+      await expect(orchestrator.sendDraft('draft-uuid-1')).rejects.toThrow(
+        PostmarkInactiveRecipientError,
+      );
 
       // EmailSendLog row should have been deleted (compensation).
       const logRow = Array.from(logStore.values()).find((r) => r.draftId === 'draft-uuid-1');
@@ -417,6 +432,18 @@ describe('SendOrchestrator (integration)', () => {
           ClockService,
           { provide: PrismaService, useValue: prismaMockForProcessor },
           { provide: SendOrchestrator, useValue: orchestrator },
+          // DraftsDeadlineProcessor's DKIM-gate calls
+          // EmailDomainService.getDomainForProject — provide a verified
+          // domain so the gate doesn't defer drafts before the processor
+          // gets to sendDraft.
+          {
+            provide: EmailDomainService,
+            useValue: {
+              getDomainForProject: jest
+                .fn()
+                .mockResolvedValue({ dkimVerified: true, transientSendActive: false }),
+            },
+          },
         ],
       }).compile();
 

@@ -80,7 +80,18 @@ export class HttpErrorFilter implements ExceptionFilter {
         field: issue.path.join('.') || undefined,
       }));
     } else {
-      this.logger.error('Unhandled exception', { type: typeof exception });
+      // Surface the real error so debugging unhandled 500s doesn't require
+      // attaching a debugger. The previous `{ type: typeof exception }` log
+      // was useless — every error reduced to `{ type: 'object' }` and the
+      // real cause stayed invisible. Stack is captured when present.
+      const message =
+        exception instanceof Error
+          ? exception.message
+          : typeof exception === 'string'
+            ? exception
+            : 'non-Error thrown';
+      const stack = exception instanceof Error ? exception.stack : undefined;
+      this.logger.error({ err: exception, message, stack }, 'Unhandled exception');
       errors = [{ code: 'internal_error', message: 'An unexpected error occurred' }];
     }
 

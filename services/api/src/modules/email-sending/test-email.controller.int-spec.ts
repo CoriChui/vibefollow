@@ -163,6 +163,10 @@ function makeMockPrisma() {
         return Promise.resolve(null);
       }),
     },
+    // TestEmailService reads Setting.fromLocalPart for the from-address.
+    setting: {
+      findUnique: jest.fn().mockResolvedValue({ fromLocalPart: 'hello' }),
+    },
     apiKey: { findUnique: jest.fn().mockResolvedValue(null) },
     suppression: {
       findUnique: jest.fn().mockResolvedValue(null),
@@ -414,14 +418,17 @@ describe('TestEmailController (int)', () => {
       .set('Authorization', `Bearer ${token}`)
       .expect(200);
 
-    const body = res.body as { ok: boolean; messageId?: string };
+    // Response wrapped by EnvelopeInterceptor as { data: ... }.
+    const body = (res.body as { data: { ok: boolean; messageId?: string } }).data;
     expect(body.ok).toBe(true);
     expect(body.messageId).toBeDefined();
 
-    // From address is the bare local-part on the trial parent — slug-based
-    // plus-addressing was dropped (see SendOrchestrator.resolveFromAddress).
+    // From address uses plus-addressing on the trial parent so we can route
+    // inbound replies via the slug. The brand flipped to vibefollow.com in
+    // commit 1e0e147. SendOrchestrator's separate resolveFromAddress path
+    // drops the slug; TestEmailService still uses it for trial sends.
     expect(senderCalls.length).toBe(1);
-    expect(senderCalls[0].from).toMatch(/^hello@send\.aifollowups\.com$/);
+    expect(senderCalls[0].from).toMatch(/^hello\+[a-z0-9-]+@send\.vibefollow\.com$/);
   });
 
   // ── 3. Verified path (dkimVerified=true) → 200, From = hello@<domain.name> ─
@@ -452,7 +459,8 @@ describe('TestEmailController (int)', () => {
       .set('Authorization', `Bearer ${token}`)
       .expect(200);
 
-    const body = res.body as { ok: boolean; messageId?: string };
+    // Response wrapped by EnvelopeInterceptor as { data: ... }.
+    const body = (res.body as { data: { ok: boolean; messageId?: string } }).data;
     expect(body.ok).toBe(true);
     expect(body.messageId).toBeDefined();
 
