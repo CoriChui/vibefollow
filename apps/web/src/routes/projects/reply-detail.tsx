@@ -60,18 +60,18 @@ function toneHeadline(tone: Reply['tone']): React.ReactNode {
   if (tone === 'positive')
     return (
       <>
-        Warm, <em>buying</em> signal.
+        Warm, <em>buying</em> signal
       </>
     );
   if (tone === 'negative')
     return (
       <>
-        Cool, <em>friction</em> present.
+        Cool, <em>friction</em> present
       </>
     );
   return (
     <>
-      Neutral <em>response.</em>
+      Neutral <em>response</em>
     </>
   );
 }

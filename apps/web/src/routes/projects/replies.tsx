@@ -271,16 +271,16 @@ export function Replies() {
   return (
     <div className="py-12 px-8 lg:px-12 space-y-8">
       <SectionHead
-        eyebrow="§ 02 — Replies"
+        eyebrow="Replies"
         heading={
           <>
             {total > 0 ? (
               <>
-                {total} {total === 1 ? 'reply' : 'replies'} in the <em>thread.</em>
+                {total} {total === 1 ? 'reply' : 'replies'} in the <em>thread</em>
               </>
             ) : (
               <>
-                Inbox is <em>quiet.</em>
+                Inbox is <em>quiet</em>
               </>
             )}
           </>

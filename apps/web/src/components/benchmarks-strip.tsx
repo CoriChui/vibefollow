@@ -23,6 +23,17 @@ const RANGES: { value: BenchmarkRange; label: string }[] = [
   { value: 'mtd', label: 'MTD' },
 ];
 
+/**
+ * Below this volume, a single bounce or complaint can swing the rate enough
+ * to trip the 2% / 0.05% target on noise (1 complaint in 118 sends ≈ 0.85%
+ * — well over the 0.05% target, but statistically meaningless). We keep
+ * showing the percentage value so the founder isn't kept in the dark, but
+ * force tone to neutral until the denominator is large enough for the
+ * colour-coded verdict to mean something. Matches the threshold in
+ * routes/projects/analytics.tsx for the same reason.
+ */
+const BENCHMARKS_TONE_MIN_SAMPLES = 200;
+
 type Tone = 'teal' | 'mustard' | 'rust' | 'neutral';
 
 const TONE_CLASS: Record<Tone, string> = {
@@ -121,10 +132,10 @@ export function BenchmarksStrip() {
       <div className="flex items-center justify-between gap-3">
         <div>
           <div className="text-[10px] font-mono uppercase tracking-[0.14em] text-charcoal-soft">
-            § benchmarks
+            Benchmarks
           </div>
           <div className="font-serif font-semibold text-[18px] text-charcoal mt-0.5">
-            How your email is doing.
+            How your email is doing
           </div>
         </div>
         <div className="flex gap-1 border-[1.5px] border-charcoal rounded-pill bg-cream-warm p-0.5">
@@ -153,83 +164,92 @@ export function BenchmarksStrip() {
 
       {loading && !data && <p className="text-[12px] font-mono text-charcoal-soft">Loading…</p>}
 
-      {data && (
-        <>
-          {/* Primary engagement row */}
-          <div className="flex flex-wrap gap-x-8 gap-y-4">
-            <Metric
-              label="Delivered"
-              value={formatRate(data.deliverabilityRate)}
-              sub={`${data.delivered + data.opened + data.clicked} / ${data.delivered + data.opened + data.clicked + data.bounced + data.complained + data.sent}`}
-              tone={deliverabilityTone(data.deliverabilityRate)}
-            />
-            <Metric
-              label="Open rate"
-              value={formatRate(data.openRate)}
-              sub={`${data.opened + data.clicked} opened`}
-            />
-            <Metric
-              label="Click rate"
-              value={formatRate(data.clickRate)}
-              sub={`${data.clicked} clicks`}
-            />
-            <Metric
-              label="Reply rate"
-              value={formatRate(data.replyRate)}
-              sub={`${data.replied} replies · ${data.uniqueRecipients} recipients`}
-            />
-            <Metric
-              label="Conversion"
-              value={formatRate(data.conversionRate)}
-              sub={`${data.conversions} converted · 7d window`}
-              tone={
-                data.conversionRate !== null && data.conversionRate >= 0.05 ? 'teal' : 'neutral'
-              }
-            />
-          </div>
+      {data &&
+        (() => {
+          const totalVolume =
+            data.sent +
+            data.delivered +
+            data.opened +
+            data.clicked +
+            data.bounced +
+            data.complained;
+          const calibrating = totalVolume < BENCHMARKS_TONE_MIN_SAMPLES;
+          const gatedTone = (t: Tone): Tone => (calibrating ? 'neutral' : t);
+          return (
+            <>
+              {/* Primary engagement row */}
+              <div className="flex flex-wrap gap-x-8 gap-y-4">
+                <Metric
+                  label="Delivered"
+                  value={formatRate(data.deliverabilityRate)}
+                  sub={`${data.delivered + data.opened + data.clicked} / ${data.delivered + data.opened + data.clicked + data.bounced + data.complained + data.sent}`}
+                  tone={gatedTone(deliverabilityTone(data.deliverabilityRate))}
+                />
+                <Metric
+                  label="Open rate"
+                  value={formatRate(data.openRate)}
+                  sub={`${data.opened + data.clicked} opened`}
+                />
+                <Metric
+                  label="Click rate"
+                  value={formatRate(data.clickRate)}
+                  sub={`${data.clicked} clicks`}
+                />
+                <Metric
+                  label="Reply rate"
+                  value={formatRate(data.replyRate)}
+                  sub={`${data.replied} replies · ${data.uniqueRecipients} recipients`}
+                />
+                <Metric
+                  label="Conversion"
+                  value={formatRate(data.conversionRate)}
+                  sub={`${data.conversions} converted · 7d window`}
+                  tone={gatedTone(
+                    data.conversionRate !== null && data.conversionRate >= 0.05
+                      ? 'teal'
+                      : 'neutral',
+                  )}
+                />
+              </div>
 
-          <hr className="border-line" />
+              <hr className="border-line" />
 
-          {/* Health / volume row */}
-          <div className="flex flex-wrap gap-x-8 gap-y-4">
-            <Metric
-              label="Bounce"
-              value={formatRate(data.bounceRate)}
-              sub={`${data.bounced} bounces`}
-              tone={bounceTone(data.bounceRate)}
-            />
-            <Metric
-              label="Complaint"
-              value={formatRate(data.complaintRate)}
-              sub={`${data.complained} complaints`}
-              tone={complaintTone(data.complaintRate)}
-            />
-            <Metric
-              label="Sent (volume)"
-              value={(
-                data.sent +
-                data.delivered +
-                data.opened +
-                data.clicked +
-                data.bounced +
-                data.complained
-              ).toLocaleString()}
-              sub={`unique recipients ${data.uniqueRecipients.toLocaleString()}`}
-            />
-            <Metric
-              label="Replies"
-              value={data.replied.toLocaleString()}
-              sub="inbound this range"
-            />
-          </div>
+              {/* Health / volume row */}
+              <div className="flex flex-wrap gap-x-8 gap-y-4">
+                <Metric
+                  label="Bounce"
+                  value={formatRate(data.bounceRate)}
+                  sub={`${data.bounced} bounces`}
+                  tone={gatedTone(bounceTone(data.bounceRate))}
+                />
+                <Metric
+                  label="Complaint"
+                  value={formatRate(data.complaintRate)}
+                  sub={`${data.complained} complaints`}
+                  tone={gatedTone(complaintTone(data.complaintRate))}
+                />
+                <Metric
+                  label="Sent (volume)"
+                  value={totalVolume.toLocaleString()}
+                  sub={`unique recipients ${data.uniqueRecipients.toLocaleString()}`}
+                />
+                <Metric
+                  label="Replies"
+                  value={data.replied.toLocaleString()}
+                  sub="inbound this range"
+                />
+              </div>
 
-          <p className="text-[10px] font-mono text-charcoal-soft pt-1">
-            Rates hidden when send volume is below the threshold needed for a stable percentage.
-            Conversion = unique recipients who fired a conversion-flagged key-action within 7 days
-            of delivery.
-          </p>
-        </>
-      )}
+              <p className="text-[10px] font-mono text-charcoal-soft pt-1">
+                {calibrating
+                  ? `Tone calibrating below ${BENCHMARKS_TONE_MIN_SAMPLES} sends — values shown but not scored against targets yet. `
+                  : ''}
+                Conversion = unique recipients who fired a conversion-flagged key-action within 7
+                days of delivery.
+              </p>
+            </>
+          );
+        })()}
     </section>
   );
 }

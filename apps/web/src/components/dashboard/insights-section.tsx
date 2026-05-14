@@ -86,10 +86,11 @@ export function InsightsSection({ projectId }: Props) {
           className="inline-flex items-center gap-2 font-mono text-[11px] uppercase tracking-[0.22em] text-mustard mb-2"
           data-testid="insights-eyebrow"
         >
-          <span className="flex-none w-7 h-[1.5px] bg-mustard" aria-hidden="true" />§ 03 — Insights
+          <span className="flex-none w-7 h-[1.5px] bg-mustard" aria-hidden="true" />
+          Insights
         </div>
-        <h3 className="font-serif font-bold text-[28px] leading-none tracking-[-0.02em] [&_em]:italic [&_em]:text-orange">
-          What the AI <em>flagged.</em>
+        <h3 className="font-serif font-bold text-[28px] leading-none tracking-[-0.02em]">
+          What the AI flagged
         </h3>
       </div>
 

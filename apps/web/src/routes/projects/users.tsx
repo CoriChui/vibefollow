@@ -180,16 +180,16 @@ export function Users() {
   return (
     <div className="py-12 px-8 lg:px-12 space-y-8">
       <SectionHead
-        eyebrow="§ 03 — Tracked Users"
+        eyebrow="Tracked users"
         heading={
           <>
             {total > 0 ? (
               <>
-                {total.toLocaleString()} users in the <em>pipeline.</em>
+                {total.toLocaleString()} users in the <em>pipeline</em>
               </>
             ) : (
               <>
-                No users <em>yet.</em>
+                No users <em>yet</em>
               </>
             )}
           </>

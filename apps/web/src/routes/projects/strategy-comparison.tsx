@@ -283,10 +283,10 @@ export function StrategyComparison() {
   return (
     <div className="py-12 px-8 lg:px-12 space-y-10">
       <SectionHead
-        eyebrow="§ 04.4 — A/B comparison"
+        eyebrow="A/B comparison"
         heading={
           <>
-            Strategy <em>face-off.</em>
+            Strategy <em>face-off</em>
           </>
         }
         sub="Phase-3 dogfooding view: compare engagement + cost across the four draft-generation strategies. Bayesian stopping verdict below."

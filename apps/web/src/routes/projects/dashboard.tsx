@@ -136,10 +136,10 @@ function DraftsSnippet({ loading, error, drafts, onUpdate }: DraftsSnippetProps)
       <div className="flex items-end justify-between gap-4">
         <div>
           <Eyebrow tone="teal" prefix="none" className="mb-2">
-            § 01 — Draft queue
+            Draft queue
           </Eyebrow>
-          <h3 className="font-serif font-bold text-[28px] leading-none tracking-[-0.02em] [&_em]:italic [&_em]:text-orange">
-            Pending <em>drafts.</em>
+          <h3 className="font-serif font-bold text-[28px] leading-none tracking-[-0.02em]">
+            Pending drafts
           </h3>
         </div>
         <Link
@@ -220,10 +220,10 @@ function RepliesSnippet({ loading, error, replies }: RepliesSnippetProps) {
       <div className="flex items-end justify-between gap-4">
         <div>
           <Eyebrow tone="teal" prefix="none" className="mb-2">
-            § 02 — Inbox
+            Inbox
           </Eyebrow>
-          <h3 className="font-serif font-bold text-[28px] leading-none tracking-[-0.02em] [&_em]:italic [&_em]:text-orange">
-            Recent <em>replies.</em>
+          <h3 className="font-serif font-bold text-[28px] leading-none tracking-[-0.02em]">
+            Recent replies
           </h3>
         </div>
         <Link
@@ -354,10 +354,10 @@ export function Dashboard() {
   return (
     <div className="py-12 px-8 lg:px-12 space-y-10">
       <SectionHead
-        eyebrow="§ 00 — Dashboard"
+        eyebrow="Dashboard"
         heading={
           <>
-            Your <em>workspace.</em>
+            Your <em>workspace</em>
           </>
         }
         sub="One page, every signal. Drafts, replies, and headline numbers without the tab-hop."

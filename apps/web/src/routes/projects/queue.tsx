@@ -778,16 +778,16 @@ export function Queue() {
   return (
     <div className="py-12 px-8 lg:px-12 space-y-8">
       <SectionHead
-        eyebrow="§ 01 — Draft Queue"
+        eyebrow="Draft queue"
         heading={
           <>
             {pendingCount > 0 ? (
               <>
-                {pendingCount} draft{pendingCount !== 1 ? 's' : ''} waiting on <em>your nod.</em>
+                {pendingCount} draft{pendingCount !== 1 ? 's' : ''} waiting on <em>your nod</em>
               </>
             ) : (
               <>
-                Queue is <em>clear.</em>
+                Queue is <em>clear</em>
               </>
             )}
           </>

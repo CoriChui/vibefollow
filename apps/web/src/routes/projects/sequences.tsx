@@ -559,17 +559,16 @@ export function Sequences() {
     <div className="py-12 px-8 lg:px-12 space-y-8">
       <div className="flex items-end justify-between">
         <SectionHead
-          eyebrow="§ 06 — Sequences"
+          eyebrow="Sequences"
           heading={
             <>
               {sequences.length > 0 ? (
                 <>
-                  {sequences.length} sequence{sequences.length !== 1 ? 's' : ''}{' '}
-                  <em>configured.</em>
+                  {sequences.length} sequence{sequences.length !== 1 ? 's' : ''} <em>configured</em>
                 </>
               ) : (
                 <>
-                  No sequences <em>yet.</em>
+                  No sequences <em>yet</em>
                 </>
               )}
             </>

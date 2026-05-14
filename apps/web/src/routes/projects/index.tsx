@@ -306,10 +306,10 @@ export function ProjectsPicker() {
         {/* Section head spans the full content width so the sub paragraph
             can right-align to the screen edge. */}
         <SectionHead
-          eyebrow="§ — Workspaces"
+          eyebrow="Workspaces"
           heading={
             <>
-              Your <em>projects.</em>
+              Your <em>projects</em>
             </>
           }
           sub="Pick a workspace to dive into, or spin up a new one. Cards re-rank by what needs your attention right now."
