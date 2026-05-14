@@ -109,6 +109,7 @@ function makeSetting(): Setting {
     autoSendEnabled: true,
     // fromAddress and smtpCredentialsEncrypted removed in migration 0013
     replyTo: null,
+    voiceInstructions: null,
     fromLocalPart: 'hello',
     draftGenerationStrategy: 'per_user_sonnet',
     avatarData: null,

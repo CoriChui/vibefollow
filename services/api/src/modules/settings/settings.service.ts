@@ -10,6 +10,7 @@ export interface SettingsReadDto {
   quietHoursEnd: number;
   autoSendEnabled: boolean;
   replyTo: string | null;
+  voiceInstructions: string | null;
   fromLocalPart: string;
   draftGenerationStrategy: string;
   hasAvatar: boolean;
@@ -27,6 +28,7 @@ export class SettingsService {
     quietHoursEnd: number;
     autoSendEnabled: boolean;
     replyTo: string | null;
+    voiceInstructions: string | null;
     fromLocalPart: string;
     draftGenerationStrategy: string;
     avatarData: Uint8Array | null;
@@ -39,6 +41,7 @@ export class SettingsService {
       quietHoursEnd: setting.quietHoursEnd,
       autoSendEnabled: setting.autoSendEnabled,
       replyTo: setting.replyTo,
+      voiceInstructions: setting.voiceInstructions,
       fromLocalPart: setting.fromLocalPart,
       draftGenerationStrategy: setting.draftGenerationStrategy,
       hasAvatar: setting.avatarData !== null,
@@ -60,6 +63,7 @@ export class SettingsService {
         quietHoursEnd: 8,
         autoSendEnabled: true,
         replyTo: null,
+        voiceInstructions: null,
         fromLocalPart: 'hello',
         draftGenerationStrategy: 'cohort_with_opener',
         hasAvatar: false,
@@ -78,6 +82,9 @@ export class SettingsService {
       ...(dto.quietHoursEnd !== undefined && { quietHoursEnd: dto.quietHoursEnd }),
       ...(dto.autoSendEnabled !== undefined && { autoSendEnabled: dto.autoSendEnabled }),
       ...(dto.replyTo !== undefined && { replyTo: dto.replyTo }),
+      ...(dto.voiceInstructions !== undefined && {
+        voiceInstructions: dto.voiceInstructions === '' ? null : dto.voiceInstructions,
+      }),
       ...(dto.fromLocalPart !== undefined && { fromLocalPart: dto.fromLocalPart }),
       ...(dto.draftGenerationStrategy !== undefined && {
         draftGenerationStrategy: dto.draftGenerationStrategy,
@@ -94,6 +101,9 @@ export class SettingsService {
         ...(dto.quietHoursEnd !== undefined && { quietHoursEnd: dto.quietHoursEnd }),
         ...(dto.autoSendEnabled !== undefined && { autoSendEnabled: dto.autoSendEnabled }),
         ...(dto.replyTo !== undefined && { replyTo: dto.replyTo }),
+        ...(dto.voiceInstructions !== undefined && {
+          voiceInstructions: dto.voiceInstructions === '' ? null : dto.voiceInstructions,
+        }),
         ...(dto.fromLocalPart !== undefined && { fromLocalPart: dto.fromLocalPart }),
         ...(dto.draftGenerationStrategy !== undefined && {
           draftGenerationStrategy: dto.draftGenerationStrategy,

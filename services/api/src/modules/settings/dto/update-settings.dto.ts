@@ -48,6 +48,10 @@ export class UpdateSettingsDto {
   @IsOptional()
   replyTo?: string;
 
+  @IsOptional()
+  @MaxLength(2000)
+  voiceInstructions?: string;
+
   /**
    * Local part of the outbound From: address. Lowercase a–z, digits, `.`, `_`, `-`.
    * Cannot start/end with a dot, cannot contain two dots in a row (RFC 5321 §4.1.2

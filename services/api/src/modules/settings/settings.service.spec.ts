@@ -35,6 +35,7 @@ function makeSettingRow(overrides: Partial<Record<string, unknown>> = {}): Recor
     quietHoursEnd: 8,
     autoSendEnabled: true,
     replyTo: null,
+    voiceInstructions: null,
     fromLocalPart: 'hello',
     avatarData: null,
     avatarMimeType: null,
