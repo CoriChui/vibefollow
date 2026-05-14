@@ -1,5 +1,5 @@
-import { useState } from 'react';
-import { Link, useNavigate } from 'react-router';
+import { useEffect, useState } from 'react';
+import { Link, useNavigate, useSearchParams } from 'react-router';
 import { useAuth } from '../../lib/auth-context';
 import * as authClient from '../../lib/auth-client';
 import { Card } from '../../components/ui/card';
@@ -11,10 +11,33 @@ import { Starburst } from '../../components/icons/starburst';
 export function Login() {
   const { login } = useAuth();
   const navigate = useNavigate();
+  const [searchParams, setSearchParams] = useSearchParams();
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [error, setError] = useState<string | null>(null);
   const [loading, setLoading] = useState(false);
+
+  // Surface OAuth-callback errors as a soft notice (no native browser alert).
+  // The api redirects here on cancelled-consent / denied scope / conflict
+  // / generic link failure rather than rendering a raw 401 JSON blob at
+  // the API origin.
+  useEffect(() => {
+    const e = searchParams.get('error');
+    if (e === 'oauth_conflict') {
+      setError(
+        'That Google account is already linked to a different sign-in. ' +
+          'Use the original account or sign in with your password and unlink first.',
+      );
+    } else if (e === 'oauth' || e === 'google') {
+      setError('Google sign-in was cancelled. You can try again or use your password.');
+    }
+    if (e) {
+      // Drop the param so a reload doesn't re-show the message.
+      const next = new URLSearchParams(searchParams);
+      next.delete('error');
+      setSearchParams(next, { replace: true });
+    }
+  }, [searchParams, setSearchParams]);
 
   async function handleSubmit(e: React.FormEvent) {
     e.preventDefault();

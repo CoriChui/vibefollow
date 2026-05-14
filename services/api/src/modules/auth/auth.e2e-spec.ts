@@ -365,7 +365,7 @@ describe('Auth (e2e)', () => {
       expect(updated?.googleSub).toBe('gsub-1');
     });
 
-    it('returns 409 when founder has a different googleSub (mismatch)', async () => {
+    it('redirects to /auth/login?error=oauth_conflict on mismatched googleSub', async () => {
       // Pre-seed founder with different googleSub
       await createFounder({
         email: 'g@x.com',
@@ -375,8 +375,11 @@ describe('Auth (e2e)', () => {
       });
 
       const server = app.getHttpServer() as Server;
-      // ConflictException from authService is caught by HttpErrorFilter → 409
-      await request(server).get('/api/auth/google/callback').expect(409);
+      // The callback now redirects rather than rendering raw JSON at the
+      // API origin — the login page reads ?error=oauth_conflict and shows
+      // 'That Google account is already linked …'.
+      const res = await request(server).get('/api/auth/google/callback').expect(302);
+      expect(res.headers['location']).toMatch(/\/auth\/login\?error=oauth_conflict$/);
     });
   });
 

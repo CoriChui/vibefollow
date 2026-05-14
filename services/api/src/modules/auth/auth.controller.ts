@@ -1,16 +1,20 @@
 import {
   Body,
+  ConflictException,
   Controller,
   Get,
   HttpCode,
   HttpStatus,
+  Logger,
+  Next,
   Post,
   Req,
   Res,
   UseGuards,
 } from '@nestjs/common';
 import { AuthGuard } from '@nestjs/passport';
-import { Request, Response } from 'express';
+import { Request, Response, NextFunction } from 'express';
+import passport from 'passport';
 import { parseEnv } from '@ai-revenue-manager/shared';
 import { AuthService } from './auth.service.js';
 import { RegisterDto } from './dto/register.dto.js';
@@ -20,8 +24,16 @@ import { CurrentFounder } from './decorators/current-founder.decorator.js';
 import { GoogleProfile } from './strategies/google.strategy.js';
 import { FounderWithoutPassword } from './strategies/jwt.strategy.js';
 
+function errMsg(err: unknown): string {
+  if (err instanceof Error) return err.message;
+  if (typeof err === 'string') return err;
+  return 'unknown error';
+}
+
 @Controller('auth')
 export class AuthController {
+  private readonly logger = new Logger(AuthController.name);
+
   constructor(private readonly authService: AuthService) {}
 
   @Public()
@@ -71,20 +83,65 @@ export class AuthController {
 
   @Public()
   @Get('google/callback')
-  @UseGuards(AuthGuard('google'))
-  async googleCallback(@Req() req: Request, @Res() res: Response) {
+  googleCallback(@Req() req: Request, @Res() res: Response, @Next() next: NextFunction) {
+    // Drive passport.authenticate manually so we can redirect on failure
+    // (cancelled consent, denied scope, network error) instead of falling
+    // through to HttpErrorFilter and rendering a raw 401 JSON blob at the
+    // API origin. The frontend's /auth/login route reads ?error=oauth and
+    // surfaces a soft "OAuth was cancelled" message.
     const env = parseEnv(process.env);
-    const profile = req.user as GoogleProfile;
-    const { accessToken } = await this.authService.loginOrLinkGoogle(profile);
+    const failRedirect = `${env.FRONTEND_URL}/auth/login?error=oauth`;
 
-    res.cookie('arm_session', accessToken, {
-      httpOnly: true,
-      sameSite: 'lax',
-      secure: env.NODE_ENV === 'production',
-      maxAge: 7 * 24 * 60 * 60 * 1000,
-    });
-
-    return res.redirect(env.FRONTEND_URL);
+    const handler = passport.authenticate(
+      'google',
+      { session: false },
+      (err: unknown, profile: GoogleProfile | false) => {
+        if (err) {
+          this.logger.warn({ err: errMsg(err) }, 'google_oauth_error');
+          res.redirect(failRedirect);
+          return;
+        }
+        if (!profile) {
+          // User pressed Cancel on the Google consent screen.
+          res.redirect(failRedirect);
+          return;
+        }
+        // Success path: mint the session cookie and bounce to the SPA root.
+        this.authService
+          .loginOrLinkGoogle(profile)
+          .then(({ accessToken }) => {
+            res.cookie('arm_session', accessToken, {
+              httpOnly: true,
+              sameSite: 'lax',
+              secure: env.NODE_ENV === 'production',
+              maxAge: 7 * 24 * 60 * 60 * 1000,
+            });
+            res.redirect(env.FRONTEND_URL);
+          })
+          .catch((linkErr: unknown) => {
+            this.logger.error({ err: errMsg(linkErr) }, 'google_oauth_link_failed');
+            // Distinguish 'this email is already linked to a different
+            // Google account' from generic failures so the login page can
+            // show a useful message instead of "you cancelled".
+            if (linkErr instanceof ConflictException) {
+              const payload = linkErr.getResponse();
+              const code =
+                typeof payload === 'string'
+                  ? payload
+                  : ((payload as { message?: string }).message ?? '');
+              if (
+                code === 'google_account_mismatch' ||
+                linkErr.message === 'google_account_mismatch'
+              ) {
+                res.redirect(`${env.FRONTEND_URL}/auth/login?error=oauth_conflict`);
+                return;
+              }
+            }
+            res.redirect(failRedirect);
+          });
+      },
+    ) as (req: Request, res: Response, next: NextFunction) => void;
+    handler(req, res, next);
   }
 
   @Get('me')
