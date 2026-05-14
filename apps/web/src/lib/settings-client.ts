@@ -22,6 +22,7 @@ export interface ProjectSettings {
   quietHoursEnd: number;
   autoSendEnabled: boolean;
   replyTo: string | null;
+  voiceInstructions: string | null;
   fromLocalPart: string;
   /**
    * Phase-4c: draft-generation engine choice. Default (cohort_with_opener)
@@ -46,6 +47,7 @@ export interface UpdateSettingsDto {
   quietHoursEnd?: number;
   autoSendEnabled?: boolean;
   replyTo?: string;
+  voiceInstructions?: string;
   fromLocalPart?: string;
   draftGenerationStrategy?:
     | 'per_user_sonnet'

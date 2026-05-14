@@ -29,6 +29,7 @@ import {
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
+import { Textarea } from '@/components/ui/textarea';
 import { Card } from '@/components/ui/card';
 import { Eyebrow } from '@/components/ui/eyebrow';
 import { Pill } from '@/components/ui/badge';
@@ -80,6 +81,7 @@ interface FormState {
   quietHoursEnd: number;
   autoSendEnabled: boolean;
   replyTo: string;
+  voiceInstructions: string;
   fromLocalPart: string;
   draftGenerationStrategy: DraftGenerationStrategy;
 }
@@ -92,6 +94,7 @@ function settingsToForm(s: ProjectSettings): FormState {
     quietHoursEnd: s.quietHoursEnd,
     autoSendEnabled: s.autoSendEnabled,
     replyTo: s.replyTo ?? '',
+    voiceInstructions: s.voiceInstructions ?? '',
     fromLocalPart: s.fromLocalPart ?? 'hello',
     draftGenerationStrategy:
       (s.draftGenerationStrategy as DraftGenerationStrategy | undefined) ?? 'cohort_with_opener',
@@ -1079,6 +1082,7 @@ export function Settings() {
       quietHoursEnd: Number(form.quietHoursEnd),
       autoSendEnabled: form.autoSendEnabled,
       replyTo: form.replyTo || undefined,
+      voiceInstructions: form.voiceInstructions,
       fromLocalPart: form.fromLocalPart || undefined,
       draftGenerationStrategy: form.draftGenerationStrategy,
     };
@@ -1113,10 +1117,10 @@ export function Settings() {
     <div className="py-8 px-8 lg:px-12 space-y-6">
       {/* SectionHead spans full width so the sub right-aligns to screen edge */}
       <SectionHead
-        eyebrow="§ 05 — Settings"
+        eyebrow="Settings"
         heading={
           <>
-            Configure your <em>project.</em>
+            Configure your <em>project</em>
           </>
         }
         sub="Email sending, frequency, quiet hours, and domain verification."
@@ -1312,6 +1316,36 @@ export function Settings() {
                         </div>
                         <p className="text-[11px] font-mono text-charcoal-soft mt-1.5">
                           Examples: <code>hello</code>, <code>team</code>, <code>support</code>.
+                        </p>
+                      </div>
+                    </SettingsSection>
+
+                    {/* Voice & tone notes */}
+                    <SettingsSection
+                      eyebrow="Voice"
+                      title="Voice & tone notes"
+                      description="Free-text instructions the AI follows when drafting emails. Layered on top of your captured brand voice. Leave blank to use brand defaults."
+                    >
+                      <div>
+                        <Label
+                          htmlFor="voice-instructions"
+                          className="text-[11px] font-mono uppercase tracking-[0.1em] text-charcoal-soft"
+                        >
+                          Instructions
+                        </Label>
+                        <Textarea
+                          id="voice-instructions"
+                          value={form.voiceInstructions}
+                          onChange={(e) => handleChange('voiceInstructions', e.target.value)}
+                          placeholder={
+                            'Casual, lowercase. No exclamation marks. Sign off as Kostya.\nKeep paragraphs short — two sentences max.'
+                          }
+                          className="mt-1.5 min-h-[120px]"
+                          maxLength={2000}
+                          aria-label="Voice and tone instructions"
+                        />
+                        <p className="text-[11px] font-mono text-charcoal-soft mt-1.5">
+                          {form.voiceInstructions.length} / 2000 characters.
                         </p>
                       </div>
                     </SettingsSection>

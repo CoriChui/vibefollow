@@ -98,6 +98,7 @@ function makeSettings(overrides: Partial<ProjectSettings> = {}): ProjectSettings
     quietHoursEnd: 8,
     autoSendEnabled: true,
     replyTo: null,
+    voiceInstructions: null,
     fromLocalPart: 'hello',
     draftGenerationStrategy: 'cohort_with_opener',
     hasAvatar: false,
