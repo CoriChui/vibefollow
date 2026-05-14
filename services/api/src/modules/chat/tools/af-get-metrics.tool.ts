@@ -13,7 +13,10 @@ import type { ChatToolServices } from '../chat.types.js';
 export const afGetMetricsTool = defineTool({
   name: 'af_get_metrics',
   description:
-    'Get email delivery, draft, and reply metrics for the project over a date range. Provide ISO date strings (YYYY-MM-DD) for from and to.',
+    'LEGACY aggregate metrics over a date range. Prefer af_query_metric (flexible) for new code. ' +
+    'DO NOT use this for live-state questions like "how many pending drafts right now" — that is what ' +
+    'af_list_drafts is for. ONLY use af_get_metrics when the founder explicitly names a date range. ' +
+    'Provide ISO date strings (YYYY-MM-DD) for from and to.',
   destructive: false,
   confirmationRequired: false,
   scopes: ['read:*'] as const,
