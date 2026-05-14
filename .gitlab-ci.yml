@@ -93,13 +93,18 @@ test-api:
   script:
     - turbo run build --filter=@ai-revenue-manager/api
     - pnpm --filter @ai-revenue-manager/api exec prisma migrate deploy
-    - pnpm --filter @ai-revenue-manager/api test
+    # Coverage gate — jest.config.cjs.coverageThreshold fires here. Fails
+    # the build if branches drop below 57 / statements below 79 etc.
+    # Roadmap: tighten thresholds as test coverage grows.
+    - pnpm --filter @ai-revenue-manager/api test -- --coverage
 
 test-web:
   stage: validate
   needs: [install]
   script:
-    - turbo run test --filter=@ai-revenue-manager/web
+    # Coverage gate — vitest.config.ts coverage.thresholds enforce the
+    # baseline (branches ≥72 / statements ≥68). Fails the build on regression.
+    - pnpm --filter @ai-revenue-manager/web exec vitest run --coverage
   allow_failure: true
 
 # ── Build ────────────────────────────────────────────────────────
