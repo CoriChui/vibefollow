@@ -1,5 +1,9 @@
 import { parseEnv } from '@ai-revenue-manager/shared';
 
+// validEnv is for the parseEnv-validation unit test only. The e2e block
+// below uses whatever env was loaded by the test runner (typically
+// `set -a; source .env; set +a` before pnpm test:e2e) so DATABASE_URL +
+// REDIS_URL resolve to the project's actual docker host ports.
 const validEnv: Record<string, string> = {
   NODE_ENV: 'test',
   PORT: '4730',
@@ -8,10 +12,16 @@ const validEnv: Record<string, string> = {
   ANTHROPIC_API_KEY: 'sk-ant-test',
   OPENAI_API_KEY: 'sk-openai-test',
   ENCRYPTION_KEY: 'a'.repeat(64),
+  CONFIRMATION_HMAC_SECRET: 'b'.repeat(64),
 };
 
-// Set env before NestJS module imports that trigger ConfigModule initialization
-Object.assign(process.env, validEnv);
+// Set env before NestJS module imports that trigger ConfigModule
+// initialization. Only merge keys that are missing from process.env so we
+// don't clobber DATABASE_URL / REDIS_URL that the developer sourced from
+// .env for the real-Postgres / real-Redis e2e path.
+for (const [key, value] of Object.entries(validEnv)) {
+  if (!process.env[key]) process.env[key] = value;
+}
 
 import { Test } from '@nestjs/testing';
 import { INestApplication, ValidationPipe } from '@nestjs/common';

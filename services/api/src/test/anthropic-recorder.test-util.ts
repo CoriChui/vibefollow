@@ -52,31 +52,37 @@ export function createAnthropicRecorder(opts?: {
   const configuredResponses: Array<Partial<Anthropic.Messages.Message>> = opts?.responses ?? [];
   let callIndex = 0;
 
-  const create = (
-    args: Anthropic.Messages.MessageCreateParamsNonStreaming,
-  ): Promise<Anthropic.Messages.Message> => {
-    const recorded: RecordedCall = {
-      model: args.model,
-      system: args.system,
-      tools: args.tools,
-      messages: args.messages,
-      rawArgs: args,
-    };
-    calls.push(recorded);
+  // Wrapped in jest.fn so test specs can swap the implementation per-case
+  // via `(recorder.client.messages.create as jest.Mock).mockImplementation(...)`.
+  // Without this wrapper, `create` is a plain function and `.mockImplementation`
+  // throws `TypeError: ... is not a function`.
+  const create = jest.fn(
+    (
+      args: Anthropic.Messages.MessageCreateParamsNonStreaming,
+    ): Promise<Anthropic.Messages.Message> => {
+      const recorded: RecordedCall = {
+        model: args.model,
+        system: args.system,
+        tools: args.tools,
+        messages: args.messages,
+        rawArgs: args,
+      };
+      calls.push(recorded);
 
-    // Pick the configured response for this call index (if any), otherwise use default
-    const override = configuredResponses[callIndex] ?? {};
-    callIndex++;
+      // Pick the configured response for this call index (if any), otherwise use default
+      const override = configuredResponses[callIndex] ?? {};
+      callIndex++;
 
-    const baseResponse = makeDefaultResponse(defaultUsage);
-    const response = {
-      ...baseResponse,
-      ...override,
-      usage: override.usage ?? defaultUsage,
-    } as Anthropic.Messages.Message;
+      const baseResponse = makeDefaultResponse(defaultUsage);
+      const response = {
+        ...baseResponse,
+        ...override,
+        usage: override.usage ?? defaultUsage,
+      } as Anthropic.Messages.Message;
 
-    return Promise.resolve(response);
-  };
+      return Promise.resolve(response);
+    },
+  );
 
   const reset = () => {
     calls.length = 0;

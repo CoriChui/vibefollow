@@ -31,7 +31,7 @@ import { NestExpressApplication } from '@nestjs/platform-express';
 import request from 'supertest';
 import { ApiKeyStatus, ApiKeyType, ChatSurface } from '@prisma/client';
 import IORedisMock from 'ioredis-mock';
-import type { Redis } from 'ioredis';
+import IORedis, { type Redis } from 'ioredis';
 import { getQueueToken } from '@nestjs/bullmq';
 import { AppModule } from '../../app.module.js';
 import { PrismaService } from '../../database/prisma.service.js';
@@ -222,7 +222,14 @@ class MockGoogleStrategy extends PassportStrategy(Strategy, 'google') {
 // ── Queue mock ────────────────────────────────────────────────────────────────
 
 const mockQueueAdd = jest.fn().mockResolvedValue(undefined);
-const mockQueue = { add: mockQueueAdd };
+// `opts.connection` is required by @nestjs/bullmq's BullExplorer when wiring
+// @Processor-decorated workers. Set lazily in beforeAll to a real Redis
+// client at the project's port — ioredis-mock can't run BullMQ's Lua scripts.
+// eslint-disable-next-line @typescript-eslint/no-explicit-any
+const mockQueue: { add: jest.Mock; opts: { connection: any } } = {
+  add: mockQueueAdd,
+  opts: { connection: undefined },
+};
 
 // ── Suite ─────────────────────────────────────────────────────────────────────
 
@@ -230,6 +237,7 @@ describe('McpLoopback (e2e)', () => {
   let app: NestExpressApplication;
   let mockPrisma: ReturnType<typeof makeMockPrisma>;
   let redisClient: Redis;
+  let realRedis: Redis;
 
   function bearer(key = PLAINTEXT_KEY) {
     return `Bearer ${key}`;
@@ -239,6 +247,13 @@ describe('McpLoopback (e2e)', () => {
     resetStore();
     mockPrisma = makeMockPrisma();
     redisClient = new IORedisMock();
+    const redisUrl = new URL(process.env['REDIS_URL'] ?? 'redis://localhost:51663');
+    realRedis = new IORedis({
+      host: redisUrl.hostname,
+      port: redisUrl.port ? parseInt(redisUrl.port, 10) : 6379,
+      maxRetriesPerRequest: null,
+    });
+    mockQueue.opts.connection = realRedis;
 
     const moduleRef: TestingModule = await Test.createTestingModule({
       imports: [AppModule],
@@ -267,6 +282,7 @@ describe('McpLoopback (e2e)', () => {
   afterAll(async () => {
     if (app) await app.close();
     await redisClient.quit();
+    await realRedis?.quit();
   });
 
   beforeEach(() => {

@@ -24,7 +24,7 @@ import { NestExpressApplication } from '@nestjs/platform-express';
 import request from 'supertest';
 import { ApiKeyStatus } from '@prisma/client';
 import IORedisMock from 'ioredis-mock';
-import type { Redis } from 'ioredis';
+import IORedis, { type Redis } from 'ioredis';
 import { getQueueToken } from '@nestjs/bullmq';
 import { AppModule } from '../../app.module.js';
 import { PrismaService } from '../../database/prisma.service.js';
@@ -336,7 +336,16 @@ class MockGoogleStrategy extends PassportStrategy(Strategy, 'google') {
 // ── Queue mock ────────────────────────────────────────────────────────────────
 
 const mockQueueAdd = jest.fn().mockResolvedValue(undefined);
-const mockQueue = { add: mockQueueAdd };
+// `opts.connection` is required by @nestjs/bullmq's BullExplorer when wiring
+// @Processor-decorated workers. Set lazily in beforeAll to the real Redis
+// client (project port :51663) — ioredis-mock doesn't implement BullMQ's
+// Lua scripts so workers built against it spin in an infinite mainLoop
+// retry. Real Redis lets workers BLPOP-idle while the HTTP-layer tests run.
+// eslint-disable-next-line @typescript-eslint/no-explicit-any
+const mockQueue: { add: jest.Mock; opts: { connection: any } } = {
+  add: mockQueueAdd,
+  opts: { connection: undefined },
+};
 
 // ── Suite ─────────────────────────────────────────────────────────────────────
 
@@ -344,6 +353,10 @@ describe('Ingest v1 (e2e)', () => {
   let app: NestExpressApplication;
   let mockPrisma: ReturnType<typeof makeMockPrisma>;
   let redisClient: Redis;
+  // Real Redis for the BullMQ Worker connection — see mockQueue comment.
+  // Held separately from `redisClient` (ioredis-mock for the REDIS_CLIENT
+  // override) so app code that injects REDIS_CLIENT stays on the mock.
+  let realRedis: Redis;
 
   // Seed data
   const PLAINTEXT_KEY = 'sk_testkey0000000000000000000000000';
@@ -361,6 +374,15 @@ describe('Ingest v1 (e2e)', () => {
     resetStores();
     mockPrisma = makeMockPrisma();
     redisClient = new IORedisMock();
+    // Parse REDIS_URL the same way the app does so the test uses the
+    // project's actual port (51663) rather than the default 6379.
+    const redisUrl = new URL(process.env['REDIS_URL'] ?? 'redis://localhost:51663');
+    realRedis = new IORedis({
+      host: redisUrl.hostname,
+      port: redisUrl.port ? parseInt(redisUrl.port, 10) : 6379,
+      maxRetriesPerRequest: null,
+    });
+    mockQueue.opts.connection = realRedis;
 
     const moduleRef: TestingModule = await Test.createTestingModule({
       imports: [AppModule],
@@ -392,6 +414,7 @@ describe('Ingest v1 (e2e)', () => {
       await app.close();
     }
     await redisClient.quit();
+    await realRedis?.quit();
   });
 
   beforeEach(async () => {

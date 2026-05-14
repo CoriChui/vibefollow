@@ -31,7 +31,7 @@ import type { Server } from 'http';
 import { JwtService } from '@nestjs/jwt';
 import { AgentActionStatus, ChatSurface } from '@prisma/client';
 import IORedisMock from 'ioredis-mock';
-import type { Redis } from 'ioredis';
+import IORedis, { type Redis } from 'ioredis';
 import { getQueueToken } from '@nestjs/bullmq';
 import { AppModule } from '../../app.module.js';
 import { PrismaService } from '../../database/prisma.service.js';
@@ -224,7 +224,15 @@ class MockGoogleStrategy extends PassportStrategy(Strategy, 'google') {
 
 // ── Queue mock ────────────────────────────────────────────────────────────────
 
-const mockQueue = { add: jest.fn().mockResolvedValue(undefined) };
+// `opts.connection` is required by @nestjs/bullmq's BullExplorer when wiring
+// @Processor-decorated workers. Set lazily in beforeAll to a real Redis
+// client (project port :51663) — ioredis-mock doesn't implement BullMQ's
+// Lua scripts so workers built against it spin in an infinite mainLoop.
+// eslint-disable-next-line @typescript-eslint/no-explicit-any
+const mockQueue: { add: jest.Mock; opts: { connection: any } } = {
+  add: jest.fn().mockResolvedValue(undefined),
+  opts: { connection: undefined },
+};
 
 // ── Suite ─────────────────────────────────────────────────────────────────────
 
@@ -233,12 +241,20 @@ describe('AgentActions (e2e)', () => {
   let mockPrisma: ReturnType<typeof makeMockPrisma>;
   let jwtService: JwtService;
   let redisClient: Redis;
+  let realRedis: Redis;
 
   beforeAll(async () => {
     agentActionsStore.length = 0;
     idCounter = 0;
     mockPrisma = makeMockPrisma();
     redisClient = new IORedisMock();
+    const redisUrl = new URL(process.env['REDIS_URL'] ?? 'redis://localhost:51663');
+    realRedis = new IORedis({
+      host: redisUrl.hostname,
+      port: redisUrl.port ? parseInt(redisUrl.port, 10) : 6379,
+      maxRetriesPerRequest: null,
+    });
+    mockQueue.opts.connection = realRedis;
 
     const moduleRef: TestingModule = await Test.createTestingModule({
       imports: [AppModule],
@@ -271,6 +287,7 @@ describe('AgentActions (e2e)', () => {
   afterAll(async () => {
     if (app) await app.close();
     await redisClient.quit();
+    await realRedis?.quit();
   });
 
   beforeEach(() => {
