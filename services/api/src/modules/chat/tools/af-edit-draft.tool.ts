@@ -14,7 +14,10 @@ export const afEditDraftTool = defineTool({
   name: 'af_edit_draft',
   description:
     'Edit the subject, body HTML, body text, or CTA of a pending or approved draft. ' +
-    'At least one field must be provided. Transition: pending|approved → edited.',
+    'At least one field must be provided. Transition: pending|approved → edited. ' +
+    'Call this IMMEDIATELY when the founder names a draftId AND describes a content change ' +
+    '(e.g. "in draft <UUID>, rewrite the opening paragraph"). Do NOT call af_list_drafts first ' +
+    'when the draftId is already in the request.',
   destructive: true,
   confirmationRequired: true,
   idempotencyRequired: true,

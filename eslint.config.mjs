@@ -16,7 +16,7 @@ export default tseslint.config(
       // tsconfig.json `include`. typed-lint's projectService can't find them,
       // so it parse-errors. Skip — these tests assert raw text shape only.
       '**/prisma/__tests__/**',
-      'scripts/**',
+      '**/scripts/**',
       '**/jest.config.ts',
     ],
   },
