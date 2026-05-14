@@ -14,7 +14,7 @@ process.env['NODE_ENV'] = 'test';
 process.env['GOOGLE_CLIENT_ID'] = 'test-client-id';
 process.env['GOOGLE_CLIENT_SECRET'] = 'test-client-secret';
 process.env['GOOGLE_CALLBACK_URL'] = 'http://localhost:4730/api/auth/google/callback';
-process.env['REDIS_URL'] = 'redis://localhost:6379';
+process.env['REDIS_URL'] ??= 'redis://localhost:51663';
 
 import { Injectable, ValidationPipe } from '@nestjs/common';
 import { PassportStrategy } from '@nestjs/passport';
