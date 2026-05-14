@@ -22,6 +22,7 @@ import { EmbeddingAdapter } from '../embedding.adapter.js';
 import { KnowledgeRagService } from '../../knowledge-base/index.js';
 import type { RagQueryResultDto } from '@ai-revenue-manager/shared';
 import { buildPromptCachePrefix } from '../../knowledge-base/prompt-cache-prefix.js';
+import { composeSystemInstructionWithVoice } from '../prompts/voice-instructions.js';
 import { computeCostMicroUsd } from '../cost-calculator.js';
 import { MERGE_TAG_NAMES, validateMergeTags } from './merge-tags.js';
 import { describeCohortInputs, type CohortRelevantUser } from './cohort-signature.js';
@@ -83,7 +84,12 @@ type CohortLlmOutput = z.infer<typeof CohortLlmOutputSchema>;
 
 export interface CohortDraftGenInput {
   projectId: string;
-  project: { name: string; productFactsBlob: string };
+  project: {
+    name: string;
+    productFactsBlob: string;
+    /** Founder's free-text voice & tone instructions from `Setting.voiceInstructions`. */
+    voiceInstructions?: string | null;
+  };
   triggerRule: TriggerRule;
   /** Representative user — provides structural facts. NO PII used in prompt. */
   representative: CohortRelevantUser;
@@ -147,7 +153,10 @@ export class CohortDraftGeneratorService {
     const productFacts = `${input.project.productFactsBlob}\n\n${chunksText}`.trimEnd();
 
     const cacheablePrefix = buildPromptCachePrefix({
-      systemInstruction: COHORT_SYSTEM_INSTRUCTION,
+      systemInstruction: composeSystemInstructionWithVoice(
+        COHORT_SYSTEM_INSTRUCTION,
+        input.project.voiceInstructions,
+      ),
       projectName: input.project.name,
       productFacts,
     });

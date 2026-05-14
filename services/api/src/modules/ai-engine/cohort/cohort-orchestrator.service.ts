@@ -52,7 +52,14 @@ export interface CohortProcessInput {
   /** Eligible users for this rule, already filtered by upstream guards. */
   users: readonly TrackedUser[];
   /** Project's name + KB facts for cohort generation. */
-  project: { id: string; name: string; productFactsBlob: string; timezone: string };
+  project: {
+    id: string;
+    name: string;
+    productFactsBlob: string;
+    timezone: string;
+    /** Founder's free-text voice & tone instructions from `Setting.voiceInstructions`. */
+    voiceInstructions?: string | null;
+  };
   /** Optional founder display name for `{{founder_first_name}}`. */
   founderFirstName?: string | null;
   /**
@@ -192,7 +199,11 @@ export class CohortOrchestratorService {
       try {
         generated = await this.generator.generate({
           projectId: input.projectId,
-          project: { name: input.project.name, productFactsBlob: input.project.productFactsBlob },
+          project: {
+            name: input.project.name,
+            productFactsBlob: input.project.productFactsBlob,
+            voiceInstructions: input.project.voiceInstructions ?? null,
+          },
           triggerRule: input.triggerRule,
           representative: this.toCohortRelevant(representative),
         });

@@ -138,7 +138,9 @@ export class TriggerRulesProcessor extends WorkerHost {
             id: true,
             name: true,
             timezone: true,
-            setting: { select: { draftGenerationStrategy: true } },
+            setting: {
+              select: { draftGenerationStrategy: true, voiceInstructions: true },
+            },
           },
         });
         const strategy = projectForCohort?.setting?.draftGenerationStrategy ?? 'per_user_sonnet';
@@ -226,6 +228,7 @@ export class TriggerRulesProcessor extends WorkerHost {
                   name: projectForCohort.name,
                   productFactsBlob,
                   timezone: projectForCohort.timezone,
+                  voiceInstructions: projectForCohort.setting?.voiceInstructions ?? null,
                 },
                 // Strategy is one of: 'cohort_only' | 'cohort_with_opener'
                 // (any other value would have failed the useCohort guard above).

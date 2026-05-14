@@ -190,6 +190,7 @@ export class DraftOrchestrator implements DraftOrchestratorContract {
           name: project.name,
           productFactsBlob,
           timezone: project.timezone,
+          voiceInstructions: setting?.voiceInstructions ?? null,
         },
         trackedUser: {
           lifecycle: trackedUser.lifecycleStage,

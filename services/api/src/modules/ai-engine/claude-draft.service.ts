@@ -21,6 +21,7 @@ import { parseEnv } from '@ai-revenue-manager/shared';
 import { KnowledgeRagService } from '../knowledge-base/index.js';
 import { buildPromptCachePrefix } from '../knowledge-base/prompt-cache-prefix.js';
 import { SYSTEM_INSTRUCTION } from './prompts/system-prompt.js';
+import { composeSystemInstructionWithVoice } from './prompts/voice-instructions.js';
 import { buildAssistantUserPrompt } from './prompts/build-user-prompt.js';
 import type { RecentEvent } from './prompts/format-recent-activity.js';
 import { DraftGenerationError } from './claude-draft.errors.js';
@@ -29,7 +30,13 @@ import { EmbeddingAdapter } from './embedding.adapter.js';
 
 export interface DraftGenInput {
   projectId: string;
-  project: { name: string; productFactsBlob: string; timezone?: string };
+  project: {
+    name: string;
+    productFactsBlob: string;
+    timezone?: string;
+    /** Founder's free-text voice & tone instructions from `Setting.voiceInstructions`. */
+    voiceInstructions?: string | null;
+  };
   trackedUser: {
     lifecycle: LifecycleStage;
     trait_summary: string;
@@ -112,7 +119,10 @@ export class ClaudeDraftService {
     const productFacts = `${input.project.productFactsBlob}\n\n${chunksText}`.trimEnd();
 
     const cacheablePrefix = buildPromptCachePrefix({
-      systemInstruction: SYSTEM_INSTRUCTION,
+      systemInstruction: composeSystemInstructionWithVoice(
+        SYSTEM_INSTRUCTION,
+        input.project.voiceInstructions,
+      ),
       projectName: input.project.name,
       productFacts,
     });
