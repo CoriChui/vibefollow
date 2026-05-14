@@ -22,7 +22,7 @@ import { ConfigService } from '@nestjs/config';
 import type { Domain } from '@prisma/client';
 import type { Env } from '@ai-revenue-manager/shared';
 import { PrismaService } from '../../database/prisma.service.js';
-import { PostmarkDomainsClient } from './clients/postmark-domains.client.js';
+import { PostmarkDomainsClient, type DomainRecord } from './clients/postmark-domains.client.js';
 import { DKIM_POLL_QUEUE_NAME, DKIM_POLL_JOB_NAME } from './dkim-poll.constants.js';
 
 // rua mailbox should be a domain the operator actually controls.
@@ -80,13 +80,49 @@ export class EmailDomainService implements OnModuleInit {
   async registerDomain(projectId: string, domainName: string): Promise<RegisterDomainResult> {
     const lowerDomain = domainName.toLowerCase();
 
-    // Step 1: Create Postmark Domain to get DKIM records.
-    const pmDomain = await this.postmarkDomains.createDomain({
-      name: lowerDomain,
-      returnPathDomain: `pm-bounces.${lowerDomain}`,
-    });
+    // Step 1: Create the domain at Postmark to get DKIM records.
+    //
+    // Self-heal contract: if Postmark already has this domain (orphan from
+    // a deleted local project re-onboarded with the same domain, or a
+    // dev-DB wipe like the one on 2026-05-14), look the existing record
+    // up by name and reconcile into a fresh local DB row instead of
+    // bouncing the founder with "already registered". Postmark account
+    // tokens scope the entire namespace to this product's tenant, so an
+    // orphan Postmark domain was always ours — no cross-tenant leak risk.
+    let pmDomain: DomainRecord;
+    try {
+      pmDomain = await this.postmarkDomains.createDomain({
+        name: lowerDomain,
+        returnPathDomain: `pm-bounces.${lowerDomain}`,
+      });
+    } catch (err) {
+      const message = err instanceof Error ? err.message : String(err);
+      const isAlreadyExists = /already exists|already registered|domain.*exists/i.test(message);
+      if (!isAlreadyExists) throw err;
+
+      const existing = await this.postmarkDomains.findDomainByName(lowerDomain);
+      if (!existing) {
+        // Postmark claimed it already exists but our list lookup can't
+        // find it. Re-throw so the caller's catch handles it like the
+        // pre-self-heal path. Shouldn't happen in practice; keeps the
+        // failure mode honest if Postmark's APIs ever disagree with
+        // themselves.
+        throw err;
+      }
+      this.logger.log(
+        { projectId, domain: lowerDomain, postmarkId: existing.id },
+        'Reconciled orphan Postmark domain into local DB',
+      );
+      pmDomain = existing;
+    }
 
     // Step 2: Persist Domain row + Step 3: Enqueue poller.
+    //
+    // dkimVerified inherits from Postmark's reported state — in the
+    // self-heal path Postmark may already report the domain as verified
+    // (founder previously completed DNS), in which case we skip straight
+    // to status='verified' and drop the trial-subdomain transient.
+    const verified = pmDomain.dkimVerified;
     const domain: Domain = await this.prisma.$transaction(async (tx) => {
       const row = await tx.domain.create({
         data: {
@@ -96,22 +132,27 @@ export class EmailDomainService implements OnModuleInit {
           dkimHost: pmDomain.dkimHost,
           dkimTextValue: pmDomain.dkimTextValue,
           returnPathCnameValue: pmDomain.returnPathCNAMEValue,
-          dkimVerified: false,
-          transientSendActive: true,
+          dkimVerified: verified,
+          dkimVerifiedAt: verified ? new Date() : null,
+          transientSendActive: !verified,
           postmarkSignatureId: null,
           signaturePendingDelete: false,
-          status: 'pending_dns',
+          status: verified ? 'verified' : 'pending_dns',
         },
       });
       return row;
     });
 
-    // Enqueue the DKIM poll job outside the transaction (queue is not transactional).
-    await this.dkimPollQueue.add(
-      DKIM_POLL_JOB_NAME,
-      { domainId: domain.id, attempt: 0 },
-      { delay: 30_000 },
-    );
+    // Enqueue the DKIM poll job outside the transaction (queue is not
+    // transactional). Skipped when Postmark already reports the domain
+    // verified — a poll would just confirm what we know.
+    if (!verified) {
+      await this.dkimPollQueue.add(
+        DKIM_POLL_JOB_NAME,
+        { domainId: domain.id, attempt: 0 },
+        { delay: 30_000 },
+      );
+    }
 
     const dnsRecords = this.buildDnsRecords(domain);
     return { domain, dnsRecords };

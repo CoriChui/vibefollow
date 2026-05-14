@@ -220,3 +220,132 @@ describe('EmailDomainService.revalidateDkim', () => {
     expect(mocks.prisma.domain.update).not.toHaveBeenCalled();
   });
 });
+
+// ─── registerDomain — orphan-Postmark self-heal ──────────────────────────────
+
+interface RegisterMocks {
+  prisma: {
+    $transaction: jest.Mock;
+    domain: { create: jest.Mock };
+  };
+  postmark: {
+    createDomain: jest.Mock;
+    findDomainByName: jest.Mock;
+  };
+  queue: { add: jest.Mock };
+}
+
+function buildForRegister(): { service: EmailDomainService; mocks: RegisterMocks } {
+  const create = jest.fn(({ data }: { data: Partial<Domain> }) =>
+    Promise.resolve(makeDomain({ ...data, id: 'd-self-heal' })),
+  );
+  const mocks: RegisterMocks = {
+    prisma: {
+      $transaction: jest.fn(async (cb: (tx: unknown) => Promise<Domain>) => {
+        return cb({ domain: { create } });
+      }),
+      domain: { create },
+    },
+    postmark: {
+      createDomain: jest.fn(),
+      findDomainByName: jest.fn(),
+    },
+    queue: { add: jest.fn().mockResolvedValue(undefined) },
+  };
+
+  const service = new EmailDomainService(
+    mocks.prisma as unknown as PrismaService,
+    mocks.postmark as unknown as PostmarkDomainsClient,
+    { get: () => 'send.aifollowups.test' } as unknown as ConstructorParameters<
+      typeof EmailDomainService
+    >[2],
+    mocks.queue as unknown as ConstructorParameters<typeof EmailDomainService>[3],
+  );
+  return { service, mocks };
+}
+
+describe('EmailDomainService.registerDomain — self-heal for orphan Postmark domains', () => {
+  it('reconciles a domain Postmark already has and returns a pending_dns row when DKIM not yet verified', async () => {
+    const { service, mocks } = buildForRegister();
+    mocks.postmark.createDomain.mockRejectedValueOnce(
+      new Error('A Domain with this name already exists.'),
+    );
+    mocks.postmark.findDomainByName.mockResolvedValueOnce({
+      id: 99001,
+      dkimHost: 'pm._domainkey.acme.io',
+      dkimTextValue: STORED_TXT,
+      returnPathCNAMEValue: 'pm-bounces.acme.io',
+      dkimVerified: false,
+    });
+
+    const result = await service.registerDomain('p-1', 'acme.io');
+
+    expect(mocks.postmark.findDomainByName).toHaveBeenCalledWith('acme.io');
+    /* eslint-disable @typescript-eslint/no-unsafe-assignment */
+    expect(mocks.prisma.domain.create).toHaveBeenCalledWith(
+      expect.objectContaining({
+        data: expect.objectContaining({
+          name: 'acme.io',
+          postmarkDomainId: '99001',
+          dkimVerified: false,
+          transientSendActive: true,
+          status: 'pending_dns',
+        }),
+      }),
+    );
+    /* eslint-enable @typescript-eslint/no-unsafe-assignment */
+    // Pending → DKIM poll IS enqueued.
+    expect(mocks.queue.add).toHaveBeenCalled();
+    expect(result.dnsRecords.dkimHost).toBe('pm._domainkey.acme.io');
+  });
+
+  it('reconciles a domain Postmark already has and skips straight to verified when DKIM already true', async () => {
+    const { service, mocks } = buildForRegister();
+    mocks.postmark.createDomain.mockRejectedValueOnce(
+      new Error('A Domain with this name already exists.'),
+    );
+    mocks.postmark.findDomainByName.mockResolvedValueOnce({
+      id: 99002,
+      dkimHost: 'pm._domainkey.acme.io',
+      dkimTextValue: STORED_TXT,
+      returnPathCNAMEValue: 'pm-bounces.acme.io',
+      dkimVerified: true,
+    });
+
+    await service.registerDomain('p-1', 'acme.io');
+
+    /* eslint-disable @typescript-eslint/no-unsafe-assignment */
+    expect(mocks.prisma.domain.create).toHaveBeenCalledWith(
+      expect.objectContaining({
+        data: expect.objectContaining({
+          dkimVerified: true,
+          transientSendActive: false,
+          status: 'verified',
+        }),
+      }),
+    );
+    /* eslint-enable @typescript-eslint/no-unsafe-assignment */
+    // Verified path → no need to poll Postmark again.
+    expect(mocks.queue.add).not.toHaveBeenCalled();
+  });
+
+  it('re-throws when Postmark claims already-exists but findDomainByName returns null', async () => {
+    const { service, mocks } = buildForRegister();
+    const originalErr = new Error('A Domain with this name already exists.');
+    mocks.postmark.createDomain.mockRejectedValueOnce(originalErr);
+    mocks.postmark.findDomainByName.mockResolvedValueOnce(null);
+
+    await expect(service.registerDomain('p-1', 'acme.io')).rejects.toBe(originalErr);
+    expect(mocks.prisma.domain.create).not.toHaveBeenCalled();
+  });
+
+  it('re-throws non-already-exists Postmark errors unchanged', async () => {
+    const { service, mocks } = buildForRegister();
+    const originalErr = new Error('Postmark 503');
+    mocks.postmark.createDomain.mockRejectedValueOnce(originalErr);
+
+    await expect(service.registerDomain('p-1', 'acme.io')).rejects.toBe(originalErr);
+    expect(mocks.postmark.findDomainByName).not.toHaveBeenCalled();
+    expect(mocks.prisma.domain.create).not.toHaveBeenCalled();
+  });
+});

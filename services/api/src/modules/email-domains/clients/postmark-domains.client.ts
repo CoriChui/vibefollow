@@ -80,6 +80,34 @@ export class PostmarkDomainsClient {
     }
   }
 
+  /**
+   * Look up a Postmark domain by its lower-cased name. Used by
+   * EmailDomainService.registerDomain to self-heal when Postmark already
+   * has the domain (orphan from a prior project the local DB no longer
+   * tracks) — we fetch the existing record instead of refusing to
+   * register. Returns null when no domain on this Postmark account has
+   * the given name.
+   *
+   * Postmark's account-token API doesn't have a direct
+   * "domain by name" endpoint, so we page through getDomains(count,
+   * offset) — typically a Postmark account holds <1k domains, so a
+   * single 500-entry page is enough in practice. Bumping the pager
+   * later is a one-line change.
+   */
+  async findDomainByName(name: string): Promise<DomainRecord | null> {
+    this.assertConfigured();
+    try {
+      const res = await this.client!.getDomains({ count: 500, offset: 0 });
+      const match = res.Domains.find((d) => d.Name.toLowerCase() === name.toLowerCase());
+      if (!match) return null;
+      // getDomains() returns the lightweight shape (no DKIM fields), so
+      // re-fetch via getDomain(id) for the full record the founder needs.
+      return this.getDomain(match.ID);
+    } catch (err) {
+      throw this.translateError(err);
+    }
+  }
+
   async getDomain(id: number): Promise<DomainRecord> {
     this.assertConfigured();
     try {
