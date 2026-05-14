@@ -5,7 +5,9 @@ module.exports = {
   rootDir: 'src',
   testRegex: '\\.int-spec\\.ts$',
   testTimeout: 60000,
-  setupFiles: ['../jest.setup.cjs'],
+  // jest-int.setup.cjs is FIRST so the DATABASE_URL guard runs before
+  // any spec module is loaded. See its header comment for context.
+  setupFiles: ['../jest-int.setup.cjs', '../jest.setup.cjs'],
   moduleNameMapper: {
     '^@ai-revenue-manager/shared(.*)$': '<rootDir>/../../../packages/shared/src$1',
     '^(\\.{1,2}/.*)\\.js$': '$1',

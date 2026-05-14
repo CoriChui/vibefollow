@@ -73,6 +73,31 @@ function makeJob() {
 
 /** Full FK-safe cleanup. */
 async function cleanAll(prisma: PrismaClient): Promise<void> {
+  // SAFETY GUARD — DO NOT REMOVE.
+  //
+  // This function wipes EVERY ROW from project + founder + downstream
+  // tables. Running it against a dev database that holds real founder
+  // projects is irreversible — there's no WAL archiving on the local
+  // pgvector volume. On 2026-05-14 this exact suite wiped a live dev
+  // database with 3 real projects. The guard below refuses to proceed
+  // unless DATABASE_URL is unambiguously a test database.
+  //
+  // Acceptable patterns:
+  //   - DATABASE_URL containing '_test' (e.g. ai_revenue_manager_test_db)
+  //   - DATABASE_URL with NODE_ENV=test AND containing the literal word 'test'
+  //
+  // If you need to run this suite, point DATABASE_URL at a dedicated
+  // test database, not the dev one.
+  const dbUrl = process.env['DATABASE_URL'] ?? '';
+  const isTestDb = /(_test|test_db|\/test\b)/.test(dbUrl);
+  if (!isTestDb) {
+    throw new Error(
+      `cleanAll refused: DATABASE_URL does not look like a test DB ` +
+        `(got ${dbUrl.replace(/\/\/[^@]*@/, '//***@')}). ` +
+        `Aborting to avoid wiping dev data.`,
+    );
+  }
+
   await prisma.draftEditAudit.deleteMany();
   await prisma.triggerRuleRun.deleteMany();
   await prisma.draft.deleteMany();
