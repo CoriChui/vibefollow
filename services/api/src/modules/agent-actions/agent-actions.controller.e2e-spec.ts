@@ -331,18 +331,42 @@ describe('AgentActions (e2e)', () => {
       },
     );
 
-    mockPrisma.founder.findUnique.mockResolvedValue({
-      id: FOUNDER_ID,
-      email: 'founder@example.com',
-      passwordHash: null,
-      googleSub: null,
-      name: 'Founder',
-      avatarUrl: null,
-      status: 'active',
-      lastLoginAt: null,
-      createdAt: new Date(),
-      updatedAt: new Date(),
-    });
+    // Respect the requested id so the cross-founder isolation test (a JWT
+    // signed for OTHER_FOUNDER_ID hitting PROJECT_ID owned by FOUNDER_ID)
+    // doesn't silently resolve to FOUNDER and pass the ownership check.
+    mockPrisma.founder.findUnique.mockImplementation(
+      ({ where }: { where: { id?: string; email?: string } }) => {
+        if (where.id === FOUNDER_ID || where.email === 'founder@example.com') {
+          return Promise.resolve({
+            id: FOUNDER_ID,
+            email: 'founder@example.com',
+            passwordHash: null,
+            googleSub: null,
+            name: 'Founder',
+            avatarUrl: null,
+            status: 'active',
+            lastLoginAt: null,
+            createdAt: new Date(),
+            updatedAt: new Date(),
+          });
+        }
+        if (where.id === OTHER_FOUNDER_ID) {
+          return Promise.resolve({
+            id: OTHER_FOUNDER_ID,
+            email: 'other@example.com',
+            passwordHash: null,
+            googleSub: null,
+            name: 'Other Founder',
+            avatarUrl: null,
+            status: 'active',
+            lastLoginAt: null,
+            createdAt: new Date(),
+            updatedAt: new Date(),
+          });
+        }
+        return Promise.resolve(null);
+      },
+    );
   });
 
   function issueToken(founderId: string): string {

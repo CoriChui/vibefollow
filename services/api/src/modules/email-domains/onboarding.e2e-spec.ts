@@ -584,21 +584,26 @@ describe('Onboarding Step 6 — domain-auth wizard (e2e)', () => {
       .send({ domain: 'acme.io' })
       .expect(201);
 
-    const body = res.body as {
-      domain: {
-        status: string;
-        dkimVerified: boolean;
-        transientSendActive: boolean;
-        postmarkDomainId: string;
-        postmarkSignatureId: string | null;
-      };
-      dnsRecords: {
-        dkimHost: string;
-        dkimTextValue: string;
-        returnPathCnameValue: string;
-        recommendedDmarcTxt: string;
-      };
-    };
+    // Responses are wrapped by EnvelopeInterceptor as { data: ... }.
+    const body = (
+      res.body as {
+        data: {
+          domain: {
+            status: string;
+            dkimVerified: boolean;
+            transientSendActive: boolean;
+            postmarkDomainId: string;
+            postmarkSignatureId: string | null;
+          };
+          dnsRecords: {
+            dkimHost: string;
+            dkimTextValue: string;
+            returnPathCnameValue: string;
+            recommendedDmarcTxt: string;
+          };
+        };
+      }
+    ).data;
 
     // Postmark domain was created.
     expect(mockDomainsClient.createDomain).toHaveBeenCalledWith(
@@ -637,9 +642,11 @@ describe('Onboarding Step 6 — domain-auth wizard (e2e)', () => {
       .set('Authorization', `Bearer ${token}`)
       .expect(200);
 
-    const body = res.body as {
-      domain: { status: string; dkimVerified: boolean; transientSendActive: boolean };
-    };
+    const body = (
+      res.body as {
+        data: { domain: { status: string; dkimVerified: boolean; transientSendActive: boolean } };
+      }
+    ).data;
 
     expect(body.domain.status).toBe('pending_dns');
     expect(body.domain.dkimVerified).toBe(false);
@@ -671,9 +678,11 @@ describe('Onboarding Step 6 — domain-auth wizard (e2e)', () => {
       .set('Authorization', `Bearer ${token}`)
       .expect(200);
 
-    const body = res.body as {
-      domain: { status: string; dkimVerified: boolean; transientSendActive: boolean };
-    };
+    const body = (
+      res.body as {
+        data: { domain: { status: string; dkimVerified: boolean; transientSendActive: boolean } };
+      }
+    ).data;
 
     expect(body.domain.status).toBe('verified');
     expect(body.domain.dkimVerified).toBe(true);

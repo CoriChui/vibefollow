@@ -69,6 +69,7 @@ interface ApiKeyRow {
   id: string;
   projectId: string;
   name: string;
+  keyType: 'ingest' | 'mcp';
   keyHash: string;
   last4: string;
   status: ApiKeyStatus;
@@ -142,11 +143,13 @@ function seedApiKey(overrides: {
   keyHash: string;
   last4: string;
   status?: ApiKeyStatus;
+  keyType?: 'ingest' | 'mcp';
 }): ApiKeyRow {
   const row: ApiKeyRow = {
     id: nextId(),
     projectId: overrides.projectId,
     name: overrides.name,
+    keyType: overrides.keyType ?? 'ingest',
     keyHash: overrides.keyHash,
     last4: overrides.last4,
     status: overrides.status ?? ApiKeyStatus.active,
@@ -656,9 +659,9 @@ describe('Ingest v1 (e2e)', () => {
     });
   });
 
-  // ── POST /api/api/v1/events/batch ─────────────────────────────────────────────────
+  // ── POST /api/v1/events/batch ─────────────────────────────────────────────────
 
-  describe('POST /api/api/v1/events/batch', () => {
+  describe('POST /api/v1/events/batch', () => {
     it('returns 202 and enqueues 100 unique events', async () => {
       const events = Array.from({ length: 100 }, (_, i) => ({
         external_user_id: `user-${i}`,
@@ -668,7 +671,7 @@ describe('Ingest v1 (e2e)', () => {
 
       const server = app.getHttpServer();
       const res = await request(server)
-        .post('/api/api/v1/events/batch')
+        .post('/api/v1/events/batch')
         .set('Authorization', bearerHeader())
         .send({ events })
         .expect(202);
@@ -686,7 +689,7 @@ describe('Ingest v1 (e2e)', () => {
 
       const server = app.getHttpServer();
       const res = await request(server)
-        .post('/api/api/v1/events/batch')
+        .post('/api/v1/events/batch')
         .set('Authorization', bearerHeader())
         .send({ events })
         .expect(400);

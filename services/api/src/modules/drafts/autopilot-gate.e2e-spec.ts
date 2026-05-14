@@ -187,13 +187,22 @@ function makeMockPrisma() {
         }: {
           where: {
             projectId?: string;
-            status?: string;
+            status?: string | { in: string[] };
             deadlineAt?: { lte?: Date };
           };
         }) => {
           let rows = Array.from(draftStore.values());
           if (where.projectId) rows = rows.filter((d) => d.projectId === where.projectId);
-          if (where.status) rows = rows.filter((d) => d.status === where.status);
+          if (where.status) {
+            // Prisma allows either equality (`status: 'pending'`) or
+            // `{ in: [...] }`; the DKIM-defer path uses the latter.
+            if (typeof where.status === 'string') {
+              rows = rows.filter((d) => d.status === where.status);
+            } else {
+              const allowed = new Set(where.status.in);
+              rows = rows.filter((d) => allowed.has(d.status));
+            }
+          }
           if (where.deadlineAt?.lte) {
             const lte = where.deadlineAt.lte.getTime();
             rows = rows.filter((d) => d.deadlineAt && d.deadlineAt.getTime() <= lte);
@@ -207,7 +216,36 @@ function makeMockPrisma() {
         Object.assign(row, data);
         return Promise.resolve({ ...row });
       }),
-      updateMany: jest.fn(() => Promise.resolve({ count: 0 })),
+      // The DKIM-deferral path bumps every past-deadline pending draft via
+      // updateMany. The previous no-op mock returned `{count: 0}` and never
+      // mutated draftStore, so the test's "deadline bumped >= now+1h"
+      // assertion failed against the original past deadline.
+      updateMany: jest.fn(
+        ({
+          where,
+          data,
+        }: {
+          where: {
+            projectId?: string;
+            status?: string;
+            deadlineAt?: { lte?: Date };
+            id?: { in?: string[] };
+          };
+          data: Partial<DraftRow>;
+        }) => {
+          let count = 0;
+          for (const row of draftStore.values()) {
+            if (where.projectId && row.projectId !== where.projectId) continue;
+            if (where.status && row.status !== where.status) continue;
+            if (where.deadlineAt?.lte && row.deadlineAt && row.deadlineAt > where.deadlineAt.lte)
+              continue;
+            if (where.id?.in && !where.id.in.includes(row.id)) continue;
+            Object.assign(row, data);
+            count++;
+          }
+          return Promise.resolve({ count });
+        },
+      ),
       count: jest.fn().mockResolvedValue(0),
     },
     emailSendLog: {

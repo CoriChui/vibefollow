@@ -259,6 +259,10 @@ function makeMockPrisma() {
     },
     emailSendLog: {
       count: jest.fn().mockResolvedValue(0),
+      // monthly-usage.service computes live sender-quality via groupBy; the
+      // mock needs to surface this method or the controller 500s when the
+      // sender-quality block runs.
+      groupBy: jest.fn().mockResolvedValue([]),
     },
     draft: {
       count: jest.fn().mockResolvedValue(0),
