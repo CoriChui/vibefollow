@@ -37,6 +37,8 @@ import { AudiencesService } from '../audiences/audiences.service.js';
 import { SequencesService } from '../sequences/sequences.service.js';
 import { SequenceEnrollmentService } from '../sequences/sequence-enrollment.service.js';
 import { TestEmailService } from '../email-sending/test-email.service.js';
+import { InsightsService } from '../insights/insights.service.js';
+import { MetricsCatalogueService } from './metrics-catalogue.service.js';
 import { CostTracker } from './cost-tracker.js';
 import { createAnthropicRecorder } from '../../test/anthropic-recorder.test-util.js';
 import type { ChatOrchestratorInput } from './chat.types.js';
@@ -178,6 +180,11 @@ async function buildOrchestrator(
       { provide: SequencesService, useValue: {} },
       { provide: SequenceEnrollmentService, useValue: {} },
       { provide: TestEmailService, useValue: {} },
+      { provide: InsightsService, useValue: { forProject: jest.fn() } },
+      {
+        provide: MetricsCatalogueService,
+        useValue: { listCatalogue: jest.fn(), query: jest.fn() },
+      },
     ],
   }).compile();
 

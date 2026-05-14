@@ -29,6 +29,8 @@ import { AudiencesService } from '../audiences/audiences.service.js';
 import { SequencesService } from '../sequences/sequences.service.js';
 import { SequenceEnrollmentService } from '../sequences/sequence-enrollment.service.js';
 import { TestEmailService } from '../email-sending/test-email.service.js';
+import { InsightsService } from '../insights/insights.service.js';
+import { MetricsCatalogueService } from './metrics-catalogue.service.js';
 import type { ChatOrchestratorInput } from './chat.types.js';
 
 const MODEL_ID = 'claude-haiku-4-5-20251022';
@@ -238,6 +240,11 @@ describe('ChatOrchestrator', () => {
         { provide: SequencesService, useValue: {} },
         { provide: SequenceEnrollmentService, useValue: {} },
         { provide: TestEmailService, useValue: {} },
+        { provide: InsightsService, useValue: { forProject: jest.fn() } },
+        {
+          provide: MetricsCatalogueService,
+          useValue: { listCatalogue: jest.fn(), query: jest.fn() },
+        },
       ],
     }).compile();
 
@@ -460,6 +467,11 @@ describe('ChatOrchestrator', () => {
           { provide: SequencesService, useValue: {} },
           { provide: SequenceEnrollmentService, useValue: {} },
           { provide: TestEmailService, useValue: {} },
+          { provide: InsightsService, useValue: { forProject: jest.fn() } },
+          {
+            provide: MetricsCatalogueService,
+            useValue: { listCatalogue: jest.fn(), query: jest.fn() },
+          },
         ],
       }).compile();
 
@@ -523,6 +535,11 @@ describe('ChatOrchestrator', () => {
           { provide: SequencesService, useValue: {} },
           { provide: SequenceEnrollmentService, useValue: {} },
           { provide: TestEmailService, useValue: {} },
+          { provide: InsightsService, useValue: { forProject: jest.fn() } },
+          {
+            provide: MetricsCatalogueService,
+            useValue: { listCatalogue: jest.fn(), query: jest.fn() },
+          },
         ],
       }).compile();
 
@@ -575,6 +592,11 @@ describe('ChatOrchestrator', () => {
           { provide: SequencesService, useValue: {} },
           { provide: SequenceEnrollmentService, useValue: {} },
           { provide: TestEmailService, useValue: {} },
+          { provide: InsightsService, useValue: { forProject: jest.fn() } },
+          {
+            provide: MetricsCatalogueService,
+            useValue: { listCatalogue: jest.fn(), query: jest.fn() },
+          },
         ],
       }).compile();
 
@@ -631,6 +653,11 @@ describe('ChatOrchestrator', () => {
           { provide: SequencesService, useValue: {} },
           { provide: SequenceEnrollmentService, useValue: {} },
           { provide: TestEmailService, useValue: {} },
+          { provide: InsightsService, useValue: { forProject: jest.fn() } },
+          {
+            provide: MetricsCatalogueService,
+            useValue: { listCatalogue: jest.fn(), query: jest.fn() },
+          },
         ],
       }).compile();
 
