@@ -93,7 +93,8 @@ describeOrSkip('AI Engine schema integration (requires local DATABASE_URL)', () 
       );
       expect(setting.projectId).toBe(projectId);
       expect(setting.frequencyPreset).toBe('balanced');
-      expect(setting.deadlineHours).toBe(24);
+      // Schema default was reduced from 24h to 3h (autopilot tightening).
+      expect(setting.deadlineHours).toBe(3);
       expect(setting.quietHoursStart).toBe(22);
       expect(setting.quietHoursEnd).toBe(8);
       expect(setting.createdAt).not.toBeNull();

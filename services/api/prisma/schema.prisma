@@ -231,7 +231,7 @@ model KeyAction {
   id            String   @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
   projectId     String   @map("project_id") @db.Uuid
   name          String
-  eventNames    String[] @map("event_names")
+  eventNames    String[] @default([]) @map("event_names")
   requiredCount Int      @default(1) @map("required_count")
   weight        Int      @default(1)
   position      Int      @default(0)
@@ -488,6 +488,10 @@ model Setting {
   quietHoursEnd   Int             @default(8) @map("quiet_hours_end")
   autoSendEnabled Boolean         @default(true) @map("auto_send_enabled")
   replyTo         String?         @map("reply_to")
+  /// Free-text voice & tone instructions from the founder. Spliced into the draft
+  /// system prompt under a stable section header when non-null. Bounded at 2000
+  /// chars to keep the cacheable prefix from drifting.
+  voiceInstructions String?       @map("voice_instructions")
   /// Phase-2 cohort architecture: per-project draft-generation strategy.
   /// 'per_user_sonnet' | 'per_user_haiku' | 'cohort_only' | 'cohort_with_opener' (default).
   /// Phase 4c (2026-05-11): default flipped from 'per_user_sonnet' to 'cohort_with_opener'

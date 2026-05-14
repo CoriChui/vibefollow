@@ -28,7 +28,7 @@ import { NestExpressApplication } from '@nestjs/platform-express';
 import request from 'supertest';
 import { Prisma, SuppressionStatus } from '@prisma/client';
 import IORedisMock from 'ioredis-mock';
-import type { Redis } from 'ioredis';
+import IORedis, { type Redis } from 'ioredis';
 import { getQueueToken } from '@nestjs/bullmq';
 import { AppModule } from '../../../app.module.js';
 import { PrismaService } from '../../../database/prisma.service.js';
@@ -223,11 +223,18 @@ describe('WebhooksController (int)', () => {
   let app: NestExpressApplication;
   let mockPrisma: ReturnType<typeof makeMockPrisma>;
   let redisClient: Redis;
+  let realRedis: Redis;
 
   beforeAll(async () => {
     resetStores();
     mockPrisma = makeMockPrisma();
     redisClient = new IORedisMock();
+    const redisUrl = new URL(process.env['REDIS_URL'] ?? 'redis://localhost:51663');
+    realRedis = new IORedis({
+      host: redisUrl.hostname,
+      port: redisUrl.port ? parseInt(redisUrl.port, 10) : 6379,
+      maxRetriesPerRequest: null,
+    });
 
     const moduleRef: TestingModule = await Test.createTestingModule({
       imports: [AppModule],
@@ -239,7 +246,7 @@ describe('WebhooksController (int)', () => {
       .overrideProvider(REDIS_CLIENT)
       .useValue(redisClient)
       .overrideProvider(getQueueToken(QueueName.Ingest))
-      .useValue({ add: jest.fn().mockResolvedValue(undefined) })
+      .useValue({ add: jest.fn().mockResolvedValue(undefined), opts: { connection: realRedis } })
       .compile();
 
     app = moduleRef.createNestApplication();
@@ -261,6 +268,7 @@ describe('WebhooksController (int)', () => {
       await app.close();
     }
     await redisClient.quit();
+    await realRedis?.quit();
   });
 
   beforeEach(() => {

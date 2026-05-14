@@ -32,7 +32,7 @@ import { Test, TestingModule } from '@nestjs/testing';
 import { NestExpressApplication } from '@nestjs/platform-express';
 import request from 'supertest';
 import IORedisMock from 'ioredis-mock';
-import type { Redis } from 'ioredis';
+import IORedis, { type Redis } from 'ioredis';
 import { getQueueToken } from '@nestjs/bullmq';
 import { AppModule } from '../../app.module.js';
 import { PrismaService } from '../../database/prisma.service.js';
@@ -218,12 +218,21 @@ describe('InboundWebhookController (int)', () => {
   let app: NestExpressApplication;
   let mockPrisma: ReturnType<typeof makeMockPrisma>;
   let redisClient: Redis;
+  let realRedis: Redis;
   let mockEmailSendLogRepo: { findByProviderMessageId: jest.Mock };
 
   beforeAll(async () => {
     resetStores();
     mockPrisma = makeMockPrisma();
     redisClient = new IORedisMock();
+    // Real Redis so BullExplorer-wired Workers don't hang/fail; the
+    // ioredis-mock can't run BullMQ's Lua scripts.
+    const redisUrl = new URL(process.env['REDIS_URL'] ?? 'redis://localhost:51663');
+    realRedis = new IORedis({
+      host: redisUrl.hostname,
+      port: redisUrl.port ? parseInt(redisUrl.port, 10) : 6379,
+      maxRetriesPerRequest: null,
+    });
     mockEmailSendLogRepo = {
       findByProviderMessageId: jest.fn().mockResolvedValue(makeStubSendLog()),
     };
@@ -238,7 +247,7 @@ describe('InboundWebhookController (int)', () => {
       .overrideProvider(REDIS_CLIENT)
       .useValue(redisClient)
       .overrideProvider(getQueueToken(QueueName.Ingest))
-      .useValue({ add: jest.fn().mockResolvedValue(undefined) })
+      .useValue({ add: jest.fn().mockResolvedValue(undefined), opts: { connection: realRedis } })
       .overrideProvider(EmailSendLogRepository)
       .useValue(mockEmailSendLogRepo)
       .compile();
@@ -262,6 +271,7 @@ describe('InboundWebhookController (int)', () => {
       await app.close();
     }
     await redisClient.quit();
+    await realRedis?.quit();
   });
 
   beforeEach(() => {

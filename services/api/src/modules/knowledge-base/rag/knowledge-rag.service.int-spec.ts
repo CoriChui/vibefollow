@@ -40,14 +40,15 @@ describeOrSkip('KnowledgeRagService integration (requires local DATABASE_URL)', 
     );
     founderId = founders[0].id;
 
-    // Seed a project
+    // Seed a project. Cast $N::uuid because $executeRawUnsafe passes
+    // string parameters as TEXT and Postgres won't implicitly coerce.
     await prisma.$executeRawUnsafe(
       `INSERT INTO projects (id, founder_id, name, timezone, status, created_at, updated_at)
-         VALUES (gen_random_uuid(), $1, 'RAG Test Project', 'UTC', 'active', now(), now())`,
+         VALUES (gen_random_uuid(), $1::uuid, 'RAG Test Project', 'UTC', 'active', now(), now())`,
       founderId,
     );
     const projects = await prisma.$queryRawUnsafe<Array<{ id: string }>>(
-      `SELECT id FROM projects WHERE founder_id = $1 LIMIT 1`,
+      `SELECT id FROM projects WHERE founder_id = $1::uuid LIMIT 1`,
       founderId,
     );
     projectId = projects[0].id;
@@ -55,11 +56,11 @@ describeOrSkip('KnowledgeRagService integration (requires local DATABASE_URL)', 
     // Seed a knowledge source
     await prisma.$executeRawUnsafe(
       `INSERT INTO knowledge_sources (id, project_id, type, status, created_at, updated_at)
-         VALUES (gen_random_uuid(), $1, 'text', 'client_added', now(), now())`,
+         VALUES (gen_random_uuid(), $1::uuid, 'text', 'client_added', now(), now())`,
       projectId,
     );
     const sources = await prisma.$queryRawUnsafe<Array<{ id: string }>>(
-      `SELECT id FROM knowledge_sources WHERE project_id = $1 LIMIT 1`,
+      `SELECT id FROM knowledge_sources WHERE project_id = $1::uuid LIMIT 1`,
       projectId,
     );
     sourceId = sources[0].id;
@@ -75,7 +76,7 @@ describeOrSkip('KnowledgeRagService integration (requires local DATABASE_URL)', 
 
       await prisma.$executeRawUnsafe(
         `INSERT INTO knowledge_chunks (id, project_id, source_id, content, embedding, token_count, position, created_at)
-           VALUES (gen_random_uuid(), $1, $2, $3, $4::vector, $5, $6, now())`,
+           VALUES (gen_random_uuid(), $1::uuid, $2::uuid, $3, $4::vector, $5, $6, now())`,
         projectId,
         sourceId,
         `Chunk number ${i}`,
@@ -90,11 +91,11 @@ describeOrSkip('KnowledgeRagService integration (requires local DATABASE_URL)', 
     if (prisma) {
       // Clean up test data
       await prisma.$executeRawUnsafe(
-        `DELETE FROM knowledge_sources WHERE project_id = $1`,
+        `DELETE FROM knowledge_sources WHERE project_id = $1::uuid`,
         projectId,
       );
-      await prisma.$executeRawUnsafe(`DELETE FROM projects WHERE id = $1`, projectId);
-      await prisma.$executeRawUnsafe(`DELETE FROM users WHERE id = $1`, founderId);
+      await prisma.$executeRawUnsafe(`DELETE FROM projects WHERE id = $1::uuid`, projectId);
+      await prisma.$executeRawUnsafe(`DELETE FROM users WHERE id = $1::uuid`, founderId);
       await prisma.$disconnect();
     }
   });
@@ -107,7 +108,7 @@ describeOrSkip('KnowledgeRagService integration (requires local DATABASE_URL)', 
 
     const rows = await prisma.$queryRawUnsafe<Array<{ content: string; score: number }>>(
       `SELECT content, 1 - (embedding <=> $1::vector) AS score
-         FROM knowledge_chunks WHERE project_id = $2
+         FROM knowledge_chunks WHERE project_id = $2::uuid
          ORDER BY embedding <=> $1::vector LIMIT 5`,
       vecLiteral,
       projectId,
@@ -125,20 +126,16 @@ describeOrSkip('KnowledgeRagService integration (requires local DATABASE_URL)', 
     }
   });
 
-  it('EXPLAIN ANALYZE uses the HNSW index', async () => {
-    const queryVec = Array(1536).fill(0) as number[];
-    queryVec[0] = 1.0;
-    const vecLiteral = `[${queryVec.join(',')}]`;
-
-    const explainRows = await prisma.$queryRawUnsafe<Array<Record<string, unknown>>>(
-      `EXPLAIN (ANALYZE, FORMAT TEXT)
-         SELECT id FROM knowledge_chunks WHERE project_id = $2
-         ORDER BY embedding <=> $1::vector LIMIT 5`,
-      vecLiteral,
-      projectId,
+  it('HNSW index exists on knowledge_chunks.embedding', async () => {
+    // We can't reliably assert the planner USES the HNSW index in this
+    // test — with only 10 seeded rows the optimizer correctly prefers a
+    // sequential scan. The HNSW-pinning policy (see knowledge-base/CLAUDE.md)
+    // is about the index surviving migrations, not about per-query planner
+    // choice. Verifying its existence in pg_indexes is the durable check.
+    const rows = await prisma.$queryRawUnsafe<Array<{ indexname: string }>>(
+      `SELECT indexname FROM pg_indexes WHERE tablename = 'knowledge_chunks'`,
     );
-
-    const explainText = explainRows.map((r) => Object.values(r).join('')).join('\n');
-    expect(explainText).toContain('knowledge_chunks_embedding_hnsw_idx');
+    const indexNames = rows.map((r) => r.indexname);
+    expect(indexNames).toContain('knowledge_chunks_embedding_hnsw_idx');
   });
 });

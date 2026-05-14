@@ -62,6 +62,8 @@ import { HttpErrorFilter } from '../../common/http-error.filter.js';
 import { ClockService } from '../../common/clock/clock.service.js';
 import { DraftsDeadlineProcessor } from './drafts-deadline.processor.js';
 import { DRAFTS_DEADLINE_JOB_NAME } from './drafts-deadline.constants.js';
+import { SendOrchestrator } from '../email-sending/send-orchestrator.service.js';
+import { EmailDomainService } from '../email-domains/email-domain.service.js';
 
 // ─── Shared DB helpers ────────────────────────────────────────────────────────
 
@@ -184,7 +186,10 @@ interface AuditRow {
 
 let idSeq = 0;
 function nextId(): string {
-  return `sc6-uuid-${++idSeq}`;
+  // Must be RFC 4122 v4 — the controller uses ParseUUIDPipe on every
+  // :projectId / :id path param, and rejects anything else with 400.
+  const hex = (++idSeq).toString(16).padStart(32, '0');
+  return `${hex.slice(0, 8)}-${hex.slice(8, 12)}-4${hex.slice(13, 16)}-8${hex.slice(17, 20)}-${hex.slice(20, 32)}`;
 }
 
 const sc6Founders = new Map<string, FounderRow>();
@@ -352,6 +357,33 @@ async function buildProcessorModule(prisma: PrismaClient) {
       DraftsDeadlineProcessor,
       ClockService,
       { provide: PrismaService, useValue: prismaProxy },
+      // SendOrchestrator was added to DraftsDeadlineProcessor when the
+      // pipeline gained the dispatch leg. The processor calls sendDraft
+      // with { targetStatus: 'auto_sent' } expecting the real implementation
+      // to do the status flip transactionally. Since this int test asserts
+      // on the status transition, the mock has to perform the flip itself.
+      {
+        provide: SendOrchestrator,
+        useValue: {
+          sendDraft: jest.fn(async (draftId: string): Promise<void> => {
+            await prisma.draft.update({
+              where: { id: draftId },
+              data: { status: 'auto_sent', sentAt: new Date() },
+            });
+          }),
+        },
+      },
+      // EmailDomainService gates the DKIM-verified path. Returning a
+      // verified domain lets the auto-send tests proceed past the gate;
+      // tests that want the unverified branch can override per-suite.
+      {
+        provide: EmailDomainService,
+        useValue: {
+          getDomainForProject: jest
+            .fn()
+            .mockResolvedValue({ dkimVerified: true, transientSendActive: false }),
+        },
+      },
     ],
   }).compile();
 
