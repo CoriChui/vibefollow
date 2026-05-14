@@ -18,6 +18,7 @@ import { DateTime } from 'luxon';
 import { DraftOrchestrator } from './draft-orchestrator.service.js';
 import { ClaudeDraftService } from './claude-draft.service.js';
 import { PrismaService } from '../../database/prisma.service.js';
+import { IngestService } from '../ingest/ingest.service.js';
 
 const dbUrl = process.env['DATABASE_URL'];
 const isLocalDb =
@@ -25,23 +26,35 @@ const isLocalDb =
 
 const describeOrSkip = dbUrl && isLocalDb ? describe : describe.skip;
 
-// Mock shared parseEnv to avoid dependency on full env.
-// We do not spread jest.requireActual here to avoid the unsafe-any lint rule;
-// the only shared export this test needs from the real module is the Prisma
-// models (accessed via PrismaClient directly), not the shared barrel.
-jest.mock('@ai-revenue-manager/shared', () => ({
-  parseEnv: jest.fn().mockReturnValue({
-    AI_ENGINE_HOURLY_CRON: '0 * * * *',
-    ANTHROPIC_API_KEY: 'test-key',
-    OPENAI_API_KEY: 'test-key',
-    EMBEDDING_MODEL: 'text-embedding-ada-002',
-    KB_RAG_TOP_K: 5,
-    ANTHROPIC_DRAFT_MODEL: 'claude-sonnet-4-5-20250929',
-    ANTHROPIC_DRAFT_MAX_TOKENS: 1024,
-    DRAFT_CONFIDENCE_ESCALATION_THRESHOLD: 0.7,
-    AI_ENGINE_MIN_RECENT_INACTIVE_HOURS: 4,
-  }),
-}));
+// Mock shared parseEnv to avoid dependency on full env, while preserving the
+// rest of the @ai-revenue-manager/shared module surface (LlmDraftOutputSchema,
+// bodyTextWordCount, lifecycle constants, etc.) that downstream code paths
+// like content-validator pull in. Without the requireActual spread the
+// validator's `bodyTextWordCount` import resolves to undefined and the
+// test dies past the DI layer with `not a function`.
+//
+// jest.mock() is hoisted above all top-level code, so the requireActual call
+// MUST happen inside the factory (where it's evaluated lazily on first
+// import) rather than at module top-level.
+jest.mock('@ai-revenue-manager/shared', () => {
+  // eslint-disable-next-line @typescript-eslint/no-unsafe-assignment
+  const actual = jest.requireActual('@ai-revenue-manager/shared');
+  // eslint-disable-next-line @typescript-eslint/no-unsafe-return
+  return {
+    ...actual,
+    parseEnv: jest.fn().mockReturnValue({
+      AI_ENGINE_HOURLY_CRON: '0 * * * *',
+      ANTHROPIC_API_KEY: 'test-key',
+      OPENAI_API_KEY: 'test-key',
+      EMBEDDING_MODEL: 'text-embedding-ada-002',
+      KB_RAG_TOP_K: 5,
+      ANTHROPIC_DRAFT_MODEL: 'claude-sonnet-4-5-20250929',
+      ANTHROPIC_DRAFT_MAX_TOKENS: 1024,
+      DRAFT_CONFIDENCE_ESCALATION_THRESHOLD: 0.7,
+      AI_ENGINE_MIN_RECENT_INACTIVE_HOURS: 4,
+    }),
+  };
+});
 
 const MOCK_PARSED = {
   subject: 'Welcome aboard',
@@ -137,6 +150,13 @@ describeOrSkip('DraftOrchestrator integration (requires local DATABASE_URL)', ()
         DraftOrchestrator,
         { provide: PrismaService, useValue: prismaServiceProxy },
         { provide: ClaudeDraftService, useValue: claudeMock },
+        // DraftOrchestrator pulls recent-event history via IngestService; this
+        // int test seeds events directly via Prisma and doesn't exercise the
+        // ingest pipeline, so a stub returning [] is the correct surface.
+        {
+          provide: IngestService,
+          useValue: { listRecentEventsForUser: jest.fn().mockResolvedValue([]) },
+        },
       ],
     }).compile();
 
