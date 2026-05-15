@@ -345,11 +345,16 @@ describe('Replies route', () => {
         expect(repliesClientMock.listReplies).toHaveBeenCalled();
       });
 
+      // Wait for the loaded state — under CI's slower runner the loading
+      // skeleton lingers a few hundred ms after `listReplies` resolves and
+      // a bare `getByRole('searchbox', …)` races the render. findByRole
+      // (which retries internally) was the original intent.
+      const searchInput = await screen.findByRole('searchbox', { name: /search replies/i });
+
       // No clear button when all filters are default.
       expect(screen.queryByRole('button', { name: /clear all filters/i })).not.toBeInTheDocument();
 
       // Type something to activate the clear affordance.
-      const searchInput = screen.getByRole('searchbox', { name: /search replies/i });
       fireEvent.change(searchInput, { target: { value: 'x' } });
 
       const clearBtn = await screen.findByRole('button', { name: /clear all filters/i });
