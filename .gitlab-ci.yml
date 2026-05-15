@@ -129,7 +129,7 @@ build-api:
 build-web:
   stage: build
   variables:
-    VITE_API_URL: https://api.example.com/api
+    VITE_API_URL: https://api.vibefollow.com/api
     VITE_GOOGLE_CLIENT_ID: $GOOGLE_CLIENT_ID
   script:
     - turbo run build --filter=@ai-revenue-manager/web
@@ -147,16 +147,19 @@ deploy-api:
   image: docker:27
   before_script: []
   script:
-    - git config --global --add safe.directory /opt/ai-revenue-manager
-    - git -C /opt/ai-revenue-manager pull origin main
-    - docker compose -f /opt/ai-revenue-manager/docker-compose.yml --profile production run --rm api
+    - git config --global --add safe.directory /opt/vibefollow
+    - git -C /opt/vibefollow pull origin main
+    # Ensure dependencies are running (postgres/redis/markitdown). Idempotent —
+    # only recreates what's stopped. Prevents api boot failures after host reboot.
+    - docker compose -f /opt/vibefollow/docker-compose.yml --profile production up -d postgres redis markitdown
+    - docker compose -f /opt/vibefollow/docker-compose.yml --profile production run --rm api
       sh -c "services/api/node_modules/.bin/prisma migrate deploy --schema services/api/prisma/schema.prisma"
-    - docker compose -f /opt/ai-revenue-manager/docker-compose.yml --profile production up -d --force-recreate api
+    - docker compose -f /opt/vibefollow/docker-compose.yml --profile production up -d --force-recreate api
   rules:
     - if: $CI_COMMIT_BRANCH == "main"
   environment:
     name: production/api
-    url: https://api.example.com
+    url: https://api.vibefollow.com
 
 deploy-web:
   stage: deploy
@@ -167,10 +170,10 @@ deploy-web:
       artifacts: true
   script:
     - tar -cf - -C apps/web/dist . |
-      docker run --rm -i -v /var/www/ai-revenue-manager/web:/target alpine
+      docker run --rm -i -v /var/www/vibefollow/web:/target alpine
       sh -c "rm -rf /target/* && cd /target && tar xf -"
   rules:
     - if: $CI_COMMIT_BRANCH == "main"
   environment:
     name: production/web
-    url: https://app.example.com
+    url: https://app.vibefollow.com
