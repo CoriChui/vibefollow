@@ -21,7 +21,9 @@ import { TemplateRendererService } from '../templates/template-renderer.service.
 import { UnsubscribeTokenService } from './unsubscribe/unsubscribe-token.service.js';
 import { TemplateCompileError } from '../templates/template-compile-error.js';
 import {
+  PostmarkAuthError,
   PostmarkClientError,
+  PostmarkInactiveRecipientError,
   PostmarkNetworkError,
 } from '../email-domains/clients/postmark-error.js';
 
@@ -163,6 +165,9 @@ function makePrismaMock() {
     },
     setting: {
       findUnique: jest.fn().mockResolvedValue({ fromLocalPart: 'hello' }),
+    },
+    cohortDraft: {
+      findUnique: jest.fn().mockResolvedValue(null),
     },
     emailSendLog: {
       findUnique: jest.fn(),
@@ -498,6 +503,320 @@ describe('SendOrchestrator', () => {
 
       expect(prisma.$transaction).not.toHaveBeenCalled();
       expect(sender.send).not.toHaveBeenCalled();
+    });
+
+    it('rethrows non-TemplateCompileError exceptions thrown from compileDraft', async () => {
+      const draft = makeDraft();
+      logRepo.findByDraftId.mockResolvedValueOnce(null);
+      prisma.draft.findUnique.mockResolvedValueOnce(draft);
+      templateRenderer.compileDraft.mockRejectedValueOnce(new Error('boom — DB read failed'));
+
+      await expect(orchestrator.sendDraft('draft-uuid-1')).rejects.toThrow('boom — DB read failed');
+      expect(prisma.$transaction).not.toHaveBeenCalled();
+    });
+  });
+
+  // ── Case 10: Status / draft preconditions ────────────────────────────────
+
+  describe('preconditions', () => {
+    it('throws when the draft does not exist', async () => {
+      logRepo.findByDraftId.mockResolvedValueOnce(null);
+      prisma.draft.findUnique.mockResolvedValueOnce(null);
+
+      await expect(orchestrator.sendDraft('missing-uuid')).rejects.toThrow(/not found/);
+      expect(prisma.$transaction).not.toHaveBeenCalled();
+      expect(sender.send).not.toHaveBeenCalled();
+    });
+
+    it('throws when the draft status is not sendable (e.g. skipped)', async () => {
+      const draft = makeDraft({ status: DraftStatus.skipped });
+      logRepo.findByDraftId.mockResolvedValueOnce(null);
+      prisma.draft.findUnique.mockResolvedValueOnce(draft);
+
+      await expect(orchestrator.sendDraft('draft-uuid-1')).rejects.toThrow(/not sendable/);
+      expect(prisma.$transaction).not.toHaveBeenCalled();
+    });
+  });
+
+  // ── Case 11: hallucinationContext from cohortDraft denormalisation ────────
+
+  describe('hallucinationContext sourcing', () => {
+    it('reads from CohortDraft when draft.cohortDraftId is set and no opts override', async () => {
+      const draft = makeDraft({ cohortDraftId: 'cohort-uuid-1' });
+      logRepo.findByDraftId.mockResolvedValueOnce(null);
+      prisma.draft.findUnique.mockResolvedValueOnce(draft);
+      prisma.cohortDraft.findUnique.mockResolvedValueOnce({
+        prompt: { foo: 'bar' },
+        retrievedChunks: [{ snippet: 'kb-1' }],
+        reasoning: 'cohort reason',
+        confidence: 0.77,
+      });
+
+      await orchestrator.sendDraft('draft-uuid-1');
+
+      expect(logRepo.createWithinTransaction).toHaveBeenCalledWith(
+        expect.anything(),
+        expect.objectContaining({
+          prompt: { foo: 'bar' },
+          retrievedChunks: [{ snippet: 'kb-1' }],
+          llmReasoning: 'cohort reason',
+          confidenceScore: 0.77,
+        }),
+      );
+    });
+
+    it('falls back to empty audit when cohortDraft row is missing', async () => {
+      const draft = makeDraft({ cohortDraftId: 'cohort-uuid-1' });
+      logRepo.findByDraftId.mockResolvedValueOnce(null);
+      prisma.draft.findUnique.mockResolvedValueOnce(draft);
+      prisma.cohortDraft.findUnique.mockResolvedValueOnce(null);
+
+      await orchestrator.sendDraft('draft-uuid-1');
+
+      expect(logRepo.createWithinTransaction).toHaveBeenCalledWith(
+        expect.anything(),
+        expect.objectContaining({
+          prompt: {},
+          retrievedChunks: [],
+        }),
+      );
+    });
+
+    it('honours an explicit hallucinationContext over draft + cohort', async () => {
+      const draft = makeDraft({ cohortDraftId: 'cohort-uuid-1' });
+      logRepo.findByDraftId.mockResolvedValueOnce(null);
+      prisma.draft.findUnique.mockResolvedValueOnce(draft);
+
+      await orchestrator.sendDraft('draft-uuid-1', {
+        hallucinationContext: {
+          prompt: { explicit: true },
+          retrievedChunks: [],
+          llmReasoning: 'caller override',
+          confidenceScore: 0.5,
+        },
+      });
+
+      expect(prisma.cohortDraft.findUnique).not.toHaveBeenCalled();
+      expect(logRepo.createWithinTransaction).toHaveBeenCalledWith(
+        expect.anything(),
+        expect.objectContaining({
+          prompt: { explicit: true },
+          llmReasoning: 'caller override',
+        }),
+      );
+    });
+  });
+
+  // ── Case 12: Unsubscribe URL builder failure paths ────────────────────────
+
+  describe('unsubscribe URL builder', () => {
+    it('throws (FAIL-CLOSED) when the builder throws — no DB transaction opened', async () => {
+      const draft = makeDraft();
+      logRepo.findByDraftId.mockResolvedValueOnce(null);
+      prisma.draft.findUnique.mockResolvedValueOnce(draft);
+      const module: TestingModule = await Test.createTestingModule({
+        providers: [
+          SendOrchestrator,
+          { provide: PrismaService, useValue: prisma },
+          { provide: SuppressionService, useValue: suppression },
+          { provide: EmailRendererService, useValue: renderer },
+          { provide: EmailSendLogRepository, useValue: logRepo },
+          { provide: EmailDomainService, useValue: emailDomainService },
+          { provide: ConfigService, useValue: configService },
+          { provide: EMAIL_SENDER, useValue: sender },
+          { provide: TemplateRendererService, useValue: templateRenderer },
+          {
+            provide: UnsubscribeTokenService,
+            useValue: {
+              buildUnsubscribeUrl: jest.fn().mockImplementation(() => {
+                throw new Error('hmac secret missing');
+              }),
+            },
+          },
+        ],
+      }).compile();
+      const localOrchestrator = module.get<SendOrchestrator>(SendOrchestrator);
+
+      await expect(localOrchestrator.sendDraft('draft-uuid-1')).rejects.toThrow(
+        /buildUnsubscribeUrl threw/,
+      );
+      expect(prisma.$transaction).not.toHaveBeenCalled();
+    });
+
+    it('throws (FAIL-CLOSED) when the builder returns an empty string', async () => {
+      const draft = makeDraft();
+      logRepo.findByDraftId.mockResolvedValueOnce(null);
+      prisma.draft.findUnique.mockResolvedValueOnce(draft);
+      const module: TestingModule = await Test.createTestingModule({
+        providers: [
+          SendOrchestrator,
+          { provide: PrismaService, useValue: prisma },
+          { provide: SuppressionService, useValue: suppression },
+          { provide: EmailRendererService, useValue: renderer },
+          { provide: EmailSendLogRepository, useValue: logRepo },
+          { provide: EmailDomainService, useValue: emailDomainService },
+          { provide: ConfigService, useValue: configService },
+          { provide: EMAIL_SENDER, useValue: sender },
+          { provide: TemplateRendererService, useValue: templateRenderer },
+          {
+            provide: UnsubscribeTokenService,
+            useValue: { buildUnsubscribeUrl: jest.fn().mockReturnValue('') },
+          },
+        ],
+      }).compile();
+      const localOrchestrator = module.get<SendOrchestrator>(SendOrchestrator);
+
+      await expect(localOrchestrator.sendDraft('draft-uuid-1')).rejects.toThrow(
+        /returned an empty URL/,
+      );
+      expect(prisma.$transaction).not.toHaveBeenCalled();
+    });
+  });
+
+  // ── Case 13: Avatar URL building in footerData ───────────────────────────
+
+  describe('avatar URL building', () => {
+    it('builds a cache-busted avatar URL when avatar data exists and UNSUBSCRIBE_PUBLIC_URL_BASE is set', async () => {
+      const draft = makeDraft();
+      logRepo.findByDraftId.mockResolvedValueOnce(null);
+      prisma.draft.findUnique.mockResolvedValueOnce(draft);
+
+      const updatedAt = new Date('2026-05-14T10:00:00Z');
+      // First .setting.findUnique() call resolves avatar metadata; second
+      // returns the fromLocalPart for resolveFromAddress.
+      prisma.setting.findUnique
+        .mockResolvedValueOnce({
+          avatarData: Buffer.from('img'),
+          avatarUpdatedAt: updatedAt,
+        })
+        .mockResolvedValueOnce({ fromLocalPart: 'hello' });
+
+      // ConfigService.get returns the public base for the first call
+      // (UNSUBSCRIBE_PUBLIC_URL_BASE lookup) and the trial parent for the
+      // resolveFromAddress branch (not reached when dkimVerified=true).
+      configService.get.mockReturnValueOnce('https://app.example.com');
+
+      // Compiled output enables footerData propagation through templateRenderer.
+      templateRenderer.compileDraft.mockImplementation(
+        (_d: unknown, footer: { avatarUrl?: string }) =>
+          Promise.resolve({ html: `<x>${footer.avatarUrl ?? 'none'}</x>`, text: 'compiled' }),
+      );
+
+      await orchestrator.sendDraft('draft-uuid-1');
+
+      expect(templateRenderer.compileDraft).toHaveBeenCalledWith(
+        expect.anything(),
+        expect.objectContaining({
+          avatarUrl: `https://app.example.com/api/projects/project-uuid-1/avatar?v=${updatedAt.getTime()}`,
+        }),
+      );
+    });
+
+    it('omits avatarUrl when UNSUBSCRIBE_PUBLIC_URL_BASE is not configured', async () => {
+      const draft = makeDraft();
+      logRepo.findByDraftId.mockResolvedValueOnce(null);
+      prisma.draft.findUnique.mockResolvedValueOnce(draft);
+
+      prisma.setting.findUnique
+        .mockResolvedValueOnce({
+          avatarData: Buffer.from('img'),
+          avatarUpdatedAt: new Date(),
+        })
+        .mockResolvedValueOnce({ fromLocalPart: 'hello' });
+
+      configService.get.mockReturnValueOnce(undefined);
+
+      await orchestrator.sendDraft('draft-uuid-1');
+
+      const calls = templateRenderer.compileDraft.mock.calls as Array<
+        [unknown, { avatarUrl?: string }]
+      >;
+      const footer = calls.at(-1)?.[1];
+      expect(footer?.avatarUrl).toBeUndefined();
+    });
+  });
+
+  // ── Case 14: resolveFromAddress — no domain registered ────────────────────
+
+  describe('resolveFromAddress', () => {
+    it('throws when no Domain row is registered for the project', async () => {
+      const draft = makeDraft();
+      logRepo.findByDraftId.mockResolvedValueOnce(null);
+      prisma.draft.findUnique.mockResolvedValueOnce(draft);
+      emailDomainService.getDomainForProject.mockResolvedValueOnce(null);
+
+      await expect(orchestrator.sendDraft('draft-uuid-1')).rejects.toThrow(/no Domain registered/);
+      expect(prisma.$transaction).not.toHaveBeenCalled();
+    });
+  });
+
+  // ── Case 15: rejectionCodeFor — inactive recipient + auth ─────────────────
+
+  describe('rejection code mapping', () => {
+    it('persists lastSendFailureCode=inactive_recipient on PostmarkInactiveRecipientError', async () => {
+      const draft = makeDraft();
+      logRepo.findByDraftId.mockResolvedValueOnce(null);
+      prisma.draft.findUnique.mockResolvedValueOnce(draft);
+      sender.send.mockRejectedValueOnce(new PostmarkInactiveRecipientError('user@example.com'));
+
+      await expect(orchestrator.sendDraft('draft-uuid-1')).rejects.toThrow(/inactive/i);
+
+      const draftUpdateCalls = prisma._txClient.draft.update.mock.calls as Array<
+        [{ data: { lastSendFailureCode?: string } }]
+      >;
+      const lastUpdate = draftUpdateCalls.at(-1)?.[0];
+      expect(lastUpdate?.data.lastSendFailureCode).toBe('inactive_recipient');
+    });
+
+    it('persists lastSendFailureCode=provider_auth on PostmarkAuthError', async () => {
+      const draft = makeDraft();
+      logRepo.findByDraftId.mockResolvedValueOnce(null);
+      prisma.draft.findUnique.mockResolvedValueOnce(draft);
+      sender.send.mockRejectedValueOnce(new PostmarkAuthError('Invalid server token'));
+
+      await expect(orchestrator.sendDraft('draft-uuid-1')).rejects.toThrow(/invalid server token/i);
+
+      const draftUpdateCalls = prisma._txClient.draft.update.mock.calls as Array<
+        [{ data: { lastSendFailureCode?: string } }]
+      >;
+      const lastUpdate = draftUpdateCalls.at(-1)?.[0];
+      expect(lastUpdate?.data.lastSendFailureCode).toBe('provider_auth');
+    });
+  });
+
+  // ── Case 15a: compensation transaction itself fails — swallowed, original error rethrown ──
+
+  describe('compensation failure', () => {
+    it('rethrows the original send error even when the compensation tx itself fails', async () => {
+      const draft = makeDraft();
+      logRepo.findByDraftId.mockResolvedValueOnce(null);
+      prisma.draft.findUnique.mockResolvedValueOnce(draft);
+      sender.send.mockRejectedValueOnce(new PostmarkClientError('Validation error', 422, 300));
+      // First $transaction call (commit) succeeds via the default txFn mock;
+      // second call (compensation) blows up.
+      const txFn = prisma.$transaction;
+      txFn.mockImplementationOnce((cb: (tx: unknown) => Promise<unknown>) => cb(prisma._txClient));
+      txFn.mockImplementationOnce(() => Promise.reject(new Error('compensation deadlock')));
+
+      // The orchestrator rethrows the ORIGINAL send error (not the compensation
+      // error) so callers see the actionable provider failure.
+      await expect(orchestrator.sendDraft('draft-uuid-1')).rejects.toThrow('Validation error');
+      expect(prisma.$transaction).toHaveBeenCalledTimes(2);
+    });
+  });
+
+  // ── Case 16: updateProviderMessageId failure is non-fatal ─────────────────
+
+  describe('updateProviderMessageId failure', () => {
+    it('does NOT throw when persisting the provider message ID fails (email already sent)', async () => {
+      const draft = makeDraft();
+      logRepo.findByDraftId.mockResolvedValueOnce(null);
+      prisma.draft.findUnique.mockResolvedValueOnce(draft);
+      logRepo.updateProviderMessageId.mockRejectedValueOnce(new Error('DB connection dropped'));
+
+      // Send succeeds; only the post-send best-effort update fails.
+      const result = await orchestrator.sendDraft('draft-uuid-1');
+      expect(result).toEqual({ skipped: false, messageId: 'msg-id-from-provider' });
     });
   });
 });

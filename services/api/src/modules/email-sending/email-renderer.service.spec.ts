@@ -241,4 +241,64 @@ describe('EmailRendererService', () => {
       expect(result.message.text).not.toContain('Hello, welcome!');
     });
   });
+
+  // ── Case 6: FAIL-CLOSED — missing subject ────────────────────────────────
+
+  describe('FAIL-CLOSED: empty subject', () => {
+    it('throws EmailRendererError when draft.subject is empty', () => {
+      const draft = { ...makeDraft(), subject: '' };
+      expect(() => renderer.render(makeInput({ draft }))).toThrow(EmailRendererError);
+    });
+  });
+
+  // ── Case 7: legacy fallback — escapeHtml on bodyText ──────────────────────
+
+  describe('legacy fallback: escapeHtml on draft.bodyText', () => {
+    it('wraps and HTML-escapes draft.bodyText when draft.bodyHtml is null', () => {
+      const draft = {
+        ...makeDraft(),
+        bodyHtml: null,
+        bodyText: `Tom & Jerry's <script>alert("x")</script>`,
+      };
+      const result = renderer.render(makeInput({ draft }));
+
+      expect(result.message.html).toContain('Tom &amp; Jerry&#39;s');
+      expect(result.message.html).toContain('&lt;script&gt;');
+      expect(result.message.html).toContain('&quot;x&quot;');
+      // Raw script tag must NOT survive escaping.
+      expect(result.message.html).not.toContain('<script>');
+    });
+
+    it('handles a null bodyText by emitting an empty wrapped paragraph', () => {
+      const draft = { ...makeDraft(), bodyHtml: null, bodyText: null };
+      const result = renderer.render(makeInput({ draft }));
+
+      expect(result.message.html).toContain('<p></p>');
+    });
+  });
+
+  // ── Case 8: legacy fallback — stripHtml on bodyHtml ───────────────────────
+
+  describe('legacy fallback: stripHtml on draft.bodyHtml', () => {
+    it('strips tags and unescapes entities when draft.bodyText is null', () => {
+      const draft = {
+        ...makeDraft(),
+        bodyText: null,
+        bodyHtml: `<p>Hello &amp; welcome to &lt;Acme&gt; &quot;HQ&quot; &#39;test&#39;</p>`,
+      };
+      const result = renderer.render(makeInput({ draft }));
+
+      // Tags removed, entities decoded, whitespace collapsed.
+      expect(result.message.text).toContain(`Hello & welcome to <Acme> "HQ" 'test'`);
+      expect(result.message.text).not.toContain('<p>');
+      expect(result.message.text).not.toContain('&amp;');
+    });
+
+    it('returns an empty string when bodyHtml is also null', () => {
+      const draft = { ...makeDraft(), bodyHtml: null, bodyText: null };
+      const result = renderer.render(makeInput({ draft }));
+      // stripHtml('') → '', then a legacy text footer is appended.
+      expect(result.message.text.trim().startsWith('--')).toBe(true);
+    });
+  });
 });

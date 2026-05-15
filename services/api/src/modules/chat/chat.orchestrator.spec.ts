@@ -668,4 +668,187 @@ describe('ChatOrchestrator', () => {
       expect(callArgs.model).toBe(SONNET_MODEL_ID);
     });
   });
+
+  // ── executeConfirmation — write-tool token-redemption path ─────────────────
+  //
+  // Covers branches at chat.orchestrator.ts:124-185 — the founder-driven
+  // POST /chat/sessions/:id/confirmations entrypoint. Each branch is a
+  // real failure mode (lost token, leaked token, stale session).
+  describe('executeConfirmation', () => {
+    interface ConfirmContext {
+      orch: ChatOrchestrator;
+      prisma: ReturnType<typeof makePrismaServiceMock> & {
+        chatSession: { findFirst: jest.Mock };
+      };
+      confirmation: ReturnType<typeof makeConfirmationStoreMock>;
+      toolRegistry: ReturnType<typeof makeToolRegistryMock>;
+    }
+
+    async function buildConfirmModule(): Promise<ConfirmContext> {
+      const prisma = {
+        ...makePrismaServiceMock(),
+        chatSession: { findFirst: jest.fn() },
+      };
+      const confirmation = makeConfirmationStoreMock();
+      const toolRegistry = makeToolRegistryMock();
+
+      const module: TestingModule = await Test.createTestingModule({
+        providers: [
+          ChatOrchestrator,
+          { provide: ConfigService, useValue: makeConfigServiceMock() },
+          { provide: ChatSessionService, useValue: makeSessionServiceMock() },
+          { provide: ChatToolRegistry, useValue: toolRegistry },
+          { provide: ChatModelRouterService, useValue: makeModelRouterMock() },
+          { provide: CONFIRMATION_STORE, useValue: confirmation },
+          {
+            provide: AnthropicProvider,
+            useValue: makeAnthropicProviderMock(jest.fn()),
+          },
+          { provide: KnowledgeRagService, useValue: makeRagMock() },
+          { provide: EmbeddingAdapter, useValue: makeEmbeddingAdapterMock() },
+          { provide: TrackedUsersService, useValue: makeTrackedUsersServiceMock() },
+          { provide: PrismaService, useValue: prisma },
+          { provide: DraftActionsService, useValue: {} },
+          { provide: SettingsService, useValue: {} },
+          { provide: ApiKeyService, useValue: {} },
+          { provide: ProjectsService, useValue: {} },
+          { provide: ComponentPatchService, useValue: {} },
+          { provide: DryRunCountService, useValue: {} },
+          { provide: AgentActionWriter, useValue: {} },
+          { provide: ReplyDraftService, useValue: {} },
+          { provide: AudiencesService, useValue: {} },
+          { provide: SequencesService, useValue: {} },
+          { provide: SequenceEnrollmentService, useValue: {} },
+          { provide: TestEmailService, useValue: {} },
+          { provide: InsightsService, useValue: { forProject: jest.fn() } },
+          {
+            provide: MetricsCatalogueService,
+            useValue: { listCatalogue: jest.fn(), query: jest.fn() },
+          },
+        ],
+      }).compile();
+
+      const orch = module.get<ChatOrchestrator>(ChatOrchestrator);
+      return { orch, prisma, confirmation, toolRegistry };
+    }
+
+    it('throws session_not_found when no chat session matches founder + sessionId', async () => {
+      const { orch, prisma } = await buildConfirmModule();
+      prisma.chatSession.findFirst.mockResolvedValue(null);
+      await expect(
+        orch.executeConfirmedAction({
+          sessionId: 'session-1',
+          founderId: 'founder-1',
+          token: 'tok.hmac',
+        }),
+      ).rejects.toThrow('session_not_found');
+    });
+
+    it('throws session_not_found when session row has null projectId (untethered)', async () => {
+      const { orch, prisma } = await buildConfirmModule();
+      prisma.chatSession.findFirst.mockResolvedValue({
+        id: 'session-1',
+        projectId: null,
+      });
+      await expect(
+        orch.executeConfirmedAction({
+          sessionId: 'session-1',
+          founderId: 'founder-1',
+          token: 'tok.hmac',
+        }),
+      ).rejects.toThrow('session_not_found');
+    });
+
+    it('throws invalid_token when ConfirmationStore.consume returns null (expired/used/bad sig)', async () => {
+      const { orch, prisma, confirmation } = await buildConfirmModule();
+      prisma.chatSession.findFirst.mockResolvedValue({
+        id: 'session-1',
+        projectId: 'proj-1',
+      });
+      confirmation.consume.mockResolvedValue(null);
+      await expect(
+        orch.executeConfirmedAction({
+          sessionId: 'session-1',
+          founderId: 'founder-1',
+          token: 'tok.hmac',
+        }),
+      ).rejects.toThrow('invalid_token');
+    });
+
+    it('throws invalid_token on cross-founder token leakage (founderId mismatch)', async () => {
+      const { orch, prisma, confirmation } = await buildConfirmModule();
+      prisma.chatSession.findFirst.mockResolvedValue({
+        id: 'session-1',
+        projectId: 'proj-1',
+      });
+      confirmation.consume.mockResolvedValue({
+        toolName: 'af_pause_user',
+        args: { userId: 'u-1' },
+        founderId: 'OTHER_FOUNDER',
+        projectId: 'proj-1',
+      });
+      await expect(
+        orch.executeConfirmedAction({
+          sessionId: 'session-1',
+          founderId: 'founder-1',
+          token: 'tok.hmac',
+        }),
+      ).rejects.toThrow('invalid_token');
+    });
+
+    it('throws invalid_token on cross-project token leakage (projectId mismatch)', async () => {
+      const { orch, prisma, confirmation } = await buildConfirmModule();
+      prisma.chatSession.findFirst.mockResolvedValue({
+        id: 'session-1',
+        projectId: 'proj-1',
+      });
+      confirmation.consume.mockResolvedValue({
+        toolName: 'af_pause_user',
+        args: { userId: 'u-1' },
+        founderId: 'founder-1',
+        projectId: 'OTHER_PROJECT',
+      });
+      await expect(
+        orch.executeConfirmedAction({
+          sessionId: 'session-1',
+          founderId: 'founder-1',
+          token: 'tok.hmac',
+        }),
+      ).rejects.toThrow('invalid_token');
+    });
+
+    it('happy path: dispatches the tool with the consumed args + token as idempotencyKey', async () => {
+      const { orch, prisma, confirmation, toolRegistry } = await buildConfirmModule();
+      prisma.chatSession.findFirst.mockResolvedValue({
+        id: 'session-1',
+        projectId: 'proj-1',
+      });
+      confirmation.consume.mockResolvedValue({
+        toolName: 'af_pause_user',
+        args: { userId: 'u-1' },
+        founderId: 'founder-1',
+        projectId: 'proj-1',
+      });
+      toolRegistry.execute.mockResolvedValue({ ok: true, pausedAt: new Date() });
+
+      const result = await orch.executeConfirmedAction({
+        sessionId: 'session-1',
+        founderId: 'founder-1',
+        token: 'tok.hmac',
+      });
+
+      expect(result.ok).toBe(true);
+      expect(result.toolName).toBe('af_pause_user');
+      expect(toolRegistry.execute).toHaveBeenCalledWith(
+        'af_pause_user',
+        { userId: 'u-1' },
+        expect.objectContaining({
+          projectId: 'proj-1',
+          founderId: 'founder-1',
+          executorKind: 'in-process',
+          idempotencyKey: 'tok.hmac',
+        }),
+      );
+    });
+  });
 });
