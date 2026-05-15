@@ -76,7 +76,11 @@ test-api:
     - export PATH="$PWD/node_modules/.bin:$PATH"
     - pnpm --filter @ai-revenue-manager/api exec prisma generate
   services:
-    - pgvector/pgvector:pg16
+    # Alias is required on docker-executor runners — the default hostname for
+    # `pgvector/pgvector:pg16` would be `pgvector__pgvector`, not `postgres`.
+    # DATABASE_URL below hits the service via the alias.
+    - name: pgvector/pgvector:pg16
+      alias: postgres
   variables:
     POSTGRES_USER: ai_revenue_manager
     POSTGRES_PASSWORD: testpassword
@@ -106,6 +110,10 @@ test-web:
   stage: validate
   needs: [install]
   script:
+    # Shared MUST be built first — apps/web/src/lib/date-utils.ts imports from
+    # @ai-revenue-manager/shared, whose package.json points main → ./dist/index.js.
+    # Without this Vite fails with "Failed to resolve entry for package …".
+    - turbo run build --filter=@ai-revenue-manager/shared
     # Coverage gate — vitest.config.ts reads from apps/web/coverage-baseline.json.
     - pnpm --filter @ai-revenue-manager/web exec vitest run --coverage
     # Same floor-drop guard for web.
