@@ -89,20 +89,22 @@ describe('ProjectsPicker', () => {
     mockFetchProjectStats.mockResolvedValue(defaultStats);
   });
 
-  it('shows oversized CreateProjectCard and onboarding link when project list is empty', async () => {
+  it('auto-redirects to onboarding step 1 when the founder has zero projects', async () => {
+    // Zero projects = nothing for the founder to pick. The picker has no creation
+    // UI of its own anymore (step 1 hosts the same name + timezone form), so the
+    // picker route forwards straight into the wizard.
     mockGetProjects.mockResolvedValueOnce([]);
 
     renderProjects();
 
+    // The /onboarding/project route placeholder renders the literal "Onboarding"
+    // text — its presence is the redirect signal.
     await waitFor(() => {
-      expect(screen.getByRole('button', { name: /create project/i })).toBeInTheDocument();
+      expect(screen.getByText('Onboarding')).toBeInTheDocument();
     });
 
-    // Should NOT auto-redirect
-    expect(screen.queryByText('Onboarding')).not.toBeInTheDocument();
-
-    // Onboarding link present
-    expect(screen.getByRole('link', { name: /finish onboarding/i })).toBeInTheDocument();
+    // The picker UI must not be visible.
+    expect(screen.queryByRole('button', { name: /create project/i })).not.toBeInTheDocument();
   });
 
   it('renders fetched project cards', async () => {
@@ -216,50 +218,26 @@ describe('ProjectsPicker', () => {
     expect(skeletons.length).toBeGreaterThan(0);
   });
 
-  it('create-project form posts then navigates the founder into onboarding', async () => {
+  it('clicking the CreateProjectCard navigates straight to onboarding step 1', async () => {
+    // The picker dialog was removed — step 1 of onboarding owns the same form.
+    // Clicking the "Create project" tile should send the founder there, with no
+    // API call and no in-picker form to fill.
     const user = userEvent.setup();
     const existingProject = { ...sampleProject, id: 'proj-0', name: 'Existing' };
-    const newProject = { ...sampleProject, id: 'proj-2', name: 'New Project' };
 
     mockGetProjects.mockResolvedValueOnce([existingProject]);
-    mockCreateProject.mockResolvedValueOnce(newProject);
 
     renderProjects();
 
     await waitFor(() => screen.getByRole('button', { name: /Existing/i }));
 
-    // Open the create dialog via the CreateProjectCard
     await user.click(screen.getByRole('button', { name: /create project/i }));
 
-    // Dialog should now be visible
-    await waitFor(() => screen.getByLabelText(/name/i));
-
-    // Fill the create form
-    await user.type(screen.getByLabelText(/name/i), 'New Project');
-    await user.click(screen.getByRole('button', { name: /create project/i }));
-
-    await waitFor(() => {
-      expect(mockCreateProject).toHaveBeenCalledWith({
-        name: 'New Project',
-        timezone: 'UTC',
-      });
-    });
-
-    // Founder is now on /onboarding/project — the picker is no longer visible.
     await waitFor(() => {
       expect(screen.getByText('Onboarding')).toBeInTheDocument();
     });
 
-    // The new project is active + marked as wizard-incomplete in localStorage so
-    // a later picker click resumes onboarding rather than dropping into the queue.
-    // Scratch fields are seeded so step-1 prefills name/timezone instead of
-    // showing an empty input next to "Project already created".
-    expect(localStorageMock.getItem('arm.activeProjectId')).toBe('proj-2');
-    expect(localStorageMock.getItem('arm.onboarding.proj-2')).toBe(
-      JSON.stringify({
-        highestStep: 0,
-        scratch: { projectName: 'New Project', projectTimezone: 'America/New_York' },
-      }),
-    );
+    // No project was created — step 1 owns that responsibility now.
+    expect(mockCreateProject).not.toHaveBeenCalled();
   });
 });

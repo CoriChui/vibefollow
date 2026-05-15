@@ -1,8 +1,8 @@
 // Projects — portfolio card grid with operational health stats.
-import React, { useEffect, useState } from 'react';
+import { useEffect, useState } from 'react';
 import { Link, useNavigate } from 'react-router';
 import { DateTime } from 'luxon';
-import { getProjects, createProject } from '../../lib/auth-client';
+import { getProjects } from '../../lib/auth-client';
 import type { Project } from '../../lib/auth-client';
 import { useAuth } from '@/lib/auth-context';
 import { fetchProjectStats } from '@/lib/projects-stats-client';
@@ -11,21 +11,12 @@ import { SectionHead } from '@/components/ui/section-head';
 import { Button } from '@/components/ui/button';
 import { ProjectCard } from '@/components/projects/project-card';
 import { CreateProjectCard } from '@/components/projects/create-project-card';
-import { Dialog, DialogContent, DialogHeader, DialogTitle } from '@/components/ui/dialog';
 import {
   DropdownMenu,
   DropdownMenuContent,
   DropdownMenuItem,
   DropdownMenuTrigger,
 } from '@/components/ui/dropdown-menu';
-import { Input } from '@/components/ui/input';
-import {
-  Select,
-  SelectContent,
-  SelectItem,
-  SelectTrigger,
-  SelectValue,
-} from '@/components/ui/select';
 import { Skeleton } from '@/components/ui/skeleton';
 import { deriveInitials } from '@/components/dashboard-layout';
 
@@ -74,14 +65,6 @@ function resumeStepPath(projectId: string): string {
     return '/onboarding/project';
   }
 }
-
-const TIMEZONES: string[] = (() => {
-  try {
-    return Intl.supportedValuesOf('timeZone');
-  } catch {
-    return ['UTC', 'America/New_York', 'America/Los_Angeles', 'Europe/London', 'Europe/Berlin'];
-  }
-})();
 
 function formatProjectDate(isoString: string): string {
   return DateTime.fromISO(isoString, { zone: 'UTC' }).toFormat('dd MMM yyyy');
@@ -152,18 +135,19 @@ export function ProjectsPicker() {
     Record<string, ProjectStats | 'loading' | 'error'>
   >({});
 
-  // Create-project dialog state
-  const [dialogOpen, setDialogOpen] = useState(false);
-  const [newName, setNewName] = useState('');
-  const [newTimezone, setNewTimezone] = useState('UTC');
-  const [creating, setCreating] = useState(false);
-  const [createError, setCreateError] = useState<string | null>(null);
-
   async function doFetchProjects() {
     setLoading(true);
     setError(null);
     try {
       const data = await getProjects();
+      // Zero-projects path: skip the picker entirely and send the founder
+      // straight into onboarding step 1. Step 1 owns the same name + timezone
+      // form the picker dialog used to host, so there's no value in a separate
+      // "create project" modal here.
+      if (data.length === 0) {
+        void navigate('/onboarding/project', { replace: true });
+        return;
+      }
       setProjects(data);
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Failed to load projects');
@@ -217,50 +201,6 @@ export function ProjectsPicker() {
     }
   }
 
-  // useRef guard against rapid-fire submits — React state updates are batched,
-  // so a fast Enter-keyrepeat or double-click can fire handleCreate multiple
-  // times before `creating=true` re-renders the form's disabled button.
-  // The ref flip is synchronous and stops the duplicate before the API hit.
-  const creatingRef = React.useRef(false);
-
-  async function handleCreate(e: React.FormEvent) {
-    e.preventDefault();
-    if (creatingRef.current) return;
-    creatingRef.current = true;
-    setCreateError(null);
-    setCreating(true);
-    try {
-      const newProject = await createProject({ name: newName, timezone: newTimezone });
-      // Activate the new project, mark the wizard as incomplete (highestStep:0),
-      // and send the founder straight to onboarding. The marker is what makes
-      // a later click on the project card from the picker land back on the
-      // wizard at the right step instead of dumping them into an empty queue.
-      localStorage.setItem(ACTIVE_PROJECT_KEY, newProject.id);
-      // Seed the wizard with scratch fields so step-1 prefills the project
-      // name + timezone from what the founder just typed in this dialog
-      // (instead of showing an empty placeholder).
-      localStorage.setItem(
-        `${ONBOARDING_KEY_PREFIX}${newProject.id}`,
-        JSON.stringify({
-          highestStep: 0,
-          scratch: {
-            projectName: newProject.name,
-            projectTimezone: newProject.timezone,
-          },
-        }),
-      );
-      setNewName('');
-      setNewTimezone('UTC');
-      setDialogOpen(false);
-      void navigate('/onboarding/project');
-    } catch (err) {
-      setCreateError(err instanceof Error ? err.message : 'Failed to create project');
-    } finally {
-      setCreating(false);
-      creatingRef.current = false;
-    }
-  }
-
   const incompleteProjectId = activeId && isWizardIncomplete(activeId) ? activeId : null;
 
   // Sort projects by urgency desc, tiebreak by most-recent activity
@@ -270,8 +210,6 @@ export function ProjectsPicker() {
     if (ub !== ua) return ub - ua;
     return (b.updatedAt ?? b.createdAt).localeCompare(a.updatedAt ?? a.createdAt);
   });
-
-  const isEmpty = !loading && projects.length === 0;
 
   return (
     <div className="min-h-screen">
@@ -351,23 +289,10 @@ export function ProjectsPicker() {
             </p>
           )}
 
-          {/* Empty state */}
-          {isEmpty && (
-            <div className="flex flex-col items-center gap-4">
-              <div className="w-full max-w-[480px]">
-                <CreateProjectCard oversized onClick={() => setDialogOpen(true)} />
-              </div>
-              <p className="text-sm text-charcoal-soft">
-                No projects yet. Spin one up to get started.{' '}
-                <Link to="/onboarding" className="underline hover:text-charcoal">
-                  Or finish onboarding →
-                </Link>
-              </p>
-            </div>
-          )}
-
-          {/* Project card grid */}
-          {!isEmpty && !loading && (
+          {/* Project card grid. The zero-projects case never reaches this
+              render path — doFetchProjects redirects to /onboarding/project
+              before we get here, so there's no empty-state UI to author. */}
+          {!loading && (
             <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
               {sortedProjects.map((project) => (
                 <ProjectCard
@@ -378,86 +303,13 @@ export function ProjectsPicker() {
                   onSelect={() => selectProject(project.id)}
                 />
               ))}
-              {/* Final CTA card */}
-              <CreateProjectCard onClick={() => setDialogOpen(true)} />
+              {/* Final CTA card — routes to onboarding step 1 (the same form
+                  the picker dialog used to host inline). */}
+              <CreateProjectCard onClick={() => void navigate('/onboarding/project')} />
             </div>
           )}
         </div>
       </div>
-
-      {/* Create project dialog */}
-      <Dialog open={dialogOpen} onOpenChange={setDialogOpen}>
-        <DialogContent className="bg-paper border-[1.5px] border-charcoal rounded-card max-w-[480px]">
-          <DialogHeader>
-            <DialogTitle className="font-serif font-bold text-[20px] [font-variation-settings:'opsz'_20,'SOFT'_50]">
-              Create project
-            </DialogTitle>
-          </DialogHeader>
-          <form
-            onSubmit={(e) => {
-              void handleCreate(e);
-            }}
-            className="space-y-4 mt-2"
-          >
-            <div>
-              <label
-                htmlFor="project-name"
-                className="block text-[11px] font-mono uppercase tracking-[0.12em] text-charcoal-soft mb-1.5"
-              >
-                Name
-              </label>
-              <Input
-                id="project-name"
-                type="text"
-                required
-                value={newName}
-                onChange={(e) => setNewName(e.target.value)}
-              />
-            </div>
-
-            <div>
-              <label
-                htmlFor="project-timezone"
-                className="block text-[11px] font-mono uppercase tracking-[0.12em] text-charcoal-soft mb-1.5"
-              >
-                Timezone
-              </label>
-              <Select value={newTimezone} onValueChange={setNewTimezone}>
-                <SelectTrigger id="project-timezone" aria-label="Timezone">
-                  <SelectValue />
-                </SelectTrigger>
-                <SelectContent>
-                  {TIMEZONES.map((tz) => (
-                    <SelectItem key={tz} value={tz}>
-                      {tz}
-                    </SelectItem>
-                  ))}
-                </SelectContent>
-              </Select>
-            </div>
-
-            {createError && (
-              <p className="text-sm text-rust" role="alert">
-                {createError}
-              </p>
-            )}
-
-            <div className="flex justify-end gap-3 pt-2">
-              <Button type="button" variant="secondary" onClick={() => setDialogOpen(false)}>
-                Cancel
-              </Button>
-              <Button
-                type="submit"
-                variant="primary"
-                disabled={creating}
-                aria-label="Create project"
-              >
-                {creating ? 'Creating…' : 'Create project'}
-              </Button>
-            </div>
-          </form>
-        </DialogContent>
-      </Dialog>
     </div>
   );
 }
