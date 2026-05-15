@@ -86,13 +86,22 @@ test-api:
     POSTGRES_PASSWORD: testpassword
     POSTGRES_DB: ai_revenue_manager_test
     DATABASE_URL: postgresql://ai_revenue_manager:testpassword@postgres:5432/ai_revenue_manager_test
-    JWT_SECRET: test-jwt-secret
+    # JWT signing secret (schema requires ≥32 chars)
+    JWT_SECRET: test-jwt-secret-at-least-32-chars-long-for-ci-runs
     JWT_EXPIRY: 7d
     GOOGLE_CLIENT_ID: test-google-client-id
     GOOGLE_CLIENT_SECRET: test-google-client-secret
     STRIPE_SECRET_KEY: sk_test_placeholder
     STRIPE_WEBHOOK_SECRET: whsec_test_placeholder
-    ENCRYPTION_KEY: test-encryption-key-32chars-long!
+    # AES-256 key — schema enforces 64 hex chars
+    ENCRYPTION_KEY: '0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef'
+    # Required by the shared env schema even in test (zod min checks)
+    ANTHROPIC_API_KEY: test-anthropic-key
+    OPENAI_API_KEY: test-openai-key
+    CONFIRMATION_HMAC_SECRET: test-confirmation-hmac-secret-at-least-32-chars
+    UNSUBSCRIBE_HMAC_SECRET: test-unsubscribe-hmac-secret-at-least-32-chars
+    POSTMARK_SERVER_TOKEN: test-postmark-server-token
+    POSTMARK_ACCOUNT_TOKEN: test-postmark-account-token
     NODE_ENV: test
   script:
     - turbo run build --filter=@ai-revenue-manager/api
