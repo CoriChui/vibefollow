@@ -76,11 +76,16 @@ test-api:
     - export PATH="$PWD/node_modules/.bin:$PATH"
     - pnpm --filter @ai-revenue-manager/api exec prisma generate
   services:
-    # Alias is required on docker-executor runners — the default hostname for
+    # Aliases are required on docker-executor runners — the default hostname for
     # `pgvector/pgvector:pg16` would be `pgvector__pgvector`, not `postgres`.
-    # DATABASE_URL below hits the service via the alias.
+    # DATABASE_URL / REDIS_URL below hit the services via these aliases.
     - name: pgvector/pgvector:pg16
       alias: postgres
+    # Redis is required because AppModule mounts BullMQ queues — any spec that
+    # loads AppModule (e.g. knowledge-base-document.spec.ts) hangs in
+    # `beforeAll` without a reachable Redis.
+    - name: redis:7-alpine
+      alias: redis
   variables:
     POSTGRES_USER: ai_revenue_manager
     POSTGRES_PASSWORD: testpassword
@@ -102,6 +107,7 @@ test-api:
     UNSUBSCRIBE_HMAC_SECRET: test-unsubscribe-hmac-secret-at-least-32-chars
     POSTMARK_SERVER_TOKEN: test-postmark-server-token
     POSTMARK_ACCOUNT_TOKEN: test-postmark-account-token
+    REDIS_URL: redis://redis:6379
     NODE_ENV: test
   script:
     - turbo run build --filter=@ai-revenue-manager/api
