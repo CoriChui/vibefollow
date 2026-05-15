@@ -16,6 +16,12 @@ export default defineConfig({
     environment: 'jsdom',
     globals: true,
     setupFiles: ['./vitest.setup.ts'],
+    // CI's node:20-alpine docker runner is meaningfully slower than local —
+    // tests that complete in <1s on a dev machine routinely cross Vitest's
+    // default 5000ms timeout in CI (see pipeline #9 trace). 20s gives real
+    // breathing room without masking genuine hangs.
+    testTimeout: 20000,
+    hookTimeout: 20000,
     coverage: {
       provider: 'v8',
       include: ['src/**/*.{ts,tsx}'],
