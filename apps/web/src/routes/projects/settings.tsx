@@ -42,6 +42,7 @@ import { ExtractionReview } from '@/components/knowledge-base/extraction-review'
 import type { ExtractionResult, CommitResult } from '@/lib/kb-upload-client';
 import { ApiKeysSection } from '@/components/api-keys-section';
 import { McpKeysSection } from '@/components/mcp-keys-section';
+import { DevelopersSection } from '@/components/settings/developers-section';
 import { Tabs, type TabDef } from '@/components/ui/tabs';
 import { ClaudeActivityTimeline } from '@/components/claude-activity-timeline';
 import { BrandProfileSection } from '@/components/brand-profile/brand-profile-section';
@@ -1431,6 +1432,7 @@ export function Settings() {
               {/* ── Integrations tab ───────────────────────────────────── */}
               {active === 'integrations' && (
                 <div className="space-y-6">
+                  {projectId && <DevelopersSection projectId={projectId} />}
                   {projectId && (
                     <section id="api-keys">
                       <ApiKeysSection projectId={projectId} />
@@ -1480,4 +1482,5 @@ const LEGACY_ANCHOR_TO_TAB: Record<string, string> = {
   'api-keys': 'integrations',
   'mcp-keys': 'integrations',
   'claude-activity': 'integrations',
+  developers: 'integrations',
 };
