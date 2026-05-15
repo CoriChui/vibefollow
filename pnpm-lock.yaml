@@ -189,11 +189,10 @@ importers:
         version: 5.7.3
 
   packages/sdk:
-    dependencies:
-      '@ai-revenue-manager/shared':
-        specifier: workspace:*
-        version: link:../shared
     devDependencies:
+      '@types/node':
+        specifier: ^22.10.2
+        version: 22.19.17
       '@vitest/coverage-v8':
         specifier: ^2.1.4
         version: 2.1.9(vitest@2.1.9(@types/node@22.19.17)(jsdom@25.0.1)(terser@5.46.2))

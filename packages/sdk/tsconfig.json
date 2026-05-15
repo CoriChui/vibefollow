@@ -5,7 +5,9 @@
     "rootDir": "src",
     "declaration": true,
     "emitDeclarationOnly": false,
-    "isolatedModules": true
+    "isolatedModules": true,
+    "noEmit": true
   },
-  "include": ["src/**/*"]
+  "include": ["src/**/*"],
+  "exclude": ["dist", "node_modules"]
 }

@@ -66,6 +66,14 @@ env-validation:
     - turbo run build --filter=@ai-revenue-manager/shared
     - pnpm generate:env --check
 
+sdk-version-sync:
+  stage: validate
+  needs: [install]
+  script:
+    - PKG_VER=$(node -p "require('./packages/sdk/package.json').version")
+    - SRC_VER=$(node -p "require('fs').readFileSync('./packages/sdk/src/version.ts','utf8').match(/SDK_VERSION = '(.+?)'/)[1]")
+    - test "$PKG_VER" = "$SRC_VER" || (echo "Version mismatch: package.json=$PKG_VER, version.ts=$SRC_VER"; exit 1)
+
 test-api:
   stage: validate
   needs: [install]
@@ -202,3 +210,21 @@ deploy-web:
   environment:
     name: production/web
     url: https://app.vibefollow.com
+
+publish-sdk:
+  stage: deploy
+  needs: [install, sdk-version-sync]
+  image: node:20-alpine
+  before_script:
+    - corepack enable
+    - '[ -f /cache/node_modules.tar ] && tar xf /cache/node_modules.tar || true'
+  script:
+    - VERSION=$(node -p "require('./packages/sdk/package.json').version")
+    - DIST_TAG=$(echo "$VERSION" | grep -q '-' && echo 'beta' || echo 'latest')
+    - echo "Publishing @vibefollow/sdk@$VERSION as $DIST_TAG"
+    - pnpm --filter @vibefollow/sdk test
+    - pnpm --filter @vibefollow/sdk build
+    - echo "//registry.npmjs.org/:_authToken=${NPM_TOKEN}" > ~/.npmrc
+    - pnpm --filter @vibefollow/sdk publish --no-git-checks --access public --tag "$DIST_TAG"
+  rules:
+    - if: $CI_COMMIT_TAG =~ /^sdk-v[0-9]+\.[0-9]+\.[0-9]+(-[a-z0-9.]+)?$/

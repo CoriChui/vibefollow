@@ -1,7 +1,25 @@
 {
-  "name": "@ai-revenue-manager/sdk",
-  "version": "0.0.0",
-  "private": true,
+  "name": "@vibefollow/sdk",
+  "version": "1.0.0",
+  "description": "Official TypeScript SDK for VibeFollow — AI follow-ups that convert SaaS signups.",
+  "homepage": "https://docs.vibefollow.com/sdk",
+  "license": "MIT",
+  "repository": {
+    "type": "git",
+    "url": "https://gitlab.com/studio-main/vibefollow.git",
+    "directory": "packages/sdk"
+  },
+  "keywords": [
+    "vibefollow",
+    "lifecycle",
+    "email",
+    "saas",
+    "events",
+    "analytics"
+  ],
+  "publishConfig": {
+    "access": "public"
+  },
   "type": "module",
   "main": "./dist/index.js",
   "types": "./dist/index.d.ts",
@@ -11,17 +29,24 @@
       "types": "./dist/index.d.ts"
     }
   },
-  "files": ["dist"],
+  "files": [
+    "dist",
+    "README.md",
+    "CHANGELOG.md"
+  ],
+  "engines": {
+    "node": ">=20"
+  },
   "scripts": {
-    "build": "tsc",
+    "build": "tsc -p tsconfig.build.json",
     "lint": "eslint src",
     "check-types": "tsc --noEmit",
-    "test": "vitest run"
+    "test": "vitest run",
+    "prepublishOnly": "pnpm test && pnpm build"
   },
-  "dependencies": {
-    "@ai-revenue-manager/shared": "workspace:*"
-  },
+  "dependencies": {},
   "devDependencies": {
+    "@types/node": "^22.10.2",
     "@vitest/coverage-v8": "^2.1.4",
     "typescript": "~5.7.3",
     "vitest": "^2.1.4"

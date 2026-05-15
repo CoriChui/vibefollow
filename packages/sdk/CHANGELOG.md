@@ -1,0 +1,23 @@
+# Changelog
+
+All notable changes to `@vibefollow/sdk` are documented here. Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). Versioning: [SemVer](https://semver.org/spec/v2.0.0.html).
+
+## [1.0.0] - 2026-05-15 — initial release
+
+### Added
+
+- `VibeFollow` client class with `users`, `events`, and `webhooks` resource APIs.
+- `users.identify(userId, traits)` — upsert a user via `POST /api/v1/users`.
+- 9 typed lifecycle helpers on `users` (`signedUp`, `trialStarted`, `featureUsed`, `onboardingStep`, `subscriptionChanged`, `subscriptionCancelled`, `paymentFailed`, `trialExpiring`, `userInvited`).
+- `events.track(name, userId, properties?)` — generic event emission.
+- `events.batch({ maxSize?, maxAgeMs? })` — in-memory queue with auto-flush at size, age, or on explicit `flush()`.
+- `webhooks.constructEvent(rawBody, signatureHeader, secret, options?)` — Stripe-compatible HMAC SHA-256 verification with replay protection (default ±5 minute window).
+- Typed error class hierarchy: `VibeFollowError`, `AuthError`, `ValidationError`, `RateLimitError`, `ServerError`, `NetworkError`, `WebhookSignatureError`.
+- Automatic retries with exponential backoff + jitter on `NetworkError`, `ServerError`, and `RateLimitError`. `Retry-After` honored for 429 responses.
+- Per-request `AbortController` timeout (default 10s, configurable).
+- Auto-generated `Idempotency-Key` (UUID v4) on every request; overridable.
+- `User-Agent: vibefollow-sdk/<version>` header for backend observability of outdated clients.
+- `SDK_VERSION` constant exported as the single source of truth (synced with `package.json` via CI).
+- `WebhookEvent` discriminated union covering `email.opened`, `email.clicked`, `email.bounced`, `email.replied`, `email.unsubscribed`.
+- `STANDARD_EVENT_NAMES` const tuple plus `StandardEventName` type, inlined from the lifecycle engine.
+- Deprecated `AIFollowups` alias re-exported for back-compat with `@ai-revenue-manager/sdk` consumers. Removed in v2.0.0.
