@@ -116,10 +116,12 @@ test-api:
     # Fails the build if any metric drops below the committed floor.
     - pnpm --filter @ai-revenue-manager/api test -- --coverage
     # Ratchet guard — fails if anyone hand-lowered the committed baseline
-    # without a real coverage drop justifying it. The ratchet (in the
-    # write direction) is a developer action — `pnpm ratchet:coverage`
-    # — not a CI auto-commit.
-    - pnpm ratchet:coverage:guard
+    # without a real coverage drop justifying it. Scoped to api because the
+    # web summary is generated in a sibling job (test-web) with its own
+    # filesystem; without --package=api this job would fail on the absent
+    # apps/web/coverage/coverage-summary.json. The ratchet write step is a
+    # developer action — `pnpm ratchet:coverage` — not a CI auto-commit.
+    - pnpm ratchet:coverage:guard -- --package=api
 
 test-web:
   stage: validate
@@ -131,8 +133,8 @@ test-web:
     - turbo run build --filter=@ai-revenue-manager/shared
     # Coverage gate — vitest.config.ts reads from apps/web/coverage-baseline.json.
     - pnpm --filter @ai-revenue-manager/web exec vitest run --coverage
-    # Same floor-drop guard for web.
-    - pnpm ratchet:coverage:guard
+    # Same floor-drop guard for web (scoped — see test-api notes above).
+    - pnpm ratchet:coverage:guard -- --package=web
   allow_failure: true
 
 # ── Build ────────────────────────────────────────────────────────

@@ -141,9 +141,24 @@ function main() {
   const checkNoDrop = args.includes('--check-no-drop');
   const mode = checkNoDrop ? 'check-no-drop' : checkOnly ? 'check' : 'write';
 
+  // --package=api / --package=web limits the check to one target. Each CI
+  // job runs in its own container with only its own coverage-summary.json
+  // present; without a filter the guard fails on the absent sibling summary.
+  const pkgArg = args.find((a) => a.startsWith('--package='));
+  const packageFilter = pkgArg ? pkgArg.split('=')[1] : null;
+  const targets = packageFilter
+    ? TARGETS.filter((t) => t.name === packageFilter)
+    : TARGETS;
+  if (packageFilter && targets.length === 0) {
+    console.error(
+      `Unknown --package=${packageFilter}. Known: ${TARGETS.map((t) => t.name).join(', ')}`,
+    );
+    process.exit(2);
+  }
+
   let exitCode = 0;
   const results = [];
-  for (const target of TARGETS) {
+  for (const target of targets) {
     const r = processTarget(target, mode);
     results.push(r);
   }
