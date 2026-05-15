@@ -70,9 +70,16 @@ sdk-version-sync:
   stage: validate
   needs: [install]
   script:
-    - PKG_VER=$(node -p "require('./packages/sdk/package.json').version")
-    - SRC_VER=$(node -p "require('fs').readFileSync('./packages/sdk/src/version.ts','utf8').match(/SDK_VERSION = '(.+?)'/)[1]")
-    - test "$PKG_VER" = "$SRC_VER" || (echo "Version mismatch: package.json=$PKG_VER, version.ts=$SRC_VER"; exit 1)
+    # Inline node + regex inside a YAML scalar tripped GitLab's YAML
+    # parser. Literal block scalar (|) sidesteps single-quote nesting
+    # issues by treating the whole shell snippet as one opaque string.
+    - |
+      PKG_VER=$(node -p "require('./packages/sdk/package.json').version")
+      SRC_VER=$(awk -F"'" '/SDK_VERSION/ {print $2; exit}' packages/sdk/src/version.ts)
+      if [ "$PKG_VER" != "$SRC_VER" ]; then
+        echo "Version mismatch: package.json=$PKG_VER, version.ts=$SRC_VER"
+        exit 1
+      fi
 
 test-api:
   stage: validate
