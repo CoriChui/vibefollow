@@ -1,3 +1,10 @@
+// Coverage floor is held in coverage-baseline.json so a PR that improves
+// coverage produces a clean one-line diff on the baseline file.
+// Bump via `node scripts/ratchet-coverage.cjs` — never edit the JSON by
+// hand. The ratchet only raises the floor; CI's --check-no-drop step
+// fails if anyone lowers it without justification.
+const coverageBaseline = require('./coverage-baseline.json');
+
 /** @type {import('jest').Config} */
 module.exports = {
   preset: 'ts-jest',
@@ -17,13 +24,6 @@ module.exports = {
       },
     ],
   },
-  // Coverage floor — applies only when --coverage is passed (CI gate).
-  // Numbers locked at the 2026-05-15 baseline minus a small buffer so
-  // the gate trips on real regressions but not noise from a refactor
-  // adding a few uncovered fallback branches. Roadmap (not enforced
-  // yet, tracked as a dedicated session): branches → 65 (medium-term)
-  // → 75 (long-term) by adding error-path tests to send-orchestrator
-  // and chat.orchestrator. Never loosen without documenting why.
   collectCoverageFrom: [
     'src/**/*.ts',
     '!src/**/*.spec.ts',
@@ -32,12 +32,8 @@ module.exports = {
     '!src/main.ts',
     '!src/test/**',
   ],
+  coverageReporters: ['text', 'json-summary', 'lcov'],
   coverageThreshold: {
-    global: {
-      statements: 79,
-      branches: 57,
-      functions: 69,
-      lines: 80,
-    },
+    global: coverageBaseline,
   },
 };

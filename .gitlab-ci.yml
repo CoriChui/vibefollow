@@ -93,18 +93,23 @@ test-api:
   script:
     - turbo run build --filter=@ai-revenue-manager/api
     - pnpm --filter @ai-revenue-manager/api exec prisma migrate deploy
-    # Coverage gate — jest.config.cjs.coverageThreshold fires here. Fails
-    # the build if branches drop below 57 / statements below 79 etc.
-    # Roadmap: tighten thresholds as test coverage grows.
+    # Coverage gate — jest.config.cjs reads from services/api/coverage-baseline.json.
+    # Fails the build if any metric drops below the committed floor.
     - pnpm --filter @ai-revenue-manager/api test -- --coverage
+    # Ratchet guard — fails if anyone hand-lowered the committed baseline
+    # without a real coverage drop justifying it. The ratchet (in the
+    # write direction) is a developer action — `pnpm ratchet:coverage`
+    # — not a CI auto-commit.
+    - pnpm ratchet:coverage:guard
 
 test-web:
   stage: validate
   needs: [install]
   script:
-    # Coverage gate — vitest.config.ts coverage.thresholds enforce the
-    # baseline (branches ≥72 / statements ≥68). Fails the build on regression.
+    # Coverage gate — vitest.config.ts reads from apps/web/coverage-baseline.json.
     - pnpm --filter @ai-revenue-manager/web exec vitest run --coverage
+    # Same floor-drop guard for web.
+    - pnpm ratchet:coverage:guard
   allow_failure: true
 
 # ── Build ────────────────────────────────────────────────────────

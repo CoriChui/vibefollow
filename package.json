@@ -16,6 +16,9 @@
     "dev:api": "pnpm --filter @ai-revenue-manager/api dev",
     "dev:web": "pnpm --filter @ai-revenue-manager/web dev",
     "generate:env": "pnpm --filter @ai-revenue-manager/shared build && tsx scripts/generate-env-example.ts",
+    "ratchet:coverage": "node scripts/ratchet-coverage.cjs",
+    "ratchet:coverage:check": "node scripts/ratchet-coverage.cjs --check",
+    "ratchet:coverage:guard": "node scripts/ratchet-coverage.cjs --check-no-drop",
     "prepare": "husky"
   },
   "devDependencies": {
