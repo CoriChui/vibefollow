@@ -15,7 +15,12 @@ module.exports = {
   testMatch: ['<rootDir>/src/**/*.spec.ts', '<rootDir>/prisma/__tests__/**/*.spec.ts'],
   setupFiles: ['<rootDir>/jest.setup.cjs'],
   moduleNameMapper: {
+    // Map workspace packages to their source. Without this, jest follows
+    // each package's main → ./dist/index.js, which is empty in CI when we
+    // don't pre-build via turbo. Mapping to src keeps tests independent
+    // of any build step.
     '^@ai-revenue-manager/shared(.*)$': '<rootDir>/../../packages/shared/src$1',
+    '^@ai-revenue-manager/mcp-tools(.*)$': '<rootDir>/../../packages/mcp-tools/src$1',
     '^(\\.{1,2}/.*)\\.js$': '$1',
   },
   transform: {
