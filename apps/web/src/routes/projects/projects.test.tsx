@@ -178,14 +178,21 @@ describe('ProjectsPicker', () => {
       expect(screen.getByRole('button', { name: /Urgent Project/i })).toBeInTheDocument();
     });
 
-    const buttons = screen.getAllByRole('button');
-    const urgentIdx = buttons.findIndex((b) =>
-      b.getAttribute('aria-label')?.includes('Urgent Project'),
-    );
-    const calmIdx = buttons.findIndex((b) =>
-      b.getAttribute('aria-label')?.includes('Calm Project'),
-    );
-    expect(urgentIdx).toBeLessThan(calmIdx);
+    // Sort re-runs whenever statsByProject settles. Until both projects have
+    // resolved stats, both report urgency=0 (loading state) and the sort
+    // preserves input order ([calm, urgent]) — the urgent jumps ahead only
+    // after stats arrive. Asserting inside waitFor retries until the sort
+    // has settled rather than snapshotting mid-flight.
+    await waitFor(() => {
+      const buttons = screen.getAllByRole('button');
+      const urgentIdx = buttons.findIndex((b) =>
+        b.getAttribute('aria-label')?.includes('Urgent Project'),
+      );
+      const calmIdx = buttons.findIndex((b) =>
+        b.getAttribute('aria-label')?.includes('Calm Project'),
+      );
+      expect(urgentIdx).toBeLessThan(calmIdx);
+    });
   });
 
   it('CreateProjectCard renders at the end of the grid', async () => {
