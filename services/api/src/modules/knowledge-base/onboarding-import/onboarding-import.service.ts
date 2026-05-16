@@ -107,6 +107,16 @@ export class OnboardingImportService {
   }
 
   /**
+   * Read the persisted ProductFacts for a project. Returns null when the
+   * project hasn't been auto-imported yet (no row in product_facts).
+   */
+  async getProductFacts(projectId: string): Promise<OnboardingImportExtraction | null> {
+    const row = await this.prisma.productFacts.findUnique({ where: { projectId } });
+    if (!row) return null;
+    return row.facts as unknown as OnboardingImportExtraction;
+  }
+
+  /**
    * Upsert ProductFacts with founder-corrected data and re-seed a derived KB chunk
    * reflecting the corrected facts as a text source.
    */

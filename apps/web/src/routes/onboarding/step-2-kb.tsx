@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
 import { useNavigate } from 'react-router';
-import { saveProductFacts, addKbSource } from '@/lib/onboarding-client';
+import { saveProductFacts, addKbSource, fetchProductFacts } from '@/lib/onboarding-client';
 import type { ProductFacts } from '@/lib/onboarding-client';
 import { useWizardState, type WizardUploadedFile } from '@/lib/use-wizard-state';
 import { Eyebrow } from '@/components/ui/eyebrow';
@@ -98,6 +98,41 @@ export function Step2Kb() {
   useEffect(() => {
     patchScratch({ uploadedFiles });
   }, [uploadedFiles]);
+
+  // Hydration from the API when localStorage scratch is empty. Happens when
+  // the founder reaches step 2 in a session that didn't run step 1's
+  // auto-import — e.g. cleared storage, different device, refresh after
+  // already completing step 1. The DB has the data; we just need to read it.
+  // 404 → leave the form empty (auto-import was never run).
+  useEffect(() => {
+    if (!projectId) return;
+    const scratchHasFacts =
+      facts.product_name.trim() !== '' ||
+      facts.value_prop.trim() !== '' ||
+      facts.tariffs.length > 0 ||
+      facts.features.length > 0;
+    if (scratchHasFacts) return;
+
+    let cancelled = false;
+    void fetchProductFacts(projectId)
+      .then((persisted) => {
+        if (cancelled || !persisted) return;
+        setFacts(persisted);
+        setTariffsText(tariffsToText(persisted.tariffs));
+        setFeaturesText(featuresToText(persisted.features));
+        patchScratch({ productFacts: persisted });
+      })
+      .catch(() => {
+        // Network/auth blips — leave the form empty rather than blocking the
+        // founder. They can still type by hand.
+      });
+    return () => {
+      cancelled = true;
+    };
+    // Intentionally minimal deps: hydrate exactly once per project id.
+    // patchScratch is memoised by useWizardState; facts is read-only at
+    // mount time. Re-running on facts changes would clobber user edits.
+  }, [projectId]);
 
   function handleFactChange(key: 'product_name' | 'value_prop', value: string) {
     setFacts((prev) => ({ ...prev, [key]: value }));

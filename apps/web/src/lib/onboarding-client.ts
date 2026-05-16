@@ -96,6 +96,23 @@ export async function autoImportProductFacts(
   return handleResponse<ProductFacts>(res);
 }
 
+/** Read persisted product facts for an existing project.
+ *  Endpoint: GET /api/projects/:id/onboarding/product-facts
+ *  Returns null on 404 (no facts persisted yet — caller should fall back
+ *  to an empty form). Used by onboarding step 2 to hydrate from the
+ *  database when localStorage scratch state is empty (e.g. founder
+ *  cleared storage or returned on a different device after auto-import).
+ */
+export async function fetchProductFacts(projectId: string): Promise<ProductFacts | null> {
+  const res = await fetch(`${API_URL}/projects/${projectId}/onboarding/product-facts`, {
+    method: 'GET',
+    credentials: 'include',
+    headers: makeHeaders(),
+  });
+  if (res.status === 404) return null;
+  return handleResponse<ProductFacts>(res);
+}
+
 /** Confirm / save product facts.
  *  Endpoint: PATCH /api/projects/:id/onboarding/product-facts
  *  Body matches UpdateProductFactsDto (snake_case + arrays). */

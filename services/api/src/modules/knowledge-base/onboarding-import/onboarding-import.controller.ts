@@ -1,4 +1,14 @@
-import { Body, Controller, HttpCode, Param, ParseUUIDPipe, Patch, Post } from '@nestjs/common';
+import {
+  Body,
+  Controller,
+  Get,
+  HttpCode,
+  NotFoundException,
+  Param,
+  ParseUUIDPipe,
+  Patch,
+  Post,
+} from '@nestjs/common';
 import { OnboardingImportService } from './onboarding-import.service.js';
 import { AutoImportDto } from './dto/auto-import.dto.js';
 import { UpdateProductFactsDto } from './dto/update-product-facts.dto.js';
@@ -34,6 +44,30 @@ export class OnboardingImportController {
         sourceIds: result.sourceIds,
       },
     };
+  }
+
+  /**
+   * GET /api/projects/:projectId/onboarding/product-facts
+   * Returns the persisted ProductFacts for hydration on step 2 of the
+   * onboarding wizard. The wizard's localStorage scratch state is the
+   * happy path; this endpoint backs the "different device / cleared
+   * storage" recovery path so the founder doesn't see an empty form
+   * after auto-import already populated the facts. 404 when nothing
+   * has been imported yet.
+   */
+  @Get('product-facts')
+  async getProductFacts(
+    @CurrentFounder() founder: FounderWithoutPassword,
+    @Param('projectId', ParseUUIDPipe) projectId: string,
+  ) {
+    await this.projects.getOwned(founder.id, projectId);
+    const facts = await this.service.getProductFacts(projectId);
+    if (!facts) {
+      throw new NotFoundException({
+        errors: [{ code: 'product_facts_not_found', message: 'No product facts for this project' }],
+      });
+    }
+    return { data: facts };
   }
 
   /**
