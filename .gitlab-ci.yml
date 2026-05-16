@@ -4,8 +4,21 @@ stages:
   - build
   - deploy
 
+# ── Workflow rules ───────────────────────────────────────────────
+# Skip the whole pipeline on docs-only commits (conventional-commit
+# scope `docs(…):` or `docs:`). Conventional Commits is enforced by
+# commitlint locally + in CI, so this matcher is reliable.
+workflow:
+  rules:
+    - if: '$CI_COMMIT_MESSAGE =~ /^docs(\(|:)/'
+      when: never
+    - when: always
+
 variables:
   TURBO_CACHE_DIR: /cache/turbo
+  # Shallow clones — full git history isn't needed for any stage and
+  # this saves 5-10s per job (multiplied across 11+ jobs per pipeline).
+  GIT_DEPTH: '1'
 
 default:
   tags:
