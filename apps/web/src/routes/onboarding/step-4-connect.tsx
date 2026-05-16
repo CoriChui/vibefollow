@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
 import { useNavigate } from 'react-router';
-import { createApiKey } from '@/lib/onboarding-client';
+import { createApiKey, listApiKeys } from '@/lib/onboarding-client';
 import { useWizardState } from '@/lib/use-wizard-state';
 import { Eyebrow } from '@/components/ui/eyebrow';
 import { Button } from '@/components/ui/button';
@@ -38,20 +38,48 @@ export function Step4Connect() {
   const [signupVerified, setSignupVerified] = useState(false);
   const token = state.scratch.apiKeyToken;
 
-  // Auto-issue the API key on mount (only when there isn't one in scratch).
+  // Auto-issue an ingest API key on mount — but only when:
+  //   1. there's no plaintext in wizard scratch (the happy reveal-once path), AND
+  //   2. the project doesn't already have an active ingest key on the server.
+  //
+  // The scratch-only guard wasn't enough: handleContinue() clears scratch
+  // when the founder leaves step 4, so any return visit to /onboarding/connect
+  // re-fired the effect and issued another "Default" key. The Developers
+  // settings page then showed N duplicate "Default" keys to the operator.
   useEffect(() => {
     if (token) return;
+    if (!projectId) return;
+    let cancelled = false;
     setIssuing(true);
-    createApiKey(projectId, 'Default')
-      .then((key) => {
+    void listApiKeys(projectId)
+      .then(async (existing) => {
+        if (cancelled) return;
+        const hasActiveIngest = existing.some(
+          (k) => k.keyType === 'ingest' && k.status === 'active',
+        );
+        if (hasActiveIngest) {
+          // Founder already has a working key — no need to issue another.
+          // We deliberately do NOT surface the existing key's plaintext
+          // because the API only returns it at creation time. They can
+          // mint a fresh one from Settings → Developers if they lost it.
+          return;
+        }
+        const key = await createApiKey(projectId, 'Default');
+        if (cancelled) return;
         if (key.plaintext) {
           patchScratch({ apiKeyToken: key.plaintext });
         }
       })
       .catch((err) => {
+        if (cancelled) return;
         setKeyError(err instanceof Error ? err.message : 'Failed to issue API key');
       })
-      .finally(() => setIssuing(false));
+      .finally(() => {
+        if (!cancelled) setIssuing(false);
+      });
+    return () => {
+      cancelled = true;
+    };
   }, [projectId]); // patchScratch is stable
 
   async function handleCopy() {

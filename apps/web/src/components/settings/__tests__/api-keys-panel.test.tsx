@@ -166,7 +166,7 @@ describe('ApiKeysPanel', () => {
     expect(onCreateClick).toHaveBeenCalledTimes(1);
   });
 
-  it('opens the confirm dialog and revokes the key on confirmation', async () => {
+  it('opens the confirm dialog and removes the key from the UI on confirmation', async () => {
     vi.mocked(apiMock.revokeApiKey).mockResolvedValue(undefined);
 
     render(<Harness initial={[makeKey({ id: 'k1', name: 'Production', last4: 'a1c4' })]} />);
@@ -180,9 +180,10 @@ describe('ApiKeysPanel', () => {
     await waitFor(() => {
       expect(apiMock.revokeApiKey).toHaveBeenCalledWith('proj-1', 'k1');
     });
-    // After success the row's status flips to Revoked.
+    // After success the row is removed from the visible list — revoked
+    // keys are hidden in the dashboard (still persisted server-side).
     await waitFor(() => {
-      expect(screen.getByText('Revoked')).toBeInTheDocument();
+      expect(screen.queryByText('Production')).not.toBeInTheDocument();
     });
   });
 

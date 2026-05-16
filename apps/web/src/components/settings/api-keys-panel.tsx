@@ -229,20 +229,18 @@ export function ApiKeysPanel({
     setRevokeError(null);
     setRevokeSubmitting(true);
 
-    // Optimistic update — keep previous state so we can roll back on failure.
+    // Optimistic remove — the founder asked for revoked keys to disappear
+    // from the UI entirely (they're still persisted server-side for audit).
+    // Keep previous state so we can roll back on failure.
     const prev = keys;
-    const optimistic = keys.map((k) =>
-      k.id === revokeTarget.id
-        ? { ...k, status: 'revoked' as const, revokedAt: DateTime.utc().toISO() }
-        : k,
-    );
+    const optimistic = keys.filter((k) => k.id !== revokeTarget.id);
     onChange(optimistic);
 
     try {
       await revokeApiKey(projectId, revokeTarget.id);
       setRevokeTarget(null);
     } catch (err) {
-      // Roll back the row state and surface the error inline in the dialog.
+      // Roll back and surface the error inline in the dialog.
       onChange(prev);
       setRevokeError(err instanceof Error ? err.message : 'Failed to revoke key');
     } finally {

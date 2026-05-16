@@ -334,8 +334,12 @@ Frontend additions:
 
 - Live event log (Redis ring buffer per project, ~1.5 days)
 - `sk_test_` / `sk_live_` separation (DB migration + auth-guard branching, ~1 day)
-- MCP key UI surfacing (~3 hours when product-readiness signal hits)
 - Scope picker on key creation (~2 hours once `IssueApiKeyDto` accepts `scopes`)
+
+(MCP key UI was previously listed here as a deferment — corrected
+2026-05-17, see §13. MCP is already shipped end-to-end and
+`<McpKeysSection />` already manages those credentials in the
+dashboard.)
 
 ## 10. Risks + edge cases
 
@@ -370,3 +374,77 @@ Frontend additions:
 4. **Schedule Dev2** when the first webhook-asking customer materializes (could be days, could be months — defer real work).
 
 End of plan.
+
+## 13. 2026-05-17 — revision after first-customer feedback
+
+Operator looked at a freshly-created project and reported:
+> "I just created the project, why there are already two tokens?"
+> "Why there are api keys and ingest api keys, what's the difference?"
+> "When revoking the key remove it from the UI"
+
+Root cause: the Settings → Integrations tab was rendering THREE
+sections that all looked like "API keys":
+
+| Section | Source | Filter |
+| --- | --- | --- |
+| `<DevelopersSection />` (new, this plan) | `components/settings/api-keys-panel.tsx` | **none — listed all key types** |
+| `<ApiKeysSection />` (legacy, pre-existing) | `components/api-keys-section.tsx` | `keyType === 'ingest'` |
+| `<McpKeysSection />` (pre-existing, real product surface) | `components/mcp-keys-section.tsx` | `keyType === 'mcp'` |
+
+The new DevelopersSection's unfiltered list showed every key the
+project had — one ingest "Default" (auto-issued in onboarding
+step 4) + one mcp "Default" (auto-issued by McpKeysSection) — both
+labeled identically with `sk_live_…last4`. Operator read them as
+duplicates.
+
+### Corrections to the plan
+
+1. **§0 locked decision 5 update.** Phase Dev1 scope for the new
+   `DevelopersSection` is **ingest API keys only**. MCP key
+   management stays in the pre-existing `<McpKeysSection />`,
+   which is already a real product surface (not a deferment).
+2. **§4.2 `<ApiKeysPanel />` filter.** Component must filter to
+   `keyType === 'ingest'` before display. Title and copy should
+   match (e.g. "Ingest API keys / Keys your backend uses to call
+   /v1/users and /v1/events").
+3. **§4.2 revoke behavior change.** On confirm-revoke, REMOVE the
+   row from the visible list immediately. Revoked keys
+   accumulating in the table caused operator confusion. Backend
+   still persists them with `status='revoked'` for audit; the
+   dashboard just doesn't display them.
+4. **§12 follow-up — Delete legacy `ApiKeysSection`.** Dev1 agent's
+   original report recommended this; postponed at the time to keep
+   the merge surface small. Now safe to remove — `DevelopersSection`
+   filtered to ingest covers the same role. `mcp-keys-section`
+   stays because it's a real product surface.
+5. **§13 step-4-connect duplicate-issue fix.** `useEffect` in
+   `apps/web/src/routes/onboarding/step-4-connect.tsx` issues a
+   "Default" key on mount, gated only on
+   `state.scratch.apiKeyToken` being absent. Scratch is cleared
+   when the founder completes step 4 (`handleContinue` sets
+   `apiKeyToken: undefined`), so any return visit to step 4 issues
+   another "Default". Fix: pre-check `listApiKeys(projectId)` for
+   an existing active ingest key; only auto-issue when none exists.
+
+### MCP — explicit non-deferment
+
+MCP was incorrectly listed as a "Phase Dev3 deferment" in earlier
+revisions. In reality MCP is shipped end-to-end:
+
+- `services/mcp` — standalone npm package `@ai-followups/mcp` with
+  `bin: ai-followups-mcp` (what customers wire into Claude Desktop)
+- `services/api/src/modules/mcp-loopback` — backend endpoints
+  `POST /api/internal/mcp/tools/:toolName` and `/resources/read`
+- `services/api/src/modules/api-keys/mcp-key.controller.ts` —
+  separate `/api/projects/:projectId/mcp-keys` REST endpoint
+- `packages/mcp-tools` — shared tool / prompt / resource registry
+- `mcp-key-auth.guard.ts` + `mcp-rate-limit.guard.ts` — auth + rate
+  limiting (`MCP_RATE_LIMIT_KEY_PER_HOUR`, `MCP_RATE_LIMIT_TOOL_PER_MIN`)
+- `<McpKeysSection />` — already-present dashboard UI for managing
+  the credentials
+
+If we ever fold MCP-key management into `DevelopersSection` it
+would be as a SECOND named panel inside that section (alongside
+the Ingest panel), not as a replacement. Until there's a reason
+to move it, leave `<McpKeysSection />` as a sibling section on the
+Integrations tab.

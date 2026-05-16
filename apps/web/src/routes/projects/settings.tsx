@@ -40,7 +40,6 @@ import { RadioGroup, RadioGroupItem } from '@/components/ui/radio-group';
 import { DocumentUpload } from '@/components/knowledge-base/document-upload';
 import { ExtractionReview } from '@/components/knowledge-base/extraction-review';
 import type { ExtractionResult, CommitResult } from '@/lib/kb-upload-client';
-import { ApiKeysSection } from '@/components/api-keys-section';
 import { McpKeysSection } from '@/components/mcp-keys-section';
 import { DevelopersSection } from '@/components/settings/developers-section';
 import { Tabs, type TabDef } from '@/components/ui/tabs';
@@ -1433,11 +1432,6 @@ export function Settings() {
               {active === 'integrations' && (
                 <div className="space-y-6">
                   {projectId && <DevelopersSection projectId={projectId} />}
-                  {projectId && (
-                    <section id="api-keys">
-                      <ApiKeysSection projectId={projectId} />
-                    </section>
-                  )}
                   {projectId && (
                     <section id="mcp-keys">
                       <McpKeysSection projectId={projectId} />

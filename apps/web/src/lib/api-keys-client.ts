@@ -4,9 +4,10 @@
  * Mirrors the existing pattern used in `onboarding-client.ts` /
  * `email-domain-client.ts`: JWT bearer pulled from localStorage (`arm.token`),
  * `credentials: 'include'`, `{ data }` envelope on success and
- * `{ errors: [{ message }] }` envelope on failure. The Phase Dev1 Developers
- * section consumes this; the legacy `onboarding-client.ts` API-key helpers
- * stay in place to keep the existing `ApiKeysSection` working.
+ * `{ errors: [{ message }] }` envelope on failure. Consumed by the
+ * Settings → Developers section. The onboarding-client.ts API-key
+ * helpers (`createApiKey`, `listApiKeys`) cover the onboarding-step-4
+ * auto-issue path and stay independent.
  */
 import { parseWebEnv } from './env';
 

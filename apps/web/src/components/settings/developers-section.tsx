@@ -47,8 +47,11 @@ export function DevelopersSection({ projectId }: DevelopersSectionProps) {
     listApiKeys(projectId)
       .then((rows) => {
         if (cancelled) return;
-        // Only show ingest keys here; MCP keys live in their own section.
-        setKeys(rows.filter((k) => k.keyType === 'ingest'));
+        // Only show ACTIVE ingest keys here. MCP keys live in their own
+        // section (<McpKeysSection />). Revoked keys are hidden — the
+        // founder asked for the UI to forget them post-revoke; they're
+        // still persisted server-side for audit.
+        setKeys(rows.filter((k) => k.keyType === 'ingest' && k.status === 'active'));
       })
       .catch((err: unknown) => {
         if (cancelled) return;
