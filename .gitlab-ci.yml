@@ -55,29 +55,16 @@ install:
       packages/*/node_modules/
 
 # ── Validate (parallel after install) ────────────────────────────
-
-lint-api:
-  stage: validate
-  needs: [install]
-  script:
-    - turbo run lint check-types --filter=@ai-revenue-manager/api
-
-lint-web:
-  stage: validate
-  needs: [install]
-  script:
-    - turbo run lint check-types --filter=@ai-revenue-manager/web
-
-commitlint:
-  stage: validate
-  needs: [install]
-  script:
-    - |
-      if [ "$CI_MERGE_REQUEST_IID" ]; then
-        npx commitlint --from "$CI_MERGE_REQUEST_DIFF_BASE_SHA" --to "$CI_COMMIT_SHA"
-      else
-        echo "$CI_COMMIT_MESSAGE" | npx commitlint
-      fi
+#
+# lint, check-types, commitlint are enforced by the husky pre-commit
+# (`turbo lint`, `turbo check-types`) and commit-msg hooks. The CI
+# duplicates were redundant — removed to keep validate focused on
+# checks the local hooks can't replicate (env schema drift, sdk
+# version drift, test execution).
+#
+# Trade-off: a developer who bypasses hooks (`git commit --no-verify`)
+# can land a lint / typing / commitlint violation. We've accepted this
+# risk on the basis that --no-verify is explicit and rare.
 
 env-validation:
   stage: validate
