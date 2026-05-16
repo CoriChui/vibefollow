@@ -35,7 +35,7 @@ Object.defineProperty(globalThis, 'localStorage', {
 // ── Imports (after mocks) ─────────────────────────────────────────────────────
 
 const apiMock = await import('@/lib/api');
-const { ClaudeActivityTimeline } = await import('./claude-activity-timeline');
+const { McpActivityTimeline } = await import('./mcp-activity-timeline');
 
 // ── Fixtures ──────────────────────────────────────────────────────────────────
 
@@ -53,7 +53,7 @@ function makeAgentAction(overrides: Record<string, unknown> = {}) {
 
 // ── Tests ─────────────────────────────────────────────────────────────────────
 
-describe('ClaudeActivityTimeline', () => {
+describe('McpActivityTimeline', () => {
   beforeEach(() => {
     vi.clearAllMocks();
   });
@@ -65,10 +65,10 @@ describe('ClaudeActivityTimeline', () => {
   it('renders empty state when no actions', async () => {
     vi.mocked(apiMock.listAgentActions).mockResolvedValue({ actions: [] });
 
-    render(<ClaudeActivityTimeline projectId="proj-1" />);
+    render(<McpActivityTimeline projectId="proj-1" />);
 
     await waitFor(() => {
-      expect(screen.getByLabelText('No Claude activity yet')).toBeInTheDocument();
+      expect(screen.getByLabelText('No MCP activity yet')).toBeInTheDocument();
     });
   });
 
@@ -77,7 +77,7 @@ describe('ClaudeActivityTimeline', () => {
       actions: [makeAgentAction({ toolName: 'af_list_users', apiKeyName: 'Desktop Key' })],
     });
 
-    render(<ClaudeActivityTimeline projectId="proj-1" />);
+    render(<McpActivityTimeline projectId="proj-1" />);
 
     await waitFor(() => {
       expect(screen.getByText('af_list_users')).toBeInTheDocument();
@@ -90,7 +90,7 @@ describe('ClaudeActivityTimeline', () => {
   it('calls listAgentActions with surface=mcp_stdio and limit=50', async () => {
     vi.mocked(apiMock.listAgentActions).mockResolvedValue({ actions: [] });
 
-    render(<ClaudeActivityTimeline projectId="proj-1" />);
+    render(<McpActivityTimeline projectId="proj-1" />);
 
     await waitFor(() => {
       expect(apiMock.listAgentActions).toHaveBeenCalledWith(
@@ -104,7 +104,7 @@ describe('ClaudeActivityTimeline', () => {
     vi.useFakeTimers({ shouldAdvanceTime: true });
     vi.mocked(apiMock.listAgentActions).mockResolvedValue({ actions: [] });
 
-    render(<ClaudeActivityTimeline projectId="proj-1" />);
+    render(<McpActivityTimeline projectId="proj-1" />);
 
     // First call on mount
     await waitFor(() => {
@@ -126,7 +126,7 @@ describe('ClaudeActivityTimeline', () => {
       actions: [makeAgentAction({ ipAddress: null })],
     });
 
-    render(<ClaudeActivityTimeline projectId="proj-1" />);
+    render(<McpActivityTimeline projectId="proj-1" />);
 
     await waitFor(() => {
       expect(screen.getByText('—')).toBeInTheDocument();

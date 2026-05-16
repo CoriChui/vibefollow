@@ -42,7 +42,7 @@ function statusLabel(status: string): string {
   }
 }
 
-export function ClaudeActivityTimeline({ projectId }: { projectId: string }) {
+export function McpActivityTimeline({ projectId }: { projectId: string }) {
   const [actions, setActions] = useState<AgentAction[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
@@ -89,13 +89,13 @@ export function ClaudeActivityTimeline({ projectId }: { projectId: string }) {
     <Card variant="paper" className="p-8 lg:p-10 space-y-7">
       <div className="space-y-1">
         <Eyebrow tone="rust" prefix="arrow">
-          Claude activity
+          MCP activity
         </Eyebrow>
         <h2 className="font-serif font-bold text-[20px] text-charcoal [font-variation-settings:'opsz'_20,'SOFT'_50]">
-          Claude activity timeline
+          MCP activity timeline
         </h2>
         <p className="text-[13px] text-charcoal-soft leading-[1.55]">
-          Audit log of MCP tool calls made by Claude. Refreshes every 30 seconds.
+          Audit log of MCP tool calls. Refreshes every 30 seconds.
         </p>
       </div>
 
@@ -108,8 +108,8 @@ export function ClaudeActivityTimeline({ projectId }: { projectId: string }) {
       )}
 
       {!loading && !error && actions.length === 0 && (
-        <p className="text-sm text-charcoal-soft font-mono" aria-label="No Claude activity yet">
-          No Claude activity yet. Issue an MCP key to get started.
+        <p className="text-sm text-charcoal-soft font-mono" aria-label="No MCP activity yet">
+          No MCP activity yet. Issue an MCP key to get started.
         </p>
       )}
 

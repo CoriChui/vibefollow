@@ -354,11 +354,11 @@ describe('Settings route', () => {
 
       await openTab('Integrations');
       await waitFor(() => {
-        expect(screen.getByText('MCP keys (Claude Desktop)')).toBeInTheDocument();
+        expect(screen.getByRole('heading', { name: 'MCP keys' })).toBeInTheDocument();
       });
     });
 
-    it('renders Claude activity timeline heading', async () => {
+    it('renders MCP activity timeline heading', async () => {
       vi.mocked(settingsClientMock.getSettings).mockResolvedValue(makeSettings());
 
       render(
@@ -369,7 +369,7 @@ describe('Settings route', () => {
 
       await openTab('Integrations');
       await waitFor(() => {
-        expect(screen.getByText('Claude activity timeline')).toBeInTheDocument();
+        expect(screen.getByText('MCP activity timeline')).toBeInTheDocument();
       });
     });
 
@@ -385,7 +385,7 @@ describe('Settings route', () => {
       await openTab('Integrations');
       await waitFor(() => {
         expect(document.getElementById('mcp-keys')).toBeInTheDocument();
-        expect(document.getElementById('claude-activity')).toBeInTheDocument();
+        expect(document.getElementById('mcp-activity')).toBeInTheDocument();
       });
     });
   });

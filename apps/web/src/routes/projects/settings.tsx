@@ -43,7 +43,7 @@ import type { ExtractionResult, CommitResult } from '@/lib/kb-upload-client';
 import { McpKeysSection } from '@/components/mcp-keys-section';
 import { DevelopersSection } from '@/components/settings/developers-section';
 import { Tabs, type TabDef } from '@/components/ui/tabs';
-import { ClaudeActivityTimeline } from '@/components/claude-activity-timeline';
+import { McpActivityTimeline } from '@/components/mcp-activity-timeline';
 import { BrandProfileSection } from '@/components/brand-profile/brand-profile-section';
 import { TemplatesGrid } from '@/components/templates/TemplatesGrid';
 import { TriggerRulesSection } from '@/components/trigger-rules-section';
@@ -1438,8 +1438,8 @@ export function Settings() {
                     </section>
                   )}
                   {projectId && (
-                    <section id="claude-activity">
-                      <ClaudeActivityTimeline projectId={projectId} />
+                    <section id="mcp-activity">
+                      <McpActivityTimeline projectId={projectId} />
                     </section>
                   )}
                 </div>
@@ -1475,6 +1475,8 @@ const LEGACY_ANCHOR_TO_TAB: Record<string, string> = {
   'brand-profile': 'content',
   'api-keys': 'integrations',
   'mcp-keys': 'integrations',
+  'mcp-activity': 'integrations',
+  // Back-compat — old emails / bookmarks may still link to #claude-activity.
   'claude-activity': 'integrations',
   developers: 'integrations',
 };

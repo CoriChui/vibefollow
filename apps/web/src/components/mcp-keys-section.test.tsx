@@ -110,16 +110,16 @@ describe('McpKeysSection', () => {
 
   it('renders key list with name, last4, scopes, and revoke button', async () => {
     vi.mocked(apiMock.listMcpKeys).mockResolvedValue({
-      keys: [makeMcpKey({ name: 'Claude Desktop', last4: 'wxyz' })],
+      keys: [makeMcpKey({ name: 'My MCP client', last4: 'wxyz' })],
     });
 
     render(<McpKeysSection projectId="proj-1" />);
 
     await waitFor(() => {
-      expect(screen.getByText('Claude Desktop')).toBeInTheDocument();
+      expect(screen.getByText('My MCP client')).toBeInTheDocument();
       expect(screen.getByText('···wxyz')).toBeInTheDocument();
       expect(screen.getByText('drafts:read')).toBeInTheDocument();
-      expect(screen.getByLabelText('Revoke Claude Desktop')).toBeInTheDocument();
+      expect(screen.getByLabelText('Revoke My MCP client')).toBeInTheDocument();
     });
   });
 
@@ -189,7 +189,7 @@ describe('McpKeysSection', () => {
     });
   });
 
-  it('shows Claude Desktop config snippet in the plaintext panel', async () => {
+  it('shows MCP client config snippet in the plaintext panel', async () => {
     const user = userEvent.setup();
     vi.mocked(apiMock.listMcpKeys).mockResolvedValue({ keys: [] });
     vi.mocked(apiMock.issueMcpKey).mockResolvedValue(makeIssuedKey());
@@ -201,8 +201,8 @@ describe('McpKeysSection', () => {
     await user.type(screen.getByLabelText('MCP key name'), 'Desktop');
     await user.click(screen.getByLabelText('Issue MCP key'));
 
-    await waitFor(() => screen.getByText('Claude Desktop config snippet'));
-    await user.click(screen.getByText('Claude Desktop config snippet'));
+    await waitFor(() => screen.getByText('MCP client config snippet'));
+    await user.click(screen.getByText('MCP client config snippet'));
 
     await waitFor(() => {
       expect(screen.getByText(/AF_MCP_KEY/)).toBeInTheDocument();

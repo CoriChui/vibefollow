@@ -24,7 +24,7 @@ function relativeTime(iso: string): string {
   return dt.toRelative() ?? iso;
 }
 
-function buildClaudeDesktopSnippet(plaintext: string): string {
+function buildMcpClientSnippet(plaintext: string): string {
   return JSON.stringify(
     {
       mcpServers: {
@@ -125,7 +125,7 @@ function IssueForm({ projectId, onIssued }: IssueFormProps) {
           type="text"
           value={name}
           onChange={(e) => setName(e.target.value)}
-          placeholder="Claude Desktop"
+          placeholder="My MCP client"
           className="mt-1 h-8 font-mono text-sm"
           aria-label="MCP key name"
         />
@@ -154,7 +154,7 @@ function IssueForm({ projectId, onIssued }: IssueFormProps) {
         {hasPii && (
           <p className="mt-2 text-[12px] text-rust" role="alert">
             Warning: <code>users:read:pii</code> grants access to raw email addresses and personal
-            traits. Only enable if your Claude workflow requires it.
+            traits. Only enable if your MCP workflow requires it.
           </p>
         )}
       </fieldset>
@@ -199,7 +199,7 @@ interface PlaintextPanelProps {
 
 function PlaintextPanel({ issued, onDismiss }: PlaintextPanelProps) {
   const [copied, setCopied] = useState(false);
-  const snippet = buildClaudeDesktopSnippet(issued.plaintext);
+  const snippet = buildMcpClientSnippet(issued.plaintext);
 
   async function handleCopy() {
     await navigator.clipboard.writeText(issued.plaintext);
@@ -235,7 +235,7 @@ function PlaintextPanel({ issued, onDismiss }: PlaintextPanelProps) {
 
       <details className="text-[12px]">
         <summary className="font-mono text-charcoal-soft uppercase tracking-[0.1em] cursor-pointer hover:text-charcoal">
-          Claude Desktop config snippet
+          MCP client config snippet
         </summary>
         <pre className="mt-2 overflow-x-auto bg-cream-warm border-[1.5px] border-line rounded-card p-3 text-[11px] font-mono whitespace-pre">
           {snippet}
@@ -377,10 +377,10 @@ export function McpKeysSection({ projectId }: { projectId: string }) {
           MCP keys
         </Eyebrow>
         <h2 className="font-serif font-bold text-[20px] text-charcoal [font-variation-settings:'opsz'_20,'SOFT'_50]">
-          MCP keys (Claude Desktop)
+          MCP keys
         </h2>
         <p className="text-[13px] text-charcoal-soft leading-[1.55]">
-          Issue keys to connect Claude Desktop to this project. Each key is scoped to a single
+          Issue keys to connect an MCP client to this project. Each key is scoped to a single
           project and cannot be used across projects.
         </p>
       </div>

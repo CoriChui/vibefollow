@@ -448,3 +448,67 @@ would be as a SECOND named panel inside that section (alongside
 the Ingest panel), not as a replacement. Until there's a reason
 to move it, leave `<McpKeysSection />` as a sibling section on the
 Integrations tab.
+
+## 14. 2026-05-17 — recommendation for the three "Coming soon" items
+
+After the §13 revision, the DevelopersSection still renders three
+"Coming soon" bullets: webhook endpoints, live event log, and
+sandbox / test mode. They're not interchangeable — each has a
+distinct cost-benefit profile. Recommendation captured here
+without surfacing to operators.
+
+### 14.1 Webhook endpoints (outbound)
+
+- **What it does:** vibefollow POSTs `email.opened` / `clicked` /
+  `replied` / `bounced` / `unsubscribed` to a customer-configured URL.
+- **Build cost:** 2–3 days backend (signing, retry queue, delivery
+  log) + 1 day UI.
+- **Ongoing cost:** High. Webhook delivery is a perpetual support
+  category — flaky receivers, retry tuning, "why didn't it fire?".
+- **Customer value:** Linear in customer sophistication. Solo
+  founders don't need it; mid-market + CRM-integrators do.
+- **Demand signal:** None yet.
+- **Recommendation:** **Defer.** Build when 2–3 customers explicitly
+  ask. Track requests; don't pre-build.
+
+### 14.2 Live event log
+
+- **What it does:** Show recent events the customer's backend has
+  POSTed to `/v1/events`, with name + properties + timestamps.
+- **Build cost:** ~2 hours. Backend already exists
+  (`GET /api/projects/:id/onboarding/recent-events`); only the
+  Settings → Developers UI panel needs wiring.
+- **Ongoing cost:** Near-zero. Read-only SELECT with an existing
+  `(projectId, occurredAt)` index.
+- **Customer value:** Every first-time integrator within their
+  first hour. Deflects "why isn't my event landing?" tickets.
+- **Demand signal:** Implicit — the onboarding flow already shows a
+  live tail because the team previously decided it's valuable.
+- **Recommendation:** **Ship.** Cost / benefit is overwhelming.
+  Two-hour effort to remove "Coming soon" copy and surface real data.
+  Reuse the existing endpoint with a slightly extended window.
+
+### 14.3 Sandbox / test mode (`sk_test_…`)
+
+- **What it does:** Separate keys that route events to an isolated
+  schema; customer CI can run without polluting prod data.
+- **Build cost:** 1–2 weeks. DB migration (keyPrefix column),
+  auth-guard branching, schema separation, dual-key UI, test-data
+  cleanup policy.
+- **Ongoing cost:** High. "Am I in test or live?" is the #1
+  category of Stripe support volume; we'd inherit the same.
+- **Customer value:** Negligible until enterprise tier. Solo
+  founders don't need it.
+- **Workaround that costs $0:** "Create a separate Vibefollow
+  project for staging" — works for 95% of integration-test cases.
+- **Recommendation:** **Defer hard.** Only build when an enterprise
+  deal explicitly blocks on it. Document the per-project workaround
+  for early customers.
+
+### 14.4 Roll-up
+
+| Item | Verdict | Trigger |
+| --- | --- | --- |
+| Live event log | **Ship soon** | Pure win, ~2 hours |
+| Webhook endpoints | Defer | 2–3 explicit customer requests |
+| Sandbox / test mode | Defer hard | Enterprise deal blocks on it |
