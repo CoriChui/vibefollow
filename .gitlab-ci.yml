@@ -158,7 +158,10 @@ test-api:
     REDIS_URL: redis://redis:6379
     NODE_ENV: test
   script:
-    - turbo run build --filter=@ai-revenue-manager/api
+    # No `turbo run build` here — swc-jest transforms TS on the fly, so we
+    # don't need a pre-built api/dist for tests. lint-api already catches
+    # type errors via `tsc --noEmit`, and build-api (separate stage) covers
+    # the production emit path. Skipping this build saves ~80s in CI.
     - pnpm --filter @ai-revenue-manager/api exec prisma migrate deploy
     # Coverage gate — jest.config.cjs reads from services/api/coverage-baseline.json.
     # Fails the build if any metric drops below the committed floor.
