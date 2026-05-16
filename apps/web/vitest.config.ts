@@ -22,6 +22,12 @@ export default defineConfig({
     // breathing room without masking genuine hangs.
     testTimeout: 20000,
     hookTimeout: 20000,
+    // Threads pool reuses worker threads instead of spinning up a fresh
+    // Node process per file (the default `forks` pool). For our 67-file
+    // suite the per-file startup cost dominates; threads typically run
+    // 2-3× faster. Isolation is still enforced — vitest gives each test
+    // file its own module graph.
+    pool: 'threads',
     coverage: {
       provider: 'v8',
       include: ['src/**/*.{ts,tsx}'],

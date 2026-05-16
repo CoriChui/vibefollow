@@ -11,6 +11,16 @@ import { PrismaService } from '../../database/prisma.service.js';
 import * as combiner from './quiet-hours.combiner.js';
 import { DateTime } from 'luxon';
 
+// Hoist-mocked at module level so swc-jest's frozen namespace exports
+// can still be intercepted. Each test customises the return value via
+// `combineQuietHoursMock.mockReturnValue(...)`. jest.spyOn against the
+// namespace would fail under @swc/jest because its CommonJS output
+// emits `Object.defineProperty(exports, …, { configurable: false })`.
+jest.mock('./quiet-hours.combiner.js', () => ({
+  combineQuietHours: jest.fn(),
+}));
+const combineQuietHoursMock = combiner.combineQuietHours as jest.Mock;
+
 // ─── Mocks ───────────────────────────────────────────────────────────────────
 
 function makePrismaMock() {
@@ -306,11 +316,11 @@ describe('DraftActionsService', () => {
       jest.useFakeTimers();
       jest.setSystemTime(fixedNow);
 
-      // Mock combineQuietHours.
+      // Mock combineQuietHours via the hoisted module mock at the top of
+      // this file — see the `jest.mock('./quiet-hours.combiner.js', …)`
+      // call near the imports for the rationale.
       const expectedDeadline = DateTime.fromISO('2024-06-15T16:00:00Z');
-      const combinerSpy = jest
-        .spyOn(combiner, 'combineQuietHours')
-        .mockReturnValue(expectedDeadline);
+      combineQuietHoursMock.mockReturnValue(expectedDeadline);
 
       const postponed = {
         ...draft,
@@ -322,7 +332,7 @@ describe('DraftActionsService', () => {
 
       const result = await service.postpone('founder-1', 'draft-1', { hours: 2 });
 
-      expect(combinerSpy).toHaveBeenCalled();
+      expect(combineQuietHoursMock).toHaveBeenCalled();
       expect(result.status).toBe(DraftStatus.postponed);
       // Verify update was called with correct data.
       const updateCalls = prisma.draft.update.mock.calls as Array<
@@ -331,7 +341,7 @@ describe('DraftActionsService', () => {
       expect(updateCalls[0][0].data.status).toBe(DraftStatus.postponed);
       expect(updateCalls[0][0].data.deadlineAt).toEqual(expectedDeadline.toJSDate());
 
-      combinerSpy.mockRestore();
+      combineQuietHoursMock.mockReset();
       jest.useRealTimers();
     });
 

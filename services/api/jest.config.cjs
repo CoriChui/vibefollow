@@ -7,7 +7,9 @@ const coverageBaseline = require('./coverage-baseline.json');
 
 /** @type {import('jest').Config} */
 module.exports = {
-  preset: 'ts-jest',
+  // SWC instead of ts-jest — type-checking is enforced separately by
+  // `pnpm check-types` (and lint-api in CI), so we don't need ts-jest's
+  // slower in-test type pass. SWC cuts the jest run roughly 3-5×.
   testEnvironment: 'node',
   rootDir: '.',
   testMatch: ['<rootDir>/src/**/*.spec.ts', '<rootDir>/prisma/__tests__/**/*.spec.ts'],
@@ -18,9 +20,18 @@ module.exports = {
   },
   transform: {
     '^.+\\.tsx?$': [
-      'ts-jest',
+      '@swc/jest',
       {
-        tsconfig: '<rootDir>/tsconfig.json',
+        jsc: {
+          parser: { syntax: 'typescript', tsx: false, decorators: true },
+          transform: { legacyDecorator: true, decoratorMetadata: true },
+          target: 'es2022',
+        },
+        // `strict: false` keeps exports mutable so `jest.spyOn(module, 'fn')`
+        // can monkey-patch them. SWC's default CommonJS output uses
+        // Object.defineProperty with `configurable: false` on each export —
+        // exactly what jest needs to redefine.
+        module: { type: 'commonjs', strict: false, strictMode: true },
       },
     ],
   },
