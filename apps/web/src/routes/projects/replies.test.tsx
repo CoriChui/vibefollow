@@ -255,8 +255,12 @@ describe('Replies route', () => {
         expect(repliesClientMock.listReplies).toHaveBeenCalledTimes(1);
       });
 
-      // The filter dropdown should be in the document
-      expect(screen.getByRole('combobox', { name: /filter by intent/i })).toBeInTheDocument();
+      // findByRole retries until the loading skeleton resolves — getByRole
+      // races CI's slower render cycle. See the clear-filters test for the
+      // same fix applied for the same reason.
+      expect(
+        await screen.findByRole('combobox', { name: /filter by intent/i }),
+      ).toBeInTheDocument();
     });
 
     it('does not pass intent param when filter is "all"', async () => {
@@ -293,7 +297,9 @@ describe('Replies route', () => {
         expect(repliesClientMock.listReplies).toHaveBeenCalled();
       });
 
-      expect(screen.getByRole('combobox', { name: /filter by tone/i })).toBeInTheDocument();
+      // findByRole on the first lookup waits for the loaded state; once it's
+      // there, the sibling combobox + searchbox can be queried synchronously.
+      expect(await screen.findByRole('combobox', { name: /filter by tone/i })).toBeInTheDocument();
       expect(screen.getByRole('combobox', { name: /filter by intent/i })).toBeInTheDocument();
       expect(screen.getByRole('searchbox', { name: /search replies/i })).toBeInTheDocument();
     });
