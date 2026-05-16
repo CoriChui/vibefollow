@@ -25,11 +25,11 @@ default:
     - self-hosted
   image: node:20-alpine
   # Default to interruptible — when a new pipeline lands, in-flight
-  # validate / build jobs are cancelled to free runner slots. Deploy
-  # jobs override this with `interruptible: false` so they never get
-  # half-aborted; deploys are idempotent and always pull origin/main
-  # HEAD on the droplet, so the latest pipeline reconciles whatever
-  # commits accumulated on main during a cancellation.
+  # jobs of the obsoleted pipeline are cancelled to free runner slots
+  # and let the fresh pipeline deploy origin/main HEAD ASAP. Deploys
+  # opt in (they're idempotent — git pull + docker compose up). Only
+  # publish-sdk opts out (npm publish is a one-shot side-effect that
+  # must finish or not start).
   interruptible: true
   before_script:
     - apk add --no-cache git
@@ -231,11 +231,14 @@ build-web:
 deploy-api:
   stage: deploy
   image: docker:27
-  # Deploys are non-interruptible — once running, they should finish
-  # so the droplet reflects what's on origin/main HEAD. Even if a new
-  # pipeline lands during deploy, the in-flight deploy completes; the
-  # next pipeline's deploy reconciles whatever was added meanwhile.
-  interruptible: false
+  # Auto-cancelled when a new pipeline lands. The new pipeline's
+  # deploy will pull `origin/main` HEAD on the droplet which already
+  # includes whatever the cancelled commit pushed, so a fresher
+  # deploy supersedes the obsolete one. Trade-off: if a deploy is
+  # mid-`prisma migrate deploy`, the migration's enclosing
+  # transaction is rolled back by Postgres on disconnect — the next
+  # deploy retries the same migration.
+  interruptible: true
   before_script: []
   script:
     - git config --global --add safe.directory /opt/vibefollow
@@ -255,8 +258,10 @@ deploy-api:
 deploy-web:
   stage: deploy
   image: docker:27
-  # Non-interruptible per the same rationale as deploy-api.
-  interruptible: false
+  # Auto-cancelled when a new pipeline lands; same rationale as
+  # deploy-api. tar-into-target is idempotent — the next deploy
+  # overwrites cleanly.
+  interruptible: true
   before_script: []
   needs:
     - job: build-web
