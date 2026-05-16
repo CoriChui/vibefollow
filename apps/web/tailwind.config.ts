@@ -107,10 +107,13 @@ const config: Config = {
           from: { transform: 'rotate(0deg)' },
           to: { transform: 'rotate(-360deg)' },
         },
-        pulse: {
-          '0%, 100%': { transform: 'scale(1)' },
-          '50%': { transform: 'scale(1.06)' },
-        },
+        // NOTE: do NOT redefine `pulse` here. The Tailwind default
+        // (opacity 1 → .5 → 1, 2s cubic-bezier) is what every skeleton
+        // and pending indicator in the app uses. A previous override
+        // used `transform: scale(1) → scale(1.06)` which looked fine
+        // on tiny dots but visibly stretched skeleton bars (a 6%
+        // grow on a 600px-wide bar = ~36px of horizontal motion
+        // every 4s).
         drift: {
           '0%, 100%': { transform: 'translateY(0)' },
           '50%': { transform: 'translateY(-8px)' },
@@ -128,7 +131,8 @@ const config: Config = {
         orbit: 'orbit 4s linear infinite',
         'orbit-rev': 'orbit-rev 3s linear infinite',
         'orbit-slow': 'orbit 5s linear infinite',
-        pulse: 'pulse 4s ease-in-out infinite',
+        // (no custom `pulse` entry — Tailwind's default opacity-based
+        // pulse is what we want; see the keyframes comment above)
         drift: 'drift 6s ease-in-out infinite',
         'starburst-pulse': 'starburst-pulse 1.6s ease-in-out infinite',
         'dot-fade': 'dot-fade 1.4s ease-in-out infinite',
