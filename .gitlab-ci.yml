@@ -24,6 +24,13 @@ default:
   tags:
     - self-hosted
   image: node:20-alpine
+  # Default to interruptible — when a new pipeline lands, in-flight
+  # validate / build jobs are cancelled to free runner slots. Deploy
+  # jobs override this with `interruptible: false` so they never get
+  # half-aborted; deploys are idempotent and always pull origin/main
+  # HEAD on the droplet, so the latest pipeline reconciles whatever
+  # commits accumulated on main during a cancellation.
+  interruptible: true
   before_script:
     - apk add --no-cache git
     - corepack enable
@@ -98,6 +105,19 @@ test-api:
   stage: validate
   needs: [install]
   image: node:20
+  # Skip when the commit touched no api-relevant paths. Saves the
+  # 3-4 minute long pole on web-only commits. Build + deploy on the
+  # api side still always run, so reconciliation is unaffected.
+  rules:
+    - changes:
+        - 'services/api/**/*'
+        - 'packages/shared/**/*'
+        - 'packages/mcp-tools/**/*'
+        - 'pnpm-lock.yaml'
+        - 'package.json'
+        - '.gitlab-ci.yml'
+        - 'tsconfig.base.json'
+        - 'turbo.json'
   before_script:
     - corepack enable
     - '[ -f /cache/node_modules.tar ] && tar xf /cache/node_modules.tar || true'
@@ -142,7 +162,9 @@ test-api:
     - pnpm --filter @ai-revenue-manager/api exec prisma migrate deploy
     # Coverage gate — jest.config.cjs reads from services/api/coverage-baseline.json.
     # Fails the build if any metric drops below the committed floor.
-    - pnpm --filter @ai-revenue-manager/api test -- --coverage
+    # --maxWorkers=2: node:20 image has 4 cores; jest defaults to 1 on `--ci`,
+    # wasting the rest. Two workers saves 60-90s without OOM on the 8GB host.
+    - pnpm --filter @ai-revenue-manager/api test -- --coverage --maxWorkers=2
     # Ratchet guard — fails if anyone hand-lowered the committed baseline
     # without a real coverage drop justifying it. Scoped to api because the
     # web summary is generated in a sibling job (test-web) with its own
@@ -154,6 +176,17 @@ test-api:
 test-web:
   stage: validate
   needs: [install]
+  # Skip when the commit touched no web-relevant paths (saves 3 min on
+  # api-only commits). Build + deploy on the web side still always run.
+  rules:
+    - changes:
+        - 'apps/web/**/*'
+        - 'packages/shared/**/*'
+        - 'pnpm-lock.yaml'
+        - 'package.json'
+        - '.gitlab-ci.yml'
+        - 'tsconfig.base.json'
+        - 'turbo.json'
   script:
     # Shared MUST be built first — apps/web/src/lib/date-utils.ts imports from
     # @ai-revenue-manager/shared, whose package.json points main → ./dist/index.js.
@@ -198,6 +231,11 @@ build-web:
 deploy-api:
   stage: deploy
   image: docker:27
+  # Deploys are non-interruptible — once running, they should finish
+  # so the droplet reflects what's on origin/main HEAD. Even if a new
+  # pipeline lands during deploy, the in-flight deploy completes; the
+  # next pipeline's deploy reconciles whatever was added meanwhile.
+  interruptible: false
   before_script: []
   script:
     - git config --global --add safe.directory /opt/vibefollow
@@ -217,6 +255,8 @@ deploy-api:
 deploy-web:
   stage: deploy
   image: docker:27
+  # Non-interruptible per the same rationale as deploy-api.
+  interruptible: false
   before_script: []
   needs:
     - job: build-web
@@ -235,6 +275,9 @@ publish-sdk:
   stage: deploy
   needs: [install, sdk-version-sync]
   image: node:20-alpine
+  # Non-interruptible — npm publish is a one-shot side-effect; aborting
+  # mid-publish risks a partial release that npm won't let us re-tag.
+  interruptible: false
   before_script:
     - corepack enable
     - '[ -f /cache/node_modules.tar ] && tar xf /cache/node_modules.tar || true'
