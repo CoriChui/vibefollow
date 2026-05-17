@@ -97,14 +97,14 @@ model Founder {
   createdAt    DateTime      @default(now()) @map("created_at") @db.Timestamptz
   updatedAt    DateTime      @updatedAt @map("updated_at") @db.Timestamptz
 
-  projects             Project[]
-  editAudits           DraftEditAudit[]
-  chatSessions         ChatSession[]
-  chatBudget           ChatBudget?
-  agentActions         AgentAction[]
-  templateVersions     TemplateVersion[]
-  templateEdits        TemplateEdit[]
-  replyDraftApprovals  ReplyDraft[]      @relation("ReplyDraftApprovals")
+  projects            Project[]
+  editAudits          DraftEditAudit[]
+  chatSessions        ChatSession[]
+  chatBudget          ChatBudget?
+  agentActions        AgentAction[]
+  templateVersions    TemplateVersion[]
+  templateEdits       TemplateEdit[]
+  replyDraftApprovals ReplyDraft[]      @relation("ReplyDraftApprovals")
 
   @@map("users")
 }
@@ -120,31 +120,32 @@ model Project {
 
   founder Founder @relation(fields: [founderId], references: [id], onDelete: Cascade)
 
-  apiKeys            ApiKey[]
-  trackedUsers       TrackedUser[]
-  events             Event[]
-  keyActions         KeyAction[]
-  knowledgeSources   KnowledgeSource[]
-  knowledgeChunks    KnowledgeChunk[]
-  productFacts       ProductFacts?
-  setting            Setting?
-  domain             Domain?
-  drafts             Draft[]
-  cohortDrafts       CohortDraft[]
-  triggerRuleRuns    TriggerRuleRun[]
-  emailSendLogs      EmailSendLog[]
-  suppressions       Suppression[]
-  replies            Reply[]
-  replyDrafts        ReplyDraft[]
-  monthlyUsages      MonthlyUsage[]
-  brandProfiles      BrandProfile[]
-  templates          Template[]
-  triggerRuleConfigs TriggerRuleConfig[]
+  apiKeys             ApiKey[]
+  trackedUsers        TrackedUser[]
+  events              Event[]
+  keyActions          KeyAction[]
+  knowledgeSources    KnowledgeSource[]
+  knowledgeChunks     KnowledgeChunk[]
+  productFacts        ProductFacts?
+  setting             Setting?
+  domain              Domain?
+  drafts              Draft[]
+  cohortDrafts        CohortDraft[]
+  triggerRuleRuns     TriggerRuleRun[]
+  emailSendLogs       EmailSendLog[]
+  suppressions        Suppression[]
+  replies             Reply[]
+  replyDrafts         ReplyDraft[]
+  monthlyUsages       MonthlyUsage[]
+  brandProfiles       BrandProfile[]
+  templates           Template[]
+  triggerRuleConfigs  TriggerRuleConfig[]
   audiences           Audience[]
   sequences           Sequence[]
   sequenceEnrollments SequenceEnrollment[]
   agentActions        AgentAction[]
   chatSessions        ChatSession[]
+  webhookEndpoints    WebhookEndpoint[]
 
   @@index([founderId])
   @@map("projects")
@@ -480,34 +481,34 @@ enum TriggerRuleKind {
 
 /// Project-level AI engine settings (one row per project).
 model Setting {
-  id              String          @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
-  projectId       String          @unique @map("project_id") @db.Uuid
-  frequencyPreset FrequencyPreset @default(balanced) @map("frequency_preset")
-  deadlineHours   Int             @default(3) @map("deadline_hours")
-  quietHoursStart Int             @default(22) @map("quiet_hours_start")
-  quietHoursEnd   Int             @default(8) @map("quiet_hours_end")
-  autoSendEnabled Boolean         @default(true) @map("auto_send_enabled")
-  replyTo         String?         @map("reply_to")
+  id                      String          @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  projectId               String          @unique @map("project_id") @db.Uuid
+  frequencyPreset         FrequencyPreset @default(balanced) @map("frequency_preset")
+  deadlineHours           Int             @default(3) @map("deadline_hours")
+  quietHoursStart         Int             @default(22) @map("quiet_hours_start")
+  quietHoursEnd           Int             @default(8) @map("quiet_hours_end")
+  autoSendEnabled         Boolean         @default(true) @map("auto_send_enabled")
+  replyTo                 String?         @map("reply_to")
   /// Free-text voice & tone instructions from the founder. Spliced into the draft
   /// system prompt under a stable section header when non-null. Bounded at 2000
   /// chars to keep the cacheable prefix from drifting.
-  voiceInstructions String?       @map("voice_instructions")
+  voiceInstructions       String?         @map("voice_instructions")
   /// Phase-2 cohort architecture: per-project draft-generation strategy.
   /// 'per_user_sonnet' | 'per_user_haiku' | 'cohort_only' | 'cohort_with_opener' (default).
   /// Phase 4c (2026-05-11): default flipped from 'per_user_sonnet' to 'cohort_with_opener'
   /// after the Phase 3 A/B validates engagement parity. Existing projects retain their
   /// configured value; only new projects pick up the new default.
-  draftGenerationStrategy String  @default("cohort_with_opener") @map("draft_generation_strategy")
+  draftGenerationStrategy String          @default("cohort_with_opener") @map("draft_generation_strategy")
   /// Local part of the outbound From: address (e.g. `hello` in `hello@startclaw.ai`).
   /// Validated as an RFC 5321 local part (a-z 0-9 . _ - ). Default 'hello'.
-  fromLocalPart   String          @default("hello") @map("from_local_part")
+  fromLocalPart           String          @default("hello") @map("from_local_part")
   /// Optional avatar PNG (resized server-side to 200x200) shown in the email footer signature.
   /// Stored as bytes; served publicly via GET /api/projects/:id/avatar.
-  avatarData      Bytes?          @map("avatar_data")
-  avatarMimeType  String?         @map("avatar_mime_type")
-  avatarUpdatedAt DateTime?       @map("avatar_updated_at") @db.Timestamptz
-  createdAt       DateTime        @default(now()) @map("created_at") @db.Timestamptz
-  updatedAt       DateTime        @updatedAt @map("updated_at") @db.Timestamptz
+  avatarData              Bytes?          @map("avatar_data")
+  avatarMimeType          String?         @map("avatar_mime_type")
+  avatarUpdatedAt         DateTime?       @map("avatar_updated_at") @db.Timestamptz
+  createdAt               DateTime        @default(now()) @map("created_at") @db.Timestamptz
+  updatedAt               DateTime        @updatedAt @map("updated_at") @db.Timestamptz
 
   project Project @relation(fields: [projectId], references: [id], onDelete: Cascade)
 
@@ -573,32 +574,32 @@ model Draft {
   // from Anthropic's usage payload. `cost_micro_usd` is precomputed using the
   // model's current published rates (see cost-calculator.ts). Cache hit ratio
   // is `cached_input / (input + cached_input)`.
-  llmInputTokens         Int? @map("llm_input_tokens")
-  llmCachedInputTokens   Int? @map("llm_cached_input_tokens")
-  llmCacheCreationTokens Int? @map("llm_cache_creation_tokens")
-  llmOutputTokens        Int? @map("llm_output_tokens")
-  llmCostMicroUsd        Int? @map("llm_cost_micro_usd")
+  llmInputTokens         Int?    @map("llm_input_tokens")
+  llmCachedInputTokens   Int?    @map("llm_cached_input_tokens")
+  llmCacheCreationTokens Int?    @map("llm_cache_creation_tokens")
+  llmOutputTokens        Int?    @map("llm_output_tokens")
+  llmCostMicroUsd        Int?    @map("llm_cost_micro_usd")
   llmModel               String? @map("llm_model")
 
   // Phase-2 cohort architecture (2026-05-11). When present, this draft was
   // materialized from a shared CohortDraft via merge-tag substitution. NULL
   // for per-user-mode drafts.
-  cohortDraftId          String? @map("cohort_draft_id") @db.Uuid
-  generationStrategy     String  @default("per_user_sonnet") @map("generation_strategy")
+  cohortDraftId      String? @map("cohort_draft_id") @db.Uuid
+  generationStrategy String  @default("per_user_sonnet") @map("generation_strategy")
 
   // Set by founder-driven "Send now" actions (cluster or per-draft). Tells
   // the deadline-cron to skip the quiet-hours combiner for this draft so
   // the founder's explicit immediate-send intent is honored. Throttle +
   // DKIM gate still apply. Stays true after the send for audit visibility.
-  forceSend              Boolean @default(false) @map("force_send")
+  forceSend Boolean @default(false) @map("force_send")
 
   // Last definite send-rejection code from the email provider, captured by
   // SendOrchestrator's compensation path. Surfaced inline in the queue UI
   // so founders see WHY a draft keeps retrying (e.g. Postmark inactive
   // recipient) instead of a silent loop. Cleared when a subsequent send
   // succeeds. NULL when no failed attempt is on record.
-  lastSendFailureCode    String?   @map("last_send_failure_code")
-  lastSendFailureAt      DateTime? @map("last_send_failure_at") @db.Timestamptz
+  lastSendFailureCode String?   @map("last_send_failure_code")
+  lastSendFailureAt   DateTime? @map("last_send_failure_at") @db.Timestamptz
 
   // REQ-101 (per-user-mode hallucination-log durability, 2026-05-11). At
   // generation time, DraftOrchestrator stores the structural prompt inputs
@@ -606,8 +607,8 @@ model Draft {
   // these into the email_send_logs hallucination block — so per-user-mode
   // sends carry full audit provenance even without an explicit
   // hallucinationContext on the call. NULL for legacy rows pre-2026-05-11.
-  prompt                 Json?
-  retrievedChunks        Json?   @map("retrieved_chunks")
+  prompt          Json?
+  retrievedChunks Json? @map("retrieved_chunks")
 
   project            Project             @relation(fields: [projectId], references: [id], onDelete: Cascade)
   trackedUser        TrackedUser         @relation(fields: [trackedUserId], references: [id], onDelete: Cascade)
@@ -630,34 +631,34 @@ model Draft {
 /// rows then materialize via merge-tag substitution.
 /// See docs/cohort-based-draft-generation.md.
 model CohortDraft {
-  id                     String      @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
-  projectId              String      @map("project_id") @db.Uuid
-  triggerRule            TriggerRule @map("trigger_rule")
-  signature              String
-  schemaVersion          String      @default("v2") @map("schema_version")
+  id            String      @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  projectId     String      @map("project_id") @db.Uuid
+  triggerRule   TriggerRule @map("trigger_rule")
+  signature     String
+  schemaVersion String      @default("v2") @map("schema_version")
 
-  subjectTemplate        String      @map("subject_template")
-  bodyHtmlTemplate       String      @map("body_html_template")
-  bodyTextTemplate       String      @map("body_text_template")
-  ctaText                String      @map("cta_text")
-  ctaUrl                 String      @map("cta_url")
+  subjectTemplate  String @map("subject_template")
+  bodyHtmlTemplate String @map("body_html_template")
+  bodyTextTemplate String @map("body_text_template")
+  ctaText          String @map("cta_text")
+  ctaUrl           String @map("cta_url")
 
   // Hallucination-log fields (REQ-101). At send time these are also copied
   // into email_send_logs so cleanup cannot destroy per-send audit.
-  prompt                 Json
-  retrievedChunks        Json        @map("retrieved_chunks")
-  reasoning              String
-  confidence             Float
+  prompt          Json
+  retrievedChunks Json   @map("retrieved_chunks")
+  reasoning       String
+  confidence      Float
 
-  llmInputTokens         Int         @default(0) @map("llm_input_tokens")
-  llmCachedInputTokens   Int         @default(0) @map("llm_cached_input_tokens")
-  llmCacheCreationTokens Int         @default(0) @map("llm_cache_creation_tokens")
-  llmOutputTokens        Int         @default(0) @map("llm_output_tokens")
-  llmCostMicroUsd        Int         @default(0) @map("llm_cost_micro_usd")
-  llmModel               String      @map("llm_model")
+  llmInputTokens         Int    @default(0) @map("llm_input_tokens")
+  llmCachedInputTokens   Int    @default(0) @map("llm_cached_input_tokens")
+  llmCacheCreationTokens Int    @default(0) @map("llm_cache_creation_tokens")
+  llmOutputTokens        Int    @default(0) @map("llm_output_tokens")
+  llmCostMicroUsd        Int    @default(0) @map("llm_cost_micro_usd")
+  llmModel               String @map("llm_model")
 
-  generatedAt            DateTime    @default(now()) @map("generated_at") @db.Timestamptz
-  expiresAt              DateTime    @map("expires_at") @db.Timestamptz
+  generatedAt DateTime @default(now()) @map("generated_at") @db.Timestamptz
+  expiresAt   DateTime @map("expires_at") @db.Timestamptz
 
   project Project @relation(fields: [projectId], references: [id], onDelete: Cascade)
   drafts  Draft[]
@@ -813,32 +814,32 @@ enum ReplyTone {
 
 /// Inbound reply email received from a tracked user via Postmark inbound webhook.
 model Reply {
-  id                String     @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
-  projectId         String     @map("project_id") @db.Uuid
-  trackedUserId     String     @map("tracked_user_id") @db.Uuid
-  draftId           String?    @map("draft_id") @db.Uuid
-  providerMessageId String?    @map("provider_message_id")
-  inReplyTo         String?    @map("in_reply_to")
+  id                String       @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  projectId         String       @map("project_id") @db.Uuid
+  trackedUserId     String       @map("tracked_user_id") @db.Uuid
+  draftId           String?      @map("draft_id") @db.Uuid
+  providerMessageId String?      @map("provider_message_id")
+  inReplyTo         String?      @map("in_reply_to")
   references        String?
-  fromEmail         String     @map("from_email")
+  fromEmail         String       @map("from_email")
   subject           String?
-  bodyText          String     @map("body_text") @db.Text
-  bodyHtml          String?    @map("body_html") @db.Text
-  headersRaw        Json       @map("headers_raw") @db.JsonB
-  state             ReplyState  @default(received)
+  bodyText          String       @map("body_text") @db.Text
+  bodyHtml          String?      @map("body_html") @db.Text
+  headersRaw        Json         @map("headers_raw") @db.JsonB
+  state             ReplyState   @default(received)
   tone              ReplyTone?
-  toneReasoning     String?     @map("tone_reasoning") @db.Text
-  analysedAt        DateTime?   @map("analysed_at") @db.Timestamptz
+  toneReasoning     String?      @map("tone_reasoning") @db.Text
+  analysedAt        DateTime?    @map("analysed_at") @db.Timestamptz
   intent            ReplyIntent? @map("intent")
-  extractedData     Json?       @map("extracted_data") @db.JsonB
-  dismissedDraftAt  DateTime?   @map("dismissed_draft_at") @db.Timestamptz
-  receivedAt        DateTime    @map("received_at") @db.Timestamptz
-  createdAt         DateTime    @default(now()) @map("created_at") @db.Timestamptz
-  updatedAt         DateTime    @updatedAt @map("updated_at") @db.Timestamptz
+  extractedData     Json?        @map("extracted_data") @db.JsonB
+  dismissedDraftAt  DateTime?    @map("dismissed_draft_at") @db.Timestamptz
+  receivedAt        DateTime     @map("received_at") @db.Timestamptz
+  createdAt         DateTime     @default(now()) @map("created_at") @db.Timestamptz
+  updatedAt         DateTime     @updatedAt @map("updated_at") @db.Timestamptz
 
-  project     Project     @relation(fields: [projectId], references: [id], onDelete: Cascade)
-  trackedUser TrackedUser @relation(fields: [trackedUserId], references: [id], onDelete: Cascade)
-  draft       Draft?      @relation(fields: [draftId], references: [id], onDelete: SetNull)
+  project     Project      @relation(fields: [projectId], references: [id], onDelete: Cascade)
+  trackedUser TrackedUser  @relation(fields: [trackedUserId], references: [id], onDelete: Cascade)
+  draft       Draft?       @relation(fields: [draftId], references: [id], onDelete: SetNull)
   replyDrafts ReplyDraft[]
 
   @@index([projectId, receivedAt(sort: Desc)])
@@ -863,10 +864,10 @@ model ReplyDraft {
   createdAt           DateTime         @default(now()) @map("created_at") @db.Timestamptz
   updatedAt           DateTime         @updatedAt @map("updated_at") @db.Timestamptz
 
-  reply             Reply            @relation(fields: [replyId], references: [id], onDelete: Cascade)
-  project           Project          @relation(fields: [projectId], references: [id], onDelete: Cascade)
-  approvedByFounder Founder?         @relation("ReplyDraftApprovals", fields: [approvedByFounderId], references: [id], onDelete: SetNull)
-  agentAction       AgentAction?     @relation(fields: [agentActionId], references: [id], onDelete: SetNull)
+  reply             Reply         @relation(fields: [replyId], references: [id], onDelete: Cascade)
+  project           Project       @relation(fields: [projectId], references: [id], onDelete: Cascade)
+  approvedByFounder Founder?      @relation("ReplyDraftApprovals", fields: [approvedByFounderId], references: [id], onDelete: SetNull)
+  agentAction       AgentAction?  @relation(fields: [agentActionId], references: [id], onDelete: SetNull)
   emailSendLog      EmailSendLog?
 
   @@index([replyId, generatedAt(sort: Desc)])
@@ -1021,31 +1022,31 @@ model Audience {
 /// Per-project configuration row for one of the 8 standard trigger kinds (or a custom segment).
 /// Partial unique index `trigger_rule_kind_unique_per_project` is enforced via raw SQL in the migration.
 model TriggerRuleConfig {
-  id            String          @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
-  projectId         String          @map("project_id") @db.Uuid
-  kind              TriggerRuleKind
-  name              String          @default("") @db.VarChar(120)
-  enabled           Boolean         @default(true)
-  priority          Int
-  predicateJson     Json            @default("{}") @map("predicate_json") @db.JsonB
-  templateId        String?         @map("template_id") @db.Uuid
-  audienceId        String?         @map("audience_id") @db.Uuid
-  audienceSize      Int?            @map("audience_size")
-  lastDryRunAt      DateTime?       @map("last_dry_run_at") @db.Timestamptz
-  lastDryRunCount   Int?            @map("last_dry_run_count")
+  id              String          @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  projectId       String          @map("project_id") @db.Uuid
+  kind            TriggerRuleKind
+  name            String          @default("") @db.VarChar(120)
+  enabled         Boolean         @default(true)
+  priority        Int
+  predicateJson   Json            @default("{}") @map("predicate_json") @db.JsonB
+  templateId      String?         @map("template_id") @db.Uuid
+  audienceId      String?         @map("audience_id") @db.Uuid
+  audienceSize    Int?            @map("audience_size")
+  lastDryRunAt    DateTime?       @map("last_dry_run_at") @db.Timestamptz
+  lastDryRunCount Int?            @map("last_dry_run_count")
   /// Self-FK: points to the TriggerRuleConfig this row was cloned from (if any).
-  cloneOfRuleId     String?         @map("clone_of_rule_id") @db.Uuid
-  createdAt         DateTime        @default(now()) @map("created_at") @db.Timestamptz
-  updatedAt         DateTime        @updatedAt @map("updated_at") @db.Timestamptz
+  cloneOfRuleId   String?         @map("clone_of_rule_id") @db.Uuid
+  createdAt       DateTime        @default(now()) @map("created_at") @db.Timestamptz
+  updatedAt       DateTime        @updatedAt @map("updated_at") @db.Timestamptz
 
-  project     Project    @relation(fields: [projectId], references: [id], onDelete: Cascade)
-  template    Template?  @relation(fields: [templateId], references: [id], onDelete: SetNull)
-  audience    Audience?  @relation(fields: [audienceId], references: [id], onDelete: SetNull)
-  sequences   Sequence[]
+  project   Project    @relation(fields: [projectId], references: [id], onDelete: Cascade)
+  template  Template?  @relation(fields: [templateId], references: [id], onDelete: SetNull)
+  audience  Audience?  @relation(fields: [audienceId], references: [id], onDelete: SetNull)
+  sequences Sequence[]
 
   /// Self-relation for clone lineage: clonedFrom is the source; clones are all rows derived from this one.
-  clonedFrom  TriggerRuleConfig?  @relation("TriggerRuleCloneLineage", fields: [cloneOfRuleId], references: [id], onDelete: SetNull)
-  clones      TriggerRuleConfig[] @relation("TriggerRuleCloneLineage")
+  clonedFrom TriggerRuleConfig?  @relation("TriggerRuleCloneLineage", fields: [cloneOfRuleId], references: [id], onDelete: SetNull)
+  clones     TriggerRuleConfig[] @relation("TriggerRuleCloneLineage")
 
   @@index([cloneOfRuleId])
   @@map("trigger_rule_configs")
@@ -1196,6 +1197,76 @@ model SequenceStep {
 
   @@unique([sequenceId, position, variantKey])
   @@map("sequence_steps")
+}
+
+/// Outbound webhook endpoint configured by the customer.
+///
+/// Customers register a URL + subscribed event types via the dashboard.
+/// On creation, a signing secret is generated, shown to the customer once,
+/// and stored AES-256-GCM-encrypted (same scheme as SMTP credentials).
+/// The BullMQ emission worker decrypts the secret to sign each outgoing
+/// payload's HMAC; customers verify the signature client-side via
+/// `vf.webhooks.constructEvent()` in @vibefollow/sdk.
+enum WebhookEndpointStatus {
+  active
+  disabled
+}
+
+/// Per-delivery state for a single attempt-cycle of one event to one endpoint.
+///
+/// Retry policy (matches the SDK's documented schedule):
+///   1m → 5m → 30m → 2h → 12h → 24h (6 attempts).
+/// After the 6th attempt fails the row flips to `failed` and stays for
+/// audit; the customer can manually re-deliver via the dashboard.
+enum WebhookDeliveryStatus {
+  pending
+  in_flight
+  delivered
+  failed
+}
+
+model WebhookEndpoint {
+  id            String                @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  projectId     String                @map("project_id") @db.Uuid
+  url           String
+  /// AES-256-GCM ciphertext of the signing secret. Plaintext is shown to
+  /// the customer once at endpoint creation; the worker decrypts to compute
+  /// the HMAC-SHA256 of `t.body` for the `X-Vibefollow-Signature` header.
+  signingSecret Bytes                 @map("signing_secret")
+  /// Subscribed event types — e.g. `['email.opened', 'email.replied']`.
+  /// Empty array means subscribe to all event types this product emits.
+  events        String[]              @default([])
+  status        WebhookEndpointStatus @default(active)
+  createdAt     DateTime              @default(now()) @map("created_at") @db.Timestamptz
+  updatedAt     DateTime              @updatedAt @map("updated_at") @db.Timestamptz
+  disabledAt    DateTime?             @map("disabled_at") @db.Timestamptz
+
+  project    Project                @relation(fields: [projectId], references: [id], onDelete: Cascade)
+  deliveries WebhookEventDelivery[]
+
+  @@index([projectId, status])
+  @@map("webhook_endpoints")
+}
+
+model WebhookEventDelivery {
+  id             String                @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  endpointId     String                @map("endpoint_id") @db.Uuid
+  eventType      String                @map("event_type")
+  payload        Json                  @db.JsonB
+  status         WebhookDeliveryStatus @default(pending)
+  responseStatus Int?                  @map("response_status")
+  responseBody   String?               @map("response_body")
+  attempts       Int                   @default(0)
+  nextRetryAt    DateTime?             @map("next_retry_at") @db.Timestamptz
+  deliveredAt    DateTime?             @map("delivered_at") @db.Timestamptz
+  createdAt      DateTime              @default(now()) @map("created_at") @db.Timestamptz
+  updatedAt      DateTime              @updatedAt @map("updated_at") @db.Timestamptz
+
+  endpoint WebhookEndpoint @relation(fields: [endpointId], references: [id], onDelete: Cascade)
+
+  @@index([status, nextRetryAt])
+  @@index([endpointId, createdAt(sort: Desc)])
+  @@map("webhook_event_deliveries")
 }
 
 /// Enrollment of a TrackedUser in a Sequence — tracks current step and next send time.
