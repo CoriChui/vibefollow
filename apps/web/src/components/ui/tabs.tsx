@@ -13,7 +13,7 @@
  * Single render path; no animations beyond CSS underline transition.
  */
 
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { cn } from '@/lib/utils';
 
 export interface TabDef {
@@ -77,12 +77,26 @@ export function Tabs({
     return () => window.removeEventListener('hashchange', onHashChange);
   }, [hashSync, tabs, legacyHashAliases]);
 
+  const tabRefs = useRef<Record<string, HTMLButtonElement | null>>({});
+
   function handleSelect(value: string) {
     setActive(value);
     if (hashSync && typeof window !== 'undefined') {
       // Use replaceState so tab switches don't pile up in history.
       const url = `${window.location.pathname}${window.location.search}#${value}`;
       window.history.replaceState(null, '', url);
+    }
+    // Bring the newly-active tab into view on narrow viewports — the
+    // horizontal scroll-snap strip may have scrolled the active tab off
+    // screen during a previous interaction or deep-link selection.
+    const el = tabRefs.current[value];
+    if (el && typeof el.scrollIntoView === 'function') {
+      try {
+        el.scrollIntoView({ inline: 'center', block: 'nearest', behavior: 'smooth' });
+      } catch {
+        // JSDOM throws on options-bearing scrollIntoView; safe to ignore.
+        el.scrollIntoView();
+      }
     }
   }
 
@@ -91,7 +105,17 @@ export function Tabs({
       <div
         role="tablist"
         aria-label="Settings sections"
-        className="flex flex-wrap gap-x-6 gap-y-1 border-b-[1.5px] border-line"
+        className={cn(
+          // Wrap freely at md+ (current behaviour preserved).
+          'md:flex md:flex-wrap md:gap-x-6 md:gap-y-1',
+          // At <md: single-row horizontal scroll-snap strip. No wrap; each
+          // trigger snaps to start. `scroll-smooth` is added inline so the
+          // programmatic `scrollIntoView` call above animates as expected.
+          'flex gap-x-5 overflow-x-auto scroll-smooth [scroll-snap-type:x_mandatory] [-webkit-overflow-scrolling:touch]',
+          // Hide scrollbar on the strip (keeps the chrome clean on mobile).
+          '[scrollbar-width:none] [&::-webkit-scrollbar]:hidden',
+          'border-b-[1.5px] border-line',
+        )}
       >
         {tabs.map((tab) => {
           const isActive = tab.value === active;
@@ -101,12 +125,17 @@ export function Tabs({
               type="button"
               role="tab"
               id={`tab-${tab.value}`}
+              ref={(el) => {
+                tabRefs.current[tab.value] = el;
+              }}
               aria-selected={isActive}
               aria-controls={`tabpanel-${tab.value}`}
               tabIndex={isActive ? 0 : -1}
               onClick={() => handleSelect(tab.value)}
               className={cn(
                 'relative font-mono text-[11px] uppercase tracking-[0.22em] py-3 transition-colors',
+                // Each tab snaps to the start of the scroll strip on <md.
+                'shrink-0 [scroll-snap-align:start]',
                 isActive
                   ? 'text-charcoal'
                   : 'text-charcoal-soft hover:text-charcoal/80 focus-visible:text-charcoal',

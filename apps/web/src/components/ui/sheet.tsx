@@ -26,6 +26,8 @@ const SheetOverlay = React.forwardRef<
 ));
 SheetOverlay.displayName = DialogPrimitive.Overlay.displayName;
 
+export type SheetSide = 'right' | 'bottom';
+
 interface SheetContentProps extends React.ComponentPropsWithoutRef<typeof DialogPrimitive.Content> {
   /**
    * When `false`, render WITHOUT the dark backdrop overlay so the rest of
@@ -34,38 +36,68 @@ interface SheetContentProps extends React.ComponentPropsWithoutRef<typeof Dialog
    * the parent `<Sheet>`. Default `true` (modal dialog behavior).
    */
   modal?: boolean;
+  /**
+   * Anchor edge. Defaults to `'right'` to preserve the existing right-side
+   * slide-over behaviour used by the chat panel. `'bottom'` produces a
+   * bottom sheet that slides up — used for mobile sheets (see M4 chat
+   * refit) and the bottom action sheet pattern.
+   */
+  side?: SheetSide;
+  /**
+   * Optional snap points for the bottom-side sheet, expressed as fractions
+   * of the viewport height (0–1). When provided, the sheet height is
+   * pinned to the first snap point on open. Currently advisory — the
+   * actual snap interaction lands with M4; M0 ships the prop surface
+   * so call sites can target it without further refactor.
+   */
+  snapPoints?: ReadonlyArray<number>;
 }
+
+const SIDE_RIGHT_CLASSES = cn(
+  'fixed right-0 top-0 z-50 h-full w-full sm:max-w-[480px]',
+  'bg-cream border-l border-charcoal shadow-xl',
+  'duration-300',
+  'data-[state=open]:animate-in data-[state=closed]:animate-out',
+  'data-[state=open]:slide-in-from-right data-[state=closed]:slide-out-to-right',
+  'data-[state=closed]:fade-out-0 data-[state=open]:fade-in-0',
+  'flex flex-col',
+);
+
+const SIDE_BOTTOM_CLASSES = cn(
+  // Bottom-anchored full-width sheet capped to viewport height.
+  'fixed left-0 right-0 bottom-0 z-50 w-full max-h-[92dvh]',
+  'bg-cream border-t-[1.5px] border-charcoal rounded-t-[20px] shadow-2xl',
+  'duration-200 will-change-transform',
+  'data-[state=open]:animate-in data-[state=closed]:animate-out',
+  'data-[state=open]:slide-in-from-bottom data-[state=closed]:slide-out-to-bottom',
+  'flex flex-col',
+  'pb-[env(safe-area-inset-bottom)]',
+);
 
 const SheetContent = React.forwardRef<
   React.ElementRef<typeof DialogPrimitive.Content>,
   SheetContentProps
->(({ className, children, modal = true, ...props }, ref) => (
-  <SheetPortal>
-    {modal && <SheetOverlay />}
-    <DialogPrimitive.Content
-      ref={ref}
-      className={cn(
-        // Right-anchored, fixed, full-height
-        'fixed right-0 top-0 z-50 h-full w-full sm:max-w-[480px]',
-        // Background and border. `bg-cream` is the project's solid surface
-        // token; the shadcn-default `bg-background` is not registered in
-        // tailwind.config.ts so it produces no CSS rule (panel renders transparent).
-        'bg-cream border-l border-charcoal shadow-xl',
-        // Slide-in / slide-out animations
-        'duration-300',
-        'data-[state=open]:animate-in data-[state=closed]:animate-out',
-        'data-[state=open]:slide-in-from-right data-[state=closed]:slide-out-to-right',
-        'data-[state=closed]:fade-out-0 data-[state=open]:fade-in-0',
-        // Flex layout for header + scrollable body
-        'flex flex-col',
-        className,
-      )}
-      {...props}
-    >
-      {children}
-    </DialogPrimitive.Content>
-  </SheetPortal>
-));
+>(({ className, children, modal = true, side = 'right', snapPoints, ...props }, ref) => {
+  // Compute a starting height for bottom sheets from the first snap point.
+  // Heuristic only — full snap behaviour ships in M4.
+  const bottomStyle =
+    side === 'bottom' && snapPoints && snapPoints.length > 0
+      ? { height: `${Math.round(snapPoints[0] * 100)}dvh` }
+      : undefined;
+  return (
+    <SheetPortal>
+      {modal && <SheetOverlay />}
+      <DialogPrimitive.Content
+        ref={ref}
+        className={cn(side === 'bottom' ? SIDE_BOTTOM_CLASSES : SIDE_RIGHT_CLASSES, className)}
+        style={bottomStyle}
+        {...props}
+      >
+        {children}
+      </DialogPrimitive.Content>
+    </SheetPortal>
+  );
+});
 SheetContent.displayName = DialogPrimitive.Content.displayName;
 
 const SheetHeader = ({ className, ...props }: React.HTMLAttributes<HTMLDivElement>) => (

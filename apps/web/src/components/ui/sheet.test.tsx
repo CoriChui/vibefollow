@@ -62,6 +62,33 @@ describe('Sheet', () => {
     expect(onOpenChange).toHaveBeenCalledWith(false);
   });
 
+  it('renders the bottom-anchored layout when side="bottom"', () => {
+    render(
+      <Sheet open={true}>
+        <SheetContent side="bottom" data-testid="bottom-sheet">
+          <SheetTitle>Bottom sheet</SheetTitle>
+        </SheetContent>
+      </Sheet>,
+    );
+    const content = screen.getByTestId('bottom-sheet');
+    expect(content.className).toMatch(/bottom-0/);
+    expect(content.className).toMatch(/rounded-t-\[20px\]/);
+    // Should NOT carry the right-anchored full-height class (h-full)
+    expect(content.className).not.toMatch(/h-full/);
+  });
+
+  it('applies snapPoints[0] as initial height on a bottom sheet', () => {
+    render(
+      <Sheet open={true}>
+        <SheetContent side="bottom" snapPoints={[0.5, 1]} data-testid="snap-sheet">
+          <SheetTitle>Half height</SheetTitle>
+        </SheetContent>
+      </Sheet>,
+    );
+    const content = screen.getByTestId('snap-sheet');
+    expect(content.getAttribute('style') ?? '').toMatch(/50dvh/);
+  });
+
   it('calls onOpenChange(false) when close button is clicked', () => {
     const onOpenChange = vi.fn();
     render(

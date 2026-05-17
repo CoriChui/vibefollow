@@ -24,9 +24,20 @@ const buttonVariants = cva(
       },
       size: {
         default: 'px-4 py-2 text-sm',
+        /**
+         * Desktop-only. ~32px height — does not meet the WCAG 44×44 touch
+         * target floor. Use `size="touch"` instead on any surface that may
+         * be tapped on a touchscreen (mobile shell, sheets, drawers).
+         */
         sm: 'px-3 py-1.5 text-xs',
         lg: 'px-5 py-2.5 text-base',
         icon: 'size-9 grid place-items-center',
+        /**
+         * 44px-tall touch target — meets the WCAG mobile minimum. Defaulted
+         * to in primary mobile affordances (sheet "Continue", drawer items,
+         * inline composer send buttons).
+         */
+        touch: 'h-11 px-4 text-[14px]',
       },
     },
     defaultVariants: {

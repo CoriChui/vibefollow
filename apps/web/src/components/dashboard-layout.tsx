@@ -10,6 +10,8 @@ import {
   DropdownMenuItem,
   DropdownMenuTrigger,
 } from './ui/dropdown-menu';
+import { MobileDrawer } from './mobile/mobile-drawer';
+import { MobileTopBar } from './mobile/mobile-top-bar';
 
 const ACTIVE_PROJECT_KEY = 'arm.activeProjectId';
 
@@ -50,12 +52,24 @@ export function deriveInitials(name: string | null, email: string): string {
   return email.charAt(0).toUpperCase();
 }
 
+// Shared nav-link styler so the desktop sidebar and the mobile drawer
+// share one render path for the operational nav rows.
+function navClass({ isActive }: { isActive: boolean }): string {
+  return cn(
+    'relative flex items-center justify-between px-3 py-2 rounded-pill text-sm font-medium no-underline transition-colors',
+    isActive
+      ? 'bg-charcoal text-cream'
+      : 'text-charcoal-soft hover:bg-cream-warm hover:text-charcoal',
+  );
+}
+
 export function DashboardLayout() {
   const { logout, founder } = useAuth();
   const navigate = useNavigate();
   const { openChat } = useChatLauncher();
   const [projectName, setProjectName] = useState<string | null>(null);
   const [projectInitial, setProjectInitial] = useState<string>('?');
+  const [drawerOpen, setDrawerOpen] = useState(false);
 
   const userName = founder?.name ?? founder?.email ?? null;
   const userInitials = founder ? deriveInitials(founder.name, founder.email) : '?';
@@ -88,9 +102,10 @@ export function DashboardLayout() {
   }
 
   return (
-    <div className="min-h-screen flex bg-cream">
-      {/* Left sidebar — viewport-pinned so the bottom Account zone is always visible. */}
-      <aside className="w-[240px] flex-none border-r-[1.5px] border-charcoal bg-cream h-screen sticky top-0 flex flex-col">
+    <div className="min-h-screen md:flex bg-cream">
+      {/* — Desktop sidebar — visible at md+, hidden at <md. CSS-driven so
+            the DOM is always present (tests target it via aria-labels). */}
+      <aside className="hidden md:flex w-[240px] flex-none border-r-[1.5px] border-charcoal bg-cream h-screen sticky top-0 flex-col">
         {/* — Top zone: workspace context — */}
         <div className="px-5 pt-6 pb-5 border-b-[1.5px] border-charcoal">
           <Link to="/" className="flex items-center gap-2 no-underline text-charcoal">
@@ -116,7 +131,9 @@ export function DashboardLayout() {
           </Link>
         </div>
 
-        {/* — Ask AI pill: discoverability for the ⌘K chat slide-over — */}
+        {/* — Ask AI pill: discoverability for the ⌘K chat slide-over —
+              TODO(M4): on <md this becomes a bottom-sheet chat surface; for
+              M0 it stays inside the desktop sidebar only. */}
         <div className="px-3 pt-4">
           <button
             type="button"
@@ -146,18 +163,7 @@ export function DashboardLayout() {
           aria-label="Dashboard navigation"
         >
           {OPERATIONAL_ITEMS.map((item) => (
-            <NavLink
-              key={item.to}
-              to={`/projects/${item.to}`}
-              className={({ isActive }: { isActive: boolean }) =>
-                cn(
-                  'relative flex items-center justify-between px-3 py-2 rounded-pill text-sm font-medium no-underline transition-colors',
-                  isActive
-                    ? 'bg-charcoal text-cream'
-                    : 'text-charcoal-soft hover:bg-cream-warm hover:text-charcoal',
-                )
-              }
-            >
+            <NavLink key={item.to} to={`/projects/${item.to}`} className={navClass}>
               <span>{item.label}</span>
               {item.count != null && (
                 <span className="font-mono text-[11px] opacity-75">{item.count}</span>
@@ -174,17 +180,7 @@ export function DashboardLayout() {
             Account
           </div>
 
-          <NavLink
-            to="/projects/settings"
-            className={({ isActive }: { isActive: boolean }) =>
-              cn(
-                'flex items-center gap-2 px-3 py-2 rounded-pill text-sm font-medium no-underline transition-colors',
-                isActive
-                  ? 'bg-charcoal text-cream'
-                  : 'text-charcoal-soft hover:bg-cream-warm hover:text-charcoal',
-              )
-            }
-          >
+          <NavLink to="/projects/settings" className={navClass}>
             Settings
           </NavLink>
 
@@ -212,6 +208,71 @@ export function DashboardLayout() {
           </DropdownMenu>
         </div>
       </aside>
+
+      {/* — Mobile shell — visible at <md, hidden at md+. The drawer hosts
+            the same nav items as the desktop sidebar so behaviour is
+            consistent across breakpoints. */}
+      <div className="md:hidden">
+        <MobileTopBar
+          projectName={projectName}
+          projectInitial={projectInitial}
+          onMenuClick={() => setDrawerOpen(true)}
+        />
+        <MobileDrawer open={drawerOpen} onOpenChange={setDrawerOpen} ariaLabel="Mobile navigation">
+          <div className="px-5 pt-5 pb-4 border-b-[1.5px] border-charcoal">
+            <Link
+              to="/"
+              className="flex items-center gap-2 no-underline text-charcoal"
+              onClick={() => setDrawerOpen(false)}
+            >
+              <span className="font-serif font-black text-base leading-none">
+                AI Revenue Manager
+              </span>
+            </Link>
+          </div>
+          <nav
+            className="px-3 py-4 flex flex-col gap-1 flex-1 min-h-0 overflow-y-auto"
+            aria-label="Mobile dashboard navigation"
+          >
+            {OPERATIONAL_ITEMS.map((item) => (
+              <NavLink
+                key={item.to}
+                to={`/projects/${item.to}`}
+                className={navClass}
+                onClick={() => setDrawerOpen(false)}
+              >
+                <span>{item.label}</span>
+                {item.count != null && (
+                  <span className="font-mono text-[11px] opacity-75">{item.count}</span>
+                )}
+              </NavLink>
+            ))}
+          </nav>
+          <div className="flex-none px-3 py-4 border-t-[1.5px] border-charcoal">
+            <div className="font-mono text-[10px] uppercase tracking-[0.18em] text-charcoal-soft px-3 mb-2">
+              Account
+            </div>
+            <NavLink
+              to="/projects/settings"
+              className={navClass}
+              onClick={() => setDrawerOpen(false)}
+            >
+              Settings
+            </NavLink>
+            <button
+              type="button"
+              onClick={() => void handleLogout()}
+              className="mt-2 w-full flex items-center gap-2 px-3 py-2 rounded-pill text-sm font-medium text-charcoal-soft hover:bg-cream-warm hover:text-charcoal transition-colors"
+            >
+              <span className="w-7 h-7 rounded-full border-[1.5px] border-charcoal bg-teal grid place-items-center font-serif text-cream font-bold text-[12px] flex-none">
+                {userInitials}
+              </span>
+              <span className="flex-1 text-left truncate">{userName ?? 'Account'}</span>
+              <span className="text-[11px] uppercase tracking-[0.12em]">Logout</span>
+            </button>
+          </div>
+        </MobileDrawer>
+      </div>
 
       {/* — Main content — */}
       <main className="flex-1 min-w-0">

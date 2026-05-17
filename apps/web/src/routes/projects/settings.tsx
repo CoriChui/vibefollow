@@ -1114,7 +1114,7 @@ export function Settings() {
   }
 
   return (
-    <div className="py-8 px-8 lg:px-12 space-y-6">
+    <div className="py-6 px-4 md:py-8 md:px-8 lg:px-12 space-y-6">
       {/* SectionHead spans full width so the sub right-aligns to screen edge */}
       <SectionHead
         eyebrow="Settings"

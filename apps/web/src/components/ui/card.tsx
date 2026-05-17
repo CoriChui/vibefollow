@@ -2,6 +2,15 @@ import * as React from 'react';
 import { cva, type VariantProps } from 'class-variance-authority';
 import { cn } from '@/lib/utils';
 
+/**
+ * Card padding convention (Phase M0 of the mobile UX plan):
+ *
+ *   variant="paper": `p-4 md:p-8` is the new default — 16px on mobile,
+ *   32px on tablet+ . The previous convention was `p-8 lg:p-10`, which
+ *   wasted vertical real estate on phones. New call sites should reach
+ *   for `p-4 md:p-8`; existing call sites that explicitly need denser
+ *   tablet/desktop padding may keep their `p-6 lg:p-7` overrides.
+ */
 const cardVariants = cva('relative border-[1.5px] border-charcoal text-card-foreground', {
   variants: {
     variant: {

@@ -371,7 +371,7 @@ export function McpKeysSection({ projectId }: { projectId: string }) {
   }
 
   return (
-    <Card variant="paper" className="p-8 lg:p-10 space-y-7">
+    <Card variant="paper" className="p-4 md:p-8 space-y-7">
       <div className="space-y-1">
         <Eyebrow tone="rust" prefix="arrow">
           MCP keys
