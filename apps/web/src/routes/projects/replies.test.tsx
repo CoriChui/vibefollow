@@ -323,7 +323,7 @@ describe('Replies route', () => {
       const [, initialOpts] = initialCalls[0] as [string, { search?: string }];
       expect(initialOpts?.search).toBeUndefined();
 
-      const searchInput = screen.getByRole('searchbox', { name: /search replies/i });
+      const searchInput = await screen.findByRole('searchbox', { name: /search replies/i });
       fireEvent.change(searchInput, { target: { value: 'pricing' } });
 
       // After debounce (~300ms) + fetch, listReplies should be called with the search.
