@@ -1,5 +1,6 @@
 import { Controller, HttpCode, Logger, Post, Req, Res } from '@nestjs/common';
 import type { Request, Response } from 'express';
+import { DateTime } from 'luxon';
 import { z } from 'zod';
 import { ConfigService } from '@nestjs/config';
 import { EmailSendLogStatus, SuppressionStatus } from '@prisma/client';
@@ -9,6 +10,9 @@ import { SuppressionService } from './suppression.service.js';
 import { EmailSendLogRepository } from '../hallucination-log/email-send-log.repository.js';
 import type { Env } from '@ai-revenue-manager/shared';
 import { verifyBasicAuth } from '../../../common/basic-auth.js';
+import { PrismaService } from '../../../database/prisma.service.js';
+import { WebhookEmitter } from '../../webhooks/webhook-emitter.service.js';
+import type { SupportedEventType } from '../../webhooks/webhooks.constants.js';
 
 // ---------------------------------------------------------------------------
 // Postmark webhook payload schema (partial — only fields we care about)
@@ -21,6 +25,18 @@ const postmarkPayloadSchema = z.object({
   Email: z.string().email().optional(),
   MessageID: z.string().optional(),
   Description: z.string().optional(),
+  // Postmark stamps engagement events with ReceivedAt; bounces use BouncedAt.
+  // Both are ISO 8601 strings. Optional because Postmark omits them for some
+  // event types and synthetic test payloads may not include them.
+  ReceivedAt: z.string().optional(),
+  BouncedAt: z.string().optional(),
+  // For Click events, Postmark sends the OriginalLink (the URL the user clicked
+  // before any tracking redirection). We forward this through to the
+  // `email.clicked` outbound webhook so customers can attribute clicks.
+  OriginalLink: z.string().optional(),
+  // Bounce typing — Postmark surfaces both numeric and string forms depending
+  // on RecordType. We only use this to map into the SDK's `bounceType` union.
+  Type: z.string().optional(),
   Metadata: z
     .object({
       projectId: z.string().optional(),
@@ -45,6 +61,46 @@ const ENGAGEMENT_TYPE_TO_STATUS: Record<string, EmailSendLogStatus> = {
   Click: 'clicked',
 };
 
+// Engagement event types that have a matching outbound customer webhook in
+// our SDK's WebhookEvent union. Delivery is NOT in the union — Postmark
+// emits it but we don't surface it to customers. Bounces are handled in the
+// dedicated bounce branch below (different payload shape).
+const ENGAGEMENT_TYPE_TO_EVENT: Record<string, SupportedEventType | undefined> = {
+  Open: 'email.opened',
+  Click: 'email.clicked',
+};
+
+// Map Postmark RecordType / Type → SDK bounceType union. Postmark uses
+// 'HardBounce' as a RecordType for true hard bounces; 'Bounce' is the
+// catch-all parent. SpamComplaint is reported separately and surfaces as
+// 'complaint'. Anything else lands on 'unknown'.
+function deriveBounceType(
+  recordType: string,
+  payloadType: string | undefined,
+): 'hard' | 'soft' | 'transient' | 'complaint' | 'unknown' {
+  if (recordType === 'HardBounce') return 'hard';
+  if (recordType === 'SpamComplaint') return 'complaint';
+  // RecordType=Bounce: classify by Type subfield when present.
+  const t = (payloadType ?? '').toLowerCase();
+  if (t.includes('soft') || t.includes('softbounce')) return 'soft';
+  if (t.includes('transient')) return 'transient';
+  if (t.includes('hard')) return 'hard';
+  return 'unknown';
+}
+
+/**
+ * Normalize an ISO timestamp string to UTC ISO 8601, falling back to `now`
+ * when missing or unparseable. Uses Luxon (project policy — never `new
+ * Date(string)` for scheduled / event timestamps).
+ */
+function normaliseIso(raw: string | undefined): string {
+  if (raw) {
+    const parsed = DateTime.fromISO(raw, { zone: 'utc' });
+    if (parsed.isValid) return parsed.toUTC().toISO();
+  }
+  return DateTime.utc().toISO();
+}
+
 // ---------------------------------------------------------------------------
 // Controller
 // ---------------------------------------------------------------------------
@@ -58,7 +114,25 @@ export class WebhooksController {
     private readonly deliverability: DeliverabilityThresholdService,
     private readonly config: ConfigService<Env>,
     private readonly sendLogRepo: EmailSendLogRepository,
+    private readonly prisma: PrismaService,
+    private readonly webhookEmitter: WebhookEmitter,
   ) {}
+
+  /**
+   * Look up the externalUserId for a given trackedUserId. Returns null if the
+   * row is gone (cascade-delete) — emit branches must handle null gracefully.
+   *
+   * Kept inline (rather than threaded through the repository) to avoid
+   * touching `EmailSendLog`'s return shape, which is consumed in several other
+   * code paths.
+   */
+  private async lookupExternalUserId(trackedUserId: string): Promise<string | null> {
+    const row = await this.prisma.trackedUser.findUnique({
+      where: { id: trackedUserId },
+      select: { externalUserId: true },
+    });
+    return row?.externalUserId ?? null;
+  }
 
   @Post()
   @Public()
@@ -109,8 +183,10 @@ export class WebhooksController {
         res.status(200).json({ ok: false, reason: 'missing_message_id' });
         return;
       }
+      let updated: Awaited<ReturnType<typeof this.sendLogRepo.advanceStatusByProviderMessageId>> =
+        null;
       try {
-        const updated = await this.sendLogRepo.advanceStatusByProviderMessageId(
+        updated = await this.sendLogRepo.advanceStatusByProviderMessageId(
           messageId,
           engagementStatus,
         );
@@ -127,6 +203,63 @@ export class WebhooksController {
           'engagement-event status advance failed',
         );
       }
+
+      // Fan out the matching customer webhook event (Phase Dev2). Delivery is
+      // NOT in the SDK's WebhookEvent union — skip silently. Open / Click are.
+      // Emission failure NEVER 500s the webhook: a customer endpoint being
+      // down must not back-pressure Postmark's retry loop into our pipeline.
+      const eventType = ENGAGEMENT_TYPE_TO_EVENT[recordType];
+      if (eventType && updated && updated.draftId) {
+        try {
+          const externalUserId = await this.lookupExternalUserId(updated.trackedUserId);
+          if (externalUserId) {
+            if (eventType === 'email.opened') {
+              // Fan out email.opened to customer webhook endpoints (Phase Dev2).
+              await this.webhookEmitter.emit({
+                projectId: updated.projectId,
+                eventType: 'email.opened',
+                data: {
+                  draftId: updated.draftId,
+                  projectId: updated.projectId,
+                  externalUserId,
+                  messageId,
+                  openedAt: normaliseIso(payload.ReceivedAt),
+                },
+              });
+            } else if (eventType === 'email.clicked') {
+              // Fan out email.clicked to customer webhook endpoints (Phase Dev2).
+              await this.webhookEmitter.emit({
+                projectId: updated.projectId,
+                eventType: 'email.clicked',
+                data: {
+                  draftId: updated.draftId,
+                  projectId: updated.projectId,
+                  externalUserId,
+                  messageId,
+                  url: payload.OriginalLink ?? '',
+                  clickedAt: normaliseIso(payload.ReceivedAt),
+                },
+              });
+            }
+          } else {
+            this.logger.debug(
+              { projectId: updated.projectId, trackedUserId: updated.trackedUserId, eventType },
+              'webhookEmitter.emit skipped — externalUserId not resolvable',
+            );
+          }
+        } catch (err) {
+          this.logger.error(
+            {
+              err: String(err),
+              eventType,
+              projectId: updated.projectId,
+              messageId,
+            },
+            'webhookEmitter.emit failed',
+          );
+        }
+      }
+
       res.status(200).json({ ok: true });
       return;
     }
@@ -179,14 +312,60 @@ export class WebhooksController {
     // endpoint counts bounce + complaint volume correctly. No-match is fine
     // (Postmark sends bounces for transactional mail too); we only care
     // when there's a corresponding send log we own.
+    let bounceSendLog: Awaited<
+      ReturnType<typeof this.sendLogRepo.advanceStatusByProviderMessageId>
+    > = null;
     if (messageId && messageId !== 'n/a') {
       const sendLogStatus: EmailSendLogStatus = isHardBounce ? 'bounced' : 'complained';
       try {
-        await this.sendLogRepo.advanceStatusByProviderMessageId(messageId, sendLogStatus);
+        bounceSendLog = await this.sendLogRepo.advanceStatusByProviderMessageId(
+          messageId,
+          sendLogStatus,
+        );
       } catch (err) {
         this.logger.error(
           { err: String(err), projectId, messageId, sendLogStatus },
           'send-log status advance failed (non-fatal)',
+        );
+      }
+    }
+
+    // Fan out email.bounced to customer webhook endpoints (Phase Dev2).
+    // Emitted for both HardBounce and SpamComplaint — the SDK's bounceType
+    // union covers both via 'hard' / 'complaint'. Emission failure must
+    // NEVER 500 the webhook (see Postmark retry caveat above).
+    if (bounceSendLog && bounceSendLog.draftId) {
+      try {
+        const externalUserId = await this.lookupExternalUserId(bounceSendLog.trackedUserId);
+        if (externalUserId) {
+          await this.webhookEmitter.emit({
+            projectId: bounceSendLog.projectId,
+            eventType: 'email.bounced',
+            data: {
+              draftId: bounceSendLog.draftId,
+              projectId: bounceSendLog.projectId,
+              externalUserId,
+              messageId,
+              bounceType: deriveBounceType(recordType, payload.Type),
+              reason: payload.Description ?? undefined,
+              bouncedAt: normaliseIso(payload.BouncedAt ?? payload.ReceivedAt),
+            },
+          });
+        } else {
+          this.logger.debug(
+            { projectId: bounceSendLog.projectId, trackedUserId: bounceSendLog.trackedUserId },
+            'webhookEmitter.emit email.bounced skipped — externalUserId not resolvable',
+          );
+        }
+      } catch (err) {
+        this.logger.error(
+          {
+            err: String(err),
+            eventType: 'email.bounced',
+            projectId: bounceSendLog.projectId,
+            messageId,
+          },
+          'webhookEmitter.emit failed',
         );
       }
     }

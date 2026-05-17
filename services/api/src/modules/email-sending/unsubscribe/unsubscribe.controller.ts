@@ -1,7 +1,10 @@
 import { BadRequestException, Controller, HttpCode, Logger, Param, Post } from '@nestjs/common';
 import { SuppressionStatus } from '@prisma/client';
+import { DateTime } from 'luxon';
 import { Public } from '../../auth/decorators/public.decorator.js';
 import { SuppressionService } from '../suppression/suppression.service.js';
+import { PrismaService } from '../../../database/prisma.service.js';
+import { WebhookEmitter } from '../../webhooks/webhook-emitter.service.js';
 import {
   InvalidUnsubscribeTokenError,
   UnsubscribeTokenService,
@@ -31,6 +34,8 @@ export class UnsubscribeController {
   constructor(
     private readonly tokenService: UnsubscribeTokenService,
     private readonly suppressionService: SuppressionService,
+    private readonly prisma: PrismaService,
+    private readonly webhookEmitter: WebhookEmitter,
   ) {}
 
   /**
@@ -83,7 +88,54 @@ export class UnsubscribeController {
       `Unsubscribe: suppressed email=${claims.email} projectId=${claims.projectId} draftId=${claims.draftId ?? 'n/a'}`,
     );
 
-    // ── 3. Respond ───────────────────────────────────────────────────────
+    // ── 3. Fan out email.unsubscribed to customer webhook endpoints (Phase Dev2).
+    //
+    // We look up the TrackedUser by (projectId, email) to derive externalUserId.
+    // If no row matches (the founder unsubscribed via a stale link for a deleted
+    // user, or the email was sent to someone we never tracked), we skip the
+    // emit silently — the suppression row is still written, which is the
+    // operationally critical part. Emission failure NEVER blocks the response.
+    try {
+      const trackedUser = await this.prisma.trackedUser.findFirst({
+        where: {
+          projectId: claims.projectId,
+          email: claims.email,
+        },
+        select: { externalUserId: true },
+      });
+
+      if (trackedUser) {
+        await this.webhookEmitter.emit({
+          projectId: claims.projectId,
+          eventType: 'email.unsubscribed',
+          data: {
+            projectId: claims.projectId,
+            externalUserId: trackedUser.externalUserId,
+            email: claims.email,
+            // RFC 8058 one-click endpoint — source is fixed by the controller
+            // entry point. `reply_request` and `manual` originate elsewhere.
+            source: 'one_click',
+            unsubscribedAt: DateTime.utc().toISO(),
+          },
+        });
+      } else {
+        this.logger.debug(
+          { projectId: claims.projectId, email: claims.email },
+          'webhookEmitter.emit email.unsubscribed skipped — no matching TrackedUser',
+        );
+      }
+    } catch (err) {
+      this.logger.error(
+        {
+          err: String(err),
+          eventType: 'email.unsubscribed',
+          projectId: claims.projectId,
+        },
+        'webhookEmitter.emit failed',
+      );
+    }
+
+    // ── 4. Respond ───────────────────────────────────────────────────────
 
     // RFC 8058 states the body is informational. Return a simple JSON
     // confirmation that is easy to parse for programmatic callers.

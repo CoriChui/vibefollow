@@ -16,12 +16,24 @@
 
 import { Controller, HttpCode, Logger, Post, Req, Res } from '@nestjs/common';
 import type { Request, Response } from 'express';
+import { DateTime } from 'luxon';
 import { ConfigService } from '@nestjs/config';
 import type { Env } from '@ai-revenue-manager/shared';
 import { Public } from '../auth/decorators/public.decorator.js';
 import { verifyBasicAuth } from '../../common/basic-auth.js';
 import { PostmarkInboundPayloadSchema } from './dto/postmark-inbound.dto.js';
 import { ReplyService } from './reply.service.js';
+import { ReplyCopilotAnalyserService } from './reply-copilot-analyser.service.js';
+import { PrismaService } from '../../database/prisma.service.js';
+import { WebhookEmitter } from '../webhooks/webhook-emitter.service.js';
+
+/**
+ * Mirror of the SDK's `EmailRepliedEvent.data.tone` union. Inlined (rather
+ * than imported from `@vibefollow/sdk`) to keep the API package free of an
+ * SDK dependency at runtime. If the SDK union changes, this constant block
+ * is the single point of update on the backend.
+ */
+type RepliedTone = 'positive' | 'neutral' | 'negative' | 'unsubscribe_request';
 
 @Controller('webhooks/inbound')
 export class InboundWebhookController {
@@ -30,6 +42,9 @@ export class InboundWebhookController {
   constructor(
     private readonly replyService: ReplyService,
     private readonly config: ConfigService<Env>,
+    private readonly replyCopilotAnalyser: ReplyCopilotAnalyserService,
+    private readonly prisma: PrismaService,
+    private readonly webhookEmitter: WebhookEmitter,
   ) {}
 
   @Post()
@@ -76,6 +91,89 @@ export class InboundWebhookController {
     this.logger.log(
       `Inbound webhook: persisted Reply id=${result.replyId} draftId=${result.draftId ?? 'n/a'} MessageID=${payload.MessageID}`,
     );
+
+    // ── 4. Tone-classify (synchronous) ────────────────────────────────────
+    //
+    // ReplyCopilotAnalyserService.analyse() never throws upward — failures
+    // flip Reply.state to 'failed' internally. We await it here (instead of
+    // the historical fire-and-forget) so the outbound email.replied event
+    // below carries a real tone instead of a placeholder. The Anthropic call
+    // adds ~1-3s of latency to the webhook ack — acceptable because
+    // Postmark's inbound retry budget is generous (24h with exponential back-off).
+    await this.replyCopilotAnalyser.analyse(result.replyId);
+
+    // ── 5. Fan out email.replied to customer webhook endpoints (Phase Dev2).
+    //
+    // Look up the persisted Reply (with the just-written tone + intent) plus
+    // the originating EmailSendLog (for messageId) and TrackedUser (for
+    // externalUserId). Skipping the emit when any piece is missing is safe —
+    // the reply itself is recorded and tone-analysed. Emission failure NEVER
+    // 500s the webhook (Postmark would back off our endpoint).
+    try {
+      const reply = await this.prisma.reply.findUnique({
+        where: { id: result.replyId },
+        select: {
+          projectId: true,
+          draftId: true,
+          bodyText: true,
+          tone: true,
+          intent: true,
+          receivedAt: true,
+          trackedUser: { select: { externalUserId: true } },
+          draft: {
+            select: {
+              emailSendLog: { select: { providerMessageId: true } },
+            },
+          },
+        },
+      });
+
+      if (reply && reply.draftId && reply.trackedUser) {
+        // Map analyser's tone (positive | neutral | negative) into the SDK's
+        // wider union. An unsubscribe_intent overrides whatever tone was
+        // classified — the SDK exposes 'unsubscribe_request' specifically so
+        // customers can short-circuit their own retention pipelines on this
+        // signal without re-parsing.
+        let tone: RepliedTone = 'neutral';
+        if (reply.intent === 'unsubscribe_intent') {
+          tone = 'unsubscribe_request';
+        } else if (reply.tone === 'positive' || reply.tone === 'negative') {
+          tone = reply.tone;
+        }
+
+        const messageId = reply.draft?.emailSendLog?.providerMessageId ?? '';
+        const receivedAtIso =
+          DateTime.fromJSDate(reply.receivedAt, { zone: 'utc' }).toISO() ?? DateTime.utc().toISO();
+
+        await this.webhookEmitter.emit({
+          projectId: reply.projectId,
+          eventType: 'email.replied',
+          data: {
+            draftId: reply.draftId,
+            projectId: reply.projectId,
+            externalUserId: reply.trackedUser.externalUserId,
+            messageId,
+            replyBody: reply.bodyText,
+            tone,
+            receivedAt: receivedAtIso,
+          },
+        });
+      } else {
+        this.logger.debug(
+          { replyId: result.replyId },
+          'webhookEmitter.emit email.replied skipped — missing draftId/trackedUser',
+        );
+      }
+    } catch (err) {
+      this.logger.error(
+        {
+          err: String(err),
+          eventType: 'email.replied',
+          replyId: result.replyId,
+        },
+        'webhookEmitter.emit failed',
+      );
+    }
 
     res.status(200).json({ ok: true, skipped: false, replyId: result.replyId });
   }

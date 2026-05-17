@@ -115,13 +115,13 @@ export class ReplyService {
       `ReplyService.persistReply: persisted Reply id=${reply.id} draftId=${draftId ?? 'n/a'} projectId=${projectId}`,
     );
 
-    // Fire copilot analysis asynchronously — fire-and-forget so the webhook returns 200 immediately.
-    void this.replyCopilotAnalyser.analyse(reply.id).catch((err: unknown) => {
-      this.logger.warn(
-        { replyId: reply.id, err },
-        'ReplyService: copilot analysis fire-and-forget rejected unexpectedly',
-      );
-    });
+    // NOTE: copilot analysis (tone + intent + draft extraction) used to be
+    // fired here as fire-and-forget. The InboundWebhookController now awaits
+    // it explicitly between persistReply() and the outbound email.replied
+    // webhook emit — that ordering guarantees the customer-visible payload
+    // carries the actual classified tone instead of a placeholder. Keep
+    // `replyCopilotAnalyser` injected so the unit-test wiring stays stable.
+    void this.replyCopilotAnalyser;
 
     // Forward the reply to the project's settings.replyTo (founder's inbox).
     // Best-effort, fire-and-forget — webhook ack does not depend on the forward.

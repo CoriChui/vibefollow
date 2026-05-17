@@ -23,6 +23,7 @@ import { Module } from '@nestjs/common';
 import { PrismaModule } from '../../database/prisma.module.js';
 import { EmailSendingModule } from '../email-sending/email-sending.module.js';
 import { ProjectsModule } from '../projects/projects.module.js';
+import { WebhooksModule } from '../webhooks/webhooks.module.js';
 import { EmailSendLogRepository } from '../email-sending/hallucination-log/email-send-log.repository.js';
 import { AgentActionWriter } from '../chat/agent-action-writer.service.js';
 import { InboundWebhookController } from './inbound-webhook.controller.js';
@@ -36,7 +37,9 @@ import { ToneAnalyserService } from './tone-analyser.service.js';
 import { ToneAnthropicProvider } from './tone-anthropic.provider.js';
 
 @Module({
-  imports: [PrismaModule, EmailSendingModule, ProjectsModule],
+  // WebhooksModule exports WebhookEmitter so the inbound webhook controller
+  // can fan out the outbound email.replied event after tone classification.
+  imports: [PrismaModule, EmailSendingModule, ProjectsModule, WebhooksModule],
   controllers: [InboundWebhookController, RepliesController],
   providers: [
     ReplyService,
