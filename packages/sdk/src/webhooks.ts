@@ -7,7 +7,7 @@ const DEFAULT_TOLERANCE_SECONDS = 300;
 
 /**
  * Webhook verification helper. Implements a Stripe-compatible signature
- * scheme: `X-VibeFollow-Signature: t=<unix_seconds>,v1=<hex_hmac>`. The
+ * scheme: `X-Vibefollow-Signature: t=<unix_seconds>,v1=<hex_hmac>`. The
  * HMAC is SHA-256 of `"<t>.<rawBody>"` keyed by the project's webhook
  * secret.
  *

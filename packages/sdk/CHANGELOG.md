@@ -2,6 +2,16 @@
 
 All notable changes to `@vibefollow/sdk` are documented here. Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). Versioning: [SemVer](https://semver.org/spec/v2.0.0.html).
 
+## [1.0.1] - 2026-05-17 — metadata + prose casing fix
+
+### Fixed
+
+- `description` brand casing: `VibeFollow` → `Vibefollow` (the SDK class identifier `VibeFollow` stays unchanged; only marketing prose was corrected).
+- `homepage` was `https://docs.vibefollow.com/sdk` (DNS unresolvable at publish time) — now `https://vibefollow.com`.
+- Explicit `bugs.url` pointing at `https://vibefollow.com` so npm's auto-derivation no longer produces a `gitlab.com/.../issues` URL that leads to a sign-in wall (the repo is private).
+- README prose now uses `Vibefollow` consistently; code identifiers, env var names, and class names are unchanged.
+- Header literal corrected from `X-VibeFollow-Signature` to `X-Vibefollow-Signature` to match what the emission backend actually sends. HTTP headers are case-insensitive on read, so this is a documentation correction — verification continues to work for clients on `1.0.0`.
+
 ## [1.0.0] - 2026-05-15 — initial release
 
 ### Added

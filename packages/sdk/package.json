@@ -1,8 +1,11 @@
 {
   "name": "@vibefollow/sdk",
-  "version": "1.0.0",
-  "description": "Official TypeScript SDK for VibeFollow — AI follow-ups that convert SaaS signups.",
-  "homepage": "https://docs.vibefollow.com/sdk",
+  "version": "1.0.1",
+  "description": "Official TypeScript SDK for Vibefollow — AI follow-ups that convert SaaS signups.",
+  "homepage": "https://vibefollow.com",
+  "bugs": {
+    "url": "https://vibefollow.com"
+  },
   "license": "MIT",
   "repository": {
     "type": "git",

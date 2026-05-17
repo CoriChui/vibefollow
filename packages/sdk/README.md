@@ -1,6 +1,6 @@
 # @vibefollow/sdk
 
-Official TypeScript SDK for [VibeFollow](https://vibefollow.com) — AI follow-ups that convert SaaS signups. Identify users, emit lifecycle events, and verify outbound webhooks with a single, fully-typed client.
+Official TypeScript SDK for [Vibefollow](https://vibefollow.com) — AI follow-ups that convert SaaS signups. Identify users, emit lifecycle events, and verify outbound webhooks with a single, fully-typed client.
 
 ## Install
 
@@ -34,7 +34,7 @@ That's it. The SDK takes care of authentication, idempotency, retries, and error
 
 ## Authentication
 
-API keys are issued in the VibeFollow dashboard under **Settings → Developers → API keys**. They follow the Stripe-style prefix scheme:
+API keys are issued in the Vibefollow dashboard under **Settings → Developers → API keys**. They follow the Stripe-style prefix scheme:
 
 - `sk_live_…` — production
 - `sk_test_…` — sandbox (future)
@@ -106,7 +106,7 @@ The batch auto-flushes when the queue reaches `maxSize` OR when `maxAgeMs` has e
 
 ## Webhooks
 
-VibeFollow sends signed webhook deliveries when emails are opened, clicked, bounced, replied to, or when users unsubscribe. Verify each delivery with `webhooks.constructEvent()`:
+Vibefollow sends signed webhook deliveries when emails are opened, clicked, bounced, replied to, or when users unsubscribe. Verify each delivery with `webhooks.constructEvent()`:
 
 ```ts
 import { VibeFollow, WebhookSignatureError } from '@vibefollow/sdk';
@@ -146,7 +146,7 @@ The signature is computed over the exact bytes the server sent. If you parse the
 ### Signature header
 
 ```
-X-VibeFollow-Signature: t=<unix_seconds>,v1=<hex_sha256>
+X-Vibefollow-Signature: t=<unix_seconds>,v1=<hex_sha256>
 ```
 
 The SDK rejects any delivery whose `t` is outside ±5 minutes (configurable via `toleranceSeconds`). This is the standard Stripe-style replay window.
