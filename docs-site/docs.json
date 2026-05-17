@@ -1,0 +1,125 @@
+{
+  "$schema": "https://mintlify.com/docs.json",
+  "theme": "mint",
+  "name": "Vibefollow",
+  "description": "AI follow-ups that convert SaaS signups. Identify users, emit lifecycle events, and verify webhook deliveries with a single fully-typed SDK.",
+  "colors": {
+    "primary": "#B14F2B",
+    "light": "#E8743C",
+    "dark": "#3A332B"
+  },
+  "favicon": "/favicon.svg",
+  "logo": {
+    "light": "/logo/light.svg",
+    "dark": "/logo/dark.svg",
+    "href": "https://vibefollow.com"
+  },
+  "fonts": {
+    "heading": { "family": "Fraunces" },
+    "body": { "family": "DM Sans" },
+    "code": { "family": "DM Mono" }
+  },
+  "background": {
+    "color": {
+      "light": "#F5EBD8",
+      "dark": "#1F1A14"
+    }
+  },
+  "appearance": {
+    "default": "system"
+  },
+  "navbar": {
+    "links": [
+      { "label": "Dashboard", "href": "https://app.vibefollow.com" },
+      { "label": "npm", "href": "https://www.npmjs.com/package/@vibefollow/sdk" }
+    ],
+    "primary": {
+      "type": "button",
+      "label": "Start free trial",
+      "href": "https://vibefollow.com/signup"
+    }
+  },
+  "footer": {
+    "socials": {
+      "github": "https://github.com/vibefollow",
+      "x": "https://x.com/vibefollow"
+    }
+  },
+  "search": {
+    "prompt": "Search Vibefollow docs"
+  },
+  "navigation": {
+    "tabs": [
+      {
+        "tab": "Guides",
+        "groups": [
+          {
+            "group": "Get started",
+            "pages": ["introduction", "quickstart", "authentication"]
+          },
+          {
+            "group": "Events",
+            "pages": ["events/overview", "events/lifecycle-events", "events/custom-events"]
+          },
+          {
+            "group": "Webhooks",
+            "pages": [
+              "webhooks/overview",
+              "webhooks/signature-verification",
+              "webhooks/event-types"
+            ]
+          },
+          {
+            "group": "Errors",
+            "pages": ["errors"]
+          }
+        ]
+      },
+      {
+        "tab": "SDK reference",
+        "groups": [
+          {
+            "group": "TypeScript SDK",
+            "pages": [
+              "sdk/overview",
+              "sdk/installation",
+              "sdk/class-vibefollow",
+              {
+                "group": "Resources",
+                "pages": ["sdk/resources/users", "sdk/resources/events"]
+              },
+              "sdk/errors",
+              "sdk/types"
+            ]
+          }
+        ]
+      },
+      {
+        "tab": "API reference",
+        "groups": [
+          {
+            "group": "Overview",
+            "pages": ["api-reference/overview", "api-reference/authentication"]
+          },
+          {
+            "group": "Users",
+            "pages": ["api-reference/users/upsert"]
+          },
+          {
+            "group": "Events",
+            "pages": ["api-reference/events/track", "api-reference/events/batch"]
+          }
+        ]
+      },
+      {
+        "tab": "Changelog",
+        "groups": [
+          {
+            "group": "Releases",
+            "pages": ["changelog"]
+          }
+        ]
+      }
+    ]
+  }
+}

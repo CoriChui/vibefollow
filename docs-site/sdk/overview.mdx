@@ -1,0 +1,56 @@
+---
+title: "SDK overview"
+description: "`@vibefollow/sdk` &mdash; the official TypeScript SDK for Vibefollow."
+---
+
+`@vibefollow/sdk` is the official TypeScript SDK for Vibefollow. One install, one constructor, four resources:
+
+- **`vf.users`** &mdash; identify users and emit lifecycle events.
+- **`vf.events`** &mdash; track custom events and batch high-volume writes.
+- **`vf.webhooks`** &mdash; verify signed webhook deliveries.
+
+The package is fully typed (TypeScript-first, `.d.ts` shipped) and works in every JavaScript runtime that has `fetch`, `AbortController`, and `crypto.randomUUID` &mdash; that's Node 20+, Cloudflare Workers (with `nodejs_compat`), Vercel Edge, and Deno.
+
+## What the SDK handles for you
+
+- **Authentication** &mdash; the API key flows into the `Authorization` header on every request.
+- **Idempotency** &mdash; every POST gets a v4 UUID `Idempotency-Key`; the backend dedupes within a 24-hour window.
+- **Retries** &mdash; transient failures (network, 5xx, 429) retry with exponential backoff plus jitter, up to `maxRetries` (default 2).
+- **Timeouts** &mdash; per-request `AbortController` timeout (default 10 seconds).
+- **Error mapping** &mdash; HTTP status codes become typed errors you can `catch`.
+- **Webhook verification** &mdash; HMAC-SHA256 with constant-time comparison and timestamp tolerance.
+
+## What you handle
+
+- Storing your API key (in a secrets manager, exposed to your process as `VIBEFOLLOW_API_KEY`).
+- Storing your webhook secret separately.
+- Choosing which events to emit.
+- Verifying webhook signatures on inbound deliveries.
+
+## Supported runtimes
+
+| Runtime | Status | Notes |
+| --- | --- | --- |
+| Node 20+ | Supported | Primary target |
+| Node 18 | Not supported | `fetch` is unflagged, but the SDK targets ES2022 features available only in 20+ |
+| Cloudflare Workers | Supported | Requires `nodejs_compat` compatibility flag for webhook verification |
+| Vercel Edge | Supported | Webhook verification requires `node:crypto` &mdash; not available on pure-edge runtimes |
+| Deno | Supported | `--allow-net`, `--allow-env` |
+| Browser | **Not supported** | Your API key must stay server-side |
+
+## Next
+
+<CardGroup cols={2}>
+  <Card title="Installation" icon="download" href="/sdk/installation">
+    Install the SDK across npm, pnpm, yarn, and per-runtime notes.
+  </Card>
+  <Card title="The VibeFollow class" icon="cube" href="/sdk/class-vibefollow">
+    Constructor signature and configuration options.
+  </Card>
+  <Card title="users resource" icon="user" href="/sdk/resources/users">
+    `identify` plus the 9 lifecycle helpers.
+  </Card>
+  <Card title="events resource" icon="bolt" href="/sdk/resources/events">
+    `track` and the batching API.
+  </Card>
+</CardGroup>

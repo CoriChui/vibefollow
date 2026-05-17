@@ -1,0 +1,58 @@
+---
+title: "Webhooks overview"
+description: "Signed event deliveries for opens, clicks, bounces, replies, and unsubscribes."
+---
+
+<Warning>
+  **Outbound webhook delivery is in active build.** Signature verification on the SDK side is fully shipped and tested &mdash; this page describes the contract the backend will emit against. Target shipping date: **Phase Dev2, end of June 2026.** Subscribe to the [changelog](/changelog) for the GA notice.
+</Warning>
+
+Vibefollow can push events back to your backend over HTTPS &mdash; one delivery per email open, click, bounce, reply, and unsubscribe. You receive them at an endpoint you control, verify the signature, and react however you like (update your CRM, kick off a workflow, alert on negative replies).
+
+## Lifecycle of a delivery
+
+1. **A receivable event happens.** Postmark reports an open back to Vibefollow, or an inbound reply comes through, or a user clicks the one-click unsubscribe link.
+2. **Vibefollow signs the payload.** Body bytes are HMAC-SHA256'd with your project's webhook secret; the timestamp goes in the header.
+3. **POST to your endpoint.** `Content-Type: application/json`, `X-VibeFollow-Signature: t=…,v1=…`.
+4. **You verify and respond.** Return `2xx` within 10 seconds and the delivery is marked complete.
+5. **On non-2xx or timeout,** Vibefollow retries with exponential backoff &mdash; up to 8 attempts over ~24 hours. After that the delivery is dead-lettered and visible in the dashboard.
+
+## Setting up an endpoint
+
+1. Expose an HTTPS endpoint that accepts `POST` with JSON bodies.
+2. In **Settings &rarr; Developers &rarr; Webhooks** (coming soon), add the URL and generate a signing secret.
+3. Verify every delivery with the SDK &mdash; see [Signature verification](/webhooks/signature-verification).
+4. Switch on the event types you care about.
+
+<Snippet file="webhook-signature.mdx" />
+
+## Retry policy
+
+Failed deliveries (non-2xx, timeout, connection error) retry with exponential backoff and jitter. The schedule, all in real time:
+
+| Attempt | Delay since previous |
+| --- | --- |
+| 1 | initial |
+| 2 | 30 seconds |
+| 3 | 2 minutes |
+| 4 | 10 minutes |
+| 5 | 30 minutes |
+| 6 | 2 hours |
+| 7 | 6 hours |
+| 8 | 12 hours |
+
+After 8 attempts the delivery is dead-lettered. You can replay it manually from the in-dashboard deliveries log.
+
+## Why the raw body
+
+The signature is computed over the **exact bytes the server sent**. If you parse the body first and re-serialise &mdash; key ordering, whitespace, escaped slashes &mdash; verification will fail. Use your framework's raw-body mechanism (`express.raw()`, Hono `request.text()`, etc.) before the SDK touches it.
+
+## What events you can receive
+
+- `email.opened` &mdash; recipient opened a tracked email.
+- `email.clicked` &mdash; recipient clicked a link in a tracked email.
+- `email.bounced` &mdash; Postmark reported a bounce or spam complaint.
+- `email.replied` &mdash; inbound reply parsed and tone-classified.
+- `email.unsubscribed` &mdash; one-click unsubscribe, reply-request, or manual.
+
+Full payload spec for each: [Event types](/webhooks/event-types).

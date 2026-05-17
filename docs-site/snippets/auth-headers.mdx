@@ -1,0 +1,9 @@
+Every request must carry your API key in the `Authorization` header. The SDK does this for you; direct REST callers send it themselves.
+
+```http
+Authorization: Bearer sk_live_•••• <last4>
+Content-Type: application/json
+Idempotency-Key: <uuid-v4>
+```
+
+Never pass the key as a query parameter and never expose it to a browser. Keys are issued and rotated in **Settings &rarr; Developers &rarr; API keys**.

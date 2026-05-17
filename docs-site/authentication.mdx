@@ -1,0 +1,90 @@
+---
+title: "Authentication"
+description: "How Vibefollow API keys work end-to-end &mdash; issue, use, rotate, revoke."
+---
+
+Vibefollow authenticates every request with a single API key. There is no OAuth dance and no per-user token &mdash; one key per project, scoped to the project's ingest endpoints.
+
+## Key format
+
+Keys follow Stripe-style prefixes so you can spot them in a log:
+
+| Prefix | Environment | Status |
+| --- | --- | --- |
+| `sk_live_…` | Production | Available today |
+| `sk_test_…` | Sandbox | Coming soon |
+
+A key looks like `sk_live_AbCd1234…XyZ` (32+ random characters after the prefix). After issue we only ever display the first 8 and last 4 in the dashboard &mdash; the full secret is shown exactly once at creation time.
+
+## Issuing a key
+
+1. Sign in at [app.vibefollow.com](https://app.vibefollow.com).
+2. Open **Settings &rarr; Developers &rarr; API keys**.
+3. Click **Create key**, name it (e.g. `prod-server`, `staging-server`), and copy the secret immediately.
+4. Store it in your secrets manager. The dashboard cannot recover the secret &mdash; if you lose it, revoke and reissue.
+
+{/* TODO(docs): export a real 1600x800 PNG of Settings → Developers → API keys
+    from the production dashboard and drop it at docs-site/images/dashboard-developers.png,
+    then uncomment the line below. */}
+{/* <img src="/images/dashboard-developers.png" alt="API keys section in the Vibefollow dashboard" /> */}
+
+## Using a key
+
+<Snippet file="auth-headers.mdx" />
+
+In code:
+
+```ts
+import { VibeFollow } from '@vibefollow/sdk';
+
+const vf = new VibeFollow({ apiKey: process.env.VIBEFOLLOW_API_KEY! });
+```
+
+Or for direct REST callers:
+
+```bash
+curl https://api.vibefollow.com/api/v1/events \
+  -H "Authorization: Bearer $VIBEFOLLOW_API_KEY" \
+  -H "Content-Type: application/json" \
+  -H "Idempotency-Key: $(uuidgen)" \
+  -d '{
+    "external_user_id": "usr_42",
+    "name": "user_signed_up",
+    "properties": { "plan": "trial" }
+  }'
+```
+
+## Rotating a key
+
+There is no atomic "rotate" button &mdash; instead, create the new key first, deploy it to your servers, then revoke the old one. This window of overlap is the only safe way to rotate without dropping events.
+
+1. **Create** a new key (`prod-server-2`).
+2. **Deploy** the new key to your environment (`VIBEFOLLOW_API_KEY`).
+3. **Verify** traffic is flowing under the new key (the dashboard shows last-used timestamp per key).
+4. **Revoke** the old key.
+
+## Revoking a key
+
+In **Settings &rarr; Developers &rarr; API keys**, click the menu next to the key and select **Revoke**. Revocation is immediate &mdash; the next request with that key returns `401 Unauthorized` with `AuthError`.
+
+<Warning>
+  Revocation is permanent. Vibefollow does not retain the secret after revoke; if you revoke by mistake, the key cannot be restored &mdash; create a new one.
+</Warning>
+
+## Security notes
+
+- Keys are stored salted-hashed at rest (Argon2id) &mdash; we cannot reveal a key after it leaves the create-modal.
+- All API traffic is HTTPS-only. HTTP requests are refused at the edge.
+- Keys are never sent as query parameters &mdash; always as `Authorization: Bearer …` headers. URLs end up in access logs; headers do not.
+- The browser is **not** a supported runtime. If you find yourself wanting to call Vibefollow from a SPA, build a thin server proxy &mdash; never inline the key.
+
+## What `AuthError` means
+
+When the SDK throws [`AuthError`](/sdk/errors#autherror), one of these is true:
+
+- The key is missing from the request.
+- The key prefix is malformed (`sk_live_…` expected).
+- The key has been revoked or never existed.
+- The key belongs to a project the requested resource isn't part of.
+
+The error message will tell you which. There is no automatic retry &mdash; this is a configuration problem on your side.

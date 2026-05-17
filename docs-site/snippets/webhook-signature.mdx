@@ -1,0 +1,10 @@
+Every webhook delivery carries an `X-VibeFollow-Signature` header in the Stripe-compatible format:
+
+```
+X-VibeFollow-Signature: t=<unix_seconds>,v1=<hex_sha256>
+```
+
+- `t` is the Unix-seconds timestamp at which Vibefollow signed the payload.
+- `v1` is the lowercase hex HMAC-SHA256 of `<t>.<raw_body>` using your webhook signing secret.
+
+The SDK rejects any delivery whose `t` is more than &plusmn;5 minutes from local time, which prevents replay. Pass `toleranceSeconds` to `constructEvent()` to widen or narrow the window.

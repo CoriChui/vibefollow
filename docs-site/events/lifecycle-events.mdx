@@ -1,0 +1,115 @@
+---
+title: "Lifecycle events"
+description: "The nine canonical events with typed SDK helpers."
+---
+
+Nine lifecycle events have first-class TypeScript helpers. Prefer them over `events.track()` &mdash; you get autocomplete and protection against name typos.
+
+| Helper | Event name | Common properties |
+| --- | --- | --- |
+| `users.signedUp` | `user_signed_up` | `plan`, `source` |
+| `users.trialStarted` | `trial_started` | `trialDays` |
+| `users.featureUsed` | `feature_used` | `feature` (required), `count` |
+| `users.onboardingStep` | `onboarding_step` | `step` (required), `completed` |
+| `users.subscriptionChanged` | `subscription_changed` | `from`, `to` (required), `interval`, `mrr` |
+| `users.subscriptionCancelled` | `subscription_cancelled` | `reason`, `effectiveAt` |
+| `users.paymentFailed` | `payment_failed` | `reason` |
+| `users.trialExpiring` | `trial_expiring` | `daysLeft` (required) |
+| `users.userInvited` | `user_invited` | `invitedEmail` (required) |
+
+The constant `STANDARD_EVENT_NAMES` is exported from `@vibefollow/sdk` if you need to enumerate the canonical set programmatically.
+
+## `signedUp`
+
+Fires when a user creates their account. Drives the `signup` audience and the "welcome" trigger rule.
+
+```ts
+await vf.users.signedUp('usr_42', {
+  plan: 'trial',
+  source: 'organic',
+});
+```
+
+## `trialStarted`
+
+Fires when a trial activates. Often the same moment as signup; emit both if so.
+
+```ts
+await vf.users.trialStarted('usr_42', { trialDays: 14 });
+```
+
+## `featureUsed`
+
+Fires when the user does something interesting in your product. The `feature` string is the audience key &mdash; pick stable identifiers (`dashboard_export`, not `Dashboard Export!`).
+
+```ts
+await vf.users.featureUsed('usr_42', {
+  feature: 'dashboard_export',
+  count: 1,
+});
+```
+
+## `onboardingStep`
+
+Fires when a user completes (or starts) an onboarding step. Powers the "onboarding stalled" trigger that nudges users who got partway through.
+
+```ts
+await vf.users.onboardingStep('usr_42', {
+  step: 'connect_integration',
+  completed: true,
+});
+```
+
+## `subscriptionChanged`
+
+Fires on any plan change &mdash; trial &rarr; pro, pro &rarr; enterprise, monthly &rarr; yearly. The `interval` field is denormalised onto the user row so audience filters like "all yearly subscribers" can be answered without scanning event JSON. `mrr` should be in cents (`9900` = `$99/mo`).
+
+```ts
+await vf.users.subscriptionChanged('usr_42', {
+  from: 'trial',
+  to: 'pro',
+  interval: 'yearly',
+  mrr: 9900,
+});
+```
+
+## `subscriptionCancelled`
+
+Fires when the user clicks Cancel but still has access. Distinct from `churned` (truly gone after the grace period &mdash; emit a follow-up `subscription_changed` with `to: 'churned'` when access actually ends).
+
+```ts
+await vf.users.subscriptionCancelled('usr_42', {
+  reason: 'too_expensive',
+  effectiveAt: '2026-06-01T00:00:00Z',
+});
+```
+
+## `paymentFailed`
+
+Fires on any billing decline. Powers the "card declined" recovery flow.
+
+```ts
+await vf.users.paymentFailed('usr_42', { reason: 'card_declined' });
+```
+
+## `trialExpiring`
+
+Fires when a trial is about to end. `daysLeft` lets your billing system control the cadence (`7`, `3`, `1`).
+
+```ts
+await vf.users.trialExpiring('usr_42', { daysLeft: 3 });
+```
+
+## `userInvited`
+
+Fires when a user invites a teammate. Powers the team-expansion nudges.
+
+```ts
+await vf.users.userInvited('usr_42', {
+  invitedEmail: 'colleague@acme.io',
+});
+```
+
+## What if my event isn't on this list?
+
+Use `events.track()`. Custom event names are accepted as-is and become first-class citizens in audience filters. See [Custom events](/events/custom-events).

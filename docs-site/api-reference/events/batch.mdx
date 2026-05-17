@@ -1,0 +1,125 @@
+---
+title: "Batch track events"
+description: "POST /api/v1/events/batch &mdash; emit multiple events in one POST."
+api: "POST /api/v1/events/batch"
+---
+
+<Warning>
+  **Endpoint behaviour is stable; the SDK batching wrapper is the recommended path today.** Use [`vf.events.batch()`](/sdk/resources/events#batch) for buffered emission &mdash; it auto-flushes by size and age and handles retries.
+</Warning>
+
+Emit multiple events in a single POST. Useful for backfills, data-warehouse syncs, and any path where per-event HTTP overhead dominates.
+
+<Snippet file="auth-headers.mdx" />
+
+## Request
+
+```http
+POST /api/v1/events/batch HTTP/1.1
+Host: api.vibefollow.com
+Authorization: Bearer sk_live_••••
+Content-Type: application/json
+Idempotency-Key: 7b6c7e9e-2c2d-4a8d-9d3a-4f3d2c1b0a99
+```
+
+### Body
+
+```json
+{
+  "events": [
+    {
+      "external_user_id": "usr_42",
+      "name": "user_signed_up",
+      "properties": { "plan": "trial" }
+    },
+    {
+      "external_user_id": "usr_42",
+      "name": "trial_started",
+      "properties": { "trialDays": 14 }
+    }
+  ]
+}
+```
+
+<ParamField body="events" type="Event[]" required>
+  Array of events. Each event has the same shape as the [single-event endpoint](/api-reference/events/track) body (`external_user_id`, `name`, `properties`). Maximum 500 events per batch.
+</ParamField>
+
+## Response
+
+```http
+HTTP/1.1 202 Accepted
+Content-Type: application/json
+```
+
+```json
+{ "data": { "accepted": true } }
+```
+
+The response confirms the **batch** was enqueued. Per-event validation happens server-side; if one event fails validation, the whole batch is rejected with `422` and `errors[0].field` indicates the offending event index (e.g. `events[3].external_user_id`).
+
+## Examples
+
+<Tabs>
+
+<Tab title="TypeScript (SDK)">
+
+```ts
+import { VibeFollow } from '@vibefollow/sdk';
+
+const vf = new VibeFollow({ apiKey: process.env.VIBEFOLLOW_API_KEY! });
+const batch = vf.events.batch({ maxSize: 100, maxAgeMs: 5_000 });
+
+for (const row of historicalEvents) {
+  batch.track(row.name, row.userId, row.properties);
+}
+
+await batch.flush();
+```
+
+</Tab>
+
+<Tab title="cURL">
+
+```bash
+curl https://api.vibefollow.com/api/v1/events/batch \
+  -X POST \
+  -H "Authorization: Bearer $VIBEFOLLOW_API_KEY" \
+  -H "Content-Type: application/json" \
+  -H "Idempotency-Key: $(uuidgen)" \
+  -d '{
+    "events": [
+      {
+        "external_user_id": "usr_42",
+        "name": "user_signed_up",
+        "properties": { "plan": "trial" }
+      },
+      {
+        "external_user_id": "usr_43",
+        "name": "user_signed_up",
+        "properties": { "plan": "trial" }
+      }
+    ]
+  }'
+```
+
+</Tab>
+
+</Tabs>
+
+## Errors
+
+| Status | Code | Meaning |
+| --- | --- | --- |
+| `401` | `auth_required` | Missing or malformed `Authorization` header |
+| `422` | `validation_failed` | Any event in the batch failed validation; `errors[0].field` indicates the offending index |
+| `429` | `rate_limited` | Wait `Retry-After` seconds |
+| `5xx` | `server_error` | Retry &mdash; the `Idempotency-Key` prevents duplicates |
+
+## Sizing
+
+- **Maximum events per batch:** 500.
+- **Maximum body size:** 5 MB.
+- **Maximum properties per event:** 100 keys, 1 MB total.
+
+If you hit these limits, split the batch on your side. The SDK's `events.batch()` defaults to `maxSize: 100`, which fits comfortably under all of them.

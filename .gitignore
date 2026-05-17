@@ -96,3 +96,8 @@ docs/screencast.mp4
 **/.task-locks/
 .capture-in-progress
 **/.capture-in-progress
+
+# Mintlify docs site local-only artefacts
+docs-site/.mintlify/
+docs-site/.mintlify-cache/
+docs-site/.mintlify-build/

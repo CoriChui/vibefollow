@@ -1,0 +1,95 @@
+---
+title: "Installation"
+description: "Install `@vibefollow/sdk` and verify your runtime is supported."
+---
+
+## Install
+
+<Snippet file="install-sdk.mdx" />
+
+The SDK is published on the public npm registry. ESM-only &mdash; `import` works; `require` does not.
+
+## Runtime support
+
+### Node.js
+
+Node **20 or later**. Earlier versions are not supported.
+
+```ts
+import { VibeFollow } from '@vibefollow/sdk';
+const vf = new VibeFollow({ apiKey: process.env.VIBEFOLLOW_API_KEY! });
+```
+
+### Cloudflare Workers
+
+Works with the `nodejs_compat` flag enabled in `wrangler.toml`. The flag is required for webhook verification (uses `node:crypto`); the rest of the SDK works without it.
+
+```toml wrangler.toml
+compatibility_date = "2026-05-17"
+compatibility_flags = ["nodejs_compat"]
+```
+
+```ts
+import { VibeFollow } from '@vibefollow/sdk';
+
+export default {
+  async fetch(req: Request, env: Env) {
+    const vf = new VibeFollow({ apiKey: env.VIBEFOLLOW_API_KEY });
+    await vf.users.signedUp('usr_42');
+    return new Response('ok');
+  },
+};
+```
+
+### Vercel Edge
+
+Same story as Workers &mdash; the core API works on pure Edge, but webhook verification needs the Node runtime. Use the Node runtime for any route that calls `vf.webhooks.constructEvent()`:
+
+```ts
+export const runtime = 'nodejs'; // not 'edge'
+```
+
+### Deno
+
+```bash
+deno run --allow-net --allow-env app.ts
+```
+
+```ts
+import { VibeFollow } from 'npm:@vibefollow/sdk';
+const vf = new VibeFollow({ apiKey: Deno.env.get('VIBEFOLLOW_API_KEY')! });
+```
+
+### Browser
+
+**Not supported.** Your API key must never leave your servers. If you want to send Vibefollow events from a SPA, build a thin server-side proxy.
+
+## Verify the install
+
+```ts
+import { VibeFollow, SDK_VERSION } from '@vibefollow/sdk';
+
+console.log('SDK version:', SDK_VERSION);
+const vf = new VibeFollow({ apiKey: process.env.VIBEFOLLOW_API_KEY! });
+console.log('ok');
+```
+
+If the import resolves and the constructor doesn't throw, you're good.
+
+## Bundling and tree-shaking
+
+The SDK ships as ESM with a single entry point. Tree-shaking is supported &mdash; importing only `VibeFollow` and `WebhookSignatureError` will drop everything else from your bundle.
+
+```ts
+import { VibeFollow, WebhookSignatureError } from '@vibefollow/sdk';
+```
+
+## Pre-releases
+
+Beta versions are tagged on the `beta` dist-tag:
+
+```bash
+npm install @vibefollow/sdk@beta
+```
+
+Don't use pre-releases in production. They're for verifying upcoming changes against your own test suite.

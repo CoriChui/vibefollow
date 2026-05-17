@@ -1,0 +1,95 @@
+---
+title: "events"
+description: "Generic event tracking and batched emission."
+---
+
+The `vf.events` resource handles custom event tracking and high-volume batching. Use it for anything outside the canonical 9 lifecycle events.
+
+## `track(eventName, userId, properties?)`
+
+Emit a single event. Idempotent on the server when the auto-generated `Idempotency-Key` is preserved across retries (handled by the client).
+
+```ts
+await vf.events.track('dashboard_created', 'usr_42', {
+  source: 'wizard',
+  workspaceId: 'ws_3',
+});
+```
+
+<ParamField path="eventName" type="string" required>
+  Event name. Snake_case recommended. The backend validates only that it's a non-empty string &mdash; reserved-name collisions return `ValidationError`.
+</ParamField>
+<ParamField path="userId" type="string" required>
+  External user ID.
+</ParamField>
+<ParamField path="properties" type="EventProperties">
+  JSON-serialisable property bag. Defaults to `{}`.
+</ParamField>
+
+**Returns:** `Promise<void>`.
+
+## `batch(options?)`
+
+Returns an `EventBatch` &mdash; an in-memory buffer that flushes in one POST. Useful for backfills and high-volume write paths.
+
+```ts
+const batch = vf.events.batch({
+  maxSize: 100,
+  maxAgeMs: 5_000,
+});
+
+for (const row of historicalEvents) {
+  batch.track(row.name, row.userId, row.properties);
+}
+
+await batch.flush();
+```
+
+<ParamField path="options.maxSize" type="number" default="100">
+  Auto-flush when the queue reaches this size.
+</ParamField>
+<ParamField path="options.maxAgeMs" type="number" default="5000">
+  Auto-flush when this many milliseconds have elapsed since the first queued event.
+</ParamField>
+
+## `EventBatch`
+
+### `batch.track(eventName, userId, properties?)`
+
+Enqueue an event. Same shape as `events.track()`, but synchronous &mdash; returns `void`. Auto-flushes when the buffer fills or the age timer fires.
+
+```ts
+batch.track('dashboard_created', 'usr_42', { source: 'wizard' });
+```
+
+### `batch.flush()`
+
+Drain the queue and POST to `/api/v1/events/batch`. No-op when empty. Always `await` &mdash; the returned promise resolves only after the network round-trip.
+
+```ts
+await batch.flush();
+```
+
+<Warning>
+  Always `await batch.flush()` before process exit. Lambda-style runtimes that freeze the event loop will lose any queue still in memory. Long-running servers should also call `flush()` in a shutdown hook (`SIGTERM` handler).
+</Warning>
+
+## Trade-offs
+
+| Use case | Choose |
+| --- | --- |
+| Real-time, interactive | `events.track()` &mdash; per-event POST |
+| Backfilling history | `events.batch()` &mdash; amortised HTTP |
+| Stream from data warehouse | `events.batch()` |
+| Webhook fan-out / fan-in | `events.track()` &mdash; small enough that batching adds latency |
+
+Single-event POST is cheap (sub-100ms typical). Don't reach for the batch API unless you're moving thousands of events.
+
+## Failure modes
+
+| Scenario | Behaviour |
+| --- | --- |
+| Single `track()` fails with `NetworkError` / `ServerError` / `RateLimitError` | Auto-retried up to `maxRetries`. Throws on exhaustion. |
+| `batch.flush()` fails | Throws &mdash; the queue is **already drained** at this point. Re-enqueueing on failure would risk duplicates. |
+| `batch.track()` overflows | Synchronously triggers `flush()`; the next `track()` after that just enqueues normally. |
+| Process exits before `flush()` | In-memory queue is lost. Always `await flush()` in a shutdown handler. |

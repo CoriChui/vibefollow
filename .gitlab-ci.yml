@@ -88,6 +88,41 @@ sdk-version-sync:
         exit 1
       fi
 
+docs-build-check:
+  stage: validate
+  needs: [install]
+  # Quality gate for the Mintlify docs site at docs-site/. Mintlify's
+  # GitLab integration handles the actual deploy on push to main; this
+  # job's only purpose is to fail a broken docs build before it lands.
+  # Skipped when the commit didn't touch docs-site/ to keep CI minutes
+  # honest on api/web-only changes.
+  rules:
+    - changes:
+        - 'docs-site/**/*'
+  interruptible: true
+  before_script:
+    - apk add --no-cache curl
+    - corepack enable
+  script:
+    # The Mintlify CLI ships as the `mint` binary. There is no stable
+    # `mint build` subcommand yet (as of 2026-05-17) — `mint dev` is the
+    # practical smoke test that surfaces MDX parse errors, missing
+    # frontmatter, broken snippet imports, and invalid docs.json shape.
+    # Boot it briefly, then run the link checker.
+    - cd docs-site
+    - npm install --no-save mint
+    - npx mint dev --port 3333 > /tmp/mint-dev.log 2>&1 &
+    - DEV_PID=$!
+    - sleep 15
+    - |
+      if ! kill -0 $DEV_PID 2>/dev/null; then
+        echo "mint dev exited unexpectedly:"
+        cat /tmp/mint-dev.log
+        exit 1
+      fi
+    - kill $DEV_PID || true
+    - npx mint broken-links
+
 test-api:
   stage: validate
   needs: [install]

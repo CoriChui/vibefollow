@@ -1,0 +1,99 @@
+---
+title: "Errors"
+description: "Global error envelope, status-code reference, and recovery patterns."
+---
+
+Vibefollow uses a single error envelope across the API. Every non-2xx response carries a body of this shape:
+
+```json
+{
+  "errors": [
+    {
+      "code": "validation_failed",
+      "message": "required",
+      "field": "external_user_id"
+    }
+  ]
+}
+```
+
+`code` is machine-readable. `message` is human-readable. `field` names the offending field when the server can pinpoint one.
+
+## Status reference
+
+| Status | Class of problem | Retryable | Typed SDK error |
+| --- | --- | --- | --- |
+| `400` | Malformed request (not JSON, etc.) | No | `VibeFollowError` |
+| `401` | API key missing or malformed | No | `AuthError` |
+| `403` | API key valid but not authorised | No | `AuthError` |
+| `404` | Resource not found | No | `VibeFollowError` |
+| `409` | Conflict (idempotency key reused with different body) | No | `ValidationError` |
+| `422` | Validation failed | No | `ValidationError` |
+| `429` | Rate limited | Yes (auto) | `RateLimitError` |
+| `5xx` | Server error | Yes (auto) | `ServerError` |
+| `0` | Network failure (DNS, refused, timeout) | Yes (auto) | `NetworkError` |
+| `0` | Webhook signature mismatch | No | `WebhookSignatureError` |
+
+The SDK [error classes](/sdk/errors) wrap these &mdash; you write `catch (err) { if (err instanceof AuthError) ... }` instead of inspecting status codes by hand.
+
+## Common codes
+
+| Code | Status | Meaning |
+| --- | --- | --- |
+| `auth_required` | 401 | `Authorization` header missing or malformed |
+| `auth_invalid` | 401 | API key not recognised (revoked or never existed) |
+| `forbidden` | 403 | API key valid but not authorised for this project / resource |
+| `validation_failed` | 422 | Request body failed Zod schema validation |
+| `idempotency_key_reuse` | 422 | Same `Idempotency-Key`, different body |
+| `rate_limited` | 429 | Rate limit hit; respect `Retry-After` |
+| `server_error` | 5xx | Vibefollow had a problem |
+| `webhook_signature_invalid` | (n/a) | SDK-thrown; HMAC mismatch or timestamp out of tolerance |
+
+## Try / catch pattern
+
+```ts
+import {
+  VibeFollow,
+  AuthError,
+  ValidationError,
+  RateLimitError,
+  ServerError,
+  NetworkError,
+} from '@vibefollow/sdk';
+
+const vf = new VibeFollow({ apiKey: process.env.VIBEFOLLOW_API_KEY! });
+
+try {
+  await vf.users.signedUp('usr_42', { plan: 'trial' });
+} catch (err) {
+  if (err instanceof AuthError) {
+    // Configuration issue &mdash; key is missing or revoked. Alert.
+    alerts.fire('vibefollow_auth', err.message);
+  } else if (err instanceof ValidationError) {
+    // Bug in our event-emitting code. Log with the field and fix.
+    logger.error({ field: err.field, message: err.message }, 'vibefollow validation');
+  } else if (err instanceof RateLimitError) {
+    // Already retried internally. Back off harder on our end.
+    await sleep(err.retryAfterMs);
+  } else if (err instanceof ServerError || err instanceof NetworkError) {
+    // Transient. Already retried; surface and continue.
+    logger.warn({ status: err.status }, 'vibefollow transient error');
+  } else {
+    throw err;
+  }
+}
+```
+
+## When a request silently disappears
+
+Vibefollow returns `202 Accepted` for ingest endpoints &mdash; that confirms enqueue, not processing. If you `track()` an event but don't see it in the dashboard:
+
+1. Check the events log in **Settings &rarr; Developers &rarr; Recent events**. Malformed events land in the quarantine view, not the main stream.
+2. Confirm your event name doesn't collide with a near-miss canonical name (e.g. `user_signedUp` vs `user_signed_up`). The dashboard flags near-misses.
+3. Confirm the `external_user_id` matches what `identify` used. Mismatched IDs create orphaned events that are still ingested but not linked.
+
+## See also
+
+- [SDK errors](/sdk/errors) &mdash; full typed error hierarchy with recovery patterns.
+- [API authentication](/api-reference/authentication) &mdash; wire-level auth failure modes.
+- [Webhooks &rarr; signature verification](/webhooks/signature-verification) &mdash; the `WebhookSignatureError` case.

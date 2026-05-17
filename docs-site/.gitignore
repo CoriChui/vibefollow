@@ -1,0 +1,11 @@
+# Mintlify CLI local artefacts
+.mintlify/
+.mintlify-cache/
+.mintlify-build/
+
+# Node
+node_modules/
+
+# OS
+.DS_Store
+Thumbs.db

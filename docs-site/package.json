@@ -1,0 +1,14 @@
+{
+  "name": "@vibefollow/docs-site",
+  "private": true,
+  "version": "0.0.0",
+  "description": "Mintlify-powered public documentation site for Vibefollow.",
+  "scripts": {
+    "dev": "mint dev",
+    "check": "mint broken-links",
+    "validate": "mint dev --port 0 > /dev/null & DEV_PID=$!; sleep 10; kill $DEV_PID"
+  },
+  "devDependencies": {
+    "mint": "^4"
+  }
+}

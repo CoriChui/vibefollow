@@ -1,0 +1,53 @@
+---
+title: "Vibefollow"
+description: "AI follow-ups that convert SaaS signups into customers."
+---
+
+Vibefollow is an autonomous Revenue Manager for SaaS. You stream user events from your backend; we ground every follow-up in your product knowledge base and send personalized lifecycle emails from your own domain.
+
+Three primitives is all you need:
+
+1. **Identify** a user with traits (plan, signup date, role, anything).
+2. **Track** the events that matter &mdash; signup, trial started, feature used.
+3. **Verify** the signed webhooks we send back when emails are opened, clicked, replied to, or bounced.
+
+The TypeScript SDK wraps all of it. You can also call the REST endpoints directly &mdash; both produce the same outcome.
+
+<CardGroup cols={3}>
+  <Card title="Quickstart" icon="rocket" href="/quickstart">
+    Identify a user and emit your first event in under a minute.
+  </Card>
+  <Card title="SDK reference" icon="cube" href="/sdk/overview">
+    The `VibeFollow` class, resource methods, error hierarchy.
+  </Card>
+  <Card title="API reference" icon="code" href="/api-reference/overview">
+    REST endpoints, response envelope, idempotency.
+  </Card>
+</CardGroup>
+
+## How it fits together
+
+```
+Your backend                           Vibefollow
+─────────────                          ──────────
+events / users  ── POST /api/v1/* ──>  ingest + audience matching
+                                            │
+                                            ▼
+                                       Claude-grounded drafting
+                                            │
+                                            ▼
+                              email out via your verified domain
+                                            │
+                                            ▼
+opens / clicks / replies <── webhook ── signed event delivery
+```
+
+Drafts default to autopilot &mdash; they auto-send at deadline unless you approve, edit, postpone, or skip first. Quiet hours, throttle, and DKIM verification gates are all on by default.
+
+## What you'll need
+
+- An API key (issued in **Settings &rarr; Developers &rarr; API keys**).
+- A server-side runtime &mdash; Node 20+, Cloudflare Workers (with `nodejs_compat`), Vercel Edge, or Deno. The browser is not supported because your key must stay server-side.
+- A reachable HTTPS endpoint if you want to consume webhook deliveries.
+
+Pick a path and head to the [Quickstart](/quickstart).

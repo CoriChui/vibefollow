@@ -1,0 +1,196 @@
+---
+title: "users"
+description: "`identify()` plus typed helpers for the 9 canonical lifecycle events."
+---
+
+The `vf.users` resource handles user upsert and lifecycle event emission. It wraps `POST /api/v1/users` (for identify) and `POST /api/v1/events` (for every helper).
+
+## `identify(userId, traits)`
+
+Upserts a user. Same call works for first-touch and updates &mdash; the backend deduplicates by `external_user_id`.
+
+```ts
+await vf.users.identify('usr_42', {
+  email: 'jane@acme.io',
+  name: 'Jane Doe',
+  plan: 'pro',
+  signupDate: '2026-05-17T14:00:00Z',
+  company: 'Acme Inc.',
+  role: 'engineering_lead',
+});
+```
+
+<ParamField path="userId" type="string" required>
+  Your primary key for the user. Used as `external_user_id` server-side. Stable across re-identifies.
+</ParamField>
+
+<ParamField path="traits" type="IdentifyTraits" required>
+  Trait bag. The known fields `email`, `name`, `plan`, `signupDate`, `company`, `role` are stored in dedicated columns; everything else flows into the `traits` JSON column.
+</ParamField>
+
+**Returns:** `Promise<void>`. Throws on validation / network / auth failure &mdash; see [Errors](/sdk/errors).
+
+## Lifecycle helpers
+
+All nine return `Promise<void>` and emit the canonical event name from `STANDARD_EVENT_NAMES`. Properties are optional unless flagged required.
+
+### `signedUp(userId, properties?)`
+
+Emits `user_signed_up`.
+
+```ts
+await vf.users.signedUp('usr_42', {
+  plan: 'trial',
+  source: 'organic',
+});
+```
+
+<ParamField path="userId" type="string" required>
+  External user ID.
+</ParamField>
+<ParamField path="properties.plan" type="string">
+  Plan the user signed up on (`trial`, `pro`, `enterprise`).
+</ParamField>
+<ParamField path="properties.source" type="string">
+  Marketing source (`organic`, `referral`, `ads`, …).
+</ParamField>
+
+### `trialStarted(userId, properties?)`
+
+Emits `trial_started`.
+
+```ts
+await vf.users.trialStarted('usr_42', { trialDays: 14 });
+```
+
+<ParamField path="properties.trialDays" type="number">
+  Duration of the trial in days.
+</ParamField>
+
+### `featureUsed(userId, properties)`
+
+Emits `feature_used`. `feature` is required.
+
+```ts
+await vf.users.featureUsed('usr_42', {
+  feature: 'dashboard_export',
+  count: 1,
+});
+```
+
+<ParamField path="properties.feature" type="string" required>
+  Stable feature identifier (snake_case recommended).
+</ParamField>
+<ParamField path="properties.count" type="number">
+  Times used in this interaction. Default `1` server-side.
+</ParamField>
+
+### `onboardingStep(userId, properties)`
+
+Emits `onboarding_step`. `step` is required.
+
+```ts
+await vf.users.onboardingStep('usr_42', {
+  step: 'connect_integration',
+  completed: true,
+});
+```
+
+<ParamField path="properties.step" type="string" required>
+  Onboarding step identifier.
+</ParamField>
+<ParamField path="properties.completed" type="boolean">
+  Whether this step was just completed (`true`) or merely started (`false`).
+</ParamField>
+
+### `subscriptionChanged(userId, properties)`
+
+Emits `subscription_changed`. `to` is required. `interval` is denormalised onto the user row for audience filters.
+
+```ts
+await vf.users.subscriptionChanged('usr_42', {
+  from: 'trial',
+  to: 'pro',
+  interval: 'yearly',
+  mrr: 9900,
+});
+```
+
+<ParamField path="properties.from" type="string">
+  Previous plan.
+</ParamField>
+<ParamField path="properties.to" type="string" required>
+  New plan.
+</ParamField>
+<ParamField path="properties.interval" type="'monthly' | 'yearly' | 'lifetime'">
+  Billing interval.
+</ParamField>
+<ParamField path="properties.mrr" type="number">
+  Monthly recurring revenue, **in cents**. `9900` = `$99/mo`.
+</ParamField>
+
+### `subscriptionCancelled(userId, properties?)`
+
+Emits `subscription_cancelled`. Flips the user to the `cancelled` lifecycle stage (active-but-departing). Distinct from `churned` (truly gone after grace period).
+
+```ts
+await vf.users.subscriptionCancelled('usr_42', {
+  reason: 'too_expensive',
+  effectiveAt: '2026-06-01T00:00:00Z',
+});
+```
+
+<ParamField path="properties.reason" type="string">
+  Free-text cancellation reason.
+</ParamField>
+<ParamField path="properties.effectiveAt" type="string">
+  ISO 8601 timestamp at which access actually ends. Defaults to "now" server-side if omitted.
+</ParamField>
+
+### `paymentFailed(userId, properties?)`
+
+Emits `payment_failed`.
+
+```ts
+await vf.users.paymentFailed('usr_42', { reason: 'card_declined' });
+```
+
+<ParamField path="properties.reason" type="string">
+  Decline reason from your billing system (`card_declined`, `insufficient_funds`, …).
+</ParamField>
+
+### `trialExpiring(userId, properties)`
+
+Emits `trial_expiring`. `daysLeft` is required.
+
+```ts
+await vf.users.trialExpiring('usr_42', { daysLeft: 3 });
+```
+
+<ParamField path="properties.daysLeft" type="number" required>
+  Days remaining in the trial. Your billing system controls the cadence.
+</ParamField>
+
+### `userInvited(userId, properties)`
+
+Emits `user_invited`. `invitedEmail` is required.
+
+```ts
+await vf.users.userInvited('usr_42', {
+  invitedEmail: 'colleague@acme.io',
+});
+```
+
+<ParamField path="properties.invitedEmail" type="string" required>
+  Email address that received the invitation.
+</ParamField>
+
+## Why typed helpers vs `events.track()`
+
+You **can** emit the same nine events through `vf.events.track('user_signed_up', …)`. You shouldn't, because:
+
+- Typed helpers catch typos at compile time (`signedUp` autocompletes; `siignedUp` is a type error).
+- Property shapes are validated by TypeScript at call site, not just server-side.
+- The helper names are the discoverable surface &mdash; `vf.users.<dot>` lists the canonical set in IDE autocomplete.
+
+For anything outside the canonical 9, fall back to [`events.track()`](/sdk/resources/events#track).

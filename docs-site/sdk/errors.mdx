@@ -1,0 +1,159 @@
+---
+title: "Errors"
+description: "The typed error hierarchy you can `catch` for recovery."
+---
+
+Every error thrown by `@vibefollow/sdk` extends `VibeFollowError`. Narrow to a subclass for typed recovery.
+
+| Class | HTTP status | Retryable | Meaning |
+| --- | --- | --- | --- |
+| [`AuthError`](#autherror) | 401 / 403 | No | API key missing, invalid, or revoked |
+| [`ValidationError`](#validationerror) | 422 | No | Request body failed validation; `.field` indicates |
+| [`RateLimitError`](#ratelimiterror) | 429 | Yes (auto) | Rate limited; `.retryAfterMs` from `Retry-After` |
+| [`ServerError`](#servererror) | 5xx | Yes (auto) | Server problem; retried with exponential backoff |
+| [`NetworkError`](#networkerror) | 0 | Yes (auto) | DNS, refused, abort, timeout |
+| [`WebhookSignatureError`](#webhooksignatureerror) | 0 | No | HMAC mismatch or timestamp outside tolerance |
+| [`VibeFollowError`](#vibefollowerror) | other 4xx | No | Generic &mdash; base class for everything above |
+
+## Worked example
+
+```ts
+import { AuthError, RateLimitError } from '@vibefollow/sdk';
+
+try {
+  await vf.users.signedUp('usr_42');
+} catch (err) {
+  if (err instanceof AuthError) {
+    console.error('check your API key');
+  } else if (err instanceof RateLimitError) {
+    console.error('still rate limited after retries; backoff', err.retryAfterMs);
+  } else {
+    throw err;
+  }
+}
+```
+
+Auto-retries (with exponential backoff plus jitter) are applied on `NetworkError`, `ServerError`, and `RateLimitError`. Non-retryable errors throw on the first failure. The retry budget is `maxRetries + 1` total attempts (default 3 total).
+
+---
+
+## `VibeFollowError`
+
+Base class. Catch this to handle every SDK error uniformly.
+
+```ts
+class VibeFollowError extends Error {
+  status: number;     // HTTP status or 0 for network/webhook
+  code?: string;      // server-emitted error code, when available
+}
+```
+
+---
+
+## `AuthError`
+
+`401` or `403`. The API key is missing, malformed, or revoked. Not retryable &mdash; this is a configuration problem on your side.
+
+```ts
+class AuthError extends VibeFollowError {
+  status: 401 | 403;
+  code?: string;
+}
+```
+
+**Recovery:** check the env var. If it's set and looks right, the key has probably been revoked &mdash; issue a new one in the dashboard.
+
+---
+
+## `ValidationError`
+
+`422`. The request body failed validation. `.field` names the offending field when the server is able to pinpoint it.
+
+```ts
+class ValidationError extends VibeFollowError {
+  status: 422;
+  field?: string;   // e.g. "external_user_id", "properties.daysLeft"
+  code?: string;
+}
+```
+
+**Recovery:** fix the request shape. Common causes: required field missing, wrong type, value out of bounds.
+
+---
+
+## `RateLimitError`
+
+`429`. You've hit a rate limit. `.retryAfterMs` carries the server's `Retry-After` (parsed to milliseconds). The SDK retries automatically up to `maxRetries`; the error is only thrown if retries are exhausted.
+
+```ts
+class RateLimitError extends VibeFollowError {
+  status: 429;
+  retryAfterMs: number;
+  code: 'rate_limited';
+}
+```
+
+**Recovery:** wait `retryAfterMs` and try again, or batch your writes (`vf.events.batch()`).
+
+---
+
+## `ServerError`
+
+`5xx`. Vibefollow had a problem. Retryable by definition; surfaced when retries are exhausted.
+
+```ts
+class ServerError extends VibeFollowError {
+  status: 500 | 502 | 503 | 504 | …;
+}
+```
+
+**Recovery:** check [status.vibefollow.com](https://status.vibefollow.com) if you're seeing sustained `ServerError`s. For single failures, the request can be safely retried later &mdash; the SDK's `Idempotency-Key` prevents duplicates within a 24-hour window.
+
+---
+
+## `NetworkError`
+
+`status = 0`. A network-layer failure: DNS, connection refused, timeout, aborted. Retryable.
+
+```ts
+class NetworkError extends VibeFollowError {
+  status: 0;
+  cause?: unknown;  // the underlying error
+}
+```
+
+**Recovery:** retry. The SDK does this automatically up to `maxRetries`; widen the budget if your environment is flaky.
+
+---
+
+## `WebhookSignatureError`
+
+`status = 0`. HMAC mismatch, malformed `X-VibeFollow-Signature` header, or timestamp outside the &plusmn;5 minute window. Not retryable.
+
+```ts
+class WebhookSignatureError extends VibeFollowError {
+  status: 0;
+  code: 'webhook_signature_invalid';
+}
+```
+
+**Recovery:** return `401` to Vibefollow. Do **not** retry on your side; if the failure was transient, Vibefollow's retry will pick it up. See [Signature verification](/webhooks/signature-verification).
+
+---
+
+## Catching everything
+
+If you just want to log and re-throw:
+
+```ts
+import { VibeFollowError } from '@vibefollow/sdk';
+
+try {
+  await vf.users.signedUp('usr_42');
+} catch (err) {
+  if (err instanceof VibeFollowError) {
+    logger.error({ status: err.status, code: err.code, message: err.message }, 'vibefollow error');
+  }
+  throw err;
+}
+```
