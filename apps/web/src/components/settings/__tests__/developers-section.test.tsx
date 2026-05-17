@@ -18,6 +18,25 @@ vi.mock('@/lib/api-keys-client', async (importOriginal) => {
   };
 });
 
+// WebhooksPanel mounts as a sibling and triggers its own fetch on render —
+// stub the whole webhooks-client surface so the DevelopersSection tests don't
+// have to assert on it. Default to a quiet empty list.
+vi.mock('@/lib/webhooks-client', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('@/lib/webhooks-client')>();
+  return {
+    ...actual,
+    listWebhookEndpoints: vi.fn().mockResolvedValue([]),
+    createWebhookEndpoint: vi.fn(),
+    updateWebhookEndpoint: vi.fn(),
+    deleteWebhookEndpoint: vi.fn(),
+    listWebhookDeliveries: vi.fn().mockResolvedValue({
+      deliveries: [],
+      meta: { pagination: { total: 0, limit: 50 } },
+    }),
+    redeliverWebhook: vi.fn(),
+  };
+});
+
 // localStorage shim — DevelopersSection itself doesn't use it but the env
 // helper indirectly touches it via JWT token lookup in nested components.
 const _store: Record<string, string> = {};
@@ -144,9 +163,11 @@ describe('DevelopersSection', () => {
     await waitFor(() => {
       expect(screen.getByLabelText('Coming soon')).toBeInTheDocument();
     });
-    expect(screen.getByText(/Webhook endpoints/)).toBeInTheDocument();
-    expect(screen.getByText(/Live event log/)).toBeInTheDocument();
-    expect(screen.getByText(/Sandbox \/ test mode/)).toBeInTheDocument();
+    // Webhook endpoints has shipped, so it's no longer in the Coming Soon list.
+    const list = screen.getByLabelText('Coming soon');
+    expect(list.textContent).not.toMatch(/Webhook endpoints/);
+    expect(list.textContent).toMatch(/Live event log/);
+    expect(list.textContent).toMatch(/Sandbox \/ test mode/);
   });
 
   it('filters out non-ingest (MCP) keys from the panel', async () => {

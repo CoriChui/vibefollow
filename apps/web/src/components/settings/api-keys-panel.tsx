@@ -257,7 +257,7 @@ export function ApiKeysPanel({
   if (loading) {
     return (
       <PanelShell
-        title="API keys"
+        title="Ingest API keys"
         description="Keys your backend uses to call /v1/users and /v1/events."
         action={null}
       >
@@ -279,7 +279,7 @@ export function ApiKeysPanel({
   if (error) {
     return (
       <PanelShell
-        title="API keys"
+        title="Ingest API keys"
         description="Keys your backend uses to call /v1/users and /v1/events."
         action={null}
       >
@@ -307,7 +307,7 @@ export function ApiKeysPanel({
   if (keys.length === 0) {
     return (
       <PanelShell
-        title="API keys"
+        title="Ingest API keys"
         description="Keys your backend uses to call /v1/users and /v1/events."
         action={null}
       >
@@ -394,7 +394,7 @@ function PanelShell({ title, description, action, children }: PanelShellProps) {
       <div className="flex items-start justify-between gap-4">
         <div className="space-y-1">
           <Eyebrow tone="rust" prefix="arrow">
-            API keys
+            Ingest keys
           </Eyebrow>
           <h3 className="font-serif font-bold text-[18px] text-charcoal [font-variation-settings:'opsz'_18,'SOFT'_50]">
             {title}

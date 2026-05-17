@@ -20,9 +20,9 @@ import { ApiKeysPanel } from './api-keys-panel';
 import { SdkQuickstartPanel } from './sdk-quickstart-panel';
 import { CreateKeyDialog } from './create-key-dialog';
 import { RevealKeyDialog } from './reveal-key-dialog';
+import { WebhooksPanel } from './webhooks-panel';
 
 const COMING_SOON_ITEMS = [
-  'Webhook endpoints — subscribe to email.opened / email.replied / unsubscribe events',
   'Live event log — tail the events your backend has sent in the last 24 h',
   'Sandbox / test mode — separate `sk_test_…` keys that hit an isolated environment',
 ];
@@ -106,8 +106,8 @@ export function DevelopersSection({ projectId }: DevelopersSectionProps) {
           Developers
         </h2>
         <p className="text-[13px] text-charcoal-soft leading-[1.55]">
-          Wire your product into Vibefollow. Manage API keys and find SDK install snippets here.
-          Webhooks and event logs are coming after the next release.
+          Wire your product into Vibefollow. Manage ingest API keys, install the SDK, and subscribe
+          your backend to delivery events. Live event logs are still on the way.
         </p>
       </div>
 
@@ -143,6 +143,10 @@ export function DevelopersSection({ projectId }: DevelopersSectionProps) {
       <div className="h-px bg-line" />
 
       <SdkQuickstartPanel keys={keys} loading={loading} />
+
+      <div className="h-px bg-line" />
+
+      <WebhooksPanel projectId={projectId} />
 
       <div className="h-px bg-line" />
 
