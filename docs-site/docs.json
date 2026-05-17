@@ -16,8 +16,7 @@
   },
   "fonts": {
     "heading": { "family": "Fraunces" },
-    "body": { "family": "DM Sans" },
-    "code": { "family": "DM Mono" }
+    "body": { "family": "DM Sans" }
   },
   "background": {
     "color": {
