@@ -39,6 +39,7 @@ import { TemplatesModule } from './modules/templates/templates.module.js';
 import { TriggerRulesModule } from './modules/trigger-rules/trigger-rules.module.js';
 import { AudiencesModule } from './modules/audiences/index.js';
 import { SequencesModule } from './modules/sequences/index.js';
+import { WebhooksModule } from './modules/webhooks/index.js';
 
 @Module({
   imports: [
@@ -79,6 +80,7 @@ import { SequencesModule } from './modules/sequences/index.js';
     ReplyHandlingModule,
     SettingsModule,
     TrackedUsersModule,
+    WebhooksModule,
   ],
   providers: [
     EnvelopeInterceptor,
