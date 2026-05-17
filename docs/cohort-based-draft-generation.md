@@ -4,6 +4,52 @@
 **Spec target**: replace the all-or-nothing per-recipient LLM call with a stack of three independent cost levers (prompt caching, cohort deduplication, optional Haiku-personalized opener) for autopilot lifecycle email
 **Scope**: ai-engine prompt construction, trigger-engine clustering, drafts schema, email rendering, hallucination log, observability
 
+## Implementation status (2026-05-17)
+
+Verification pass against `main` (commit `afbb8bf`). Two-line verdict: **the v4 plan is largely shipped as designed.** All three levers (prompt caching, cohort dedup, Haiku opener) plus the GA rollout (denormalized hallucination log, cleanup cron, default-flip migration, Settings UI) are live in code. Phase 5 (Message Batches) and Phase 6 (refinements) remain explicitly optional/opportunistic, as the plan states.
+
+The recent `audiences` + `sequences` modules (commits `fb00aec`, `9271dd3`, `1f2c482`) do **not** supersede this plan — they are an orthogonal layer. Audiences filter trigger eligibility (a `Rule.audienceId` filter applied in `trigger.evaluator.ts`); sequences sequence multi-touch enrollment. Cohort dedup still runs *underneath* both, at draft-generation time. The cohort `signature` field does not yet incorporate `sequence_step_id` — see §5 open question 2 (still unresolved).
+
+Bucket counts across the major artifacts in this plan: **Shipped: 17 · Shipped with delta: 4 · Not shipped: 3 · Superseded: 0.**
+
+| Artifact (plan section) | Status | Code / notes |
+|---|---|---|
+| `Setting.draftGenerationStrategy` enum (§3.1) | Shipped | `prisma/schema.prisma:500`; default is `cohort_with_opener`; surfaced in `apps/web/src/routes/projects/settings.tsx` |
+| `cohort-signature.ts` v2 fields (§3.2) | Shipped | `services/api/src/modules/ai-engine/cohort/cohort-signature.ts`; spec covers every bucket |
+| `ALWAYS_PER_USER_RULES` allow-list (§3.3) | Shipped | `cohort-orchestrator.service.ts:44`; consumed in `trigger-rules.processor.ts:16,182` |
+| Merge-tag substitution + security contract (§3.4) | Shipped | `cohort/merge-tags.ts` + `merge-tags.spec.ts` (HTML-escape, NFC, length caps, unknown-tag reject) |
+| Lever 1 — prompt caching `cache_control: { ttl: '1h' }` (§3.5) | Shipped | `claude-draft.service.ts`; usage recorded on Draft via `cost-calculator.ts` |
+| `CohortDraft` model (§3.6.1) | Shipped | `prisma/schema.prisma:632`; unique on `(projectId, triggerRule, signature)` without `generatedAt` |
+| Advisory-lock concurrency (§3.6.2) | Shipped | `cohort-cache.service.ts` (`pg_advisory_xact_lock`, 60s tx timeout) |
+| Cleanup cron (§3.6.3, §4 Phase 4b) | Shipped | `cohort-cleanup.processor.ts` + `cohort-cleanup.scheduler.ts` (BullMQ daily) |
+| Lever 3 — Haiku opener (§3.7) | Shipped | `cohort/haiku-opener-generator.service.ts`; `{{opener}}` merge tag in allow-list; deterministic fallback |
+| Hallucination-log denormalization at send (§3.8, §4 Phase 4a) | Shipped with delta | `send-orchestrator.service.ts:210–248` copies `prompt + retrievedChunks + reasoning + confidence` into `email_send_logs` inside the send transaction. **Delta:** the plan also called for `email_send_logs.merge_tag_context`, `opener_prompt`, `opener_completion`, `opener_confidence` columns — these columns do **not** exist on `EmailSendLog` (`prisma/schema.prisma:707`). Per-recipient opener prompt/completion is not separately audited at send time. |
+| `Draft.cohortDraftId` FK `ON DELETE Restrict` (§4 Phase 4a) | Shipped | `prisma/schema.prisma:620` (`onDelete: Restrict`, matches v2 design) |
+| Quality fence — VIP carve-out (§3.9) | Shipped with delta | `escalateToHuman` per-draft flag exists; `ALWAYS_PER_USER_RULES` enforced. **Delta:** `Setting.cohort_excluded_predicates` JSON predicate DSL and `traits.high_value_customer = true` routing are not implemented. The §3.3 promise of "per-project override" of cohort-excluded rules is also not in code. |
+| `BenchmarksService.forProjectByStrategy` (§4 Phase 3) | Shipped | `benchmarks.service.ts:270`; controller exposes `GET /benchmarks/by-strategy` |
+| Bayesian stopping calc (§4 Phase 3) | Shipped | `apps/web/src/lib/bayesian-stop.ts` + `.test.ts` |
+| Strategy comparison admin page (§4 Phase 3) | Shipped | `apps/web/src/routes/projects/strategy-comparison.tsx` |
+| Default-flip migration (§4 Phase 4c) | Shipped | `Setting.draftGenerationStrategy @default("cohort_with_opener")` in schema; new-project test path documented |
+| Settings UI strategy radio (§4 Phase 4c) | Shipped | `apps/web/src/routes/projects/settings.tsx:71–100` |
+| Chat tool surface for strategy (§8 Phase 2 checklist) | Shipped | `services/api/src/modules/chat/tools/af-get-settings.tool.ts:45` exposes `draftGenerationStrategy` |
+| Founder-facing "cohort" → "cluster" relabel | Shipped with delta | Commit `73cf13e` renamed UI labels; the plan/doc still uses "cohort" everywhere. Code identifiers unchanged; product surface only. |
+| 2-week A/B calendar window + ADR (§4 Phase 3 acceptance) | Not shipped | Dev complete; the ≥800-sends-per-arm window and 1-page ADR are not yet recorded in this repo. |
+| `email_send_logs.opener_*` columns (§3.8) | Not shipped | See denormalization delta above. Cohort body audit is durable; per-recipient opener audit is not separately persisted. |
+| Phase 5 — Message Batches for 8h/24h deadlines (§4 Phase 5) | Not shipped | No `CohortBatchGenerator`/`MessageBatch` code in `services/api/src/`. Plan marks this optional. |
+| Phase 6 refinements (§4 Phase 6): per-rule signature schemas, embedding-cosine cohort merging, KB/template invalidation, Haiku for trigger-eval cron | Not shipped (opportunistic) | Open by design; no code yet. |
+
+### Note on audiences + sequences
+
+Recent commits `fb00aec` and `9271dd3` shipped:
+
+- `services/api/src/modules/audiences/` — `Audience` model + recount processor + CRUD
+- `services/api/src/modules/sequences/` — `Sequence` / `SequenceStep` / `SequenceEnrollment` + 5-min tick + enrollment service
+- `Rule.audienceId` composition in `ai-engine/trigger-engine/trigger.evaluator.ts:88–120`
+
+These layer above the cohort path: audience composition narrows the set of users that flow into `TriggerRulesProcessor.processProject`, which then either takes the per-user path or hands cohort-eligible (rule, user) pairs to `CohortOrchestrator.processBatch`. **No conflict; no supersession.** Open question §5.2 (cohort signature for sequence-driven drafts) is still unresolved — current cohort signatures do not include `sequence_step_id`.
+
+---
+
 ## Revision history
 
 | Version | Date | Author | Notes |
@@ -101,7 +147,7 @@ V1 default ships all three (hybrid). Levers are individually toggleable via `Set
 
 ## 3. Design
 
-### 3.1 `Setting.draft_generation_strategy`
+### 3.1 `Setting.draft_generation_strategy` (✓ shipped)
 
 Replaces the v1 binary `draft_generation_mode`:
 
@@ -120,7 +166,7 @@ enum DraftGenerationStrategy {
 
 All four code paths share the same `DraftOrchestrator` API + `Draft` schema. Strategy is read once at the top of `TriggerRulesProcessor.processProject`.
 
-### 3.2 Cohort signature (revised from v1)
+### 3.2 Cohort signature (revised from v1) (✓ shipped)
 
 Fields included in the V2 signature:
 
@@ -139,7 +185,7 @@ Fields included in the V2 signature:
 
 Signature format: `v2:<lifecycle>:<dssBucket>:<planTier>:<keysCount>:<mostRecent>:<engBucket>:<teamSize>:<locale>` → SHA-256 → first 16 hex chars.
 
-### 3.3 Cohort-eligibility rule allow-list (new in v2)
+### 3.3 Cohort-eligibility rule allow-list (new in v2) (✓ shipped)
 
 Not all trigger rules are cohort-eligible. Transactional / near-unique rules bypass Lever 2 even when the project's strategy is cohort-based:
 
@@ -163,7 +209,7 @@ const ALWAYS_PER_USER_RULES: ReadonlySet<TriggerRule> = new Set([
 
 For rules in `ALWAYS_PER_USER_RULES`, the orchestrator skips cohort dedup but still applies Lever 1 (prompt caching) and Lever 3 (Haiku opener) if enabled.
 
-### 3.4 Merge-tag substitution (revised — security-hardened)
+### 3.4 Merge-tag substitution (revised — security-hardened) (✓ shipped)
 
 V1's design had a critical gap: founder-supplied trait values (`traits.first_name`, `traits.display_name`) were going to be interpolated into the `body_html_template` without HTML escaping. A malicious end-user setting `<img src=x onerror=…>` as their name would send XSS through the customer's verified DKIM domain. v2 fixes this contract:
 
@@ -218,7 +264,7 @@ The LLM's output is parsed before persistence:
 3. Reject if any unknown tag found (treat as hallucination; retry once with stricter system prompt, then fall back to per-user mode for that cohort)
 4. Reject if no `{{first_name}}` appears in the body (sanity check that the model used the allow-list)
 
-### 3.5 Lever 1: prompt caching
+### 3.5 Lever 1: prompt caching (✓ shipped)
 
 Wraps the existing Anthropic SDK call. Cache breakpoints (per Anthropic's recommended hierarchy):
 
@@ -241,7 +287,7 @@ Cache write cost: 2× input on first call within hour; cache read cost: 0.1× in
 
 Implementation: add `cacheControl: { type: 'ephemeral', ttl: '1h' }` to the system + KB blocks in the existing `services/api/src/modules/ai-engine/prompt-builder.ts`. No new files. Add metrics for `cache_creation_input_tokens` + `cache_read_input_tokens` to draft cost logging so we can measure hit rate.
 
-### 3.6 Lever 2: cohort deduplication
+### 3.6 Lever 2: cohort deduplication (✓ shipped)
 
 Same as v1 §3.4–3.5 with the v2 fixes baked in:
 
@@ -332,7 +378,7 @@ This eliminates both duplicate-spend races AND the 30-day-cleanup vs FK conflict
 
 Daily job: `DELETE FROM cohort_drafts WHERE expires_at < now() - INTERVAL '30 days'`. Audit safe because hallucination-log fields were denormalized into `email_send_logs` at send.
 
-### 3.7 Lever 3: per-recipient Haiku opener
+### 3.7 Lever 3: per-recipient Haiku opener (✓ shipped)
 
 For each materialized draft, a separate Haiku call generates the opening sentence:
 
@@ -347,7 +393,7 @@ The opener replaces a `{{opener}}` placeholder in the cohort body template. The 
 
 **Failure mode**: opener generation fails → fall back to a deterministic cohort-default opener (also generated by the cohort call as a backup, persisted on `CohortDraft.bodyTextTemplate` next to the `{{opener}}` slot).
 
-### 3.8 Hallucination log (REQ-101 — denormalized at send)
+### 3.8 Hallucination log (REQ-101 — denormalized at send) (△ shipped with delta)
 
 The contract: every sent email logs prompt + retrievals + reasoning + confidence atomically with the `pending → auto_sent` flip.
 
@@ -376,7 +422,7 @@ WHERE esl.id = $1;
 
 No `LEFT JOIN`. No null-trap on cleaned-up cohort rows.
 
-### 3.9 Quality fence: VIP carve-out
+### 3.9 Quality fence: VIP carve-out (△ shipped with delta — `cohort_excluded_predicates` DSL and `high_value_customer` trait routing not implemented; only `escalateToHuman` per-draft + `ALWAYS_PER_USER_RULES` are wired)
 
 Some users always go through per-user generation regardless of project strategy:
 - `traits.high_value_customer = true`
@@ -560,14 +606,14 @@ Delete `cohort_drafts` rows where `expires_at < now() - INTERVAL '30 days'` AND 
 - New-project test: `POST /api/projects` → fresh row has `draft_generation_strategy = 'cohort_with_opener'`.
 - UI test: Settings → Sending shows the strategy radio + saves the chosen value.
 
-### Phase 5 — Anthropic Message Batches for long-deadline tiers (optional)
+### Phase 5 — Anthropic Message Batches for long-deadline tiers (optional) (○ not shipped)
 **Effort: ~5 days. Layered on cohort_with_opener.**
 
 For projects whose deadline tier is 8h or 24h, batch the cohort generation calls via Anthropic Message Batches API (50% discount). Hourly-tier projects stay synchronous. Implementation: a separate `CohortBatchGenerator` that submits a batch per (project, tick) and polls; reconciles results into `cohort_drafts` rows when ready.
 
 Stacks an additional ~15–25% cost reduction for projects with long deadline tiers.
 
-### Phase 6 — Refinements driven by data
+### Phase 6 — Refinements driven by data (○ not shipped — opportunistic)
 - Per-rule signature schemas
 - Explicit cache invalidation on KB / brand / template / setting changes
 - Smarter cohort merging (cluster similar signatures via embedding cosine)

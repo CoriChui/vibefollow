@@ -1,5 +1,27 @@
 # AI Revenue Manager — E2E Test Plan
 
+> ## Coverage status (2026-05-17)
+>
+> **Headline verdict: mostly covered — but the "E2E" framing is misleading.** The plan is structured around browser-driven Playwright walks against the live tunnel, yet **no Playwright/Cypress/E2E browser suite exists in the repo** (no `playwright.config.*`, no `apps/web/e2e/`, no `services/api/test/`). The ✓ marks in the matrix reflect *manual live walks* recorded in commit logs, not automated regression coverage.
+>
+> What *is* covered, in repo:
+> - **Backend unit + Nest e2e (jest):** ~200 `*.spec.ts` + ~20 `*.e2e-spec.ts` across every backend module — auth, projects, drafts, sequences, audiences, trigger rules, reply-handling, email-sending, email-domains, metering, mcp-loopback, knowledge-base, templates, chat, ingest, key-actions, settings, agent-actions. This is the 1736-test suite the plan keeps citing.
+> - **Frontend Vitest (`apps/web`):** route-level tests for `auth/{login,register,google-callback}`, `projects/{dashboard,settings,sequences,queue,users,replies,reply-detail,analytics,projects}`, `unsubscribe`, and onboarding steps 1, 2, 3 (incl. screens trial/dns/sender-identity), plus `_wizard-shell`. Component tests for chat (ChatSlideOver, MessageInput, ConfirmationBanner, ToolCallCard + preview routing), templates (Grid, Preview iframe, ComponentSidebar, patch apply/preview), settings panels, knowledge-base upload/review, dashboard layout, MCP keys/timeline, audience/intent/cohort chips, brand-profile section, and primitives (sheet).
+> - **Shared packages:** `packages/shared` (Zod schemas, date utils, type guards), `packages/sdk`, `packages/mcp-tools`, `services/mcp`.
+>
+> Buckets (sampled across the ~85 matrix rows + 5 manual recipes):
+> - **✓ Covered by automated test:** ~55 rows have a clear backend spec or frontend route/component test mapping.
+> - **△ Partial:** ~15 rows have related tests but not the exact scenario (e.g. throttle ordering, reply-route real-world, browser-only flows tested only as unit pieces).
+> - **○ Not covered:** ~15 rows have no automated test (browser-driven Cmd+K chat flow, page-context indicator, several confirmation-dialog UX paths, Stripe webhook, MCP loopback live tool calls, real-world Postmark inbound real-traffic chain, onboarding step-4-connect and step-5-review route tests).
+> - **⊘ Obsolete:** 1 row (test-send via trial subdomain — flagged N/A in the doc itself).
+>
+> **Biggest gaps worth raising:**
+> 1. **No browser E2E framework at all.** The plan's whole "🌐 browser e2e (Playwright attached to Comet via CDP)" methodology is a manual procedure executed by a human, not a checked-in test suite. Cmd+K chat, dashboard nav, queue per-draft confirmation dialogs, sequence wizard happy path, DKIM screen UX — none of these have automated regression. Adding a Playwright project under `apps/web/e2e/` would close 30+ rows in one stroke.
+> 2. **Onboarding wizard is half-tested.** Steps 1, 2, 3 have route tests; steps 4 (connect / API key one-time display) and 5 (review / finalize) have none. R3 (first-run create flow) has zero automation.
+> 3. **Real-world Postmark inbound chain is verified only by live walks.** The `inbound-webhook.controller.int-spec.ts` covers the controller in isolation; the @mtasv.net suffix-stripping fix has a regression test in `reply.service.spec.ts`, but the full webhook → tone classify → forwarder → SMTP path is not exercised end-to-end in CI.
+> 4. **Tenant isolation regression coverage is thin.** The session found a cross-tenant leak on `SequencesController`. `guard-coverage.e2e-spec.ts` exists and is the right home — but it currently asserts the public/protected JWT boundary, not "every `:projectId`-scoped endpoint calls `getOwned`". A controller added later (like the leaky sequences one was) would not be caught.
+> 5. **Cron-driven flows are unit-tested but not integration-tested through BullMQ.** Each processor has a spec, but the "schedule → tick fires → side effect persists" chain relies on live walks (T1.x / T2.x sessions).
+
 Living testing plan for the AI Revenue Manager web app. Tracks which surfaces have been live-walked end-to-end vs which remain gaps. Update this file as gaps close — every walk should leave at least one row better-covered than it found it.
 
 **Last full audit:** 2026-05-11 (cron + cohort-plan walks T1.1–T1.7 + T2.1–T2.4 closed this session; earlier sessions archived in `~/.claude/reports/2026-05-07-*.md`)
@@ -47,7 +69,8 @@ await page.evaluate((id) => localStorage.setItem('arm.activeProjectId', id), PRO
 
 # Coverage matrix
 
-## Auth + Onboarding
+## Auth + Onboarding (△ partial — auth routes + steps 1-3 covered; steps 4-5 not covered)
+Tests: `apps/web/src/routes/auth/{login,register,google-callback}.test.tsx`, `apps/web/src/routes/onboarding/{step-1-project,step-2-kb,step-3-email-domain,_wizard-shell}.test.tsx`, `services/api/src/modules/auth/auth.e2e-spec.ts`, `services/api/src/guard-coverage.e2e-spec.ts`, `apps/web/src/routes/unsubscribe.test.tsx`.
 
 | Surface | e2e? | Method | Notes |
 |---|---|---|---|
@@ -65,7 +88,8 @@ await page.evaluate((id) => localStorage.setItem('arm.activeProjectId', id), PRO
 | `/unsubscribe/:token` | ✓ | 📡 | Walked 2026-05-10: HMAC-signed token with `{projectId, email, iat}` claims, POST `/api/unsubscribe/:token` → 200 `{ok:true, suppressed:true}`. DB row landed in `suppressions` with `source='one_click', status='unsubscribe', reason='unsubscribed via list-unsubscribe-post'` — RFC 8058 compliant. |
 | `/projects` (project picker) | ✓ | 🌐 | Renders 2 projects (StartClaw + Vibe Reception) with status / pending drafts / replies / sent MTD / reply rate; "+ Create project" affordance present |
 
-## Project pages (authed dashboard)
+## Project pages (authed dashboard) (✓ covered for routes / △ partial for interactive flows)
+Tests: `apps/web/src/routes/projects/{dashboard,settings,sequences,queue,users,replies,reply-detail,analytics,projects}.test.tsx`, `services/api/src/modules/projects/projects.e2e-spec.ts`, `services/api/src/modules/settings/settings.e2e-spec.ts`, `services/api/src/modules/tracked-users/tracked-users.e2e-spec.ts`, `services/api/src/modules/sequences/sequences.controller.spec.ts`. Note: per-draft action dialogs, Cmd+K chat launcher, and per-user drawer click-through are tested only at the component level; full browser-driven interaction has no automated test.
 
 | Page | e2e? | Method | Notes |
 |---|---|---|---|
@@ -94,7 +118,8 @@ await page.evaluate((id) => localStorage.setItem('arm.activeProjectId', id), PRO
 | Cmd+K chat launcher | ✓ | 🔧 | Used continuously; agent's "doesn't fire" was a headless-keystroke false negative |
 | Chat history hydration on reload | ✓ | 🔧 + 📡 | Verified end-to-end; 3 fixes shipped (assistant persist, tool_result persist, orphan tool_use defensive scan) |
 
-## Templates pipeline
+## Templates pipeline (✓ covered)
+Tests: `services/api/src/modules/templates/__tests__/{templates.service,template-generator.service,template-pregenerate.processor,composition.controller,templates.controller,template-renderer.service,vibe-translations,backfill}.spec.ts`, `services/api/src/modules/templates/components/__tests__/{composer,registry,component-patch.service,component-edit-isolation,legacy-to-composition}.spec.ts`, `apps/web/src/components/templates/{TemplatesGrid,TemplatePreviewIframe,ComponentSidebar,TemplatePatchApplyBanner,TemplatePatchPreview,preview-overlay-styles}.test.{tsx,ts}`.
 
 | Surface | e2e? | Method | Notes |
 |---|---|---|---|
@@ -111,7 +136,8 @@ await page.evaluate((id) => localStorage.setItem('arm.activeProjectId', id), PRO
 | Templates set-default | ✓ | 📡 | **Walked live 2026-05-11 (T1.4)**: seeded a second template into StartClaw, `POST /api/projects/.../templates/<id>/default` → 200; default flipped 0c8f → 4048; `AgentAction(toolName='af_set_default_template', status='executed')` emitted with full `before/after` state. **Idempotent re-call** → 200 with no new AgentAction (service short-circuits before writing). **Cross-project guard** → 404 `Template ... not found in project ...` (pre-tx ownership check). Seed cleaned up; original default restored. |
 | Pre-generate cron cost cap ($0.10/batch) | ✓ | 🧪 | **Verified 2026-05-11 via tests (T1.7)**: `TEMPLATE_BUDGET_USD = 0.1` at `template-generator.service.ts:37`; check after every Haiku 4.5 call at `component-data-generator.service.ts:235`. On overrun: throws `TemplateBudgetExceeded`, orchestrator catches and emits `AgentAction(toolName='af_pregenerate_templates_failed', status='failed')`, re-throws; no Templates persisted. 7/7 spec tests pass. Live invocation skipped to avoid burning Anthropic spend. |
 
-## Drafts → Send → Reply
+## Drafts → Send → Reply (✓ mostly covered — quiet hours boundary + throttle live not asserted in CI)
+Tests: `services/api/src/modules/drafts/{drafts.e2e-spec,drafts.service.spec,drafts-deadline.processor.spec,quiet-hours.combiner.spec,cohort-actions.service.spec,autopilot-gate.e2e-spec}.ts`, `services/api/src/modules/ai-engine/{draft-orchestrator,claude-draft.service,cost-calculator,quiet-hours}.spec.ts`, `services/api/src/modules/ai-engine/cohort/{cohort-cleanup.processor,cohort-signature,merge-tags}.spec.ts`, `services/api/src/modules/ai-engine/trigger-engine/*.spec.ts` + all 11 rule specs, `services/api/src/modules/email-sending/{send-orchestrator,reply-send-orchestrator,reply-to-alias.util,email-renderer.service}.spec.ts`, `services/api/src/modules/email-sending/unsubscribe/unsubscribe-token.service.spec.ts`, `services/api/src/modules/email-sending/suppression/*.spec.ts`, `services/api/src/modules/reply-handling/{reply.service,reply-forwarder.service,tone-analyser.service,reply-copilot-analyser.service,reply-draft.service,explicit-unsubscribe.detector,replies.controller.e2e,replies.service,inbound-webhook.controller.int}.spec.ts`.
 
 | Surface | e2e? | Method | Notes |
 |---|---|---|---|
@@ -132,7 +158,8 @@ await page.evaluate((id) => localStorage.setItem('arm.activeProjectId', id), PRO
 | Tone classification → auto-pause negative | ✓ | 🌐 + 📡 | **R2 walked 2026-05-08**: ~10s after webhook, async tone analyzer flipped `replies.tone='negative'` + `state='analysed'`; intent classified as `unsubscribe`; `tracked_users.negatively_replied_at` populated (the auto-pause marker). Live verified on `e2e-user-…@example.com`. |
 | Reply route to client's reply-to | ✓ | 🌐 + 📡 | Walked 2026-05-11 end-to-end TWICE — synthetic webhook + real-world Gmail reply. (a) Outbound to `kaonstudio@gmail.com` carries `Reply-To: bda2ee7a…+<projectId>@inbound.postmarkapp.com` (verified in raw Postmark message dump). (b) Real Gmail reply at 19:48:59 UTC hit Postmark inbound stream → Postmark POSTed to `/api/webhooks/inbound` via the Cloudflare tunnel from IP `<server-ip>`. (c) Reply row `7c0e5a16-…` persisted, threaded to draft `373d680c-…` via In-Reply-To (after fixing the `@mtasv.net` stripping bug — see Bug log 2026-05-11). (d) `ReplyCopilotAnalyserService` classified intent=`meeting_request` tone=`positive`. (e) `ReplyForwarderService` delivered the forward (`fe4b9e56-…`) to `smtp.google.com` for `konstantin@crm.deal` (250 OK, Subject: `[Reply from kaonstudio@gmail.com] Re: Esme, your assistant is ready to go`). Full real-world chain closes the loop. |
 
-## Audiences + Sequences engine
+## Audiences + Sequences engine (△ partial — UI for audience CRUD and manual enrollment is intentionally missing)
+Tests: `services/api/src/modules/audiences/{audiences.controller,audiences.service,audience-recount.processor}.spec.ts`, `services/api/src/modules/sequences/{sequences.controller,sequences.service,sequence-tick.processor,sequence-enrollment.service}.spec.ts`, `services/api/src/modules/trigger-rules/{trigger-rules.controller,trigger-rules.service,dry-run-count}.spec.ts`, `services/api/src/modules/trigger-rules/dsl/compile-predicate.spec.ts`, `apps/web/src/routes/projects/sequences.test.tsx`, `apps/web/src/components/{audience-chip,trigger-rules-section}.test.tsx`, `apps/web/src/components/chat/...` write-tool tests (`af-create-sequence`, `af-pause-sequence`, `af-resume-sequence`, `af-enroll-user-in-sequence`, `af-save-audience`, `af-pause-audience`, etc.).
 
 | Surface | e2e? | Method | Notes |
 |---|---|---|---|
@@ -148,7 +175,8 @@ await page.evaluate((id) => localStorage.setItem('arm.activeProjectId', id), PRO
 | Sequence-tick cron (5 min) | ✓ | 📡 | **Walked 2026-05-11 (T1.3 + step-advancement)**: repeatable BullMQ job `bull:sequence-tick:repeat:c1f43e2…` registered for `*/5 * * * *` UTC. Live API logs show `SequenceTickProcessor` ticking every 5 min over 3 active projects. **Step advancement verified live** by re-activating enrollment `dcc8cbe1` (activation_nudge, 2 steps: 0h + 48h), pushing a manual sequence-tick job into BullMQ: orchestrator returned `'persisted'`, processor advanced `current_step` 0→1 and bumped `next_send_at` by exactly `step[1].delay_hours=48h`. New draft `3dc8be73` generated with correct `sequence_step_id=bea2e505` (step pos 0). Enrollment restored to terminal state post-test. |
 | Convert trigger rule → sequence affordance (`0e715ec`) | ✓ | 🌐 | Walked 2026-05-08: per-row `sequence` link on Settings → Targeting trigger rules expands an inline "Convert to a multi-touch sequence" form with STEP COUNT + HOURS BETWEEN inputs. Submit path not exercised (would create real sequence rows). |
 
-## Compliance + Auth + Infra
+## Compliance + Auth + Infra (✓ covered for crypto/MCP/metering; ○ Stripe webhook intentionally out of MVP)
+Tests: `services/api/src/common/crypto/crypto.service.spec.ts`, `services/api/src/modules/email-sending/unsubscribe/unsubscribe-token.service.spec.ts`, `services/api/src/modules/api-keys/{api-keys.e2e,api-key.service,mcp-keys.e2e}.spec.ts`, `services/api/src/modules/api-keys/crypto/api-key-generator.spec.ts`, `services/api/src/modules/mcp-loopback/*.spec.ts` (8 specs incl. controller, service, rate-limit, key-auth guard, pii-mask, resources registry, e2e), `services/api/src/modules/metering/{monthly-usage.service,monthly-usage.processor,monthly-usage.e2e}.spec.ts`, `services/api/src/modules/auth/auth.{e2e,service}.spec.ts`, `services/api/src/guard-coverage.e2e-spec.ts`, `services/api/src/main.e2e-spec.ts`.
 
 | Surface | e2e? | Method | Notes |
 |---|---|---|---|
@@ -161,7 +189,8 @@ await page.evaluate((id) => localStorage.setItem('arm.activeProjectId', id), PRO
 | Metering (token + cost persistence) | ✓ | 📡 | **Walked 2026-05-11 (T1.2)**: `bumpUsage` lands per-turn rows; monthly aggregation cron observed firing and rolling per-turn metering into the monthly bucket. |
 | Stripe webhook listener | ~ | 🔧 | Listener running, forwards to `/api/billing/webhook`; not in MVP scope |
 
-## Chat infrastructure
+## Chat infrastructure (△ partial — orchestration + budget + write tools covered; live SSE streaming + Cmd+K + page-context indicator are not)
+Tests: `services/api/src/modules/chat/{chat.controller,chat.controller.e2e,chat.orchestrator,chat.session.service,chat.session.service.summarizer,chat.summarizer.processor,chat.prompt-cache,chat.budget.service,chat.write-tools.e2e,chat.lifecycle.e2e,chat.sse-events,cost-tracker,transcribe.service,tool-definitions}.spec.ts`, `services/api/src/modules/chat/confirmation/redis-confirmation-store.spec.ts`, `services/api/src/modules/chat/model-router/chat-model-router.service.spec.ts`, `services/api/src/modules/chat/tools/__tests__/*` (15 tool specs), `apps/web/src/components/chat/{ChatSlideOver,MessageInput,ConfirmationBanner,ToolCallCard,ToolCallCard-preview-routing}.test.tsx`, `apps/web/src/hooks/{useCmdK,useChatStream}.test.ts`, `apps/web/src/lib/chat-context.test.tsx`.
 
 | Behavior | e2e? | Method | Notes |
 |---|---|---|---|
@@ -174,7 +203,8 @@ await page.evaluate((id) => localStorage.setItem('arm.activeProjectId', id), PRO
 | Model promote Haiku → Sonnet on write tools | ✓ | 🔧 | Banner displayed; dedup added this session |
 | Page-context indicator | ✓ | 🔧 | "CONTEXT: SETTINGS" pill seen in screenshots |
 
-## Event ingestion (public-facing API)
+## Event ingestion (public-facing API) (✓ covered)
+Tests: `services/api/src/modules/ingest/{ingest-v1.e2e,ingest.service,ingest.processor}.spec.ts`, `services/api/src/modules/ingest/guards/api-key.guard.spec.ts`, `services/api/src/modules/tracked-users/{tracked-users.controller,tracked-users.service,tracked-users.e2e}.spec.ts`, `services/api/src/modules/lifecycle/{lifecycle.service,lifecycle.scheduler,lifecycle-sweeper.processor}.spec.ts`, `services/api/src/modules/key-actions/{key-actions.service,key-actions.e2e,suggest-key-actions}.spec.ts`, `services/api/src/modules/api-keys/api-keys.e2e-spec.ts`, `packages/sdk/src/__tests__/{users,events,client,errors,webhooks}.test.ts`.
 
 | Surface | e2e? | Method | Notes |
 |---|---|---|---|
@@ -244,7 +274,8 @@ These were uncovered while testing the surfaces marked ✓ above:
 
 Each recipe targets one of the gaps listed above. They're written so you can run them yourself in the browser without spinning up a script. Mark each gap ✓ in the matrix above when its recipe completes successfully; log any new bug into the "Bug log" section at the bottom.
 
-## R1. Per-draft action dialogs (Approve / Skip confirmation)
+## R1. Per-draft action dialogs (Approve / Skip confirmation) (△ partial)
+Test: `apps/web/src/routes/projects/queue.test.tsx` covers the dropdown items, but the full "open dropdown → click Skip → cancel-then-confirm → row moves to Skipped tab on reload" browser-level interaction has no automated test.
 
 **Goal:** verify that the per-row 3-dot `···` menu on `/projects/queue` opens a dropdown with Approve + Skip, that each opens a confirmation dialog, and that submission flips the draft's status server-side.
 
@@ -275,7 +306,8 @@ docker compose exec -T postgres psql -U ai_revenue_manager -d ai_revenue_manager
 
 ---
 
-## R2. Reply handling — synthetic Postmark inbound
+## R2. Reply handling — synthetic Postmark inbound (✓ covered)
+Test: `services/api/src/modules/reply-handling/inbound-webhook.controller.int-spec.ts` exercises the controller with auth + payload. `reply.service.spec.ts` covers the `@mtasv.net` Message-Id suffix stripping, `tone-analyser.service.spec.ts` covers tone classification, `reply-forwarder.service.spec.ts` covers the forward. Live end-to-end chain (real Postmark traffic → SMTP) is not automated.
 
 **Goal:** simulate an inbound Postmark webhook payload, verify (a) a `replies` row lands in the DB, (b) the tone classifier runs and tags it, (c) negative tone auto-pauses further sends to that user.
 
@@ -313,7 +345,8 @@ docker compose exec -T postgres psql -U ai_revenue_manager -d ai_revenue_manager
 
 ---
 
-## R3. First-run onboarding create-flow
+## R3. First-run onboarding create-flow (○ not covered)
+Steps 1, 2, 3 have Vitest route tests (`apps/web/src/routes/onboarding/step-{1,2,3}-*.test.tsx`). Steps 4 (connect/API key) and 5 (review/finalize) have no test files. The cross-step "create project → land in wizard → walk all 5 → finalize → land on dashboard" journey has no automation.
 
 **Goal:** walk a brand-new project creation through all 5 onboarding steps to verify the founder's first-time journey is intact end-to-end.
 
@@ -350,7 +383,8 @@ DELETE FROM projects WHERE name LIKE 'e2e-onboarding-%' RETURNING id, name;
 
 ---
 
-## R4. Per-user drawer / profile — confirmed missing UX
+## R4. Per-user drawer / profile — confirmed missing UX (△ partial — drawer was shipped 2026-05-08)
+Test: `apps/web/src/routes/projects/users.test.tsx` covers the list; the recipe's gap is now closed in product (`UserProfileDrawer` ships) but the click-open-drawer interaction itself has no automated test.
 
 **Goal:** confirm or deny that clicking a user row on `/projects/users` does nothing, and decide whether to file a feature ticket or find the hidden affordance.
 
@@ -376,7 +410,8 @@ DELETE FROM projects WHERE name LIKE 'e2e-onboarding-%' RETURNING id, name;
 
 ---
 
-## R5. DKIM verification end-to-end
+## R5. DKIM verification end-to-end (△ partial — controller/service tested; live DNS poll cannot be automated)
+Tests: `services/api/src/modules/email-domains/{email-domain.controller,email-domain.service,onboarding.e2e}.spec.ts`, `services/api/src/modules/email-domains/clients/{postmark-domains.client,postmark-signatures.client,postmark-api.client}.spec.ts`, `apps/web/src/routes/onboarding/step-3/{screen-trial,screen-dns,sender-identity-card}.test.tsx`. The full "submit → wait for DNS → flip verified → enable autopilot" loop depends on real DNS and is intentionally not automated.
 
 **Goal:** verify that DKIM record submission → DNS poll → verified flag → autopilot enable works on a real domain.
 

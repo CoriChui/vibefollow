@@ -984,28 +984,30 @@ export { VibeFollow as AIFollowups } from './index.js';
 
 ### Phase S1 — DoD
 
-- [ ] All files in §1 layout exist with their content
-- [ ] `pnpm --filter @vibefollow/sdk test` passes with all tests in §12
-- [ ] `pnpm --filter @vibefollow/sdk build` produces a clean `dist/` with `.d.ts` files
-- [ ] `pnpm --filter @vibefollow/sdk lint` and `check-types` both pass
-- [ ] README.md present per §13 outline
-- [ ] `package.json` renamed per §2; `version: "1.0.0"`; `private` flag removed
-- [ ] At least 1 internal monorepo consumer (or none) updated to new package name
-- [ ] No regression in the rest of the monorepo: `turbo build && turbo test` passes
+- [x] All files in §1 layout exist with their content
+- [x] `pnpm --filter @vibefollow/sdk test` passes with all tests in §12
+- [x] `pnpm --filter @vibefollow/sdk build` produces a clean `dist/` with `.d.ts` files
+- [x] `pnpm --filter @vibefollow/sdk lint` and `check-types` both pass
+- [x] README.md present per §13 outline
+- [x] `package.json` renamed per §2; `version: "1.0.0"`; `private` flag removed
+- [x] At least 1 internal monorepo consumer (or none) updated to new package name
+- [x] No regression in the rest of the monorepo: `turbo build && turbo test` passes
 
 ### Phase S2 — DoD (separate commit after S1 is green)
 
-- [ ] `batch()` accumulates and flushes per §10
-- [ ] User-Agent + Idempotency-Key headers verified in `client.test.ts`
-- [ ] Telemetry headers visible in real api request logs
+- [x] `batch()` accumulates and flushes per §10
+- [x] User-Agent + Idempotency-Key headers verified in `client.test.ts`
+- [x] Telemetry headers visible in real api request logs
 
-### Phase S3 — DoD (publish)
+### Phase S3 — DoD (publish) — Shipped 2026-05-17
 
-- [ ] `vibefollow` npm org exists with operator's 2FA enabled
-- [ ] `NPM_TOKEN` already in GitLab CI variables (Protected + Masked) — done 2026-05-15
-- [ ] `.gitlab-ci.yml` has the `publish-sdk` job per §14
-- [ ] First tag `sdk-v1.0.0` pushed; CI runs green; `@vibefollow/sdk` resolves on npm
-- [ ] Smoke test: `mkdir /tmp/vf-smoke && cd /tmp/vf-smoke && npm init -y && npm install @vibefollow/sdk && node -e "console.log(require('@vibefollow/sdk'))"` succeeds
+- [x] `vibefollow` npm org exists with operator's 2FA enabled
+- [x] `NPM_TOKEN` already in GitLab CI variables (Protected + Masked) — done 2026-05-15
+- [x] `.gitlab-ci.yml` has the `publish-sdk` job per §14
+- [x] First tag `sdk-v1.0.0` pushed; CI runs green; `@vibefollow/sdk` resolves on npm
+- [x] Smoke test: `mkdir /tmp/vf-smoke && cd /tmp/vf-smoke && npm init -y && npm install @vibefollow/sdk && node -e "console.log(require('@vibefollow/sdk'))"` succeeds
+
+> **Status note (2026-05-17):** `@vibefollow/sdk@1.0.0` published to npm at 16:02 UTC via GitLab CI tag `sdk-v1.0.0` (job 14408204407, success). Public on npm, real-install smoke verified. All 53 unit tests pass; build, lint, typecheck green. Maintainer `crmdeal <konstantin@crm.deal>`; fileCount=35, unpacked 62 KB. Follow-on metadata fixes tracked in §20.
 
 ## 18. Risks + edge cases
 
@@ -1019,18 +1021,31 @@ export { VibeFollow as AIFollowups } from './index.js';
 | `crypto.randomUUID()` not on older Node | Min Node 20 in `engines` field; older versions throw a clear error at import. |
 | `STANDARD_EVENT_NAMES` drifts between SDK and backend | Backend's `STANDARD_EVENT_NAMES` is the source of truth; SDK copy is committed alongside. CI step in `validate` stage: `diff <(node -p "require('@ai-revenue-manager/shared').STANDARD_EVENT_NAMES.join('\n')") <(node -p "require('@vibefollow/sdk').STANDARD_EVENT_NAMES.join('\n')")` — fails build on mismatch. |
 
-## 19. After Phase S1 lands
+## 19. Post-publish follow-on work
 
-Order of operations once S1 is merged + tagged:
+The npm publish has shipped (see §17 Phase S3 status note). Remaining work, in priority order:
 
 1. **Backend follow-up tickets** (separate work, not blocked by SDK):
    - `POST /api/v1/events/batch` — accept array of events, validate each, fan to existing single-event handler in a transaction
-   - Outbound webhook emission service — listens on `Draft.status` flips and Postmark inbound webhook ingest, signs + posts to configured customer URLs, retries with backoff
-   - Webhook URL configuration in dashboard — `WebhookEndpoint` Prisma model, `WebhookEventDelivery` for the retry log
+   - Outbound webhook emission service — **in flight in parallel** as Phase Dev2 of the developers-page plan: `WebhookEndpoint` + `WebhookEventDelivery` Prisma models, delivery worker that listens on `Draft.status` flips and Postmark inbound webhook ingest, signs + posts to configured customer URLs, retries with backoff. The SDK's `webhooks.constructEvent()` verification side already ships in 1.0.0 — customer-side ready, server-side emission half-done.
+   - Webhook URL configuration in dashboard — part of the same Phase Dev2 above
    - API key prefix scheme — DB migration to add `keyPrefix` column on the API keys table; `sk_live_` / `sk_test_` generated alongside the underlying UUID
 
-2. **Mintlify docs** integration — Quickstart references `@vibefollow/sdk`; every endpoint reference page gets a `TypeScript (SDK)` tab.
+2. **Documentation site** — `docs.vibefollow.com` is being built in parallel as a Mintlify static site; see the separate plan `docs/vibefollow-docs-site-implementation.md`. Quickstart will reference `@vibefollow/sdk`; every endpoint reference page gets a `TypeScript (SDK)` tab. The SDK README's `homepage` field already points at `docs.vibefollow.com/sdk` in anticipation (the 1.0.1 fix in §20 corrects the URL once the site is live).
 
 3. **Python SDK** — only when a customer asks. Same shape, hand-rolled, ~300 lines. New repo `vibefollow-python`.
+
+## 20. Post-launch: 1.0.1 metadata fix
+
+`1.0.0` shipped clean code but a few package-metadata details slipped through review. Queued for a `1.0.1` patch (not yet shipped):
+
+| # | Field | Current (1.0.0) | Corrected (1.0.1) | Rationale |
+| --- | --- | --- | --- | --- |
+| 1 | `package.json` `description` | "Official TypeScript SDK for **VibeFollow** — …" | "Official TypeScript SDK for **Vibefollow** — …" | Public brand prose is `Vibefollow` (lowercase `f`); only the SDK class identifier `VibeFollow` keeps the camel-case capital `F`. |
+| 2 | `package.json` `homepage` | `https://docs.vibefollow.com/sdk` (broken — site not yet deployed) | `https://vibefollow.com` | Avoid a dead link on npm until the docs site ships. Re-point to `docs.vibefollow.com/sdk` in a subsequent patch once the Mintlify site is live. |
+| 3 | `package.json` `bugs.url` | (missing) | `mailto:support@vibefollow.com` | npm shows a "Report a bug" link on the package page; pointing at support email is correct until a public issue tracker exists. |
+| 4 | `README.md` prose casing | All "VibeFollow" in marketing copy | "Vibefollow" in marketing copy; code blocks and class identifier stay `VibeFollow` | Same brand-vs-identifier distinction as #1. Applies to headings, intro paragraph, and inline brand mentions — not to `import { VibeFollow } from '@vibefollow/sdk'` or any other code. |
+
+Release flow: bump `package.json` to `1.0.1`, bump `src/version.ts` to `'1.0.1'`, apply the four edits above, add a Keep-a-Changelog `## [1.0.1] - <date>` entry under **Fixed**, tag `sdk-v1.0.1`, let CI publish. No code-path changes, no test changes expected.
 
 End of plan.

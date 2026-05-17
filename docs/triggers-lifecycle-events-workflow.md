@@ -4,6 +4,34 @@ A single document that explains how AI Revenue Manager turns user activity into 
 
 ---
 
+## Implementation status (2026-05-17)
+
+Verification of plan claims against shipped code (`services/api/src/modules/ai-engine/trigger-engine/**`, `services/api/src/modules/lifecycle/**`, `services/api/src/modules/trigger-rules/**`, `services/api/prisma/schema.prisma`).
+
+**Bucket counts:** Shipped 24 · Shipped with delta 2 · Not shipped 0 · Superseded 0.
+
+**8-rule match status (REQ-040 baseline retention axis — all shipped):**
+
+| Rule (plan §3.1) | Code location | Status |
+|---|---|---|
+| `welcome` | `services/api/src/modules/ai-engine/trigger-engine/rules/welcome.rule.ts` | ✓ shipped |
+| `onboarding_stall` | `services/api/src/modules/ai-engine/trigger-engine/rules/stuck-onboarding.rule.ts` | ✓ shipped |
+| `activation_nudge` | `services/api/src/modules/ai-engine/trigger-engine/rules/activation-nudge.rule.ts` | ✓ shipped |
+| `conversion_push` | `services/api/src/modules/ai-engine/trigger-engine/rules/conversion-push.rule.ts` | ✓ shipped |
+| `trial_expiring` | `services/api/src/modules/ai-engine/trigger-engine/rules/trial-urgency.rule.ts` | ✓ shipped |
+| `at_risk_winback` | `services/api/src/modules/ai-engine/trigger-engine/rules/re-engagement.rule.ts` | ✓ shipped |
+| `payment_failed` | `services/api/src/modules/ai-engine/trigger-engine/rules/payment-failed.rule.ts` | ✓ shipped |
+| `churned_reactivation` | `services/api/src/modules/ai-engine/trigger-engine/rules/win-back.rule.ts` | ✓ shipped |
+
+Plus two expansion-axis rules (`plan_limit_upsell`, `renewal_reminder`) at `rules/plan-limit-upsell.rule.ts` and `rules/renewal-reminder.rule.ts`, registered in `STANDARD_RULE_MATCHERS` (`rules/index.ts`). The `custom_segment` matcher is wired (`rules/custom-segment.rule.ts`) — Stage B is no longer pending.
+
+**Deltas worth flagging:**
+
+- §3.1 says "The schema reserves a 9th kind, `custom_segment`, for founder-authored predicates (Stage B; expected to ship next)." Actual: the enum has 11 values (10 standard + `custom_segment`), and `custom_segment` plus its DSL compiler (`services/api/src/modules/trigger-rules/dsl/compile-predicate.ts`) and the four chat tools (`af-compose-trigger-rule`, `af-toggle-trigger-rule`, `af-delete-trigger-rule`, `af-clone-trigger-rule`) have all shipped. §7's "Stage B for `custom_segment`" paragraph is stale on the same axis.
+- The hourly cron is implemented as a BullMQ repeatable job (`TRIGGER_RULES_JOB_NAME = 'trigger-rules-hourly'`, schedule from `AI_ENGINE_HOURLY_CRON`) — not `@Cron` decorators. Plan wording ("hourly cron") is correct in spirit; the implementation detail is BullMQ.
+
+---
+
 ## TL;DR
 
 The platform is built on three primitives that compose into one autonomous workflow:
@@ -23,7 +51,7 @@ There is no manual approval queue. Autopilot is **on by default** — the produc
 
 ---
 
-## 1. Events: the input layer
+## 1. Events: the input layer (✓ shipped)
 
 ### 1.1 The contract
 
@@ -70,7 +98,7 @@ All other event names are opaque to the state machine but feed the engagement sc
 
 ---
 
-## 2. Lifecycle stages: the running state
+## 2. Lifecycle stages: the running state (✓ shipped)
 
 ### 2.1 The stages
 
@@ -129,9 +157,9 @@ This is what lets the same code run for a CRM (where "first deal created" is act
 
 ---
 
-## 3. Trigger rules: the decision layer
+## 3. Trigger rules: the decision layer (✓ shipped)
 
-### 3.1 The 10 standard rule kinds
+### 3.1 The 10 standard rule kinds (✓ shipped; all 11 enum values incl. `custom_segment` are live — see status section)
 
 | Kind | Fires when... | Stage filter |
 |---|---|---|
@@ -201,7 +229,7 @@ The decision *whether* to send is rule-based. The decision *what to write* is AI
 
 ---
 
-## 4. End-to-end workflow
+## 4. End-to-end workflow (✓ shipped)
 
 ```mermaid
 sequenceDiagram
@@ -259,7 +287,7 @@ Non-negotiable on every send:
 
 ---
 
-## 5. Configuration surface
+## 5. Configuration surface (✓ shipped)
 
 What the founder can adjust from the dashboard:
 
@@ -358,7 +386,7 @@ End-state of the verification run after these fixes: **21 candidates → 21 draf
 
 ---
 
-## 7. What's next
+## 7. What's next (△ delta — `custom_segment` + chat tools have shipped since this was written; see status section)
 
 The original three sprint thrusts (expansion axis · operational lockdown · multi-touch) all landed during this branch — see §6.3 for the resolved-issues audit and §6.4 for the shipped-feature trail. What remains is more product-shaped than infra-shaped:
 

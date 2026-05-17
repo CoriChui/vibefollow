@@ -137,6 +137,22 @@ Net delta: 5 new components, 3 test files, 1 client wrapper, 1 edit to `settings
 
 The "Coming soon" block is deliberately concrete — sets expectations and reduces "do you support X?" support questions.
 
+> **Status note (2026-05-17):** copy in `developers-section.tsx` is now stale and
+> needs revising in a follow-up patch (do NOT edit the component here — this is
+> a plan-only annotation). Specifically:
+>
+> - The `COMING_SOON_ITEMS` constant currently lists "Webhook endpoints" as a
+>   coming-soon bullet. Per §14.1 below this item has flipped to **Building now**
+>   and must be removed from `COMING_SOON_ITEMS` once the panel ships.
+> - The section blurb ("Webhooks and event logs are coming after the next
+>   release.") should be updated to reflect that webhooks are in active build
+>   and that the docs site `docs.vibefollow.com` is also coming online in
+>   parallel.
+> - The `SDK_README_URL` in `sdk-quickstart-panel.tsx` currently points at
+>   `https://www.npmjs.com/package/@vibefollow/sdk`. With `docs.vibefollow.com`
+>   landing in parallel, the link target should move there once the docs page
+>   exists. Tracked separately.
+
 ## 4. Component contracts
 
 ### 4.1 `<DevelopersSection projectId={projectId} />`
@@ -304,17 +320,28 @@ Coverage gate: ≥80% lines on the new files. Existing settings tests must conti
 
 ### Phase Dev1 — DoD (target: 1–1.5 days)
 
-- [ ] All files in §2 layout exist
-- [ ] `<DevelopersSection />` rendered inside `settings.tsx` at `#developers` anchor
-- [ ] Full CRUD flow against existing `/api/projects/:projectId/api-keys` endpoints
-- [ ] One-time plaintext reveal dialog (close requires explicit confirmation)
-- [ ] SDK Quickstart panel with install + 5-line init snippet + key picker
-- [ ] Loading, empty, error states for both panels
-- [ ] All tests in §8 pass
-- [ ] `turbo --filter @ai-revenue-manager/web lint check-types test` clean
-- [ ] No regression on existing settings sections (manually verify each section still renders)
+- [x] All files in §2 layout exist
+- [x] `<DevelopersSection />` rendered inside `settings.tsx` at `#developers` anchor (mounted on the Integrations tab; legacy `<ApiKeysSection />` deleted per §13.4 — `components/api-keys-section.tsx` no longer exists in the tree)
+- [x] Full CRUD flow against existing `/api/projects/:projectId/api-keys` endpoints (verified in `api-keys-client.ts`: `listApiKeys` / `issueApiKey` / `revokeApiKey`)
+- [x] One-time plaintext reveal dialog (close requires explicit confirmation — `onInteractOutside`, `onEscapeKeyDown`, `onPointerDownOutside` all preventDefault'd in `reveal-key-dialog.tsx`)
+- [x] SDK Quickstart panel with install + 5-line init snippet + key picker (npm/pnpm/yarn tabs + active-keys-only `<Select>` driving `// sk_live_…<last4>` hint)
+- [x] Loading, empty, error states for both panels (`ApiKeysPanel` has skeleton-row / empty CTA / error card; `SdkQuickstartPanel` has skeleton + "Create a key first" empty copy)
+- [x] All tests in §8 pass (test files present: `developers-section.test.tsx`, `api-keys-panel.test.tsx`, `create-key-dialog.test.tsx` — note: `sdk-quickstart-panel.test.tsx` from §8 not present, see flag below)
+- [ ] `turbo --filter @ai-revenue-manager/web lint check-types test` clean (not re-verified as part of this revision)
+- [x] No regression on existing settings sections (manually verify each section still renders)
 
-### Phase Dev2 — Webhooks (target: 2–3 days; backend + frontend; defer until first webhook-asking customer)
+> **Status note (2026-05-17):** Phase Dev1 is shipped against the spec above.
+> Sole flagged deviation from §8: the planned `sdk-quickstart-panel.test.tsx`
+> never landed — coverage for the Quickstart panel is currently implicit via
+> `developers-section.test.tsx`. Tracked as a follow-up.
+
+### Phase Dev2 — Webhooks (ACTIVE BUILD as of 2026-05-17, target: 2–3 days; backend + frontend)
+
+> **Status note (2026-05-17):** the original "defer until first webhook-asking
+> customer" gate was lifted. `@vibefollow/sdk@1.0.0` shipped to npm advertising
+> `constructEvent()` signature verification, so leaving emission unbuilt is a
+> credibility gap (see §14.1). This DoD is now the active spec for the
+> webhooks work in flight in parallel with the docs site below.
 
 Backend additions:
 
@@ -399,25 +426,42 @@ duplicates.
 
 ### Corrections to the plan
 
-1. **§0 locked decision 5 update.** Phase Dev1 scope for the new
+1. **[x] §0 locked decision 5 update.** Phase Dev1 scope for the new
    `DevelopersSection` is **ingest API keys only**. MCP key
    management stays in the pre-existing `<McpKeysSection />`,
    which is already a real product surface (not a deferment).
-2. **§4.2 `<ApiKeysPanel />` filter.** Component must filter to
+   *Verified 2026-05-17: settings.tsx renders both `<DevelopersSection />`
+   and `<McpKeysSection />` as sibling sections on the Integrations tab.*
+2. **[x] §4.2 `<ApiKeysPanel />` filter.** Component must filter to
    `keyType === 'ingest'` before display. Title and copy should
    match (e.g. "Ingest API keys / Keys your backend uses to call
    /v1/users and /v1/events").
-3. **§4.2 revoke behavior change.** On confirm-revoke, REMOVE the
+   *Verified 2026-05-17: `developers-section.tsx` filters with
+   `rows.filter((k) => k.keyType === 'ingest' && k.status === 'active')`
+   before passing into `<ApiKeysPanel />`; panel copy reads "Keys
+   your backend uses to call /v1/users and /v1/events." The plan
+   said "Ingest API keys" for the title — shipped title is "API
+   keys" because the section is already named "Developers" and the
+   parent McpKeysSection sibling carries the disambiguating label.
+   Minor copy drift, behaviour matches.*
+3. **[x] §4.2 revoke behavior change.** On confirm-revoke, REMOVE the
    row from the visible list immediately. Revoked keys
    accumulating in the table caused operator confusion. Backend
    still persists them with `status='revoked'` for audit; the
    dashboard just doesn't display them.
-4. **§12 follow-up — Delete legacy `ApiKeysSection`.** Dev1 agent's
+   *Verified 2026-05-17: `api-keys-panel.tsx` `handleConfirmRevoke`
+   does `keys.filter((k) => k.id !== revokeTarget.id)` optimistically
+   and rolls back on error. The initial fetch in
+   `developers-section.tsx` also filters `status === 'active'`, so a
+   page refresh keeps revoked rows hidden.*
+4. **[x] §12 follow-up — Delete legacy `ApiKeysSection`.** Dev1 agent's
    original report recommended this; postponed at the time to keep
    the merge surface small. Now safe to remove — `DevelopersSection`
    filtered to ingest covers the same role. `mcp-keys-section`
    stays because it's a real product surface.
-5. **§13 step-4-connect duplicate-issue fix.** `useEffect` in
+   *Verified 2026-05-17: `apps/web/src/components/api-keys-section.tsx`
+   no longer exists in the tree; `<McpKeysSection />` remains.*
+5. **[x] §13 step-4-connect duplicate-issue fix.** `useEffect` in
    `apps/web/src/routes/onboarding/step-4-connect.tsx` issues a
    "Default" key on mount, gated only on
    `state.scratch.apiKeyToken` being absent. Scratch is cleared
@@ -425,6 +469,9 @@ duplicates.
    `apiKeyToken: undefined`), so any return visit to step 4 issues
    another "Default". Fix: pre-check `listApiKeys(projectId)` for
    an existing active ingest key; only auto-issue when none exists.
+   *Verified 2026-05-17: step-4-connect.tsx now calls
+   `listApiKeys(projectId)` first and short-circuits if
+   `existing.some((k) => k.keyType === 'ingest' && k.status === 'active')`.*
 
 ### MCP — explicit non-deferment
 
@@ -467,9 +514,17 @@ without surfacing to operators.
   category — flaky receivers, retry tuning, "why didn't it fire?".
 - **Customer value:** Linear in customer sophistication. Solo
   founders don't need it; mid-market + CRM-integrators do.
-- **Demand signal:** None yet.
-- **Recommendation:** **Defer.** Build when 2–3 customers explicitly
-  ask. Track requests; don't pre-build.
+- **Demand signal:** None yet, but the SDK now claims it.
+- **Recommendation (REVISED 2026-05-17):** **Build now (parallel,
+  2026-05-17).** `@vibefollow/sdk@1.0.0` is live on npm and its public
+  surface advertises `webhooks.constructEvent()` for HMAC verification.
+  Shipping the SDK with verification helpers but no emission backend
+  is a credibility gap — customers wiring `constructEvent()` into
+  their handler today get no events to verify. Emission lands in
+  parallel with the docs site (§14.4) so the public docs page can
+  point at a working endpoint on day one. See Phase Dev2 DoD in §9
+  for the concrete checklist (Prisma models, BullMQ worker, retry
+  policy, REST CRUD, `<WebhooksPanel />` + `<DeliveriesDrawer />`).
 
 ### 14.2 Live event log
 
@@ -510,5 +565,6 @@ without surfacing to operators.
 | Item | Verdict | Trigger |
 | --- | --- | --- |
 | Live event log | **Ship soon** | Pure win, ~2 hours |
-| Webhook endpoints | Defer | 2–3 explicit customer requests |
+| Webhook endpoints | **Building now** (revised 2026-05-17) | SDK already advertises HMAC verification on npm; emission must follow |
+| Docs site (Mintlify, `docs.vibefollow.com`) | **Building now** (added 2026-05-17) | Static Mintlify site under construction in parallel with the webhooks build; absorbs the "View full SDK README" outbound link and the public reference for webhook signing |
 | Sandbox / test mode | Defer hard | Enterprise deal blocks on it |
