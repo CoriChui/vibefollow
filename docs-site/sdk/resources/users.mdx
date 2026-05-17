@@ -26,6 +26,20 @@ await vf.users.identify('usr_42', {
 
 <ParamField path="traits" type="IdentifyTraits" required>
   Trait bag. The known fields `email`, `name`, `plan`, `signupDate`, `company`, `role` are stored in dedicated columns; everything else flows into the `traits` JSON column.
+
+  <Expandable title="IdentifyTraits shape">
+    ```ts
+    interface IdentifyTraits {
+      email?: string;
+      name?: string;
+      plan?: string;
+      signupDate?: string;
+      company?: string;
+      role?: string;
+      [k: string]: unknown;
+    }
+    ```
+  </Expandable>
 </ParamField>
 
 **Returns:** `Promise<void>`. Throws on validation / network / auth failure &mdash; see [Errors](/sdk/errors).
@@ -189,8 +203,16 @@ await vf.users.userInvited('usr_42', {
 
 You **can** emit the same nine events through `vf.events.track('user_signed_up', …)`. You shouldn't, because:
 
-- Typed helpers catch typos at compile time (`signedUp` autocompletes; `siignedUp` is a type error).
-- Property shapes are validated by TypeScript at call site, not just server-side.
-- The helper names are the discoverable surface &mdash; `vf.users.<dot>` lists the canonical set in IDE autocomplete.
+<CardGroup cols={3}>
+  <Card title="Typo protection" icon="spell-check">
+    `signedUp` autocompletes; `siignedUp` is a type error.
+  </Card>
+  <Card title="Property shapes" icon="brackets-curly">
+    Validated by TypeScript at the call site, not just server-side.
+  </Card>
+  <Card title="Discoverable" icon="magnifying-glass">
+    `vf.users.<dot>` lists the canonical set in IDE autocomplete.
+  </Card>
+</CardGroup>
 
 For anything outside the canonical 9, fall back to [`events.track()`](/sdk/resources/events#track).

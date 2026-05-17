@@ -3,22 +3,44 @@ title: "SDK overview"
 description: "`@vibefollow/sdk` &mdash; the official TypeScript SDK for Vibefollow."
 ---
 
-`@vibefollow/sdk` is the official TypeScript SDK for Vibefollow. One install, one constructor, four resources:
+`@vibefollow/sdk` is the official TypeScript SDK for Vibefollow. One install, one constructor, three resources.
 
-- **`vf.users`** &mdash; identify users and emit lifecycle events.
-- **`vf.events`** &mdash; track custom events and batch high-volume writes.
-- **`vf.webhooks`** &mdash; verify signed webhook deliveries.
+<CardGroup cols={3}>
+  <Card title="vf.users" icon="user" href="/sdk/resources/users">
+    Identify users and emit lifecycle events.
+  </Card>
+  <Card title="vf.events" icon="bolt" href="/sdk/resources/events">
+    Track custom events and batch high-volume writes.
+  </Card>
+  <Card title="vf.webhooks" icon="webhook" href="/webhooks/signature-verification">
+    Verify signed webhook deliveries.
+  </Card>
+</CardGroup>
 
 The package is fully typed (TypeScript-first, `.d.ts` shipped) and works in every JavaScript runtime that has `fetch`, `AbortController`, and `crypto.randomUUID` &mdash; that's Node 20+, Cloudflare Workers (with `nodejs_compat`), Vercel Edge, and Deno.
 
 ## What the SDK handles for you
 
-- **Authentication** &mdash; the API key flows into the `Authorization` header on every request.
-- **Idempotency** &mdash; every POST gets a v4 UUID `Idempotency-Key`; the backend dedupes within a 24-hour window.
-- **Retries** &mdash; transient failures (network, 5xx, 429) retry with exponential backoff plus jitter, up to `maxRetries` (default 2).
-- **Timeouts** &mdash; per-request `AbortController` timeout (default 10 seconds).
-- **Error mapping** &mdash; HTTP status codes become typed errors you can `catch`.
-- **Webhook verification** &mdash; HMAC-SHA256 with constant-time comparison and timestamp tolerance.
+<CardGroup cols={2}>
+  <Card title="Authentication" icon="key">
+    The API key flows into the `Authorization` header on every request.
+  </Card>
+  <Card title="Idempotency" icon="fingerprint">
+    Every POST gets a v4 UUID `Idempotency-Key`; the backend dedupes within a 24-hour window.
+  </Card>
+  <Card title="Retries" icon="rotate">
+    Transient failures (network, 5xx, 429) retry with exponential backoff plus jitter, up to `maxRetries` (default 2).
+  </Card>
+  <Card title="Timeouts" icon="clock">
+    Per-request `AbortController` timeout (default 10 seconds).
+  </Card>
+  <Card title="Error mapping" icon="triangle-exclamation">
+    HTTP status codes become typed errors you can `catch`.
+  </Card>
+  <Card title="Webhook verification" icon="shield-halved">
+    HMAC-SHA256 with constant-time comparison and timestamp tolerance.
+  </Card>
+</CardGroup>
 
 ## What you handle
 
@@ -52,5 +74,11 @@ The package is fully typed (TypeScript-first, `.d.ts` shipped) and works in ever
   </Card>
   <Card title="events resource" icon="bolt" href="/sdk/resources/events">
     `track` and the batching API.
+  </Card>
+  <Card title="Errors" icon="triangle-exclamation" href="/sdk/errors">
+    The typed error hierarchy and recovery patterns.
+  </Card>
+  <Card title="Types" icon="brackets-curly" href="/sdk/types">
+    Public TypeScript types exported from the package.
   </Card>
 </CardGroup>

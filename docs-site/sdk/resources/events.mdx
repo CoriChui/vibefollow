@@ -24,6 +24,12 @@ await vf.events.track('dashboard_created', 'usr_42', {
 </ParamField>
 <ParamField path="properties" type="EventProperties">
   JSON-serialisable property bag. Defaults to `{}`.
+
+  <Expandable title="EventProperties shape">
+    ```ts
+    type EventProperties = Record<string, unknown>;
+    ```
+  </Expandable>
 </ParamField>
 
 **Returns:** `Promise<void>`.
@@ -83,13 +89,23 @@ await batch.flush();
 | Stream from data warehouse | `events.batch()` |
 | Webhook fan-out / fan-in | `events.track()` &mdash; small enough that batching adds latency |
 
-Single-event POST is cheap (sub-100ms typical). Don't reach for the batch API unless you're moving thousands of events.
+<Info>
+  Single-event POST is cheap (sub-100ms typical). Don't reach for the batch API unless you're moving thousands of events.
+</Info>
 
 ## Failure modes
 
-| Scenario | Behaviour |
-| --- | --- |
-| Single `track()` fails with `NetworkError` / `ServerError` / `RateLimitError` | Auto-retried up to `maxRetries`. Throws on exhaustion. |
-| `batch.flush()` fails | Throws &mdash; the queue is **already drained** at this point. Re-enqueueing on failure would risk duplicates. |
-| `batch.track()` overflows | Synchronously triggers `flush()`; the next `track()` after that just enqueues normally. |
-| Process exits before `flush()` | In-memory queue is lost. Always `await flush()` in a shutdown handler. |
+<AccordionGroup>
+  <Accordion title="Single track() fails (NetworkError, ServerError, RateLimitError)" icon="rotate">
+    Auto-retried up to `maxRetries`. Throws on exhaustion. The SDK preserves the `Idempotency-Key` across retries so duplicates are deduped server-side within 24 hours.
+  </Accordion>
+  <Accordion title="batch.flush() fails" icon="triangle-exclamation">
+    Throws &mdash; the queue is **already drained** at this point. Re-enqueueing on failure would risk duplicates.
+  </Accordion>
+  <Accordion title="batch.track() overflows" icon="forward">
+    Synchronously triggers `flush()`; the next `track()` after that just enqueues normally.
+  </Accordion>
+  <Accordion title="Process exits before flush()" icon="power-off">
+    In-memory queue is lost. Always `await flush()` in a shutdown handler.
+  </Accordion>
+</AccordionGroup>

@@ -5,8 +5,14 @@ description: "The mental model behind identify + track."
 
 Vibefollow's data model is two primitives: **users** and **events**.
 
-- A **user** is anyone you want to communicate with. Identify them once with an external ID (your primary key) and a bag of traits.
-- An **event** is something the user did, with optional properties. Events drive audience membership and trigger rules.
+<CardGroup cols={2}>
+  <Card title="User" icon="user">
+    Anyone you want to communicate with. Identify them once with an external ID (your primary key) and a bag of traits.
+  </Card>
+  <Card title="Event" icon="bolt">
+    Something the user did, with optional properties. Events drive audience membership and trigger rules.
+  </Card>
+</CardGroup>
 
 You send both from your backend. Everything else &mdash; drafting, scheduling, sending, audience matching &mdash; is downstream of these two calls.
 
@@ -24,16 +30,30 @@ await vf.users.identify('usr_42', {
 await vf.users.signedUp('usr_42', { plan: 'trial', source: 'organic' });
 ```
 
-Identify and track are independent. You can call `track` before `identify` for the same user; the events buffer until the user is seen and are then attached. Re-identifying with the same ID upserts traits in place.
+<Note>
+  Identify and track are independent. You can call `track` before `identify` for the same user; the events buffer until the user is seen and are then attached. Re-identifying with the same ID upserts traits in place.
+</Note>
 
 ## What happens after you send an event
 
-1. The event is enqueued and returns `202 Accepted` immediately.
-2. A background worker normalises it, attaches it to the user, and updates derived state (last-seen timestamp, audience membership flags).
-3. The hourly trigger evaluator runs all 8 rule kinds against every user, in case this event newly satisfies one.
-4. If a rule matches and the project is in autopilot, a draft is generated, scheduled, and sent at deadline.
+<Steps>
+  <Step title="Enqueue">
+    The event is enqueued and returns `202 Accepted` immediately.
+  </Step>
+  <Step title="Normalise">
+    A background worker normalises it, attaches it to the user, and updates derived state (last-seen timestamp, audience membership flags).
+  </Step>
+  <Step title="Trigger evaluation">
+    The hourly trigger evaluator runs all 8 rule kinds against every user, in case this event newly satisfies one.
+  </Step>
+  <Step title="Draft and send">
+    If a rule matches and the project is in autopilot, a draft is generated, scheduled, and sent at deadline.
+  </Step>
+</Steps>
 
-Event delivery is fire-and-forget from your side. The `202` confirms enqueue, not processing. If the worker can't make sense of an event &mdash; malformed properties, unknown user &mdash; it's quarantined for review in the dashboard rather than discarded.
+<Info>
+  Event delivery is fire-and-forget from your side. The `202` confirms enqueue, not processing. If the worker can't make sense of an event &mdash; malformed properties, unknown user &mdash; it's quarantined for review in the dashboard rather than discarded.
+</Info>
 
 ## Standard vs custom events
 
@@ -41,8 +61,14 @@ Vibefollow ships with **9 canonical lifecycle events** &mdash; signup, trial sta
 
 You can also emit **any name you want** through `events.track()`. Custom event names are accepted as-is and become usable in audience filters and custom trigger rules.
 
-- [Lifecycle events](/events/lifecycle-events) &mdash; the canonical 9 with typed helpers.
-- [Custom events](/events/custom-events) &mdash; `events.track()` and `events.batch()`.
+<CardGroup cols={2}>
+  <Card title="Lifecycle events" icon="list" href="/events/lifecycle-events">
+    The canonical 9 with typed helpers.
+  </Card>
+  <Card title="Custom events" icon="code-branch" href="/events/custom-events">
+    `events.track()` and `events.batch()`.
+  </Card>
+</CardGroup>
 
 ## Idempotency
 
@@ -52,6 +78,14 @@ The key is a v4 UUID; you can override it by passing `Idempotency-Key` manually 
 
 ## Privacy and data retention
 
-- Identify traits are stored in the user's `traits` JSON column. PII (email, name) lives in dedicated columns under access control.
-- Event payloads are stored verbatim in the events table. Don't put secrets in properties &mdash; treat them as data, not as a private channel.
-- Retention is project-configurable. Default is unlimited; talk to support to set a TTL.
+<AccordionGroup>
+  <Accordion title="Identify traits" icon="user-shield">
+    Identify traits are stored in the user's `traits` JSON column. PII (email, name) lives in dedicated columns under access control.
+  </Accordion>
+  <Accordion title="Event payloads" icon="database">
+    Event payloads are stored verbatim in the events table. Don't put secrets in properties &mdash; treat them as data, not as a private channel.
+  </Accordion>
+  <Accordion title="Retention" icon="clock-rotate-left">
+    Retention is project-configurable. Default is unlimited; talk to support to set a TTL.
+  </Accordion>
+</AccordionGroup>

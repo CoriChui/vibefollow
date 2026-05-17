@@ -5,64 +5,82 @@ description: "Install `@vibefollow/sdk` and verify your runtime is supported."
 
 ## Install
 
-<Snippet file="install-sdk.mdx" />
+<Tabs>
+  <Tab title="npm">
+    ```bash
+    npm install @vibefollow/sdk
+    ```
+  </Tab>
+  <Tab title="pnpm">
+    ```bash
+    pnpm add @vibefollow/sdk
+    ```
+  </Tab>
+  <Tab title="yarn">
+    ```bash
+    yarn add @vibefollow/sdk
+    ```
+  </Tab>
+</Tabs>
 
-The SDK is published on the public npm registry. ESM-only &mdash; `import` works; `require` does not.
+<Note>
+  The SDK is published on the public npm registry. **ESM-only** &mdash; `import` works; `require` does not.
+</Note>
 
 ## Runtime support
 
-### Node.js
+<Tabs>
+  <Tab title="Node.js">
+    Node **20 or later**. Earlier versions are not supported.
 
-Node **20 or later**. Earlier versions are not supported.
+    ```ts
+    import { VibeFollow } from '@vibefollow/sdk';
+    const vf = new VibeFollow({ apiKey: process.env.VIBEFOLLOW_API_KEY! });
+    ```
+  </Tab>
+  <Tab title="Cloudflare Workers">
+    Works with the `nodejs_compat` flag enabled in `wrangler.toml`. The flag is required for webhook verification (uses `node:crypto`); the rest of the SDK works without it.
 
-```ts
-import { VibeFollow } from '@vibefollow/sdk';
-const vf = new VibeFollow({ apiKey: process.env.VIBEFOLLOW_API_KEY! });
-```
+    ```toml wrangler.toml
+    compatibility_date = "2026-05-17"
+    compatibility_flags = ["nodejs_compat"]
+    ```
 
-### Cloudflare Workers
+    ```ts
+    import { VibeFollow } from '@vibefollow/sdk';
 
-Works with the `nodejs_compat` flag enabled in `wrangler.toml`. The flag is required for webhook verification (uses `node:crypto`); the rest of the SDK works without it.
+    export default {
+      async fetch(req: Request, env: Env) {
+        const vf = new VibeFollow({ apiKey: env.VIBEFOLLOW_API_KEY });
+        await vf.users.signedUp('usr_42');
+        return new Response('ok');
+      },
+    };
+    ```
+  </Tab>
+  <Tab title="Vercel Edge">
+    Same story as Workers &mdash; the core API works on pure Edge, but webhook verification needs the Node runtime. Use the Node runtime for any route that calls `vf.webhooks.constructEvent()`:
 
-```toml wrangler.toml
-compatibility_date = "2026-05-17"
-compatibility_flags = ["nodejs_compat"]
-```
+    ```ts
+    export const runtime = 'nodejs'; // not 'edge'
+    ```
+  </Tab>
+  <Tab title="Deno">
+    ```bash
+    deno run --allow-net --allow-env app.ts
+    ```
 
-```ts
-import { VibeFollow } from '@vibefollow/sdk';
-
-export default {
-  async fetch(req: Request, env: Env) {
-    const vf = new VibeFollow({ apiKey: env.VIBEFOLLOW_API_KEY });
-    await vf.users.signedUp('usr_42');
-    return new Response('ok');
-  },
-};
-```
-
-### Vercel Edge
-
-Same story as Workers &mdash; the core API works on pure Edge, but webhook verification needs the Node runtime. Use the Node runtime for any route that calls `vf.webhooks.constructEvent()`:
-
-```ts
-export const runtime = 'nodejs'; // not 'edge'
-```
-
-### Deno
-
-```bash
-deno run --allow-net --allow-env app.ts
-```
-
-```ts
-import { VibeFollow } from 'npm:@vibefollow/sdk';
-const vf = new VibeFollow({ apiKey: Deno.env.get('VIBEFOLLOW_API_KEY')! });
-```
-
-### Browser
-
-**Not supported.** Your API key must never leave your servers. If you want to send Vibefollow events from a SPA, build a thin server-side proxy.
+    ```ts
+    import { VibeFollow } from 'npm:@vibefollow/sdk';
+    const vf = new VibeFollow({ apiKey: Deno.env.get('VIBEFOLLOW_API_KEY')! });
+    ```
+  </Tab>
+  <Tab title="Browser">
+    <Warning>
+      **Not supported.** Your API key must never leave your servers. If you want to send Vibefollow events from a SPA, build a thin server-side proxy.
+    </Warning>
+  </Tab>
+</Tabs>
 
 ## Verify the install
 
@@ -74,7 +92,9 @@ const vf = new VibeFollow({ apiKey: process.env.VIBEFOLLOW_API_KEY! });
 console.log('ok');
 ```
 
-If the import resolves and the constructor doesn't throw, you're good.
+<Check>
+  If the import resolves and the constructor doesn't throw, you're good.
+</Check>
 
 ## Bundling and tree-shaking
 
@@ -92,4 +112,6 @@ Beta versions are tagged on the `beta` dist-tag:
 npm install @vibefollow/sdk@beta
 ```
 
-Don't use pre-releases in production. They're for verifying upcoming changes against your own test suite.
+<Warning>
+  Don't use pre-releases in production. They're for verifying upcoming changes against your own test suite.
+</Warning>

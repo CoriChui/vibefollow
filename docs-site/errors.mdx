@@ -34,7 +34,142 @@ Vibefollow uses a single error envelope across the API. Every non-2xx response c
 | `0` | Network failure (DNS, refused, timeout) | Yes (auto) | `NetworkError` |
 | `0` | Webhook signature mismatch | No | `WebhookSignatureError` |
 
-The SDK [error classes](/sdk/errors) wrap these &mdash; you write `catch (err) { if (err instanceof AuthError) ... }` instead of inspecting status codes by hand.
+<Tip>
+  The SDK [error classes](/sdk/errors) wrap these &mdash; you write `catch (err) { if (err instanceof AuthError) ... }` instead of inspecting status codes by hand.
+</Tip>
+
+## Error class reference
+
+<AccordionGroup>
+  <Accordion title="AuthError &mdash; 401 / 403" icon="key">
+    API key missing, malformed, or revoked. Not retryable.
+
+    ```ts
+    import { AuthError } from '@vibefollow/sdk';
+
+    try {
+      await vf.users.signedUp('usr_42');
+    } catch (err) {
+      if (err instanceof AuthError) {
+        // Configuration issue &mdash; key is missing or revoked. Alert.
+        alerts.fire('vibefollow_auth', err.message);
+      } else {
+        throw err;
+      }
+    }
+    ```
+  </Accordion>
+
+  <Accordion title="ValidationError &mdash; 422 / 409" icon="circle-exclamation">
+    Request body failed schema validation, or the `Idempotency-Key` was reused with a different body. `.field` names the offending field when available.
+
+    ```ts
+    import { ValidationError } from '@vibefollow/sdk';
+
+    try {
+      await vf.events.track('feature_used', 'usr_42', {});
+    } catch (err) {
+      if (err instanceof ValidationError) {
+        // Bug in our event-emitting code. Log with the field and fix.
+        logger.error({ field: err.field, message: err.message }, 'vibefollow validation');
+      } else {
+        throw err;
+      }
+    }
+    ```
+  </Accordion>
+
+  <Accordion title="RateLimitError &mdash; 429" icon="gauge-high">
+    Rate limit hit. The SDK auto-retries up to `maxRetries`; surfaced when retries are exhausted. `.retryAfterMs` carries the server's `Retry-After`.
+
+    ```ts
+    import { RateLimitError } from '@vibefollow/sdk';
+
+    try {
+      await vf.users.signedUp('usr_42');
+    } catch (err) {
+      if (err instanceof RateLimitError) {
+        // Already retried internally. Back off harder on our end.
+        await sleep(err.retryAfterMs);
+      } else {
+        throw err;
+      }
+    }
+    ```
+  </Accordion>
+
+  <Accordion title="ServerError &mdash; 5xx" icon="server">
+    Server-side problem on Vibefollow's end. Retryable by definition; surfaced when retries are exhausted.
+
+    ```ts
+    import { ServerError } from '@vibefollow/sdk';
+
+    try {
+      await vf.users.signedUp('usr_42');
+    } catch (err) {
+      if (err instanceof ServerError) {
+        // Transient. Already retried; surface and continue.
+        logger.warn({ status: err.status }, 'vibefollow server error');
+      } else {
+        throw err;
+      }
+    }
+    ```
+  </Accordion>
+
+  <Accordion title="NetworkError &mdash; status 0" icon="signal">
+    DNS, refused, abort, timeout. Retryable. The SDK auto-retries; surfaced when the retry budget is exhausted.
+
+    ```ts
+    import { NetworkError } from '@vibefollow/sdk';
+
+    try {
+      await vf.users.signedUp('usr_42');
+    } catch (err) {
+      if (err instanceof NetworkError) {
+        logger.warn({ cause: err.cause }, 'vibefollow network error');
+      } else {
+        throw err;
+      }
+    }
+    ```
+  </Accordion>
+
+  <Accordion title="WebhookSignatureError &mdash; status 0" icon="shield-halved">
+    HMAC mismatch or timestamp outside the &plusmn;5 minute window. Not retryable. Return `401` to Vibefollow.
+
+    ```ts
+    import { WebhookSignatureError } from '@vibefollow/sdk';
+
+    try {
+      const event = vf.webhooks.constructEvent(rawBody, sigHeader, secret);
+      // ...
+    } catch (err) {
+      if (err instanceof WebhookSignatureError) {
+        return res.sendStatus(401);
+      }
+      throw err;
+    }
+    ```
+  </Accordion>
+
+  <Accordion title="VibeFollowError &mdash; base class" icon="triangle-exclamation">
+    Catch this to handle every SDK error uniformly.
+
+    ```ts
+    import { VibeFollowError } from '@vibefollow/sdk';
+
+    try {
+      await vf.users.signedUp('usr_42');
+    } catch (err) {
+      if (err instanceof VibeFollowError) {
+        logger.error({ status: err.status, code: err.code, message: err.message }, 'vibefollow error');
+      }
+      throw err;
+    }
+    ```
+  </Accordion>
+</AccordionGroup>
 
 ## Common codes
 
@@ -49,51 +184,34 @@ The SDK [error classes](/sdk/errors) wrap these &mdash; you write `catch (err) {
 | `server_error` | 5xx | Vibefollow had a problem |
 | `webhook_signature_invalid` | (n/a) | SDK-thrown; HMAC mismatch or timestamp out of tolerance |
 
-## Try / catch pattern
-
-```ts
-import {
-  VibeFollow,
-  AuthError,
-  ValidationError,
-  RateLimitError,
-  ServerError,
-  NetworkError,
-} from '@vibefollow/sdk';
-
-const vf = new VibeFollow({ apiKey: process.env.VIBEFOLLOW_API_KEY! });
-
-try {
-  await vf.users.signedUp('usr_42', { plan: 'trial' });
-} catch (err) {
-  if (err instanceof AuthError) {
-    // Configuration issue &mdash; key is missing or revoked. Alert.
-    alerts.fire('vibefollow_auth', err.message);
-  } else if (err instanceof ValidationError) {
-    // Bug in our event-emitting code. Log with the field and fix.
-    logger.error({ field: err.field, message: err.message }, 'vibefollow validation');
-  } else if (err instanceof RateLimitError) {
-    // Already retried internally. Back off harder on our end.
-    await sleep(err.retryAfterMs);
-  } else if (err instanceof ServerError || err instanceof NetworkError) {
-    // Transient. Already retried; surface and continue.
-    logger.warn({ status: err.status }, 'vibefollow transient error');
-  } else {
-    throw err;
-  }
-}
-```
-
 ## When a request silently disappears
 
-Vibefollow returns `202 Accepted` for ingest endpoints &mdash; that confirms enqueue, not processing. If you `track()` an event but don't see it in the dashboard:
+<Info>
+  Vibefollow returns `202 Accepted` for ingest endpoints &mdash; that confirms enqueue, not processing. If you `track()` an event but don't see it in the dashboard, work through this checklist.
+</Info>
 
-1. Check the events log in **Settings &rarr; Developers &rarr; Recent events**. Malformed events land in the quarantine view, not the main stream.
-2. Confirm your event name doesn't collide with a near-miss canonical name (e.g. `user_signedUp` vs `user_signed_up`). The dashboard flags near-misses.
-3. Confirm the `external_user_id` matches what `identify` used. Mismatched IDs create orphaned events that are still ingested but not linked.
+<Steps>
+  <Step title="Check the events log">
+    Look in **Settings &rarr; Developers &rarr; Recent events**. Malformed events land in the quarantine view, not the main stream.
+  </Step>
+  <Step title="Check for near-miss event names">
+    Confirm your event name doesn't collide with a near-miss canonical name (e.g. `user_signedUp` vs `user_signed_up`). The dashboard flags near-misses.
+  </Step>
+  <Step title="Confirm the user ID matches">
+    Confirm the `external_user_id` matches what `identify` used. Mismatched IDs create orphaned events that are still ingested but not linked.
+  </Step>
+</Steps>
 
 ## See also
 
-- [SDK errors](/sdk/errors) &mdash; full typed error hierarchy with recovery patterns.
-- [API authentication](/api-reference/authentication) &mdash; wire-level auth failure modes.
-- [Webhooks &rarr; signature verification](/webhooks/signature-verification) &mdash; the `WebhookSignatureError` case.
+<CardGroup cols={3}>
+  <Card title="SDK errors" icon="cube" href="/sdk/errors">
+    Full typed error hierarchy with recovery patterns.
+  </Card>
+  <Card title="API authentication" icon="key" href="/api-reference/authentication">
+    Wire-level auth failure modes.
+  </Card>
+  <Card title="Webhook signatures" icon="shield-halved" href="/webhooks/signature-verification">
+    The `WebhookSignatureError` case.
+  </Card>
+</CardGroup>

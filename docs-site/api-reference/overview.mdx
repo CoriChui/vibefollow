@@ -11,7 +11,27 @@ The Vibefollow API is a small, JSON-over-HTTPS surface. The TypeScript SDK wraps
 https://api.vibefollow.com/api/v1
 ```
 
-All endpoints are namespaced under `/api/v1`. Future major versions will use a new namespace (`/api/v2`); v1 will remain available indefinitely.
+<Info>
+  All endpoints are namespaced under `/api/v1`. Future major versions will use a new namespace (`/api/v2`); v1 will remain available indefinitely.
+</Info>
+
+## Endpoint catalog
+
+<CardGroup cols={3}>
+  <Card title="POST /api/v1/users" icon="user-plus" href="/api-reference/users/upsert">
+    Upsert a user.
+  </Card>
+  <Card title="POST /api/v1/events" icon="bolt" href="/api-reference/events/track">
+    Track a single event.
+  </Card>
+  <Card title="POST /api/v1/events/batch" icon="layer-group" href="/api-reference/events/batch">
+    Track multiple events in one POST.
+  </Card>
+</CardGroup>
+
+<Note>
+  The customer-facing API surface is intentionally narrow. The Vibefollow backend exposes a much larger surface for the in-dashboard product (drafts, audiences, sequences, etc.) &mdash; those endpoints aren't part of the public contract.
+</Note>
 
 ## Response envelope
 
@@ -60,7 +80,9 @@ Every mutating request should carry an `Idempotency-Key` header:
 Idempotency-Key: 7b6c7e9e-2c2d-4a8d-9d3a-4f3d2c1b0a99
 ```
 
-The SDK generates a v4 UUID on every request. The backend dedupes within a 24-hour window &mdash; if the same key arrives twice, the second request returns the first response and no work is duplicated.
+<Info>
+  The SDK generates a v4 UUID on every request. The backend dedupes within a 24-hour window &mdash; if the same key arrives twice, the second request returns the first response and no work is duplicated.
+</Info>
 
 Safe to retry on `5xx`, `429`, or network failures. The SDK does this automatically.
 
@@ -100,14 +122,6 @@ All timestamps in request and response bodies are ISO 8601 strings in UTC:
 { "occurred_at": "2026-05-17T14:00:00.000Z" }
 ```
 
-The backend stores timestamps as `TIMESTAMPTZ`; UI renders them in the user's timezone.
-
-## Endpoint catalog
-
-| Method | Path | Purpose |
-| --- | --- | --- |
-| `POST` | `/api/v1/users` | [Upsert a user](/api-reference/users/upsert) |
-| `POST` | `/api/v1/events` | [Track an event](/api-reference/events/track) |
-| `POST` | `/api/v1/events/batch` | [Track multiple events in one POST](/api-reference/events/batch) |
-
-The customer-facing API surface is intentionally narrow. The Vibefollow backend exposes a much larger surface for the in-dashboard product (drafts, audiences, sequences, etc.) &mdash; those endpoints aren't part of the public contract.
+<Note>
+  The backend stores timestamps as `TIMESTAMPTZ`; UI renders them in the user's timezone.
+</Note>

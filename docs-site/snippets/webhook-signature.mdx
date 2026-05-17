@@ -1,7 +1,7 @@
-Every webhook delivery carries an `X-VibeFollow-Signature` header in the Stripe-compatible format:
+Every webhook delivery carries an `X-Vibefollow-Signature` header in the Stripe-compatible format:
 
 ```
-X-VibeFollow-Signature: t=<unix_seconds>,v1=<hex_sha256>
+X-Vibefollow-Signature: t=<unix_seconds>,v1=<hex_sha256>
 ```
 
 - `t` is the Unix-seconds timestamp at which Vibefollow signed the payload.

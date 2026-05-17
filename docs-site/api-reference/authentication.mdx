@@ -3,7 +3,9 @@ title: "API authentication"
 description: "Wire-level detail for non-SDK callers."
 ---
 
-The SDK handles this for you. Read on if you're calling the REST endpoints directly &mdash; from a language without an official SDK, or for ad-hoc `curl` debugging.
+<Tip>
+  The SDK handles this for you. Read on if you're calling the REST endpoints directly &mdash; from a language without an official SDK, or for ad-hoc `curl` debugging.
+</Tip>
 
 ## The header
 
@@ -11,7 +13,9 @@ The SDK handles this for you. Read on if you're calling the REST endpoints direc
 
 ## Full request example
 
-```bash
+<CodeGroup>
+
+```bash cURL
 curl https://api.vibefollow.com/api/v1/events \
   -X POST \
   -H "Authorization: Bearer $VIBEFOLLOW_API_KEY" \
@@ -24,6 +28,24 @@ curl https://api.vibefollow.com/api/v1/events \
   }'
 ```
 
+```ts Node (fetch)
+await fetch('https://api.vibefollow.com/api/v1/events', {
+  method: 'POST',
+  headers: {
+    Authorization: `Bearer ${process.env.VIBEFOLLOW_API_KEY}`,
+    'Content-Type': 'application/json',
+    'Idempotency-Key': crypto.randomUUID(),
+  },
+  body: JSON.stringify({
+    external_user_id: 'usr_42',
+    name: 'user_signed_up',
+    properties: { plan: 'trial' },
+  }),
+});
+```
+
+</CodeGroup>
+
 A success response:
 
 ```http
@@ -33,17 +55,29 @@ Content-Type: application/json
 { "data": { "accepted": true } }
 ```
 
-`202 Accepted` confirms the event was enqueued, not that it has been fully processed. Vibefollow's ingest pipeline is asynchronous &mdash; the event lands in your project's event stream within a few hundred milliseconds.
+<Info>
+  `202 Accepted` confirms the event was enqueued, not that it has been fully processed. Vibefollow's ingest pipeline is asynchronous &mdash; the event lands in your project's event stream within a few hundred milliseconds.
+</Info>
 
 ## Failure modes
 
-| Status | Cause |
-| --- | --- |
-| `401 Unauthorized` | Header missing, malformed, or key revoked. Body: `{ "errors": [{ "code": "auth_required", ... }] }`. |
-| `403 Forbidden` | Key valid but doesn't authorise access to the resource (e.g. wrong project). |
-| `422 Unprocessable Entity` | Request body failed validation. `errors[0].field` names the offending field. |
-| `429 Too Many Requests` | Rate limited. Respect the `Retry-After` header. |
-| `5xx` | Server error. Safe to retry &mdash; the `Idempotency-Key` prevents duplicates. |
+<AccordionGroup>
+  <Accordion title="401 Unauthorized" icon="key">
+    Header missing, malformed, or key revoked. Body: `{ "errors": [{ "code": "auth_required", ... }] }`.
+  </Accordion>
+  <Accordion title="403 Forbidden" icon="shield-halved">
+    Key valid but doesn't authorise access to the resource (e.g. wrong project).
+  </Accordion>
+  <Accordion title="422 Unprocessable Entity" icon="circle-exclamation">
+    Request body failed validation. `errors[0].field` names the offending field.
+  </Accordion>
+  <Accordion title="429 Too Many Requests" icon="gauge-high">
+    Rate limited. Respect the `Retry-After` header.
+  </Accordion>
+  <Accordion title="5xx Server error" icon="server">
+    Safe to retry &mdash; the `Idempotency-Key` prevents duplicates.
+  </Accordion>
+</AccordionGroup>
 
 The full mapping to typed SDK errors is documented in [Errors](/errors).
 
@@ -51,11 +85,15 @@ The full mapping to typed SDK errors is documented in [Errors](/errors).
 
 The `Idempotency-Key` is required on every mutating request &mdash; the SDK auto-generates one if you don't pass it. The backend dedupes within a 24-hour window keyed by `(project_id, idempotency_key)`.
 
-- Same key + same body within 24h &rarr; returns the **original** response (the second request is a no-op).
-- Same key + **different** body within 24h &rarr; rejected with `422` (`code: "idempotency_key_reuse"`).
-- After 24h the key is forgotten; the same key can be reused.
+| Scenario | Result |
+| --- | --- |
+| Same key + same body within 24h | Returns the **original** response (the second request is a no-op) |
+| Same key + **different** body within 24h | Rejected with `422` (`code: "idempotency_key_reuse"`) |
+| Same key after 24h | The key is forgotten; safe to reuse |
 
-Use a fresh UUID per logical write. Don't share keys across unrelated events.
+<Warning>
+  Use a fresh UUID per logical write. Don't share keys across unrelated events.
+</Warning>
 
 ## CORS
 

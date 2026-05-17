@@ -5,6 +5,44 @@ description: "The nine canonical events with typed SDK helpers."
 
 Nine lifecycle events have first-class TypeScript helpers. Prefer them over `events.track()` &mdash; you get autocomplete and protection against name typos.
 
+<Tip>
+  The constant `STANDARD_EVENT_NAMES` is exported from `@vibefollow/sdk` if you need to enumerate the canonical set programmatically.
+</Tip>
+
+## The nine helpers
+
+<CardGroup cols={3}>
+  <Card title="signedUp" icon="user-plus" href="#signedup">
+    `user_signed_up` &mdash; account created.
+  </Card>
+  <Card title="trialStarted" icon="hourglass-start" href="#trialstarted">
+    `trial_started` &mdash; trial activated.
+  </Card>
+  <Card title="featureUsed" icon="sparkles" href="#featureused">
+    `feature_used` &mdash; meaningful action in product.
+  </Card>
+  <Card title="onboardingStep" icon="list-check" href="#onboardingstep">
+    `onboarding_step` &mdash; step started or completed.
+  </Card>
+  <Card title="subscriptionChanged" icon="arrow-up-right-dots" href="#subscriptionchanged">
+    `subscription_changed` &mdash; any plan/interval change.
+  </Card>
+  <Card title="subscriptionCancelled" icon="ban" href="#subscriptioncancelled">
+    `subscription_cancelled` &mdash; cancel requested, still has access.
+  </Card>
+  <Card title="paymentFailed" icon="credit-card" href="#paymentfailed">
+    `payment_failed` &mdash; billing decline.
+  </Card>
+  <Card title="trialExpiring" icon="hourglass-end" href="#trialexpiring">
+    `trial_expiring` &mdash; trial about to end.
+  </Card>
+  <Card title="userInvited" icon="user-group" href="#userinvited">
+    `user_invited` &mdash; teammate invited.
+  </Card>
+</CardGroup>
+
+## Reference table
+
 | Helper | Event name | Common properties |
 | --- | --- | --- |
 | `users.signedUp` | `user_signed_up` | `plan`, `source` |
@@ -16,8 +54,6 @@ Nine lifecycle events have first-class TypeScript helpers. Prefer them over `eve
 | `users.paymentFailed` | `payment_failed` | `reason` |
 | `users.trialExpiring` | `trial_expiring` | `daysLeft` (required) |
 | `users.userInvited` | `user_invited` | `invitedEmail` (required) |
-
-The constant `STANDARD_EVENT_NAMES` is exported from `@vibefollow/sdk` if you need to enumerate the canonical set programmatically.
 
 ## `signedUp`
 
@@ -112,4 +148,6 @@ await vf.users.userInvited('usr_42', {
 
 ## What if my event isn't on this list?
 
-Use `events.track()`. Custom event names are accepted as-is and become first-class citizens in audience filters. See [Custom events](/events/custom-events).
+<Note>
+  Use `events.track()`. Custom event names are accepted as-is and become first-class citizens in audience filters. See [Custom events](/events/custom-events).
+</Note>

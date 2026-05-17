@@ -24,7 +24,9 @@ interface VibeFollowOptions {
 }
 ```
 
-See [`VibeFollow` class](/sdk/class-vibefollow) for the per-field details.
+<Info>
+  See [`VibeFollow` class](/sdk/class-vibefollow) for the per-field details.
+</Info>
 
 ## `IdentifyTraits`
 
@@ -105,95 +107,95 @@ See the per-type payload spec in [Webhook event types](/webhooks/event-types). E
 }
 ```
 
-### `EmailOpenedEvent`
+### Per-event types
 
-```ts
-interface EmailOpenedEvent {
-  type: 'email.opened';
-  id: string;
-  created: number;
-  data: {
-    draftId: string;
-    projectId: string;
-    externalUserId: string;
-    messageId: string;
-    openedAt: string;
-  };
-}
-```
-
-### `EmailClickedEvent`
-
-```ts
-interface EmailClickedEvent {
-  type: 'email.clicked';
-  id: string;
-  created: number;
-  data: {
-    draftId: string;
-    projectId: string;
-    externalUserId: string;
-    messageId: string;
-    url: string;
-    clickedAt: string;
-  };
-}
-```
-
-### `EmailBouncedEvent`
-
-```ts
-interface EmailBouncedEvent {
-  type: 'email.bounced';
-  id: string;
-  created: number;
-  data: {
-    draftId: string;
-    projectId: string;
-    externalUserId: string;
-    messageId: string;
-    bounceType: 'hard' | 'soft' | 'transient' | 'complaint' | 'unknown';
-    reason?: string;
-    bouncedAt: string;
-  };
-}
-```
-
-### `EmailRepliedEvent`
-
-```ts
-interface EmailRepliedEvent {
-  type: 'email.replied';
-  id: string;
-  created: number;
-  data: {
-    draftId: string;
-    projectId: string;
-    externalUserId: string;
-    messageId: string;
-    replyBody: string;
-    tone: 'positive' | 'neutral' | 'negative' | 'unsubscribe_request';
-    receivedAt: string;
-  };
-}
-```
-
-### `EmailUnsubscribedEvent`
-
-```ts
-interface EmailUnsubscribedEvent {
-  type: 'email.unsubscribed';
-  id: string;
-  created: number;
-  data: {
-    projectId: string;
-    externalUserId: string;
-    email: string;
-    source: 'one_click' | 'reply_request' | 'manual';
-    unsubscribedAt: string;
-  };
-}
-```
+<AccordionGroup>
+  <Accordion title="EmailOpenedEvent" icon="envelope-open">
+    ```ts
+    interface EmailOpenedEvent {
+      type: 'email.opened';
+      id: string;
+      created: number;
+      data: {
+        draftId: string;
+        projectId: string;
+        externalUserId: string;
+        messageId: string;
+        openedAt: string;
+      };
+    }
+    ```
+  </Accordion>
+  <Accordion title="EmailClickedEvent" icon="arrow-pointer">
+    ```ts
+    interface EmailClickedEvent {
+      type: 'email.clicked';
+      id: string;
+      created: number;
+      data: {
+        draftId: string;
+        projectId: string;
+        externalUserId: string;
+        messageId: string;
+        url: string;
+        clickedAt: string;
+      };
+    }
+    ```
+  </Accordion>
+  <Accordion title="EmailBouncedEvent" icon="triangle-exclamation">
+    ```ts
+    interface EmailBouncedEvent {
+      type: 'email.bounced';
+      id: string;
+      created: number;
+      data: {
+        draftId: string;
+        projectId: string;
+        externalUserId: string;
+        messageId: string;
+        bounceType: 'hard' | 'soft' | 'transient' | 'complaint' | 'unknown';
+        reason?: string;
+        bouncedAt: string;
+      };
+    }
+    ```
+  </Accordion>
+  <Accordion title="EmailRepliedEvent" icon="reply">
+    ```ts
+    interface EmailRepliedEvent {
+      type: 'email.replied';
+      id: string;
+      created: number;
+      data: {
+        draftId: string;
+        projectId: string;
+        externalUserId: string;
+        messageId: string;
+        replyBody: string;
+        tone: 'positive' | 'neutral' | 'negative' | 'unsubscribe_request';
+        receivedAt: string;
+      };
+    }
+    ```
+  </Accordion>
+  <Accordion title="EmailUnsubscribedEvent" icon="ban">
+    ```ts
+    interface EmailUnsubscribedEvent {
+      type: 'email.unsubscribed';
+      id: string;
+      created: number;
+      data: {
+        projectId: string;
+        externalUserId: string;
+        email: string;
+        source: 'one_click' | 'reply_request' | 'manual';
+        unsubscribedAt: string;
+      };
+    }
+    ```
+  </Accordion>
+</AccordionGroup>
 
 ## `SDK_VERSION`
 

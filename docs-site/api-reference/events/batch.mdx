@@ -56,15 +56,19 @@ Content-Type: application/json
 { "data": { "accepted": true } }
 ```
 
-The response confirms the **batch** was enqueued. Per-event validation happens server-side; if one event fails validation, the whole batch is rejected with `422` and `errors[0].field` indicates the offending event index (e.g. `events[3].external_user_id`).
+<ResponseField name="data.accepted" type="boolean">
+  Always `true` on success. The response confirms the **batch** was enqueued. Per-event validation happens server-side.
+</ResponseField>
+
+<Note>
+  If one event in the batch fails validation, the whole batch is rejected with `422` and `errors[0].field` indicates the offending event index (e.g. `events[3].external_user_id`).
+</Note>
 
 ## Examples
 
-<Tabs>
+<CodeGroup>
 
-<Tab title="TypeScript (SDK)">
-
-```ts
+```ts Node (SDK)
 import { VibeFollow } from '@vibefollow/sdk';
 
 const vf = new VibeFollow({ apiKey: process.env.VIBEFOLLOW_API_KEY! });
@@ -77,11 +81,7 @@ for (const row of historicalEvents) {
 await batch.flush();
 ```
 
-</Tab>
-
-<Tab title="cURL">
-
-```bash
+```bash cURL
 curl https://api.vibefollow.com/api/v1/events/batch \
   -X POST \
   -H "Authorization: Bearer $VIBEFOLLOW_API_KEY" \
@@ -103,23 +103,39 @@ curl https://api.vibefollow.com/api/v1/events/batch \
   }'
 ```
 
-</Tab>
+</CodeGroup>
 
-</Tabs>
+## Common errors
 
-## Errors
-
-| Status | Code | Meaning |
-| --- | --- | --- |
-| `401` | `auth_required` | Missing or malformed `Authorization` header |
-| `422` | `validation_failed` | Any event in the batch failed validation; `errors[0].field` indicates the offending index |
-| `429` | `rate_limited` | Wait `Retry-After` seconds |
-| `5xx` | `server_error` | Retry &mdash; the `Idempotency-Key` prevents duplicates |
+<AccordionGroup>
+  <Accordion title="401 auth_required" icon="key">
+    Missing or malformed `Authorization` header.
+  </Accordion>
+  <Accordion title="422 validation_failed" icon="circle-exclamation">
+    Any event in the batch failed validation; `errors[0].field` indicates the offending index.
+  </Accordion>
+  <Accordion title="429 rate_limited" icon="gauge-high">
+    Wait `Retry-After` seconds.
+  </Accordion>
+  <Accordion title="5xx server_error" icon="server">
+    Retry &mdash; the `Idempotency-Key` prevents duplicates.
+  </Accordion>
+</AccordionGroup>
 
 ## Sizing
 
-- **Maximum events per batch:** 500.
-- **Maximum body size:** 5 MB.
-- **Maximum properties per event:** 100 keys, 1 MB total.
+<CardGroup cols={3}>
+  <Card title="Max events per batch" icon="layer-group">
+    500
+  </Card>
+  <Card title="Max body size" icon="weight-scale">
+    5 MB
+  </Card>
+  <Card title="Max properties per event" icon="brackets-curly">
+    100 keys, 1 MB total
+  </Card>
+</CardGroup>
 
-If you hit these limits, split the batch on your side. The SDK's `events.batch()` defaults to `maxSize: 100`, which fits comfortably under all of them.
+<Info>
+  If you hit these limits, split the batch on your side. The SDK's `events.batch()` defaults to `maxSize: 100`, which fits comfortably under all of them.
+</Info>

@@ -63,11 +63,9 @@ Content-Type: application/json
 
 ## Examples
 
-<Tabs>
+<CodeGroup>
 
-<Tab title="TypeScript (SDK)">
-
-```ts
+```ts Node (SDK)
 import { VibeFollow } from '@vibefollow/sdk';
 
 const vf = new VibeFollow({ apiKey: process.env.VIBEFOLLOW_API_KEY! });
@@ -79,11 +77,7 @@ await vf.users.identify('usr_42', {
 });
 ```
 
-</Tab>
-
-<Tab title="cURL">
-
-```bash
+```bash cURL
 curl https://api.vibefollow.com/api/v1/users \
   -X POST \
   -H "Authorization: Bearer $VIBEFOLLOW_API_KEY" \
@@ -96,16 +90,24 @@ curl https://api.vibefollow.com/api/v1/users \
   }'
 ```
 
-</Tab>
+</CodeGroup>
 
-</Tabs>
+## Common errors
 
-## Errors
-
-| Status | Code | Meaning |
-| --- | --- | --- |
-| `401` | `auth_required` | Missing or malformed `Authorization` header |
-| `403` | `forbidden` | API key valid but not authorised for this resource |
-| `422` | `validation_failed` | Body failed schema validation; `errors[0].field` indicates |
-| `429` | `rate_limited` | Wait `Retry-After` seconds |
-| `5xx` | `server_error` | Retry &mdash; the `Idempotency-Key` prevents duplicates |
+<AccordionGroup>
+  <Accordion title="401 auth_required" icon="key">
+    Missing or malformed `Authorization` header.
+  </Accordion>
+  <Accordion title="403 forbidden" icon="shield-halved">
+    API key valid but not authorised for this resource.
+  </Accordion>
+  <Accordion title="422 validation_failed" icon="circle-exclamation">
+    Body failed schema validation; `errors[0].field` indicates the offending field.
+  </Accordion>
+  <Accordion title="429 rate_limited" icon="gauge-high">
+    Wait `Retry-After` seconds.
+  </Accordion>
+  <Accordion title="5xx server_error" icon="server">
+    Retry &mdash; the `Idempotency-Key` prevents duplicates.
+  </Accordion>
+</AccordionGroup>

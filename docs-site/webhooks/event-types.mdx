@@ -14,176 +14,194 @@ interface WebhookEvent {
 }
 ```
 
-`id` is unique per delivery and stable across retries &mdash; dedupe on it if you're persisting events.
+<Info>
+  `id` is unique per delivery and stable across retries &mdash; dedupe on it if you're persisting events.
+</Info>
 
----
+## Event catalog
 
-## `email.opened`
+<AccordionGroup>
+  <Accordion title="email.opened" icon="envelope-open">
+    Fires when the recipient opens an email Vibefollow sent on your behalf.
 
-Fires when the recipient opens an email Vibefollow sent on your behalf. Tracking pixels are stripped if the recipient's mail client blocks them &mdash; do not assume a missing open means the email wasn't read.
+    <Note>
+      Tracking pixels are stripped if the recipient's mail client blocks them &mdash; do not assume a missing open means the email wasn't read.
+    </Note>
 
-```ts
-interface EmailOpenedEvent {
-  type: 'email.opened';
-  id: string;
-  created: number;
-  data: {
-    draftId: string;
-    projectId: string;
-    externalUserId: string;
-    messageId: string;     // Postmark message id
-    openedAt: string;      // ISO 8601
-  };
-}
-```
+    **TypeScript shape**
 
-**Example payload**
+    ```ts
+    interface EmailOpenedEvent {
+      type: 'email.opened';
+      id: string;
+      created: number;
+      data: {
+        draftId: string;
+        projectId: string;
+        externalUserId: string;
+        messageId: string;     // Postmark message id
+        openedAt: string;      // ISO 8601
+      };
+    }
+    ```
 
-```json
-{
-  "type": "email.opened",
-  "id": "evt_01HZ8X3F4T5K9N2M6P7R8Q1B2C",
-  "created": 1747526400,
-  "data": {
-    "draftId": "drf_42",
-    "projectId": "prj_acme",
-    "externalUserId": "usr_42",
-    "messageId": "msg_abcdef",
-    "openedAt": "2026-05-17T14:00:00.000Z"
-  }
-}
-```
+    **Example payload**
 
----
+    ```json
+    {
+      "type": "email.opened",
+      "id": "evt_01HZ8X3F4T5K9N2M6P7R8Q1B2C",
+      "created": 1747526400,
+      "data": {
+        "draftId": "drf_42",
+        "projectId": "prj_acme",
+        "externalUserId": "usr_42",
+        "messageId": "msg_abcdef",
+        "openedAt": "2026-05-17T14:00:00.000Z"
+      }
+    }
+    ```
+  </Accordion>
 
-## `email.clicked`
+  <Accordion title="email.clicked" icon="arrow-pointer">
+    Fires when the recipient clicks any tracked link in the email. One event per click &mdash; the same recipient clicking three links produces three events.
 
-Fires when the recipient clicks any tracked link in the email. One event per click &mdash; the same recipient clicking three links produces three events.
+    **TypeScript shape**
 
-```ts
-interface EmailClickedEvent {
-  type: 'email.clicked';
-  id: string;
-  created: number;
-  data: {
-    draftId: string;
-    projectId: string;
-    externalUserId: string;
-    messageId: string;
-    url: string;           // the destination URL
-    clickedAt: string;     // ISO 8601
-  };
-}
-```
+    ```ts
+    interface EmailClickedEvent {
+      type: 'email.clicked';
+      id: string;
+      created: number;
+      data: {
+        draftId: string;
+        projectId: string;
+        externalUserId: string;
+        messageId: string;
+        url: string;           // the destination URL
+        clickedAt: string;     // ISO 8601
+      };
+    }
+    ```
 
-**Example payload**
+    **Example payload**
 
-```json
-{
-  "type": "email.clicked",
-  "id": "evt_01HZ8X4Q2W3E5R6T8Y9U0I1O2P",
-  "created": 1747526460,
-  "data": {
-    "draftId": "drf_42",
-    "projectId": "prj_acme",
-    "externalUserId": "usr_42",
-    "messageId": "msg_abcdef",
-    "url": "https://acme.io/onboarding/step-3",
-    "clickedAt": "2026-05-17T14:01:00.000Z"
-  }
-}
-```
+    ```json
+    {
+      "type": "email.clicked",
+      "id": "evt_01HZ8X4Q2W3E5R6T8Y9U0I1O2P",
+      "created": 1747526460,
+      "data": {
+        "draftId": "drf_42",
+        "projectId": "prj_acme",
+        "externalUserId": "usr_42",
+        "messageId": "msg_abcdef",
+        "url": "https://acme.io/onboarding/step-3",
+        "clickedAt": "2026-05-17T14:01:00.000Z"
+      }
+    }
+    ```
+  </Accordion>
 
----
+  <Accordion title="email.bounced" icon="triangle-exclamation">
+    Fires when Postmark reports a bounce or spam complaint. `bounceType` distinguishes the kind so you can decide whether to suppress the address.
 
-## `email.bounced`
+    **TypeScript shape**
 
-Fires when Postmark reports a bounce or spam complaint. `bounceType` distinguishes the kind so you can decide whether to suppress the address.
+    ```ts
+    interface EmailBouncedEvent {
+      type: 'email.bounced';
+      id: string;
+      created: number;
+      data: {
+        draftId: string;
+        projectId: string;
+        externalUserId: string;
+        messageId: string;
+        bounceType: 'hard' | 'soft' | 'transient' | 'complaint' | 'unknown';
+        reason?: string;       // human-readable explanation
+        bouncedAt: string;     // ISO 8601
+      };
+    }
+    ```
 
-```ts
-interface EmailBouncedEvent {
-  type: 'email.bounced';
-  id: string;
-  created: number;
-  data: {
-    draftId: string;
-    projectId: string;
-    externalUserId: string;
-    messageId: string;
-    bounceType: 'hard' | 'soft' | 'transient' | 'complaint' | 'unknown';
-    reason?: string;       // human-readable explanation
-    bouncedAt: string;     // ISO 8601
-  };
-}
-```
+    **Bounce type guide**
 
-| `bounceType` | What it means | Action |
-| --- | --- | --- |
-| `hard` | Permanent failure &mdash; address invalid | Suppress; don't email again |
-| `soft` | Temporary &mdash; mailbox full, server timeout | Vibefollow retries; no action needed |
-| `transient` | Routing hiccup | Vibefollow retries |
-| `complaint` | Marked as spam | Suppress; also indicates content/relevance issue |
-| `unknown` | Postmark couldn't classify | Investigate manually |
+    | `bounceType` | What it means | Action |
+    | --- | --- | --- |
+    | `hard` | Permanent failure &mdash; address invalid | Suppress; don't email again |
+    | `soft` | Temporary &mdash; mailbox full, server timeout | Vibefollow retries; no action needed |
+    | `transient` | Routing hiccup | Vibefollow retries |
+    | `complaint` | Marked as spam | Suppress; also indicates content/relevance issue |
+    | `unknown` | Postmark couldn't classify | Investigate manually |
+  </Accordion>
 
----
+  <Accordion title="email.replied" icon="reply">
+    Fires when the recipient replies to a Vibefollow-sent email. The full plain-text body is included, along with a tone classification used internally to auto-pause sends to users who reply negatively.
 
-## `email.replied`
+    **TypeScript shape**
 
-Fires when the recipient replies to a Vibefollow-sent email. The full plain-text body is included, along with a tone classification used internally to auto-pause sends to users who reply negatively.
+    ```ts
+    interface EmailRepliedEvent {
+      type: 'email.replied';
+      id: string;
+      created: number;
+      data: {
+        draftId: string;
+        projectId: string;
+        externalUserId: string;
+        messageId: string;
+        replyBody: string;     // plain text, no signature stripping
+        tone: 'positive' | 'neutral' | 'negative' | 'unsubscribe_request';
+        receivedAt: string;    // ISO 8601
+      };
+    }
+    ```
 
-```ts
-interface EmailRepliedEvent {
-  type: 'email.replied';
-  id: string;
-  created: number;
-  data: {
-    draftId: string;
-    projectId: string;
-    externalUserId: string;
-    messageId: string;
-    replyBody: string;     // plain text, no signature stripping
-    tone: 'positive' | 'neutral' | 'negative' | 'unsubscribe_request';
-    receivedAt: string;    // ISO 8601
-  };
-}
-```
+    **Tone classifications**
 
-| `tone` | Vibefollow's reaction |
-| --- | --- |
-| `positive` | Continue lifecycle as normal |
-| `neutral` | Continue lifecycle as normal |
-| `negative` | Auto-pause further sends to this user |
-| `unsubscribe_request` | Treat as unsubscribe; also emits `email.unsubscribed` |
+    | `tone` | Vibefollow's reaction |
+    | --- | --- |
+    | `positive` | Continue lifecycle as normal |
+    | `neutral` | Continue lifecycle as normal |
+    | `negative` | Auto-pause further sends to this user |
+    | `unsubscribe_request` | Treat as unsubscribe; also emits `email.unsubscribed` |
 
-<Note>
-  Vibefollow does **not** auto-reply on your behalf in v1. Inbound replies route to your project's reply-to address; the webhook is a copy for your systems to react to.
-</Note>
+    <Note>
+      Vibefollow does **not** auto-reply on your behalf in v1. Inbound replies route to your project's reply-to address; the webhook is a copy for your systems to react to.
+    </Note>
+  </Accordion>
 
----
+  <Accordion title="email.unsubscribed" icon="ban">
+    Fires when the recipient unsubscribes &mdash; through the one-click `List-Unsubscribe` header (RFC 8058), through a reply that scored as `unsubscribe_request`, or through a manual flag in the dashboard.
 
-## `email.unsubscribed`
+    **TypeScript shape**
 
-Fires when the recipient unsubscribes &mdash; through the one-click `List-Unsubscribe` header (RFC 8058), through a reply that scored as `unsubscribe_request`, or through a manual flag in the dashboard.
+    ```ts
+    interface EmailUnsubscribedEvent {
+      type: 'email.unsubscribed';
+      id: string;
+      created: number;
+      data: {
+        projectId: string;
+        externalUserId: string;
+        email: string;
+        source: 'one_click' | 'reply_request' | 'manual';
+        unsubscribedAt: string; // ISO 8601
+      };
+    }
+    ```
 
-```ts
-interface EmailUnsubscribedEvent {
-  type: 'email.unsubscribed';
-  id: string;
-  created: number;
-  data: {
-    projectId: string;
-    externalUserId: string;
-    email: string;
-    source: 'one_click' | 'reply_request' | 'manual';
-    unsubscribedAt: string; // ISO 8601
-  };
-}
-```
+    **Source values**
 
-| `source` | Triggered by |
-| --- | --- |
-| `one_click` | Gmail / Outlook one-click unsubscribe button |
-| `reply_request` | Inbound reply tone-classified as unsubscribe |
-| `manual` | Founder flagged the user in the dashboard |
+    | `source` | Triggered by |
+    | --- | --- |
+    | `one_click` | Gmail / Outlook one-click unsubscribe button |
+    | `reply_request` | Inbound reply tone-classified as unsubscribe |
+    | `manual` | Founder flagged the user in the dashboard |
 
-Unsubscribed users are excluded from every future trigger evaluation. You don't need to do anything &mdash; this webhook is informational so your CRM can mirror the state.
+    <Info>
+      Unsubscribed users are excluded from every future trigger evaluation. You don't need to do anything &mdash; this webhook is informational so your CRM can mirror the state.
+    </Info>
+  </Accordion>
+</AccordionGroup>

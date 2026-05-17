@@ -33,127 +33,209 @@ try {
 }
 ```
 
-Auto-retries (with exponential backoff plus jitter) are applied on `NetworkError`, `ServerError`, and `RateLimitError`. Non-retryable errors throw on the first failure. The retry budget is `maxRetries + 1` total attempts (default 3 total).
+<Info>
+  Auto-retries (with exponential backoff plus jitter) are applied on `NetworkError`, `ServerError`, and `RateLimitError`. Non-retryable errors throw on the first failure. The retry budget is `maxRetries + 1` total attempts (default 3 total).
+</Info>
 
----
+## Error reference
 
-## `VibeFollowError`
+<AccordionGroup>
+  <Accordion title="VibeFollowError &mdash; base class" icon="triangle-exclamation">
+    Base class. Catch this to handle every SDK error uniformly.
 
-Base class. Catch this to handle every SDK error uniformly.
+    ```ts
+    class VibeFollowError extends Error {
+      status: number;     // HTTP status or 0 for network/webhook
+      code?: string;      // server-emitted error code, when available
+    }
+    ```
 
-```ts
-class VibeFollowError extends Error {
-  status: number;     // HTTP status or 0 for network/webhook
-  code?: string;      // server-emitted error code, when available
-}
-```
+    ```ts
+    import { VibeFollowError } from '@vibefollow/sdk';
 
----
+    try {
+      await vf.users.signedUp('usr_42');
+    } catch (err) {
+      if (err instanceof VibeFollowError) {
+        logger.error({ status: err.status, code: err.code, message: err.message }, 'vibefollow error');
+      }
+      throw err;
+    }
+    ```
+  </Accordion>
 
-## `AuthError`
+  <Accordion title="AuthError &mdash; 401 / 403" icon="key">
+    The API key is missing, malformed, or revoked. Not retryable &mdash; this is a configuration problem on your side.
 
-`401` or `403`. The API key is missing, malformed, or revoked. Not retryable &mdash; this is a configuration problem on your side.
+    ```ts
+    class AuthError extends VibeFollowError {
+      status: 401 | 403;
+      code?: string;
+    }
+    ```
 
-```ts
-class AuthError extends VibeFollowError {
-  status: 401 | 403;
-  code?: string;
-}
-```
+    **Recovery example**
 
-**Recovery:** check the env var. If it's set and looks right, the key has probably been revoked &mdash; issue a new one in the dashboard.
+    ```ts
+    import { AuthError } from '@vibefollow/sdk';
 
----
+    try {
+      await vf.users.signedUp('usr_42');
+    } catch (err) {
+      if (err instanceof AuthError) {
+        alerts.fire('vibefollow_auth', err.message);
+      } else {
+        throw err;
+      }
+    }
+    ```
 
-## `ValidationError`
+    Check the env var. If it's set and looks right, the key has probably been revoked &mdash; issue a new one in the dashboard.
+  </Accordion>
 
-`422`. The request body failed validation. `.field` names the offending field when the server is able to pinpoint it.
+  <Accordion title="ValidationError &mdash; 422" icon="circle-exclamation">
+    The request body failed validation. `.field` names the offending field when the server is able to pinpoint it.
 
-```ts
-class ValidationError extends VibeFollowError {
-  status: 422;
-  field?: string;   // e.g. "external_user_id", "properties.daysLeft"
-  code?: string;
-}
-```
+    ```ts
+    class ValidationError extends VibeFollowError {
+      status: 422;
+      field?: string;   // e.g. "external_user_id", "properties.daysLeft"
+      code?: string;
+    }
+    ```
 
-**Recovery:** fix the request shape. Common causes: required field missing, wrong type, value out of bounds.
+    **Recovery example**
 
----
+    ```ts
+    import { ValidationError } from '@vibefollow/sdk';
 
-## `RateLimitError`
+    try {
+      await vf.events.track('feature_used', 'usr_42', {});
+    } catch (err) {
+      if (err instanceof ValidationError) {
+        logger.error({ field: err.field, message: err.message }, 'vibefollow validation');
+      } else {
+        throw err;
+      }
+    }
+    ```
 
-`429`. You've hit a rate limit. `.retryAfterMs` carries the server's `Retry-After` (parsed to milliseconds). The SDK retries automatically up to `maxRetries`; the error is only thrown if retries are exhausted.
+    Fix the request shape. Common causes: required field missing, wrong type, value out of bounds.
+  </Accordion>
 
-```ts
-class RateLimitError extends VibeFollowError {
-  status: 429;
-  retryAfterMs: number;
-  code: 'rate_limited';
-}
-```
+  <Accordion title="RateLimitError &mdash; 429" icon="gauge-high">
+    You've hit a rate limit. `.retryAfterMs` carries the server's `Retry-After` (parsed to milliseconds). The SDK retries automatically up to `maxRetries`; the error is only thrown if retries are exhausted.
 
-**Recovery:** wait `retryAfterMs` and try again, or batch your writes (`vf.events.batch()`).
+    ```ts
+    class RateLimitError extends VibeFollowError {
+      status: 429;
+      retryAfterMs: number;
+      code: 'rate_limited';
+    }
+    ```
 
----
+    **Recovery example**
 
-## `ServerError`
+    ```ts
+    import { RateLimitError } from '@vibefollow/sdk';
 
-`5xx`. Vibefollow had a problem. Retryable by definition; surfaced when retries are exhausted.
+    try {
+      await vf.users.signedUp('usr_42');
+    } catch (err) {
+      if (err instanceof RateLimitError) {
+        await sleep(err.retryAfterMs);
+      } else {
+        throw err;
+      }
+    }
+    ```
 
-```ts
-class ServerError extends VibeFollowError {
-  status: 500 | 502 | 503 | 504 | …;
-}
-```
+    Wait `retryAfterMs` and try again, or batch your writes (`vf.events.batch()`).
+  </Accordion>
 
-**Recovery:** check [status.vibefollow.com](https://status.vibefollow.com) if you're seeing sustained `ServerError`s. For single failures, the request can be safely retried later &mdash; the SDK's `Idempotency-Key` prevents duplicates within a 24-hour window.
+  <Accordion title="ServerError &mdash; 5xx" icon="server">
+    Vibefollow had a problem. Retryable by definition; surfaced when retries are exhausted.
 
----
+    ```ts
+    class ServerError extends VibeFollowError {
+      status: 500 | 502 | 503 | 504 | …;
+    }
+    ```
 
-## `NetworkError`
+    **Recovery example**
 
-`status = 0`. A network-layer failure: DNS, connection refused, timeout, aborted. Retryable.
+    ```ts
+    import { ServerError } from '@vibefollow/sdk';
 
-```ts
-class NetworkError extends VibeFollowError {
-  status: 0;
-  cause?: unknown;  // the underlying error
-}
-```
+    try {
+      await vf.users.signedUp('usr_42');
+    } catch (err) {
+      if (err instanceof ServerError) {
+        logger.warn({ status: err.status }, 'vibefollow transient error');
+      } else {
+        throw err;
+      }
+    }
+    ```
 
-**Recovery:** retry. The SDK does this automatically up to `maxRetries`; widen the budget if your environment is flaky.
+    Check [status.vibefollow.com](https://status.vibefollow.com) if you're seeing sustained `ServerError`s. For single failures, the request can be safely retried later &mdash; the SDK's `Idempotency-Key` prevents duplicates within a 24-hour window.
+  </Accordion>
 
----
+  <Accordion title="NetworkError &mdash; status = 0" icon="signal">
+    A network-layer failure: DNS, connection refused, timeout, aborted. Retryable.
 
-## `WebhookSignatureError`
+    ```ts
+    class NetworkError extends VibeFollowError {
+      status: 0;
+      cause?: unknown;  // the underlying error
+    }
+    ```
 
-`status = 0`. HMAC mismatch, malformed `X-VibeFollow-Signature` header, or timestamp outside the &plusmn;5 minute window. Not retryable.
+    **Recovery example**
 
-```ts
-class WebhookSignatureError extends VibeFollowError {
-  status: 0;
-  code: 'webhook_signature_invalid';
-}
-```
+    ```ts
+    import { NetworkError } from '@vibefollow/sdk';
 
-**Recovery:** return `401` to Vibefollow. Do **not** retry on your side; if the failure was transient, Vibefollow's retry will pick it up. See [Signature verification](/webhooks/signature-verification).
+    try {
+      await vf.users.signedUp('usr_42');
+    } catch (err) {
+      if (err instanceof NetworkError) {
+        logger.warn({ cause: err.cause }, 'vibefollow network error');
+      } else {
+        throw err;
+      }
+    }
+    ```
 
----
+    Retry. The SDK does this automatically up to `maxRetries`; widen the budget if your environment is flaky.
+  </Accordion>
 
-## Catching everything
+  <Accordion title="WebhookSignatureError &mdash; status = 0" icon="shield-halved">
+    HMAC mismatch, malformed `X-Vibefollow-Signature` header, or timestamp outside the &plusmn;5 minute window. Not retryable.
 
-If you just want to log and re-throw:
+    ```ts
+    class WebhookSignatureError extends VibeFollowError {
+      status: 0;
+      code: 'webhook_signature_invalid';
+    }
+    ```
 
-```ts
-import { VibeFollowError } from '@vibefollow/sdk';
+    **Recovery example**
 
-try {
-  await vf.users.signedUp('usr_42');
-} catch (err) {
-  if (err instanceof VibeFollowError) {
-    logger.error({ status: err.status, code: err.code, message: err.message }, 'vibefollow error');
-  }
-  throw err;
-}
-```
+    ```ts
+    import { WebhookSignatureError } from '@vibefollow/sdk';
+
+    try {
+      const event = vf.webhooks.constructEvent(rawBody, sigHeader, secret);
+      // ...
+    } catch (err) {
+      if (err instanceof WebhookSignatureError) {
+        return res.sendStatus(401);
+      }
+      throw err;
+    }
+    ```
+
+    Return `401` to Vibefollow. Do **not** retry on your side; if the failure was transient, Vibefollow's retry will pick it up. See [Signature verification](/webhooks/signature-verification).
+  </Accordion>
+</AccordionGroup>

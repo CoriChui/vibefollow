@@ -22,9 +22,17 @@ The first argument is the event name. The second is the external user ID. The th
 
 ### Naming conventions
 
-- Snake_case for event names (`dashboard_created`, not `DashboardCreated`).
-- Stable identifiers, not human-readable labels. Renaming an event breaks audience filters that already reference the old name.
-- Properties: camelCase keys (`workspaceId`, not `workspace_id`). The backend normalises both to the same column.
+<AccordionGroup>
+  <Accordion title="Event names: snake_case" icon="font">
+    Use `dashboard_created`, not `DashboardCreated`. Stable across audience filters and triggers.
+  </Accordion>
+  <Accordion title="Use stable identifiers, not labels" icon="anchor">
+    Renaming an event breaks any audience filter that already references the old name. Treat event names like database column names &mdash; pick once, live with it.
+  </Accordion>
+  <Accordion title="Properties: camelCase keys" icon="braces">
+    Use `workspaceId`, not `workspace_id`. The backend normalises both to the same column, but consistency in your own code is worth holding the line on.
+  </Accordion>
+</AccordionGroup>
 
 ## Batch tracking
 
@@ -47,7 +55,9 @@ The batch auto-flushes when:
 - `maxAgeMs` has elapsed since the first queued event (default `5000`), or
 - You call `flush()` explicitly.
 
-Always `await batch.flush()` before process exit. Lambda-style runtimes that freeze the event loop will lose any queue still in memory.
+<Warning>
+  Always `await batch.flush()` before process exit. Lambda-style runtimes that freeze the event loop will lose any queue still in memory.
+</Warning>
 
 ## Trade-offs
 
@@ -57,10 +67,14 @@ Always `await batch.flush()` before process exit. Lambda-style runtimes that fre
 | Failure mode | Single event fails | Full batch retried |
 | Use when | Real-time interactive flow | Backfills, sync jobs, write-heavy paths |
 
-Batches are not idempotent across drains &mdash; if the POST fails midway through retries, the batch may be partially accepted server-side. Re-emit conservatively or set a retention-policy filter on your end to dedupe by event ID.
+<Info>
+  Batches are not idempotent across drains &mdash; if the POST fails midway through retries, the batch may be partially accepted server-side. Re-emit conservatively or set a retention-policy filter on your end to dedupe by event ID.
+</Info>
 
 ## Reserved names
 
-Reserved-name routing is an API-side concern, not the SDK's. Custom names that happen to collide with a future reserved name will be rejected at validation with `ValidationError` &mdash; you'll know immediately.
+<Note>
+  Reserved-name routing is an API-side concern, not the SDK's. Custom names that happen to collide with a future reserved name will be rejected at validation with `ValidationError` &mdash; you'll know immediately.
+</Note>
 
 The current reserved set is the 9 canonical lifecycle names. Treat anything Vibefollow ships with as reserved.

@@ -7,9 +7,17 @@ Vibefollow is an autonomous Revenue Manager for SaaS. You stream user events fro
 
 Three primitives is all you need:
 
-1. **Identify** a user with traits (plan, signup date, role, anything).
-2. **Track** the events that matter &mdash; signup, trial started, feature used.
-3. **Verify** the signed webhooks we send back when emails are opened, clicked, replied to, or bounced.
+<Steps>
+  <Step title="Identify a user">
+    Upsert a user with traits &mdash; plan, signup date, role, anything that audience filters and the AI writer should know about.
+  </Step>
+  <Step title="Track the events that matter">
+    Emit lifecycle events &mdash; signup, trial started, feature used, subscription changed. The 9 canonical events have typed helpers; custom events are accepted as-is.
+  </Step>
+  <Step title="Verify the signed webhooks">
+    When emails are opened, clicked, replied to, or bounced, Vibefollow signs and POSTs the event back to your endpoint. Verify in one SDK call.
+  </Step>
+</Steps>
 
 The TypeScript SDK wraps all of it. You can also call the REST endpoints directly &mdash; both produce the same outcome.
 
@@ -20,34 +28,38 @@ The TypeScript SDK wraps all of it. You can also call the REST endpoints directl
   <Card title="SDK reference" icon="cube" href="/sdk/overview">
     The `VibeFollow` class, resource methods, error hierarchy.
   </Card>
-  <Card title="API reference" icon="code" href="/api-reference/overview">
-    REST endpoints, response envelope, idempotency.
+  <Card title="Webhooks" icon="webhook" href="/webhooks/overview">
+    Signed deliveries for opens, clicks, replies, bounces, unsubscribes.
   </Card>
 </CardGroup>
 
 ## How it fits together
 
-```
-Your backend                           Vibefollow
-─────────────                          ──────────
-events / users  ── POST /api/v1/* ──>  ingest + audience matching
-                                            │
-                                            ▼
-                                       Claude-grounded drafting
-                                            │
-                                            ▼
-                              email out via your verified domain
-                                            │
-                                            ▼
-opens / clicks / replies <── webhook ── signed event delivery
+```mermaid
+flowchart LR
+    A[Your backend] -->|POST /api/v1/users<br/>POST /api/v1/events| B[Vibefollow ingest]
+    B --> C[Audience matching]
+    C --> D[Claude-grounded drafting]
+    D --> E[Email send via your verified domain]
+    E --> F[Postmark events]
+    F -->|signed POST| G[Your webhook endpoint]
+    G -.->|opens, clicks, replies,<br/>bounces, unsubscribes| A
 ```
 
 Drafts default to autopilot &mdash; they auto-send at deadline unless you approve, edit, postpone, or skip first. Quiet hours, throttle, and DKIM verification gates are all on by default.
 
 ## What you'll need
 
-- An API key (issued in **Settings &rarr; Developers &rarr; API keys**).
-- A server-side runtime &mdash; Node 20+, Cloudflare Workers (with `nodejs_compat`), Vercel Edge, or Deno. The browser is not supported because your key must stay server-side.
-- A reachable HTTPS endpoint if you want to consume webhook deliveries.
+<CardGroup cols={3}>
+  <Card title="An API key" icon="key">
+    Issued in **Settings &rarr; Developers &rarr; API keys**.
+  </Card>
+  <Card title="A server-side runtime" icon="server">
+    Node 20+, Cloudflare Workers (with `nodejs_compat`), Vercel Edge, or Deno. The browser is not supported &mdash; your key must stay server-side.
+  </Card>
+  <Card title="An HTTPS endpoint" icon="webhook">
+    Optional &mdash; only needed if you want to consume signed webhook deliveries.
+  </Card>
+</CardGroup>
 
 Pick a path and head to the [Quickstart](/quickstart).

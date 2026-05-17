@@ -5,43 +5,49 @@ description: "Release notes for `@vibefollow/sdk` and the public API."
 
 Semver. Major versions are breaking; minor are additive; patch are bug fixes and metadata.
 
-The SDK version is exported as `SDK_VERSION` and flows into the `User-Agent` header on every request &mdash; the backend can flag outdated clients.
+<Info>
+  The SDK version is exported as `SDK_VERSION` and flows into the `User-Agent` header on every request &mdash; the backend can flag outdated clients.
+</Info>
 
-```bash
-npm install @vibefollow/sdk@latest    # current stable
-npm install @vibefollow/sdk@beta      # pre-releases
-```
+<Tabs>
+  <Tab title="latest">
+    ```bash
+    npm install @vibefollow/sdk@latest
+    ```
+  </Tab>
+  <Tab title="beta">
+    ```bash
+    npm install @vibefollow/sdk@beta
+    ```
+  </Tab>
+</Tabs>
 
-This page mirrors `packages/sdk/CHANGELOG.md` &mdash; the npm package's `CHANGELOG.md` is the canonical record.
+<Note>
+  This page mirrors `packages/sdk/CHANGELOG.md` &mdash; the npm package's `CHANGELOG.md` is the canonical record.
+</Note>
 
----
+<Update label="1.0.0" description="2026-05-17 &mdash; initial public release">
+  **Added**
 
-## 1.0.0 &mdash; 2026-05-17
+  - `VibeFollow` class with `users`, `events`, and `webhooks` resources.
+  - 9 typed lifecycle helpers on `vf.users.*` (`signedUp`, `trialStarted`, …).
+  - `events.track()` for custom events and `events.batch()` for buffered emission.
+  - `webhooks.constructEvent()` for signed delivery verification.
+  - Typed error hierarchy: `AuthError`, `ValidationError`, `RateLimitError`, `ServerError`, `NetworkError`, `WebhookSignatureError`.
+  - Auto-retry with exponential backoff plus jitter on transient failures.
+  - Auto-`Idempotency-Key` on every POST.
+  - Edge-runtime support: Node 20+, Cloudflare Workers (with `nodejs_compat`), Vercel Edge, Deno.
 
-Initial public release.
+  **Endpoints documented**
 
-**Added**
+  - `POST /api/v1/users` &mdash; upsert user
+  - `POST /api/v1/events` &mdash; track event
+  - `POST /api/v1/events/batch` &mdash; batch track events
 
-- `VibeFollow` class with `users`, `events`, and `webhooks` resources.
-- 9 typed lifecycle helpers on `vf.users.*` (`signedUp`, `trialStarted`, …).
-- `events.track()` for custom events and `events.batch()` for buffered emission.
-- `webhooks.constructEvent()` for signed delivery verification.
-- Typed error hierarchy: `AuthError`, `ValidationError`, `RateLimitError`, `ServerError`, `NetworkError`, `WebhookSignatureError`.
-- Auto-retry with exponential backoff plus jitter on transient failures.
-- Auto-`Idempotency-Key` on every POST.
-- Edge-runtime support: Node 20+, Cloudflare Workers (with `nodejs_compat`), Vercel Edge, Deno.
+  **Not yet shipped**
 
-**Endpoints documented**
-
-- `POST /api/v1/users` &mdash; upsert user
-- `POST /api/v1/events` &mdash; track event
-- `POST /api/v1/events/batch` &mdash; batch track events
-
-**Not yet shipped**
-
-- Outbound webhook delivery from the backend &mdash; SDK-side verification is fully tested, backend emission targets end of June 2026.
-- Sandbox API keys (`sk_test_…` prefix) &mdash; production keys (`sk_live_…`) work today.
-
----
+  - Outbound webhook delivery from the backend &mdash; SDK-side verification is fully tested, backend emission targets end of June 2026.
+  - Sandbox API keys (`sk_test_…` prefix) &mdash; production keys (`sk_live_…`) work today.
+</Update>
 
 For the full per-commit history see the [SDK repository](https://github.com/vibefollow/sdk).
