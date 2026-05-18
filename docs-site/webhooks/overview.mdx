@@ -17,7 +17,7 @@ sequenceDiagram
     VF->>You: POST + X-Vibefollow-Signature: t=...,v1=...
     You->>You: Verify signature with SDK
     You-->>VF: 2xx within 10 s
-    Note over VF,You: On non-2xx or timeout:<br/>retry with exponential backoff,<br/>up to 8 attempts over ~24h
+    Note over VF,You: On non-2xx or timeout:<br/>retry with exponential backoff,<br/>up to 6 attempts over ~24h
 ```
 
 <Steps>
@@ -34,7 +34,7 @@ sequenceDiagram
     Return `2xx` within 10 seconds and the delivery is marked complete.
   </Step>
   <Step title="On non-2xx or timeout">
-    Vibefollow retries with exponential backoff &mdash; up to 8 attempts over ~24 hours. After that the delivery is dead-lettered and visible in the dashboard.
+    Vibefollow retries with exponential backoff &mdash; up to 6 attempts over ~24 hours. After that the delivery is dead-lettered and visible in the dashboard.
   </Step>
 </Steps>
 
@@ -45,7 +45,7 @@ sequenceDiagram
     Accept `POST` with JSON bodies. Make sure your framework can hand you the raw request body, not a parsed object.
   </Step>
   <Step title="Register the URL">
-    In **Settings &rarr; Developers &rarr; Webhooks** (coming soon), add the URL and generate a signing secret. Store the secret as `VIBEFOLLOW_WEBHOOK_SECRET`.
+    In **Settings &rarr; Developers &rarr; Webhooks**, add the URL and generate a signing secret. Store the secret as `VIBEFOLLOW_WEBHOOK_SECRET`.
   </Step>
   <Step title="Verify every delivery">
     Use the SDK &mdash; see [Signature verification](/webhooks/signature-verification).
@@ -59,20 +59,18 @@ sequenceDiagram
 
 ## Retry policy
 
-Failed deliveries (non-2xx, timeout, connection error) retry with exponential backoff and jitter. The schedule, all in real time:
+Failed deliveries (non-2xx, timeout, connection error) retry on a fixed back-off schedule. Total budget is 6 attempts: 1 initial dispatch plus 5 retries.
 
 | Attempt | Delay since previous |
 | --- | --- |
 | 1 | initial |
-| 2 | 30 seconds |
-| 3 | 2 minutes |
-| 4 | 10 minutes |
-| 5 | 30 minutes |
-| 6 | 2 hours |
-| 7 | 6 hours |
-| 8 | 12 hours |
+| 2 | 1 minute |
+| 3 | 5 minutes |
+| 4 | 30 minutes |
+| 5 | 2 hours |
+| 6 | 12 hours |
 
-After 8 attempts the delivery is dead-lettered. You can replay it manually from the in-dashboard deliveries log.
+After 6 attempts the delivery is marked `failed`. You can manually re-queue it from the in-dashboard deliveries log.
 
 ## Why the raw body
 

@@ -26,6 +26,22 @@ Semver. Major versions are breaking; minor are additive; patch are bug fixes and
   This page mirrors `packages/sdk/CHANGELOG.md` &mdash; the npm package's `CHANGELOG.md` is the canonical record.
 </Note>
 
+<Update label="1.0.2" description="2026-05-18 &mdash; homepage repointed to docs site">
+  **Changed**
+
+  - `package.json` `homepage` repointed from `https://vibefollow.com` to `https://docs.vibefollow.com/sdk/overview` now that the docs site is live. `bugs.url` remains `https://vibefollow.com` until the `support@vibefollow.com` mailbox is provisioned.
+</Update>
+
+<Update label="1.0.1" description="2026-05-17 &mdash; metadata + prose casing fix">
+  **Fixed**
+
+  - `package.json` `description` brand casing: `VibeFollow` &rarr; `Vibefollow` (the SDK class identifier `VibeFollow` stays unchanged; only marketing prose was corrected).
+  - `package.json` `homepage` was `https://docs.vibefollow.com/sdk` (DNS unresolvable at publish time) &mdash; now `https://vibefollow.com`.
+  - Explicit `bugs.url` pointing at `https://vibefollow.com` so npm's auto-derivation no longer produces a `gitlab.com/.../issues` URL that leads to a sign-in wall.
+  - README prose now uses `Vibefollow` consistently; code identifiers, env var names, and class names are unchanged.
+  - Header literal corrected from `X-VibeFollow-Signature` to `X-Vibefollow-Signature` to match what the emission backend actually sends. HTTP headers are case-insensitive on read, so this is a documentation correction &mdash; verification continues to work for clients on `1.0.0`.
+</Update>
+
 <Update label="1.0.0" description="2026-05-17 &mdash; initial public release">
   **Added**
 
@@ -43,10 +59,4 @@ Semver. Major versions are breaking; minor are additive; patch are bug fixes and
   - `POST /api/v1/users` &mdash; upsert user
   - `POST /api/v1/events` &mdash; track event
   - `POST /api/v1/events/batch` &mdash; batch track events
-
-  **Not yet shipped**
-
-  - Sandbox API keys (`sk_test_…` prefix) &mdash; production keys (`sk_live_…`) work today.
 </Update>
-
-For the full per-commit history see the [SDK repository](https://github.com/vibefollow/sdk).

@@ -220,12 +220,12 @@ compatibility_flags = ["nodejs_compat"]
 ```
 
 <Info>
-  Pure-edge runtimes without Node compatibility cannot use the SDK's verifier in v1. Track [this issue](https://github.com/vibefollow/sdk/issues) for a Web Crypto fallback.
+  Pure-edge runtimes without Node compatibility cannot use the SDK's verifier in v1. A Web Crypto fallback is planned for a future major release.
 </Info>
 
 ## Testing locally
 
-Use the Vibefollow CLI's `webhook:send` command (coming soon) or `curl` with a hand-computed signature:
+Send a synthetic delivery to your handler with `curl` and a hand-computed signature:
 
 ```bash
 BODY='{"type":"email.opened","id":"evt_demo","created":1747526400,"data":{}}'

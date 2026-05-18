@@ -42,7 +42,7 @@ Idempotency-Key: 7b6c7e9e-2c2d-4a8d-9d3a-4f3d2c1b0a99
 ```
 
 <ParamField body="events" type="Event[]" required>
-  Array of events. Each event has the same shape as the [single-event endpoint](/api-reference/events/track) body (`external_user_id`, `name`, `properties`). Maximum 500 events per batch.
+  Array of events. Each event has the same shape as the [single-event endpoint](/api-reference/events/track) body (`external_user_id`, `name`, `properties`). Maximum 100 events per batch.
 </ParamField>
 
 ## Response
@@ -126,16 +126,16 @@ curl https://api.vibefollow.com/api/v1/events/batch \
 
 <CardGroup cols={3}>
   <Card title="Max events per batch" icon="layer-group">
-    500
+    100
+  </Card>
+  <Card title="Max event name length" icon="font">
+    64 characters
   </Card>
   <Card title="Max body size" icon="weight-scale">
     5 MB
   </Card>
-  <Card title="Max properties per event" icon="brackets-curly">
-    100 keys, 1 MB total
-  </Card>
 </CardGroup>
 
 <Info>
-  If you hit these limits, split the batch on your side. The SDK's `events.batch()` defaults to `maxSize: 100`, which fits comfortably under all of them.
+  If you hit these limits, split the batch on your side. The SDK's `events.batch()` defaults to `maxSize: 100`, which matches the server-side ceiling exactly.
 </Info>
