@@ -1,8 +1,8 @@
 {
   "name": "@vibefollow/sdk",
-  "version": "1.0.1",
+  "version": "1.0.2",
   "description": "Official TypeScript SDK for Vibefollow — AI follow-ups that convert SaaS signups.",
-  "homepage": "https://vibefollow.com",
+  "homepage": "https://docs.vibefollow.com/sdk/overview",
   "bugs": {
     "url": "https://vibefollow.com"
   },

@@ -2,6 +2,12 @@
 
 All notable changes to `@vibefollow/sdk` are documented here. Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). Versioning: [SemVer](https://semver.org/spec/v2.0.0.html).
 
+## [1.0.2] - 2026-05-18 — homepage repointed to docs site
+
+### Changed
+
+- `homepage` repointed from `https://vibefollow.com` to `https://docs.vibefollow.com/sdk/overview` (now that the docs site is live). `bugs.url` remains `https://vibefollow.com` until the `support@vibefollow.com` mailbox is provisioned.
+
 ## [1.0.1] - 2026-05-17 — metadata + prose casing fix
 
 ### Fixed
