@@ -3,6 +3,8 @@ import { Sheet, SheetContent, SheetHeader, SheetTitle, SheetClose } from '@/comp
 import { useChatContext } from '@/lib/chat-context';
 import { useChatStream } from '@/hooks/useChatStream';
 import { useIsBelow } from '@/lib/viewport';
+import { useChatLauncher } from '@/lib/chat-launcher';
+import { MOBILE_CHAT_DOCK_HEIGHT } from './mobile-chat-dock';
 import {
   createSession,
   getActiveSession,
@@ -18,19 +20,48 @@ import { ConfirmationBanner } from './ConfirmationBanner';
 
 const ACTIVE_PROJECT_KEY = 'arm.activeProjectId';
 
+/**
+ * Controls how the chat composer is rendered at <md:
+ * - `'inside'`  — composer lives inside the bottom sheet (M4 default).
+ * - `'dock-anchored'` — composer lives in the persistent `<MobileChatDock>`
+ *   outside the sheet; the sheet renders message history only and leaves
+ *   56px of bottom padding for the dock peek. Default for the new mobile
+ *   chat-dock pattern.
+ *
+ * At md+ both modes behave identically: the desktop right-anchored slide-
+ * over always renders its own internal composer.
+ */
+export type MobileChatInputMode = 'inside' | 'dock-anchored';
+
 interface ChatSlideOverProps {
   open: boolean;
   onOpenChange: (open: boolean) => void;
+  /**
+   * Mobile composer placement. Default `'dock-anchored'` — the active
+   * input lives in `<MobileChatDock>` and the sheet shows conversation
+   * history only. Pass `'inside'` to preserve the M4 in-sheet composer
+   * (used by tests / fallback at desktop).
+   */
+  mobileInputMode?: MobileChatInputMode;
 }
 
-// Snap point fractions used by the <md bottom-sheet variant. Half-height by
-// default; drag the handle up to expand to full height. The desktop right-
-// anchored slide-over at md+ ignores these entirely.
-const SNAP_HALF = 0.5;
-const SNAP_FULL = 1;
+// Snap point fractions used by the <md bottom-sheet variant.
+//
+// `inside` mode preserves the M4 contract (half / full); `dock-anchored`
+// mode caps the max at 95% of the viewport so the dock peek (56px +
+// safe-area) is always visible underneath the sheet, mirroring the
+// Slack/Discord pattern where the dock is the active input surface.
+const SNAP_INSIDE_HALF = 0.5;
+const SNAP_INSIDE_FULL = 1;
+const SNAP_DOCK_HALF = 0.6;
+const SNAP_DOCK_FULL = 0.95;
 const DRAG_THRESHOLD_PX = 60;
 
-export function ChatSlideOver({ open, onOpenChange }: ChatSlideOverProps) {
+export function ChatSlideOver({
+  open,
+  onOpenChange,
+  mobileInputMode = 'dock-anchored',
+}: ChatSlideOverProps) {
   const [pageContext] = useChatContext();
   const {
     messages,
@@ -42,6 +73,7 @@ export function ChatSlideOver({ open, onOpenChange }: ChatSlideOverProps) {
     clearMessages,
     clearConfirmation,
   } = useChatStream();
+  const { registerSubmit } = useChatLauncher();
   const [sessionId, setSessionId] = useState<string | null>(null);
   const [sessionError, setSessionError] = useState<string | null>(null);
   const [projectName] = useState<string>('Project');
@@ -51,6 +83,11 @@ export function ChatSlideOver({ open, onOpenChange }: ChatSlideOverProps) {
   // and `expanded` is ignored (the desktop slide-over is always full-height).
   const isMobile = useIsBelow('md');
   const [expanded, setExpanded] = useState<boolean>(false);
+
+  // Dock-anchored mode hides the in-sheet composer at <md and leaves the
+  // input job to `<MobileChatDock>`. At md+ this is irrelevant — the
+  // right-anchored slide-over always renders its own internal composer.
+  const dockAnchored = isMobile && mobileInputMode === 'dock-anchored';
 
   // Reset the sheet to half-height every time the founder re-opens it on
   // mobile so the surface always presents predictably.
@@ -162,6 +199,29 @@ export function ChatSlideOver({ open, onOpenChange }: ChatSlideOverProps) {
 
   const isCapExceeded = error?.code === 'cap_exceeded';
 
+  // Register the chat submit handler with the launcher context so the
+  // mobile dock (which lives outside this component's tree) can fire
+  // messages into the same session. The registration tears itself down
+  // on unmount so the dock doesn't call into a stale closure.
+  //
+  // `registerSubmit` is `useCallback`-stable for the lifetime of the
+  // provider; `handleSend` closes over `send` + `ensureSession` which
+  // are themselves stable, so re-registering on every render would only
+  // churn the ref without changing behaviour. The handler is captured
+  // afresh on each render — fine since `registerSubmit` writes to a ref
+  // and the next render simply overwrites that ref.
+  const handleSendRef = useRef(handleSend);
+  handleSendRef.current = handleSend;
+  useEffect(() => {
+    async function handler(text: string): Promise<void> {
+      await handleSendRef.current(text);
+    }
+    registerSubmit(handler);
+    return () => {
+      registerSubmit(null);
+    };
+  }, [registerSubmit]);
+
   // Mobile-only modal behaviour: the bottom sheet uses the standard modal
   // backdrop (tap-outside closes via Radix Dialog), drag handle expands /
   // collapses snap state, drag-down past threshold dismisses. Desktop
@@ -169,7 +229,14 @@ export function ChatSlideOver({ open, onOpenChange }: ChatSlideOverProps) {
   // the founder can use sidebar + nav while chatting.
   const modal = isMobile;
   const side = isMobile ? 'bottom' : 'right';
-  const snapPoints = isMobile ? [expanded ? SNAP_FULL : SNAP_HALF] : undefined;
+  // Dock-anchored mode uses slightly smaller snap points so the dock
+  // peek is always visible underneath the sheet (Slack/Discord pattern).
+  // `inside` mode keeps the M4 contract (half + full).
+  const snapPoints = isMobile
+    ? dockAnchored
+      ? [expanded ? SNAP_DOCK_FULL : SNAP_DOCK_HALF]
+      : [expanded ? SNAP_INSIDE_FULL : SNAP_INSIDE_HALF]
+    : undefined;
 
   return (
     <Sheet open={open} onOpenChange={onOpenChange} modal={modal}>
@@ -264,8 +331,13 @@ export function ChatSlideOver({ open, onOpenChange }: ChatSlideOverProps) {
           </div>
         )}
 
-        {/* Messages */}
-        <div className="flex-1 flex flex-col min-h-0 overflow-hidden">
+        {/* Messages — dock-anchored mode leaves 56px of bottom padding so
+            the last message isn't occluded by the persistent floating
+            dock underneath the sheet. */}
+        <div
+          className="flex-1 flex flex-col min-h-0 overflow-hidden"
+          style={dockAnchored ? { paddingBottom: `${MOBILE_CHAT_DOCK_HEIGHT}px` } : undefined}
+        >
           <MessageList messages={messages} />
         </div>
 
@@ -283,17 +355,21 @@ export function ChatSlideOver({ open, onOpenChange }: ChatSlideOverProps) {
 
         {/* Input — the composer tracks the iOS Safari visual viewport so
             the OS keyboard never occludes it. Desktop pass-through keeps
-            the existing inline-in-footer layout. */}
-        <MessageInput
-          onSubmit={(text) => {
-            void handleSend(text);
-          }}
-          disabled={isStreaming || isCapExceeded}
-          disabledPlaceholder={
-            isCapExceeded ? 'Monthly chat budget reached' : 'Waiting for response…'
-          }
-          dodgeKeyboard={isMobile}
-        />
+            the existing inline-in-footer layout.
+            Hidden entirely in dock-anchored mode at <md: the persistent
+            `<MobileChatDock>` outside the sheet is the active input. */}
+        {!dockAnchored && (
+          <MessageInput
+            onSubmit={(text) => {
+              void handleSend(text);
+            }}
+            disabled={isStreaming || isCapExceeded}
+            disabledPlaceholder={
+              isCapExceeded ? 'Monthly chat budget reached' : 'Waiting for response…'
+            }
+            dodgeKeyboard={isMobile}
+          />
+        )}
       </SheetContent>
     </Sheet>
   );

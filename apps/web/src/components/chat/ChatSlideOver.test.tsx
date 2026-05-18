@@ -2,6 +2,7 @@ import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { render, screen, fireEvent, waitFor, createEvent } from '@testing-library/react';
 import { MemoryRouter } from 'react-router';
 import { ChatContextProvider } from '@/lib/chat-context';
+import { ChatLauncherProvider } from '@/lib/chat-launcher';
 import { ChatSlideOver } from './ChatSlideOver';
 
 // ── Pointer event helpers ────────────────────────────────────────────────────
@@ -110,9 +111,11 @@ function renderSlideOver(open = true, onOpenChange = vi.fn()) {
 
   return render(
     <MemoryRouter>
-      <ChatContextProvider>
-        <ChatSlideOver open={open} onOpenChange={onOpenChange} />
-      </ChatContextProvider>
+      <ChatLauncherProvider>
+        <ChatContextProvider>
+          <ChatSlideOver open={open} onOpenChange={onOpenChange} mobileInputMode="inside" />
+        </ChatContextProvider>
+      </ChatLauncherProvider>
     </MemoryRouter>,
   );
 }
@@ -139,9 +142,11 @@ describe('ChatSlideOver', () => {
     vi.mocked(useChatStream).mockReturnValue(defaultStreamState());
     render(
       <MemoryRouter>
-        <ChatContextProvider>
-          <ChatSlideOver open={false} onOpenChange={vi.fn()} />
-        </ChatContextProvider>
+        <ChatLauncherProvider>
+          <ChatContextProvider>
+            <ChatSlideOver open={false} onOpenChange={vi.fn()} mobileInputMode="inside" />
+          </ChatContextProvider>
+        </ChatLauncherProvider>
       </MemoryRouter>,
     );
     expect(screen.queryByLabelText('Chat message input')).not.toBeInTheDocument();
@@ -166,9 +171,11 @@ describe('ChatSlideOver', () => {
 
     render(
       <MemoryRouter>
-        <ChatContextProvider>
-          <ChatSlideOver open={true} onOpenChange={vi.fn()} />
-        </ChatContextProvider>
+        <ChatLauncherProvider>
+          <ChatContextProvider>
+            <ChatSlideOver open={true} onOpenChange={vi.fn()} mobileInputMode="inside" />
+          </ChatContextProvider>
+        </ChatLauncherProvider>
       </MemoryRouter>,
     );
 
@@ -200,9 +207,11 @@ describe('ChatSlideOver', () => {
 
     render(
       <MemoryRouter>
-        <ChatContextProvider>
-          <ChatSlideOver open={true} onOpenChange={vi.fn()} />
-        </ChatContextProvider>
+        <ChatLauncherProvider>
+          <ChatContextProvider>
+            <ChatSlideOver open={true} onOpenChange={vi.fn()} mobileInputMode="inside" />
+          </ChatContextProvider>
+        </ChatLauncherProvider>
       </MemoryRouter>,
     );
 
@@ -225,9 +234,11 @@ describe('ChatSlideOver', () => {
 
     render(
       <MemoryRouter>
-        <ChatContextProvider>
-          <ChatSlideOver open={true} onOpenChange={vi.fn()} />
-        </ChatContextProvider>
+        <ChatLauncherProvider>
+          <ChatContextProvider>
+            <ChatSlideOver open={true} onOpenChange={vi.fn()} mobileInputMode="inside" />
+          </ChatContextProvider>
+        </ChatLauncherProvider>
       </MemoryRouter>,
     );
 
@@ -258,9 +269,11 @@ describe('ChatSlideOver', () => {
 
     render(
       <MemoryRouter>
-        <ChatContextProvider>
-          <ChatSlideOver open={true} onOpenChange={vi.fn()} />
-        </ChatContextProvider>
+        <ChatLauncherProvider>
+          <ChatContextProvider>
+            <ChatSlideOver open={true} onOpenChange={vi.fn()} mobileInputMode="inside" />
+          </ChatContextProvider>
+        </ChatLauncherProvider>
       </MemoryRouter>,
     );
 
@@ -294,9 +307,11 @@ describe('ChatSlideOver', () => {
 
     render(
       <MemoryRouter>
-        <ChatContextProvider>
-          <ChatSlideOver open={true} onOpenChange={vi.fn()} />
-        </ChatContextProvider>
+        <ChatLauncherProvider>
+          <ChatContextProvider>
+            <ChatSlideOver open={true} onOpenChange={vi.fn()} mobileInputMode="inside" />
+          </ChatContextProvider>
+        </ChatLauncherProvider>
       </MemoryRouter>,
     );
 
@@ -340,9 +355,11 @@ describe('ChatSlideOver', () => {
 
     render(
       <MemoryRouter>
-        <ChatContextProvider>
-          <ChatSlideOver open={true} onOpenChange={vi.fn()} />
-        </ChatContextProvider>
+        <ChatLauncherProvider>
+          <ChatContextProvider>
+            <ChatSlideOver open={true} onOpenChange={vi.fn()} mobileInputMode="inside" />
+          </ChatContextProvider>
+        </ChatLauncherProvider>
       </MemoryRouter>,
     );
 
@@ -387,9 +404,11 @@ describe('ChatSlideOver — mobile bottom sheet', () => {
   it('renders the drag-handle and starts in half-height snap state', async () => {
     render(
       <MemoryRouter>
-        <ChatContextProvider>
-          <ChatSlideOver open={true} onOpenChange={vi.fn()} />
-        </ChatContextProvider>
+        <ChatLauncherProvider>
+          <ChatContextProvider>
+            <ChatSlideOver open={true} onOpenChange={vi.fn()} mobileInputMode="inside" />
+          </ChatContextProvider>
+        </ChatLauncherProvider>
       </MemoryRouter>,
     );
     const handle = await screen.findByTestId('chat-sheet-drag-handle');
@@ -405,9 +424,11 @@ describe('ChatSlideOver — mobile bottom sheet', () => {
   it('drag-handle tap expands the sheet to full-height', async () => {
     render(
       <MemoryRouter>
-        <ChatContextProvider>
-          <ChatSlideOver open={true} onOpenChange={vi.fn()} />
-        </ChatContextProvider>
+        <ChatLauncherProvider>
+          <ChatContextProvider>
+            <ChatSlideOver open={true} onOpenChange={vi.fn()} mobileInputMode="inside" />
+          </ChatContextProvider>
+        </ChatLauncherProvider>
       </MemoryRouter>,
     );
     const handle = await screen.findByTestId('chat-sheet-drag-handle');
@@ -434,9 +455,11 @@ describe('ChatSlideOver — mobile bottom sheet', () => {
     vi.mocked(useVisualViewport).mockReturnValue({ height: 412, offsetTop: 0 });
     render(
       <MemoryRouter>
-        <ChatContextProvider>
-          <ChatSlideOver open={true} onOpenChange={vi.fn()} />
-        </ChatContextProvider>
+        <ChatLauncherProvider>
+          <ChatContextProvider>
+            <ChatSlideOver open={true} onOpenChange={vi.fn()} mobileInputMode="inside" />
+          </ChatContextProvider>
+        </ChatLauncherProvider>
       </MemoryRouter>,
     );
     const composer = await screen.findByTestId('chat-composer');
@@ -454,9 +477,11 @@ describe('ChatSlideOver — mobile bottom sheet', () => {
     vi.mocked(useVisualViewport).mockReturnValue({ height: 812, offsetTop: 0 });
     render(
       <MemoryRouter>
-        <ChatContextProvider>
-          <ChatSlideOver open={true} onOpenChange={vi.fn()} />
-        </ChatContextProvider>
+        <ChatLauncherProvider>
+          <ChatContextProvider>
+            <ChatSlideOver open={true} onOpenChange={vi.fn()} mobileInputMode="inside" />
+          </ChatContextProvider>
+        </ChatLauncherProvider>
       </MemoryRouter>,
     );
     const composer = await screen.findByTestId('chat-composer');
@@ -469,9 +494,11 @@ describe('ChatSlideOver — mobile bottom sheet', () => {
   it('Send button is always visible at the WCAG 44px touch floor', async () => {
     render(
       <MemoryRouter>
-        <ChatContextProvider>
-          <ChatSlideOver open={true} onOpenChange={vi.fn()} />
-        </ChatContextProvider>
+        <ChatLauncherProvider>
+          <ChatContextProvider>
+            <ChatSlideOver open={true} onOpenChange={vi.fn()} mobileInputMode="inside" />
+          </ChatContextProvider>
+        </ChatLauncherProvider>
       </MemoryRouter>,
     );
     const sendBtn = await screen.findByRole('button', { name: /send message/i });
@@ -484,9 +511,11 @@ describe('ChatSlideOver — mobile bottom sheet', () => {
     const onOpenChange = vi.fn();
     render(
       <MemoryRouter>
-        <ChatContextProvider>
-          <ChatSlideOver open={true} onOpenChange={onOpenChange} />
-        </ChatContextProvider>
+        <ChatLauncherProvider>
+          <ChatContextProvider>
+            <ChatSlideOver open={true} onOpenChange={onOpenChange} mobileInputMode="inside" />
+          </ChatContextProvider>
+        </ChatLauncherProvider>
       </MemoryRouter>,
     );
     await screen.findByTestId('chat-sheet-drag-handle');
@@ -502,9 +531,11 @@ describe('ChatSlideOver — mobile bottom sheet', () => {
     const onOpenChange = vi.fn();
     render(
       <MemoryRouter>
-        <ChatContextProvider>
-          <ChatSlideOver open={true} onOpenChange={onOpenChange} />
-        </ChatContextProvider>
+        <ChatLauncherProvider>
+          <ChatContextProvider>
+            <ChatSlideOver open={true} onOpenChange={onOpenChange} mobileInputMode="inside" />
+          </ChatContextProvider>
+        </ChatLauncherProvider>
       </MemoryRouter>,
     );
     const handle = await screen.findByTestId('chat-sheet-drag-handle');
@@ -518,9 +549,11 @@ describe('ChatSlideOver — mobile bottom sheet', () => {
     const onOpenChange = vi.fn();
     render(
       <MemoryRouter>
-        <ChatContextProvider>
-          <ChatSlideOver open={true} onOpenChange={onOpenChange} />
-        </ChatContextProvider>
+        <ChatLauncherProvider>
+          <ChatContextProvider>
+            <ChatSlideOver open={true} onOpenChange={onOpenChange} mobileInputMode="inside" />
+          </ChatContextProvider>
+        </ChatLauncherProvider>
       </MemoryRouter>,
     );
     const handle = await screen.findByTestId('chat-sheet-drag-handle');
@@ -529,5 +562,84 @@ describe('ChatSlideOver — mobile bottom sheet', () => {
     dispatchPointer(handle, 'pointerup', { clientY: 200 - 80 });
     expect(handle).toHaveAttribute('aria-expanded', 'true');
     expect(onOpenChange).not.toHaveBeenCalledWith(false);
+  });
+});
+
+// ── Mobile dock-anchored variant (new chat-dock pattern) ────────────────────
+//
+// `mobileInputMode='dock-anchored'` hides the in-sheet composer at <md so
+// the persistent `<MobileChatDock>` (outside the sheet tree) is the active
+// input. The sheet renders message history only. Snap points shrink to
+// [0.6, 0.95] so the dock peek is always visible underneath the sheet.
+
+describe('ChatSlideOver — mobile dock-anchored', () => {
+  beforeEach(() => {
+    vi.clearAllMocks();
+    _localStorageMock.clear();
+    vi.mocked(useIsBelow).mockReturnValue(true);
+    vi.mocked(useVisualViewport).mockReturnValue({ height: 812, offsetTop: 0 });
+    vi.mocked(useChatStream).mockReturnValue(defaultStreamState());
+    vi.mocked(getActiveSession as unknown as ReturnType<typeof vi.fn>).mockResolvedValue({
+      id: 'session-1',
+      projectId: 'proj-1',
+      title: null,
+    });
+    _localStorageMock.setItem('arm.activeProjectId', 'proj-1');
+  });
+
+  function renderDockAnchored(onOpenChange = vi.fn()) {
+    return render(
+      <MemoryRouter>
+        <ChatLauncherProvider>
+          <ChatContextProvider>
+            <ChatSlideOver
+              open={true}
+              onOpenChange={onOpenChange}
+              mobileInputMode="dock-anchored"
+            />
+          </ChatContextProvider>
+        </ChatLauncherProvider>
+      </MemoryRouter>,
+    );
+  }
+
+  it('does NOT render the in-sheet composer (the dock owns input)', async () => {
+    renderDockAnchored();
+    // The drag handle is still rendered (the sheet is still draggable),
+    // so wait on it to be sure the sheet has mounted before asserting
+    // the absence of the composer.
+    await screen.findByTestId('chat-sheet-drag-handle');
+    expect(screen.queryByTestId('chat-composer')).not.toBeInTheDocument();
+    expect(screen.queryByLabelText('Chat message input')).not.toBeInTheDocument();
+  });
+
+  it('still renders the conversation history surface', async () => {
+    vi.mocked(useChatStream).mockReturnValue(
+      defaultStreamState({
+        messages: [{ id: 'm1', role: 'user', text: 'hello dock', toolCalls: [] }],
+      }),
+    );
+    renderDockAnchored();
+    expect(await screen.findByText('hello dock')).toBeInTheDocument();
+  });
+
+  it('uses the smaller 0.6 / 0.95 snap points so the dock peek stays visible', async () => {
+    renderDockAnchored();
+    await screen.findByTestId('chat-sheet-drag-handle');
+    const sheet = document.getElementById('chat-slide-over');
+    // Half-height snap maps to 60dvh in dock-anchored mode (vs 50dvh in
+    // `inside` mode). The Sheet primitive writes `height: 60dvh` inline.
+    expect(sheet?.getAttribute('style') ?? '').toMatch(/60dvh/);
+  });
+
+  it('expanding flips the snap from 0.6 to 0.95 (still leaves dock peek)', async () => {
+    renderDockAnchored();
+    const handle = await screen.findByTestId('chat-sheet-drag-handle');
+    // Tap to expand.
+    dispatchPointer(handle, 'pointerdown', { clientY: 100 });
+    dispatchPointer(handle, 'pointerup', { clientY: 100 });
+    expect(handle).toHaveAttribute('aria-expanded', 'true');
+    const sheet = document.getElementById('chat-slide-over');
+    expect(sheet?.getAttribute('style') ?? '').toMatch(/95dvh/);
   });
 });

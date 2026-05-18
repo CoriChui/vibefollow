@@ -12,6 +12,8 @@ import {
 } from './ui/dropdown-menu';
 import { MobileDrawer } from './mobile/mobile-drawer';
 import { MobileTopBar } from './mobile/mobile-top-bar';
+import { MobileChatDock } from './chat/mobile-chat-dock';
+import { useIsBelow } from '../lib/viewport';
 
 const ACTIVE_PROJECT_KEY = 'arm.activeProjectId';
 
@@ -67,6 +69,7 @@ export function DashboardLayout() {
   const { logout, founder } = useAuth();
   const navigate = useNavigate();
   const { openChat } = useChatLauncher();
+  const isMobile = useIsBelow('md');
   const [projectName, setProjectName] = useState<string | null>(null);
   const [projectInitial, setProjectInitial] = useState<string>('?');
   const [drawerOpen, setDrawerOpen] = useState(false);
@@ -231,26 +234,11 @@ export function DashboardLayout() {
             </Link>
           </div>
 
-          {/* — Ask anything pill — surface for the M4 chat bottom-sheet.
-                Mirrors the desktop sidebar's pill so feature parity holds
-                across breakpoints. Closes the drawer + opens the chat
-                sheet in one tap. */}
-          <div className="px-3 pt-4">
-            <button
-              type="button"
-              onClick={() => {
-                setDrawerOpen(false);
-                openChat();
-              }}
-              aria-label="Ask anything"
-              className="w-full inline-flex items-center gap-2 h-11 px-3 border-[1.5px] border-charcoal bg-paper rounded-pill text-charcoal hover:bg-cream-warm transition-colors"
-            >
-              <span aria-hidden="true" className="text-base leading-none">
-                💬
-              </span>
-              <span className="flex-1 text-left text-sm text-charcoal-soft">Ask anything…</span>
-            </button>
-          </div>
+          {/* — "Ask anything" launcher intentionally omitted from the
+                mobile drawer: the persistent `<MobileChatDock>` at the
+                bottom of the viewport IS the launcher at <md (Slack/
+                Discord-style pattern). The desktop sidebar still ships
+                the pill above for ⌘K discoverability. */}
 
           <nav
             className="px-3 py-4 flex flex-col gap-1 flex-1 min-h-0 overflow-y-auto"
@@ -296,10 +284,23 @@ export function DashboardLayout() {
         </MobileDrawer>
       </div>
 
-      {/* — Main content — */}
-      <main className="flex-1 min-w-0 overflow-x-hidden">
+      {/* — Main content — at <md the persistent `<MobileChatDock>` sits
+            fixed at the bottom of the viewport. Pad the main column by
+            the dock height plus the iOS bottom safe-area inset so the
+            last row of page content is never occluded. Desktop is
+            unaffected. */}
+      <main
+        className="flex-1 min-w-0 overflow-x-hidden"
+        style={isMobile ? { paddingBottom: 'calc(56px + env(safe-area-inset-bottom))' } : undefined}
+      >
         <Outlet />
       </main>
+
+      {/* — Mobile chat dock — persistent floating composer at <md. The
+            component is itself md:hidden so this mount is safe at all
+            breakpoints; the `isMobile` guard avoids the React tree churn
+            of a no-op render on desktop. */}
+      {isMobile && <MobileChatDock />}
     </div>
   );
 }
