@@ -3,10 +3,6 @@ title: "Webhooks overview"
 description: "Signed event deliveries for opens, clicks, bounces, replies, and unsubscribes."
 ---
 
-<Warning>
-  **Outbound webhook delivery is in active build.** Signature verification on the SDK side is fully shipped and tested &mdash; this page describes the contract the backend will emit against. Target shipping date: **Phase Dev2, end of June 2026.** Subscribe to the [changelog](/changelog) for the GA notice.
-</Warning>
-
 Vibefollow can push events back to your backend over HTTPS &mdash; one delivery per email open, click, bounce, reply, and unsubscribe. You receive them at an endpoint you control, verify the signature, and react however you like (update your CRM, kick off a workflow, alert on negative replies).
 
 ## Lifecycle of a delivery
