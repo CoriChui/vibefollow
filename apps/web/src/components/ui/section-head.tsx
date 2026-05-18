@@ -13,19 +13,26 @@ const SectionHead = React.forwardRef<HTMLDivElement, SectionHeadProps>(
     return (
       <div
         ref={ref}
-        className={cn('flex items-end justify-between gap-8 mb-12', className)}
+        className={cn(
+          // Stack vertically on mobile so the sub paragraph wraps inside the
+          // viewport; row layout with right-aligned sub kicks in at md+.
+          'flex flex-col md:flex-row md:items-end md:justify-between gap-4 md:gap-8 mb-8 md:mb-12',
+          className,
+        )}
         {...props}
       >
-        <div>
+        <div className="min-w-0">
           <Eyebrow tone="teal" prefix="none" className="mb-3">
             {eyebrow}
           </Eyebrow>
-          <h2 className="font-serif font-bold text-[44px] leading-none tracking-[-0.02em] font-fraunces-display-soft [&_em]:italic [&_em]:text-orange [&_em]:font-fraunces-display-soft">
+          <h2 className="font-serif font-bold text-[32px] md:text-[44px] leading-[1.05] md:leading-none tracking-[-0.02em] font-fraunces-display-soft [&_em]:italic [&_em]:text-orange [&_em]:font-fraunces-display-soft">
             {heading}
           </h2>
         </div>
         {sub && (
-          <p className="text-[15px] text-charcoal-soft max-w-[380px] text-right shrink-0">{sub}</p>
+          <p className="text-[14px] md:text-[15px] text-charcoal-soft md:max-w-[380px] md:text-right md:shrink-0">
+            {sub}
+          </p>
         )}
       </div>
     );

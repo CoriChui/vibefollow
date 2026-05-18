@@ -142,11 +142,11 @@ export function MobileChatDock() {
       data-safe-area={keyboardInset > 0 ? undefined : 'true'}
       // Z-index sits ABOVE the page content (`z-40` zone) but BELOW the
       // open sheet (`z-50`). The sheet's overlay/content take z-50 from
-      // the Sheet primitive, so the dock remains visible AND tappable
-      // when the sheet is closed but is occluded by the sheet body
-      // when the sheet is open (which is the desired Slack/Discord
-      // dock-peek-when-open behaviour).
-      className="fixed left-0 right-0 z-40 bg-cream border-t-[1.5px] border-charcoal transition-[bottom] duration-150 will-change-[bottom] md:hidden"
+      // the Sheet primitive (z-50), so the dock sits ABOVE the open
+      // sheet — the dock IS the active input while the sheet shows
+      // conversation history. ChatSlideOver in dock-anchored mode
+      // adds 56px bottom padding so the last message isn't occluded.
+      className="fixed left-0 right-0 z-[60] bg-cream border-t-[1.5px] border-charcoal transition-[bottom] duration-150 will-change-[bottom] md:hidden"
       style={dockStyle}
       onClick={handleBarClick}
     >
