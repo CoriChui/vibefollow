@@ -271,6 +271,11 @@ deploy-api:
     # Ensure dependencies are running (postgres/redis/markitdown). Idempotent —
     # only recreates what's stopped. Prevents api boot failures after host reboot.
     - docker compose -f /opt/vibefollow/docker-compose.yml --profile production up -d postgres redis markitdown
+    # Rebuild the api image from the freshly-pulled source. Without --build,
+    # `docker compose up` reuses the existing image tag and skips
+    # compilation — which is how prod silently ran an image 3 days older
+    # than the source after the webhooks emission backend landed.
+    - docker compose -f /opt/vibefollow/docker-compose.yml --profile production build api
     - docker compose -f /opt/vibefollow/docker-compose.yml --profile production run --rm api
       sh -c "services/api/node_modules/.bin/prisma migrate deploy --schema services/api/prisma/schema.prisma"
     - docker compose -f /opt/vibefollow/docker-compose.yml --profile production up -d --force-recreate api
