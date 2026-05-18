@@ -117,14 +117,14 @@ export class LifecycleService {
     const activationThreshold = env.LIFECYCLE_ACTIVATION_THRESHOLD;
 
     // Fallback heuristic — when a project hasn't defined any KeyActions yet,
-    // approximate "did meaningful work" by counting distinct non-`signup` event
+    // approximate "did meaningful work" by counting distinct non-signup event
     // names. Without this fallback, every project starts in a deadlock where
     // `keyActionsDone.length` is permanently 0, which means `onboarding →
     // activated` never fires and the entire downstream funnel (activation,
     // conversion, at_risk, churn) is unreachable. Once the founder defines a
     // single KeyAction, the explicit definition takes precedence.
     const distinctNonSignupEventCount = Array.from(allTimeCountByName.keys()).filter(
-      (name) => name !== 'signup',
+      (name) => name !== 'user_signed_up',
     ).length;
     const activationSatisfied =
       keyActions.length === 0
@@ -205,6 +205,20 @@ export class LifecycleService {
       (trialStartedAt === null || lastSubChange > trialStartedAt)
     ) {
       nextStage = 'activated';
+    }
+
+    // Tier 1 conversion — any `subscription_changed` event promotes a
+    // pre-converted user to `converted`. Honors the hybrid contract documented
+    // in `.planning/triggers-lifecycle-events-workflow.md` §1.3: canonical SDK
+    // events drive billing-axis transitions regardless of whether the project
+    // has defined conversion-flagged KeyActions. Critical for no-trial
+    // products (e.g. StartClaw): users skip the `trial` stage entirely and
+    // would otherwise deadlock at `onboarding` despite paying. KeyActions
+    // remain the only path for product-specific activation (Tier 2 forward
+    // funnel) — this rule covers the billing axis only. The past_due /
+    // cancelled rules below still override when their conditions hold.
+    if (lastSubChange !== null && ['onboarding', 'trial', 'activated'].includes(nextStage)) {
+      nextStage = 'converted';
     }
 
     // Past due — payment_failed more recent than the last successful subscription_changed.

@@ -59,9 +59,9 @@ describe('welcomeRule', () => {
       in: ['signed_up', 'onboarding', 'trial', 'activated'],
     });
     // The withinHours predicate (default 24) is applied as a temporal lower
-    // bound on the signup event — the matcher is event-based, not row-insert-based.
+    // bound on the user_signed_up event — the matcher is event-based, not row-insert-based.
     const expectedCutoff = DateTime.fromJSDate(FIXED_NOW).minus({ hours: 24 }).toJSDate();
-    expect(firstCallArgs[0].where.events.some.name).toBe('signup');
+    expect(firstCallArgs[0].where.events.some.name).toBe('user_signed_up');
     expect(firstCallArgs[0].where.events.some.occurredAt.gte.getTime()).toBeCloseTo(
       expectedCutoff.getTime(),
       -2,

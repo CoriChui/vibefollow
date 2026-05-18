@@ -187,15 +187,15 @@ describe('LifecycleService', () => {
       tx.trackedUser.findUnique.mockResolvedValue(user);
       // Project has zero KeyAction rows — without the fallback, activation would
       // be permanently unreachable. With the fallback, a single distinct
-      // non-`signup` event satisfies the default activation threshold of 1.
+      // non-`user_signed_up` event satisfies the default activation threshold of 1.
       tx.keyAction.findMany.mockResolvedValue([]);
       tx.event.groupBy
         .mockResolvedValueOnce([
-          { name: 'signup', _count: { _all: 1 } },
+          { name: 'user_signed_up', _count: { _all: 1 } },
           { name: 'workspace_created', _count: { _all: 1 } },
         ])
         .mockResolvedValueOnce([
-          { name: 'signup', _count: { _all: 1 } },
+          { name: 'user_signed_up', _count: { _all: 1 } },
           { name: 'workspace_created', _count: { _all: 1 } },
         ]);
 
@@ -207,15 +207,15 @@ describe('LifecycleService', () => {
       expect(result.changed).toBe(true);
     });
 
-    it('fallback heuristic does NOT promote when only `signup` is present', async () => {
+    it('fallback heuristic does NOT promote when only `user_signed_up` is present', async () => {
       const tx = makeTx();
       const user = makeUser({ lifecycleStage: 'onboarding', engagementScore: 0 });
       tx.trackedUser.findUnique.mockResolvedValue(user);
       tx.keyAction.findMany.mockResolvedValue([]);
-      // Only signup — `signup` is excluded from the fallback count by design.
+      // Only user_signed_up — that event is excluded from the fallback count by design.
       tx.event.groupBy
-        .mockResolvedValueOnce([{ name: 'signup', _count: { _all: 1 } }])
-        .mockResolvedValueOnce([{ name: 'signup', _count: { _all: 1 } }]);
+        .mockResolvedValueOnce([{ name: 'user_signed_up', _count: { _all: 1 } }])
+        .mockResolvedValueOnce([{ name: 'user_signed_up', _count: { _all: 1 } }]);
 
       const result = await service.recomputeForUser(asTx(tx), PROJECT_ID, USER_ID, {
         now: DateTime.fromISO(NOW_ISO),
@@ -487,7 +487,11 @@ describe('LifecycleService', () => {
       expect(result.changed).toBe(true);
     });
 
-    it('trial + subscription_changed AFTER trial_started → activated', async () => {
+    it('trial + subscription_changed AFTER trial_started → converted', async () => {
+      // Cascade: trial → activated (via subscription_changed > trial_started)
+      // → converted (via Tier-1 implicit conversion). The Tier-1 rule honors
+      // the documented hybrid contract: any subscription_changed event promotes
+      // a pre-converted user to `converted`, even without a KeyAction.
       const tx = makeTx();
       const user = makeUser({ lifecycleStage: 'trial', engagementScore: 0 });
       tx.trackedUser.findUnique.mockResolvedValue(user);
@@ -504,7 +508,32 @@ describe('LifecycleService', () => {
         now: DateTime.fromISO(NOW_ISO),
       });
 
-      expect(result.stage).toBe('activated');
+      expect(result.stage).toBe('converted');
+    });
+
+    it('onboarding + subscription_changed (no trial) → converted (no-trial Tier-1 path)', async () => {
+      // Regression: StartClaw and other no-trial products skip the `trial`
+      // stage entirely. Before the Tier-1 implicit conversion rule, these
+      // users deadlocked at `onboarding` even after paying because the only
+      // forward path was through KeyActions (Tier 2). This test pins the
+      // billing-axis promotion in place.
+      const tx = makeTx();
+      const user = makeUser({ lifecycleStage: 'onboarding', engagementScore: 0 });
+      tx.trackedUser.findUnique.mockResolvedValue(user);
+      tx.keyAction.findMany.mockResolvedValue([]);
+      tx.event.groupBy
+        .mockResolvedValueOnce([])
+        .mockResolvedValueOnce([])
+        .mockResolvedValueOnce([
+          makeSubTimestamp('subscription_changed', '2024-06-10T00:00:00.000Z'),
+        ]);
+
+      const result = await service.recomputeForUser(asTx(tx), PROJECT_ID, USER_ID, {
+        now: DateTime.fromISO(NOW_ISO),
+      });
+
+      expect(result.stage).toBe('converted');
+      expect(result.changed).toBe(true);
     });
 
     it('activated + payment_failed AFTER last subscription_changed → past_due', async () => {

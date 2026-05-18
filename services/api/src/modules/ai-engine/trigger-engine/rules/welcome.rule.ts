@@ -2,7 +2,7 @@
  * WelcomeRule matcher.
  *
  * Matches TrackedUsers who have signed up (lifecycle_stage = 'signed_up' or 'trial'),
- * whose earliest `signup` event occurred within the last `withinHours` hours, and
+ * whose earliest `user_signed_up` event occurred within the last `withinHours` hours, and
  * have NOT yet received a welcome draft.
  *
  * Predicate fields:
@@ -51,7 +51,7 @@ export async function welcomeRule(ctx: WelcomeMatcherCtx): Promise<RuleMatch[]> 
       manuallyDisabled: false,
       events: {
         some: {
-          name: 'signup',
+          name: 'user_signed_up',
           occurredAt: { gte: cutoff },
         },
       },
