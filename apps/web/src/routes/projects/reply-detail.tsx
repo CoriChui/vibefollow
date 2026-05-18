@@ -97,15 +97,16 @@ function toReplyDraft(src: Reply['latestReplyDraft']): ReplyDraft | null {
 
 function ReplyDetailSkeleton() {
   return (
-    <div className="py-12 px-8 lg:px-12 space-y-8" aria-busy="true" aria-label="Loading reply">
+    <div
+      className="py-6 px-4 md:py-12 md:px-8 lg:px-12 space-y-6 md:space-y-8"
+      aria-busy="true"
+      aria-label="Loading reply"
+    >
       {/* Back link */}
       <Skeleton className="h-[14px] w-24" />
 
-      {/* Two-column grid mirroring the loaded layout */}
-      <div
-        className="grid gap-6 items-start"
-        style={{ gridTemplateColumns: 'minmax(0, 1.4fr) minmax(0, 1fr)' }}
-      >
+      {/* Two-column grid mirroring the loaded layout — single column at <md */}
+      <div className="grid gap-6 items-start grid-cols-1 md:[grid-template-columns:minmax(0,1.4fr)_minmax(0,1fr)]">
         {/* Left: Reply card */}
         <div className="rounded-card border-[1.5px] border-line bg-paper p-0 overflow-hidden">
           {/* Reply header */}
@@ -219,7 +220,7 @@ export function ReplyDetail() {
 
   if (error || !reply) {
     return (
-      <div className="py-12 px-8">
+      <div className="py-6 px-4 md:py-12 md:px-8">
         <p className="text-sm text-rust" role="alert">
           {error ?? 'Reply not found.'}
         </p>
@@ -236,11 +237,14 @@ export function ReplyDetail() {
   const confidence = 0.85; // tone confidence not in current API; render realistic default
 
   return (
-    <div className="py-12 px-8 lg:px-12 space-y-8">
-      {/* Back link */}
+    <div className="py-6 px-4 md:py-12 md:px-8 lg:px-12 space-y-6 md:space-y-8">
+      {/* Back link — visible at every viewport. At <md it carries a 44px
+          min-height so the back affordance is comfortably tappable; the
+          desktop's natural inline link height is preserved at md+. */}
       <Link
         to="/projects/replies"
-        className="inline-flex items-center gap-1.5 font-mono text-[11px] uppercase tracking-[0.14em] text-teal-deep hover:opacity-70 transition-opacity"
+        className="inline-flex items-center gap-1.5 font-mono text-[11px] uppercase tracking-[0.14em] text-teal-deep hover:opacity-70 transition-opacity min-h-11 md:min-h-0"
+        aria-label="Back to replies"
       >
         ← Replies
       </Link>
@@ -255,11 +259,12 @@ export function ReplyDetail() {
         </div>
       )}
 
-      {/* Two-column grid */}
-      <div
-        className="grid gap-6 items-start"
-        style={{ gridTemplateColumns: 'minmax(0, 1.4fr) minmax(0, 1fr)' }}
-      >
+      {/* Two-column grid — single column at <md. At md+ the right rail
+          (tone card) returns to its 1fr column. Switched from inline
+          `style.gridTemplateColumns` to a responsive Tailwind class so the
+          breakpoint cleanly toggles the layout — Tailwind arbitrary value
+          syntax `md:[grid-template-columns:…]` preserves the minmax(). */}
+      <div className="grid gap-6 items-start grid-cols-1 md:[grid-template-columns:minmax(0,1.4fr)_minmax(0,1fr)]">
         {/* Left: Reply card */}
         <Card variant="paper" className="p-0 overflow-hidden">
           {/* Reply header */}

@@ -112,7 +112,7 @@ describe('Sequences route', () => {
       expect(screen.getByText('paused')).toBeInTheDocument();
     });
 
-    it('renders step count and enrollment count', async () => {
+    it('renders step count and enrollment count at <md', async () => {
       vi.mocked(seqApi.listSequences).mockResolvedValue([
         makeSequence({
           steps: [
@@ -133,10 +133,11 @@ describe('Sequences route', () => {
         expect(screen.getByText('Onboarding drip')).toBeInTheDocument();
       });
 
-      // 2 steps
-      expect(screen.getByText('2')).toBeInTheDocument();
-      // 150 enrollments
-      expect(screen.getByText('150')).toBeInTheDocument();
+      // jsdom matchMedia mock returns matches:false → useIsBelow('md') is
+      // true, so the mobile DataCard list renders. Steps + enrolled count
+      // appear inline in the Secondary slot ("2 steps · 150 enrolled").
+      expect(screen.getByText(/2 steps/)).toBeInTheDocument();
+      expect(screen.getByText(/150 enrolled/)).toBeInTheDocument();
     });
 
     it('shows empty state when no sequences exist', async () => {
@@ -420,6 +421,80 @@ describe('Sequences route', () => {
       // Sequence appears in the list
       await waitFor(() => {
         expect(screen.getByText('My new sequence')).toBeInTheDocument();
+      });
+    });
+
+    it('wizard renders as a full-screen Sheet at <md (M3)', async () => {
+      const user = userEvent.setup();
+      vi.mocked(seqApi.listSequences).mockResolvedValue([]);
+      vi.mocked(audiencesApi.listAudiences).mockResolvedValue([]);
+
+      render(
+        <MemoryRouter>
+          <Sequences />
+        </MemoryRouter>,
+      );
+
+      await waitFor(() => {
+        expect(screen.getByRole('button', { name: /\+ new sequence/i })).toBeInTheDocument();
+      });
+
+      await user.click(screen.getByRole('button', { name: /\+ new sequence/i }));
+
+      // The Sheet variant docks a close button labelled "Close new sequence
+      // wizard"; the Dialog variant on md+ does not render this affordance.
+      // Asserting on the close button pins the mobile branch.
+      await waitFor(() => {
+        expect(
+          screen.getByRole('button', { name: /close new sequence wizard/i }),
+        ).toBeInTheDocument();
+      });
+    });
+
+    it('step editor at <md exposes a stacked delay + variant card per step', async () => {
+      const user = userEvent.setup();
+      vi.mocked(seqApi.listSequences).mockResolvedValue([]);
+      vi.mocked(audiencesApi.listAudiences).mockResolvedValue([]);
+      vi.mocked(templatesApi.listTemplates).mockResolvedValue({
+        data: [
+          {
+            id: 'tpl-x',
+            name: 'Day 0 welcome',
+            isDefault: true,
+            brandSnapshot: {},
+            slotDefaults: {},
+            latestVersion: { html: '', text: '' },
+          },
+        ],
+      });
+
+      render(
+        <MemoryRouter>
+          <Sequences />
+        </MemoryRouter>,
+      );
+
+      await waitFor(() => {
+        expect(screen.getByRole('button', { name: /\+ new sequence/i })).toBeInTheDocument();
+      });
+      await user.click(screen.getByRole('button', { name: /\+ new sequence/i }));
+
+      // Step 1 → name
+      const nameInput = await screen.findByLabelText(/sequence name/i);
+      await user.type(nameInput, 'Mobile sequence');
+
+      await user.click(screen.getByRole('button', { name: /next/i }));
+
+      // Step 2 → pick template
+      const tplCheckbox = await screen.findByRole('checkbox');
+      await user.click(tplCheckbox);
+
+      await user.click(screen.getByRole('button', { name: /next/i }));
+
+      // Step 3 → stacked editor surfaces a per-step Delay and Variant input.
+      await waitFor(() => {
+        expect(screen.getByLabelText(/delay \(hours\)/i)).toBeInTheDocument();
+        expect(screen.getByLabelText(/variant \(optional\)/i)).toBeInTheDocument();
       });
     });
   });

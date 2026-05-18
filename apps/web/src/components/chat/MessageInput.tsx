@@ -1,6 +1,7 @@
-import { useEffect, useRef, useState, type KeyboardEvent } from 'react';
+import { useEffect, useRef, useState, type CSSProperties, type KeyboardEvent } from 'react';
 import { Textarea } from '@/components/ui/textarea';
 import { parseWebEnv } from '@/lib/env';
+import { useVisualViewport } from '@/lib/viewport';
 
 interface MessageInputProps {
   onSubmit: (text: string) => void;
@@ -10,6 +11,14 @@ interface MessageInputProps {
    * distinguish session-loading from a streaming response.
    */
   disabledPlaceholder?: string;
+  /**
+   * When `true`, the composer subscribes to `useVisualViewport` and
+   * dodges the iOS Safari virtual keyboard by translating itself up by
+   * the keyboard's inset. Used by the mobile bottom-sheet variant of
+   * `<ChatSlideOver>`; at md+ the composer sits at the natural bottom
+   * of the right-anchored slide-over and this flag stays `false`.
+   */
+  dodgeKeyboard?: boolean;
 }
 
 // ── Server-side STT via gpt-4o-transcribe ────────────────────────────────────
@@ -130,12 +139,28 @@ export function MessageInput({
   onSubmit,
   disabled,
   disabledPlaceholder = 'Waiting for response…',
+  dodgeKeyboard = false,
 }: MessageInputProps) {
   const ref = useRef<HTMLTextAreaElement>(null);
   const recorderRef = useRef<MediaRecorder | null>(null);
   const streamRef = useRef<MediaStream | null>(null);
   const chunksRef = useRef<Blob[]>([]);
   const abortRef = useRef<AbortController | null>(null);
+
+  // iOS Safari virtual-keyboard inset. We translate the composer up by
+  // `window.innerHeight - visualViewport.height` so the input + Send
+  // button never disappear behind the keyboard. Subscribed unconditionally
+  // (the hook is cheap) but the transform is only applied when
+  // `dodgeKeyboard` is `true` so the desktop layout is unaffected.
+  const { height: vvHeight } = useVisualViewport();
+  const innerHeight = typeof window === 'undefined' ? vvHeight : window.innerHeight;
+  // `keyboardInset` is the number of pixels the virtual keyboard occludes
+  // at the bottom of the layout viewport. 0 when no keyboard is present.
+  const keyboardInset = Math.max(0, innerHeight - vvHeight);
+  const composerStyle: CSSProperties | undefined =
+    dodgeKeyboard && keyboardInset > 0
+      ? { transform: `translateY(-${keyboardInset}px)` }
+      : undefined;
 
   const [phase, setPhase] = useState<DictationPhase>('idle');
   const [dictationSupported, setDictationSupported] = useState(false);
@@ -356,7 +381,16 @@ export function MessageInput({
       : 'Dictate a message';
 
   return (
-    <div className="px-4 py-3 border-t border-charcoal shrink-0">
+    <div
+      // `transition-transform` + `will-change-transform` so the dodge
+      // animation is GPU-accelerated and never re-layouts the messages
+      // list above. The transform is only set when `dodgeKeyboard` is on
+      // AND a virtual keyboard is actually present (keyboardInset > 0).
+      className="px-4 py-3 border-t border-charcoal shrink-0 bg-cream transition-transform duration-150 will-change-transform"
+      style={composerStyle}
+      data-testid="chat-composer"
+      data-keyboard-inset={keyboardInset > 0 ? keyboardInset : undefined}
+    >
       <div className="flex items-end gap-2">
         <Textarea
           ref={ref}
@@ -375,7 +409,9 @@ export function MessageInput({
             aria-pressed={recording}
             aria-label={buttonLabel}
             title={buttonTitle}
-            className={`shrink-0 inline-flex items-center justify-center gap-1.5 rounded-pill border-[1.5px] h-[34px] min-w-[34px] px-2.5 transition-colors disabled:opacity-50 disabled:cursor-not-allowed ${
+            // 44×44px touch target — meets WCAG mobile minimum so the mic
+            // is tappable inside the bottom sheet without clipping.
+            className={`shrink-0 inline-flex items-center justify-center gap-1.5 rounded-pill border-[1.5px] h-11 w-11 transition-colors disabled:opacity-50 disabled:cursor-not-allowed ${
               recording
                 ? 'border-rust bg-rust text-cream'
                 : transcribing
@@ -399,7 +435,11 @@ export function MessageInput({
           type="button"
           onClick={submit}
           disabled={disabled}
-          className="shrink-0 rounded-pill bg-charcoal px-3 py-2 text-[12px] font-medium font-sans text-cream hover:bg-charcoal/80 disabled:opacity-50 disabled:cursor-not-allowed transition-colors"
+          // Send is always visible (not Enter-only) at the WCAG 44px touch
+          // floor so the founder can tap it inside the bottom sheet on
+          // mobile. Sits at `h-11` (44px) regardless of viewport — the
+          // padding adapts for compact horizontal density on phones.
+          className="shrink-0 inline-flex items-center justify-center rounded-pill bg-charcoal h-11 px-4 text-[13px] font-medium font-sans text-cream hover:bg-charcoal/80 disabled:opacity-50 disabled:cursor-not-allowed transition-colors"
           aria-label="Send message"
         >
           Send

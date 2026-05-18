@@ -131,9 +131,9 @@ export function DashboardLayout() {
           </Link>
         </div>
 
-        {/* — Ask AI pill: discoverability for the ⌘K chat slide-over —
-              TODO(M4): on <md this becomes a bottom-sheet chat surface; for
-              M0 it stays inside the desktop sidebar only. */}
+        {/* — Ask AI pill: discoverability for the ⌘K chat slide-over.
+              At <md the same surface ships as a bottom-sheet entry inside
+              the mobile drawer (M4 — chat sheet). */}
         <div className="px-3 pt-4">
           <button
             type="button"
@@ -230,6 +230,28 @@ export function DashboardLayout() {
               </span>
             </Link>
           </div>
+
+          {/* — Ask anything pill — surface for the M4 chat bottom-sheet.
+                Mirrors the desktop sidebar's pill so feature parity holds
+                across breakpoints. Closes the drawer + opens the chat
+                sheet in one tap. */}
+          <div className="px-3 pt-4">
+            <button
+              type="button"
+              onClick={() => {
+                setDrawerOpen(false);
+                openChat();
+              }}
+              aria-label="Ask anything"
+              className="w-full inline-flex items-center gap-2 h-11 px-3 border-[1.5px] border-charcoal bg-paper rounded-pill text-charcoal hover:bg-cream-warm transition-colors"
+            >
+              <span aria-hidden="true" className="text-base leading-none">
+                💬
+              </span>
+              <span className="flex-1 text-left text-sm text-charcoal-soft">Ask anything…</span>
+            </button>
+          </div>
+
           <nav
             className="px-3 py-4 flex flex-col gap-1 flex-1 min-h-0 overflow-y-auto"
             aria-label="Mobile dashboard navigation"

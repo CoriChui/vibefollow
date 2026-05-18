@@ -194,6 +194,30 @@ describe('Analytics route', () => {
     });
   });
 
+  describe('chart carousel (mobile)', () => {
+    // jsdom matchMedia mock resolves useIsBelow('md') → true so the
+    // ChartCarousel renders its snap-strip + pagination dots branch.
+    it('renders pagination dots for the MTD metric carousel at <md', async () => {
+      vi.mocked(usageClientMock.getMonthlyUsage).mockResolvedValue(makeUsage());
+
+      render(
+        <MemoryRouter>
+          <Analytics />
+        </MemoryRouter>,
+      );
+
+      // 3 MTD metrics + 3 sender-quality metrics + 3 cost metrics = 9 dots
+      // across three carousels. We just assert that *some* tab dots
+      // render — the dot count itself is covered by the carousel unit
+      // spec; here we're confirming the wrapper is wired up in the
+      // analytics route.
+      await waitFor(() => {
+        const dots = screen.getAllByRole('tab');
+        expect(dots.length).toBeGreaterThanOrEqual(3);
+      });
+    });
+  });
+
   describe('sender quality threshold', () => {
     // The threshold logic was the source of the "1.0% complaint rate at n=92
     // reads as At risk" alarm pattern. These tests lock the behaviour so the

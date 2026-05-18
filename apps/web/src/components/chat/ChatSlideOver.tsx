@@ -1,7 +1,8 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { Sheet, SheetContent, SheetHeader, SheetTitle, SheetClose } from '@/components/ui/sheet';
 import { useChatContext } from '@/lib/chat-context';
 import { useChatStream } from '@/hooks/useChatStream';
+import { useIsBelow } from '@/lib/viewport';
 import {
   createSession,
   getActiveSession,
@@ -22,6 +23,13 @@ interface ChatSlideOverProps {
   onOpenChange: (open: boolean) => void;
 }
 
+// Snap point fractions used by the <md bottom-sheet variant. Half-height by
+// default; drag the handle up to expand to full height. The desktop right-
+// anchored slide-over at md+ ignores these entirely.
+const SNAP_HALF = 0.5;
+const SNAP_FULL = 1;
+const DRAG_THRESHOLD_PX = 60;
+
 export function ChatSlideOver({ open, onOpenChange }: ChatSlideOverProps) {
   const [pageContext] = useChatContext();
   const {
@@ -38,6 +46,17 @@ export function ChatSlideOver({ open, onOpenChange }: ChatSlideOverProps) {
   const [sessionError, setSessionError] = useState<string | null>(null);
   const [projectName] = useState<string>('Project');
   const [hydrated, setHydrated] = useState(false);
+
+  // Mobile bottom-sheet snap state. At md+ the sheet renders right-anchored
+  // and `expanded` is ignored (the desktop slide-over is always full-height).
+  const isMobile = useIsBelow('md');
+  const [expanded, setExpanded] = useState<boolean>(false);
+
+  // Reset the sheet to half-height every time the founder re-opens it on
+  // mobile so the surface always presents predictably.
+  useEffect(() => {
+    if (!open) setExpanded(false);
+  }, [open]);
 
   // On first open, eagerly resolve the active session AND restore its
   // last 20 persisted messages into the chat-stream state. Without this,
@@ -143,17 +162,43 @@ export function ChatSlideOver({ open, onOpenChange }: ChatSlideOverProps) {
 
   const isCapExceeded = error?.code === 'cap_exceeded';
 
+  // Mobile-only modal behaviour: the bottom sheet uses the standard modal
+  // backdrop (tap-outside closes via Radix Dialog), drag handle expands /
+  // collapses snap state, drag-down past threshold dismisses. Desktop
+  // (md+) preserves the existing non-modal right-anchored slide-over so
+  // the founder can use sidebar + nav while chatting.
+  const modal = isMobile;
+  const side = isMobile ? 'bottom' : 'right';
+  const snapPoints = isMobile ? [expanded ? SNAP_FULL : SNAP_HALF] : undefined;
+
   return (
-    <Sheet open={open} onOpenChange={onOpenChange} modal={false}>
+    <Sheet open={open} onOpenChange={onOpenChange} modal={modal}>
       <SheetContent
         id="chat-slide-over"
         data-open={open ? 'true' : undefined}
-        modal={false}
+        data-snap={isMobile ? (expanded ? 'full' : 'half') : undefined}
+        modal={modal}
+        side={side}
+        snapPoints={snapPoints}
         onInteractOutside={(e) => {
-          // Keep the panel open while the founder uses sidebar / nav / page UI.
-          e.preventDefault();
+          // At md+ the founder uses sidebar / nav / page UI while the panel
+          // is open — preserve it. On mobile the sheet is modal and tap-
+          // outside dismissal is the expected behaviour, so let Radix handle
+          // it (don't preventDefault).
+          if (!isMobile) e.preventDefault();
         }}
       >
+        {/* Drag handle (mobile only) — tap to toggle half/full, drag down
+            to dismiss. Lives ABOVE the header so the founder can grab it
+            without obscuring the title. At md+ this row collapses. */}
+        {isMobile && (
+          <ChatSheetDragHandle
+            expanded={expanded}
+            onToggle={() => setExpanded((prev) => !prev)}
+            onDismiss={() => onOpenChange(false)}
+          />
+        )}
+
         {/* Header */}
         <SheetHeader>
           <div className="flex items-center gap-3 flex-1 min-w-0">
@@ -172,7 +217,7 @@ export function ChatSlideOver({ open, onOpenChange }: ChatSlideOverProps) {
               New chat
             </button>
             <SheetClose
-              className="rounded-full h-6 w-6 grid place-items-center text-charcoal-soft hover:text-charcoal hover:bg-cream-warm transition-colors"
+              className="rounded-full h-11 w-11 md:h-6 md:w-6 grid place-items-center text-charcoal-soft hover:text-charcoal hover:bg-cream-warm transition-colors"
               aria-label="Close chat"
             >
               ✕
@@ -236,7 +281,9 @@ export function ChatSlideOver({ open, onOpenChange }: ChatSlideOverProps) {
           />
         )}
 
-        {/* Input */}
+        {/* Input — the composer tracks the iOS Safari visual viewport so
+            the OS keyboard never occludes it. Desktop pass-through keeps
+            the existing inline-in-footer layout. */}
         <MessageInput
           onSubmit={(text) => {
             void handleSend(text);
@@ -245,9 +292,101 @@ export function ChatSlideOver({ open, onOpenChange }: ChatSlideOverProps) {
           disabledPlaceholder={
             isCapExceeded ? 'Monthly chat budget reached' : 'Waiting for response…'
           }
+          dodgeKeyboard={isMobile}
         />
       </SheetContent>
     </Sheet>
+  );
+}
+
+// ── Drag handle for the mobile bottom-sheet variant ─────────────────────────
+//
+// Visible only at <md. Tapping the bar toggles between the half-height and
+// full-height snap points. Dragging down past `DRAG_THRESHOLD_PX` either
+// collapses from full → half or dismisses the sheet entirely from half →
+// closed; dragging up past the same threshold expands from half → full.
+//
+// Pointer events on the bar element itself — not the surrounding content —
+// so MessageList scrolling and Textarea focus inside the sheet are
+// unaffected.
+
+interface ChatSheetDragHandleProps {
+  expanded: boolean;
+  onToggle: () => void;
+  onDismiss: () => void;
+}
+
+function ChatSheetDragHandle({ expanded, onToggle, onDismiss }: ChatSheetDragHandleProps) {
+  // Refs (not state) so the pointer-up handler reads the same drag delta
+  // that was last written by pointer-move. Using `useState` here caused
+  // the up-handler to read the stale `0` initial value because state
+  // updates are batched and not applied between move + up in the same
+  // tick.
+  const startYRef = useRef<number | null>(null);
+  const deltaYRef = useRef<number>(0);
+
+  function onPointerDown(e: React.PointerEvent<HTMLButtonElement>) {
+    startYRef.current = e.clientY;
+    deltaYRef.current = 0;
+    try {
+      e.currentTarget.setPointerCapture(e.pointerId);
+    } catch {
+      // JSDOM may not implement pointer capture — best-effort.
+    }
+  }
+  function onPointerMove(e: React.PointerEvent<HTMLButtonElement>) {
+    if (startYRef.current == null) return;
+    deltaYRef.current = e.clientY - startYRef.current;
+  }
+  function onPointerUp(e: React.PointerEvent<HTMLButtonElement>) {
+    try {
+      e.currentTarget.releasePointerCapture(e.pointerId);
+    } catch {
+      // ignore
+    }
+    const dy = deltaYRef.current;
+    startYRef.current = null;
+    deltaYRef.current = 0;
+    // Drag-down significantly: collapse one step (full → half → closed).
+    if (dy > DRAG_THRESHOLD_PX) {
+      if (expanded) {
+        onToggle();
+      } else {
+        onDismiss();
+      }
+      return;
+    }
+    // Drag-up significantly: expand (half → full). No-op if already full.
+    if (dy < -DRAG_THRESHOLD_PX) {
+      if (!expanded) onToggle();
+      return;
+    }
+    // Below threshold — treat as a tap; toggle.
+    onToggle();
+  }
+
+  return (
+    <button
+      type="button"
+      onPointerDown={onPointerDown}
+      onPointerMove={onPointerMove}
+      onPointerUp={onPointerUp}
+      onPointerCancel={(e) => {
+        try {
+          e.currentTarget.releasePointerCapture(e.pointerId);
+        } catch {
+          // ignore
+        }
+        startYRef.current = null;
+        deltaYRef.current = 0;
+      }}
+      aria-label={expanded ? 'Collapse chat sheet' : 'Expand chat sheet'}
+      aria-expanded={expanded}
+      data-testid="chat-sheet-drag-handle"
+      className="w-full pt-2 pb-1 shrink-0 grid place-items-center touch-none focus-visible:outline-none"
+    >
+      <span aria-hidden="true" className="h-1.5 w-12 rounded-full bg-charcoal/30" />
+    </button>
   );
 }
 

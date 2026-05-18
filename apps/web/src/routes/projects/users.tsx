@@ -1,5 +1,6 @@
 // Users route — mid-century redesign. Data hooks, filters, and columns unchanged.
 import { useEffect, useState } from 'react';
+import { DateTime } from 'luxon';
 import { useChatContext } from '@/lib/chat-context';
 import { listTrackedUsers, type TrackedUser } from '@/lib/users-client';
 import type { LifecycleStage } from '@ai-revenue-manager/shared';
@@ -9,8 +10,27 @@ import { SectionHead } from '@/components/ui/section-head';
 import { EmptyCard } from '@/components/ui/empty-card';
 import { AudienceChip } from '@/components/audience-chip';
 import { UserProfileDrawer } from '@/components/user-profile-drawer';
-import { listAudiences, type Audience } from '@/lib/api/audiences';
+import { listAudiences, saveAudience, type Audience } from '@/lib/api/audiences';
 import { Skeleton } from '@/components/ui/skeleton';
+import { DataCard } from '@/components/mobile/data-card';
+import { useIsBelow } from '@/lib/viewport';
+import {
+  Sheet,
+  SheetContent,
+  SheetHeader,
+  SheetTitle,
+  SheetBody,
+  SheetFooter,
+  SheetClose,
+} from '@/components/ui/sheet';
+import { Input } from '@/components/ui/input';
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from '@/components/ui/select';
 
 const ACTIVE_PROJECT_KEY = 'arm.activeProjectId';
 const PAGE_SIZE = 20;
@@ -49,6 +69,179 @@ function stagePillVariant(stage: LifecycleStage): 'pending' | 'approved' | 'sent
 
 function stageLabel(stage: LifecycleStage): string {
   return stage.replace(/_/g, ' ');
+}
+
+/**
+ * Format an audience's last-recount time relative to now. Used by the
+ * audience DataCard's Meta slot on the mobile card list. Mirrors the
+ * heuristic already in `AudienceChip` (which has its own copy so the
+ * desktop chip strip stays untouched).
+ */
+function formatRecountedAt(cachedAt: string | null | undefined): string {
+  if (!cachedAt) return 'never recounted';
+  const dt = DateTime.fromISO(cachedAt, { zone: 'utc' });
+  const diffMin = Math.round(DateTime.utc().diff(dt, 'minutes').minutes);
+  if (diffMin < 1) return 'recounted just now';
+  if (diffMin < 60) return `recounted ${diffMin}m ago`;
+  const diffH = Math.round(diffMin / 60);
+  if (diffH < 24) return `recounted ${diffH}h ago`;
+  return `recounted ${Math.round(diffH / 24)}d ago`;
+}
+
+// ─── Create-audience wizard ───────────────────────────────────────────────────
+// Minimum-viable creation flow surfaced from the mobile audiences list. Lets a
+// founder save a one-predicate audience (lifecycle-stage filter or "All users")
+// without having to drop into chat. Renders as a full-screen bottom Sheet at
+// <md per the M3 mobile plan; the desktop chip strip's existing chat-driven
+// flow is preserved by leaving the `md:` callsites of this wizard hidden.
+
+interface CreateAudienceSheetProps {
+  open: boolean;
+  onOpenChange: (open: boolean) => void;
+  projectId: string;
+  onCreated: (audience: Audience) => void;
+}
+
+function CreateAudienceSheet({
+  open,
+  onOpenChange,
+  projectId,
+  onCreated,
+}: CreateAudienceSheetProps) {
+  const [name, setName] = useState('');
+  const [stage, setStage] = useState<LifecycleStage | '__any__'>('__any__');
+  const [saving, setSaving] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+
+  // Reset form whenever the sheet is opened so a previous attempt's state
+  // doesn't bleed into a fresh creation.
+  useEffect(() => {
+    if (!open) return;
+    setName('');
+    setStage('__any__');
+    setError(null);
+    setSaving(false);
+  }, [open]);
+
+  async function handleSave() {
+    if (!name.trim()) {
+      setError('Audience name is required.');
+      return;
+    }
+    setSaving(true);
+    setError(null);
+    try {
+      const predicateJson: Record<string, unknown> =
+        stage === '__any__' ? {} : { lifecycleStage: stage };
+      const created = await saveAudience(projectId, {
+        name: name.trim(),
+        predicateJson,
+      });
+      onCreated(created);
+      onOpenChange(false);
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Failed to create audience');
+    } finally {
+      setSaving(false);
+    }
+  }
+
+  return (
+    <Sheet open={open} onOpenChange={onOpenChange}>
+      <SheetContent
+        side="bottom"
+        snapPoints={[1]}
+        className="md:max-w-[480px] md:mx-auto"
+        aria-label="Create audience"
+      >
+        <SheetHeader>
+          <SheetTitle>Create audience</SheetTitle>
+          <SheetClose asChild>
+            <button
+              type="button"
+              className="font-mono text-[12px] text-charcoal-soft hover:text-charcoal"
+              aria-label="Close create audience"
+            >
+              ✕
+            </button>
+          </SheetClose>
+        </SheetHeader>
+        <SheetBody className="px-5 py-5 space-y-5">
+          <div className="space-y-1.5">
+            <label
+              htmlFor="audience-name"
+              className="block text-[11px] font-mono uppercase tracking-[0.1em] text-charcoal-soft"
+            >
+              Audience name
+            </label>
+            <Input
+              id="audience-name"
+              type="text"
+              value={name}
+              onChange={(e) => setName(e.target.value)}
+              placeholder="e.g. At-risk trial users"
+              className="h-11"
+              autoCapitalize="words"
+              autoComplete="off"
+              spellCheck={false}
+            />
+          </div>
+          <div className="space-y-1.5">
+            <label
+              htmlFor="audience-stage"
+              className="block text-[11px] font-mono uppercase tracking-[0.1em] text-charcoal-soft"
+            >
+              Lifecycle filter
+            </label>
+            <Select value={stage} onValueChange={(v) => setStage(v as LifecycleStage | '__any__')}>
+              <SelectTrigger id="audience-stage" className="h-11">
+                <SelectValue />
+              </SelectTrigger>
+              <SelectContent>
+                <SelectItem value="__any__">All tracked users (no filter)</SelectItem>
+                {ALL_STAGES.map((s) => (
+                  <SelectItem key={s} value={s}>
+                    {stageLabel(s)}
+                  </SelectItem>
+                ))}
+              </SelectContent>
+            </Select>
+            <p className="text-[11px] text-charcoal-soft">
+              Vibefollow saves the predicate and starts counting matching users immediately. You can
+              refine the filter from chat later.
+            </p>
+          </div>
+          {error && (
+            <p className="text-[12px] text-rust" role="alert">
+              {error}
+            </p>
+          )}
+        </SheetBody>
+        <SheetFooter className="border-t border-line">
+          <Button
+            type="button"
+            variant="outline"
+            size="touch"
+            onClick={() => onOpenChange(false)}
+            disabled={saving}
+          >
+            Cancel
+          </Button>
+          <Button
+            type="button"
+            variant="primary"
+            size="touch"
+            onClick={() => {
+              void handleSave();
+            }}
+            disabled={saving || !name.trim()}
+          >
+            {saving ? 'Saving…' : 'Save audience'}
+          </Button>
+        </SheetFooter>
+      </SheetContent>
+    </Sheet>
+  );
 }
 
 // ─── Skeleton ─────────────────────────────────────────────────────────────────
@@ -93,6 +286,7 @@ function UsersTableSkeleton() {
 
 export function Users() {
   const projectId = localStorage.getItem(ACTIVE_PROJECT_KEY);
+  const isMobile = useIsBelow('md');
   const [users, setUsers] = useState<TrackedUser[]>([]);
   const [total, setTotal] = useState(0);
   const [offset, setOffset] = useState(0);
@@ -103,6 +297,8 @@ export function Users() {
   const [error, setError] = useState<string | null>(null);
   // Selected user id for the profile drawer; null = drawer closed.
   const [selectedUserId, setSelectedUserId] = useState<string | null>(null);
+  // Create-audience sheet open state; mobile-only entry point.
+  const [createAudienceOpen, setCreateAudienceOpen] = useState(false);
   const [, setChatContext] = useChatContext();
 
   useEffect(() => {
@@ -171,6 +367,10 @@ export function Users() {
     }
   }
 
+  function handleAudienceCreated(audience: Audience) {
+    setAudiences((prev) => [audience, ...prev]);
+  }
+
   function handleLoadMore() {
     setOffset((prev) => prev + PAGE_SIZE);
   }
@@ -178,7 +378,7 @@ export function Users() {
   const hasMore = offset + users.length < total;
 
   return (
-    <div className="py-12 px-8 lg:px-12 space-y-8">
+    <div className="py-6 px-4 md:py-12 md:px-8 lg:px-12 space-y-6 md:space-y-8">
       <SectionHead
         eyebrow="Tracked users"
         heading={
@@ -197,16 +397,80 @@ export function Users() {
         sub="All users tracked in this project, filterable by lifecycle stage."
       />
 
-      {/* Audience chip strip */}
+      {/* Audience strip — chips at md+, card list at <md.
+          At <md we surface a "Create audience" entry point (full-screen
+          bottom sheet wizard) above the list; the desktop chat-driven
+          creation path stays untouched. */}
       {projectId && (
         <div className="space-y-1.5">
-          <p className="text-[10px] font-mono uppercase tracking-[0.14em] text-charcoal-soft">
-            Saved audiences
-          </p>
+          <div className="flex items-center justify-between gap-3">
+            <p className="text-[10px] font-mono uppercase tracking-[0.14em] text-charcoal-soft">
+              Saved audiences
+            </p>
+            {isMobile && (
+              <Button
+                type="button"
+                variant="outline"
+                size="touch"
+                onClick={() => setCreateAudienceOpen(true)}
+                aria-label="Create audience"
+              >
+                + Create
+              </Button>
+            )}
+          </div>
           {audiences.length === 0 ? (
             <p className="text-[12px] text-charcoal-soft italic">
-              Save a segment from chat or via the predicate editor.
+              {isMobile
+                ? 'Tap Create to save your first audience, or define one from chat.'
+                : 'Save a segment from chat or via the predicate editor.'}
             </p>
+          ) : isMobile ? (
+            <ul className="space-y-2" aria-label="Saved audiences">
+              {audiences.map((audience) => {
+                const selected = audienceFilter === audience.id;
+                const memberCount =
+                  audience.cachedCount != null
+                    ? `${audience.cachedCount.toLocaleString()} member${audience.cachedCount === 1 ? '' : 's'}`
+                    : 'Awaiting first recount';
+                return (
+                  <li key={audience.id}>
+                    <DataCard
+                      onClick={() => handleAudienceSelect(audience.id)}
+                      ariaLabel={`${selected ? 'Clear filter for' : 'Filter users by'} audience ${audience.name}`}
+                      className={selected ? 'border-charcoal bg-cream-warm' : undefined}
+                    >
+                      <DataCard.Primary>{audience.name}</DataCard.Primary>
+                      <DataCard.Secondary>{memberCount}</DataCard.Secondary>
+                      <DataCard.Meta>{formatRecountedAt(audience.cachedAt)}</DataCard.Meta>
+                      {selected && (
+                        <DataCard.Actions>
+                          <Pill variant="approved" className="text-[10px]">
+                            Active
+                          </Pill>
+                        </DataCard.Actions>
+                      )}
+                    </DataCard>
+                  </li>
+                );
+              })}
+              {audienceFilter !== undefined && (
+                <li>
+                  <Button
+                    type="button"
+                    variant="outline"
+                    size="touch"
+                    onClick={() => {
+                      setAudienceFilter(undefined);
+                      setOffset(0);
+                    }}
+                    aria-label="Clear audience filter"
+                  >
+                    Clear audience filter
+                  </Button>
+                </li>
+              )}
+            </ul>
           ) : (
             <div className="flex flex-wrap gap-2" aria-label="Audience filter">
               {audiences.map((audience) => (
@@ -237,8 +501,16 @@ export function Users() {
         </div>
       )}
 
-      {/* Stage filter chips */}
-      <div className="flex flex-wrap gap-2" aria-label="Lifecycle stage filter">
+      {/* Stage filter chips — sticky at the top of the scroll surface on
+          <md so the founder can re-filter without scrolling back up the
+          long user list. The strip remains static at md+ to preserve the
+          original layout. The negative horizontal margins absorb the
+          parent container's px-4 so the sticky background spans edge to
+          edge at narrow widths. */}
+      <div
+        className="flex flex-wrap gap-2 sticky top-0 z-10 -mx-4 px-4 py-2 bg-cream md:static md:mx-0 md:px-0 md:py-0 md:bg-transparent overflow-x-auto"
+        aria-label="Lifecycle stage filter"
+      >
         {ALL_STAGES.map((stage) => (
           <button
             key={stage}
@@ -246,7 +518,7 @@ export function Users() {
             onClick={() => handleStageToggle(stage)}
             aria-pressed={stageFilter === stage}
             className={[
-              'inline-flex items-center px-3 py-1.5 rounded-pill border-[1.5px] text-[11px] font-medium uppercase tracking-[0.08em] transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-orange',
+              'inline-flex items-center px-3 py-1.5 rounded-pill border-[1.5px] text-[11px] font-medium uppercase tracking-[0.08em] transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-orange whitespace-nowrap',
               stageFilter === stage
                 ? 'bg-charcoal text-cream border-charcoal'
                 : 'bg-cream text-charcoal-soft border-charcoal/40 hover:border-charcoal hover:text-charcoal',
@@ -262,7 +534,7 @@ export function Users() {
               setStageFilter(undefined);
               setOffset(0);
             }}
-            className="inline-flex items-center px-3 py-1.5 rounded-pill border-[1.5px] border-line-strong text-[11px] font-medium uppercase tracking-[0.08em] text-charcoal-soft bg-cream hover:border-charcoal transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-orange"
+            className="inline-flex items-center px-3 py-1.5 rounded-pill border-[1.5px] border-line-strong text-[11px] font-medium uppercase tracking-[0.08em] text-charcoal-soft bg-cream hover:border-charcoal transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-orange whitespace-nowrap"
             aria-label="Clear stage filter"
           >
             Clear
@@ -289,7 +561,39 @@ export function Users() {
         />
       )}
 
-      {users.length > 0 && (
+      {users.length > 0 && isMobile && (
+        /* Mobile (<md): card list. Each user becomes a <DataCard> with
+           email as Primary, name + lifecycle stage as Secondary, and the
+           created date as Meta. Whole-card tap opens the profile drawer —
+           the existing desktop interaction model is preserved (no nav
+           change), only the row chrome differs. The list endpoint does
+           not surface `engagementScore` or last-event-time today, so we
+           lean on the data the route already has (lifecycle stage pill +
+           created-on date) rather than introducing a new fetch. */
+        <ul className="space-y-2" aria-label="Tracked users">
+          {users.map((user) => (
+            <li key={user.id}>
+              <DataCard
+                onClick={() => setSelectedUserId(user.id)}
+                ariaLabel={`Open profile for ${user.email ?? user.externalId}`}
+              >
+                <DataCard.Primary>{user.email ?? user.externalId}</DataCard.Primary>
+                <DataCard.Secondary>
+                  <span className="flex flex-wrap items-center gap-2">
+                    {user.name && <span className="text-charcoal-soft">{user.name}</span>}
+                    <Pill variant={stagePillVariant(user.lifecycleStage)} className="text-[10px]">
+                      {stageLabel(user.lifecycleStage)}
+                    </Pill>
+                  </span>
+                </DataCard.Secondary>
+                <DataCard.Meta>Created {user.createdAt.slice(0, 10)}</DataCard.Meta>
+              </DataCard>
+            </li>
+          ))}
+        </ul>
+      )}
+
+      {users.length > 0 && !isMobile && (
         <div className="border-[1.5px] border-charcoal rounded-card overflow-hidden">
           {/* Header row */}
           <div
@@ -347,7 +651,7 @@ export function Users() {
 
       {hasMore && !loading && (
         <div className="text-center">
-          <Button variant="outline" onClick={handleLoadMore}>
+          <Button variant="outline" size="touch" onClick={handleLoadMore}>
             Load more
           </Button>
         </div>
@@ -367,6 +671,15 @@ export function Users() {
           }}
           projectId={projectId}
           trackedUserId={selectedUserId}
+        />
+      )}
+
+      {projectId && (
+        <CreateAudienceSheet
+          open={createAudienceOpen}
+          onOpenChange={setCreateAudienceOpen}
+          projectId={projectId}
+          onCreated={handleAudienceCreated}
         />
       )}
     </div>

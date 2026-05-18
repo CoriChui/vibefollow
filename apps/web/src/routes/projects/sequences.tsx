@@ -29,6 +29,8 @@ import { EmptyCard } from '@/components/ui/empty-card';
 import { Input } from '@/components/ui/input';
 import { Checkbox } from '@/components/ui/checkbox';
 import { Skeleton } from '@/components/ui/skeleton';
+import { DataCard } from '@/components/mobile/data-card';
+import { useIsBelow } from '@/lib/viewport';
 import {
   Select,
   SelectContent,
@@ -102,6 +104,7 @@ interface WizardProps {
 }
 
 function NewSequenceWizard({ open, onClose, projectId, audiences, onCreated }: WizardProps) {
+  const isMobile = useIsBelow('md');
   const [step, setStep] = useState<WizardStep>('audience');
   const [templates, setTemplates] = useState<TemplateListItem[]>([]);
   const [templatesLoading, setTemplatesLoading] = useState(false);
@@ -186,6 +189,290 @@ function NewSequenceWizard({ open, onClose, projectId, audiences, onCreated }: W
     }
   }
 
+  // Wizard chrome shared between the mobile Sheet and desktop Dialog
+  // wrappers. The same body markup renders inside both — we only swap the
+  // outer container + header/footer slots based on `isMobile`. Keeps the
+  // wizard logic single-source while honouring the M3 full-screen-sheet
+  // requirement at <md (plan §5.4).
+  const stepIndex = step === 'audience' ? 1 : step === 'templates' ? 2 : 3;
+  const stepCopy =
+    step === 'audience'
+      ? 'Name your sequence and optionally link an audience.'
+      : step === 'templates'
+        ? 'Pick one or more templates for the sequence steps.'
+        : 'Review step delays before creating.';
+
+  const wizardBody = (
+    <>
+      {/* Step 1: Audience */}
+      {step === 'audience' && (
+        <div className="space-y-4 py-2">
+          <div>
+            <label
+              htmlFor="seq-wizard-name"
+              className="block text-[11px] font-mono uppercase tracking-[0.1em] text-charcoal-soft mb-1"
+            >
+              Sequence name *
+            </label>
+            <Input
+              id="seq-wizard-name"
+              type="text"
+              value={state.name}
+              onChange={(e) => setState((prev) => ({ ...prev, name: e.target.value }))}
+              placeholder="e.g. Onboarding drip"
+              className="h-11 md:h-10"
+              autoCapitalize="words"
+              spellCheck={false}
+            />
+          </div>
+          <div>
+            <label
+              htmlFor="seq-wizard-audience"
+              className="block text-[11px] font-mono uppercase tracking-[0.1em] text-charcoal-soft mb-1"
+            >
+              Audience (optional)
+            </label>
+            <Select
+              value={state.audienceId ?? '__none__'}
+              onValueChange={(value) =>
+                setState((prev) => ({
+                  ...prev,
+                  audienceId: value === '__none__' ? undefined : value,
+                }))
+              }
+            >
+              <SelectTrigger id="seq-wizard-audience" className="h-11 md:h-10">
+                <SelectValue />
+              </SelectTrigger>
+              <SelectContent>
+                <SelectItem value="__none__">— No audience (manual enrollment only) —</SelectItem>
+                {audiences.map((a) => (
+                  <SelectItem key={a.id} value={a.id}>
+                    {a.name}
+                    {a.cachedCount != null ? ` (${a.cachedCount.toLocaleString()})` : ''}
+                  </SelectItem>
+                ))}
+              </SelectContent>
+            </Select>
+          </div>
+        </div>
+      )}
+
+      {/* Step 2: Templates */}
+      {step === 'templates' && (
+        <div className="space-y-2 py-2 max-h-64 overflow-y-auto">
+          {templatesLoading && (
+            <p className="text-sm text-charcoal-soft font-mono">Loading templates…</p>
+          )}
+          {!templatesLoading && templates.length === 0 && (
+            <p className="text-sm text-charcoal-soft italic">No active templates found.</p>
+          )}
+          {templates.map((tpl) => {
+            const selected = state.selectedTemplates.some((t) => t.id === tpl.id);
+            return (
+              <label
+                key={tpl.id}
+                className="flex items-center gap-3 px-3 py-2 rounded-card border-[1.5px] cursor-pointer transition-colors border-charcoal/30 hover:border-charcoal bg-cream"
+              >
+                <Checkbox checked={selected} onCheckedChange={() => toggleTemplate(tpl)} />
+                <span className="text-sm text-charcoal font-medium">{tpl.name}</span>
+              </label>
+            );
+          })}
+        </div>
+      )}
+
+      {/* Step 3: Review delays. At <md each step becomes a stacked card
+            (template name + delay + variant on their own rows) instead of
+            the desktop-friendly inline row. The variant slot is editable
+            here so the mobile editor matches the wizard contract — the
+            desktop layout always rendered it implicitly via the side
+            panel; mobile founders never saw the variantKey field. */}
+      {step === 'review' && (
+        <div className="space-y-3 py-2">
+          {state.steps.map((s, i) => {
+            const tpl = state.selectedTemplates.find((t) => t.id === s.templateId);
+            const stepNumberBubble = (
+              <span className="inline-flex items-center justify-center w-6 h-6 rounded-full bg-charcoal text-cream text-[11px] font-mono font-bold flex-none">
+                {i + 1}
+              </span>
+            );
+            const tplName = tpl?.name ?? s.templateId.slice(0, 8) + '…';
+            return (
+              <div
+                key={s.templateId}
+                className={
+                  isMobile
+                    ? 'flex flex-col gap-3 p-4 border-[1.5px] border-line rounded-card bg-cream-warm'
+                    : 'flex items-center gap-3 p-3 border-[1.5px] border-line rounded-card bg-cream-warm'
+                }
+              >
+                <div className="flex items-center gap-3 min-w-0">
+                  {stepNumberBubble}
+                  <span className="flex-1 text-sm font-medium text-charcoal truncate">
+                    {tplName}
+                  </span>
+                </div>
+                {isMobile ? (
+                  <div className="space-y-3">
+                    <div className="space-y-1">
+                      <label
+                        htmlFor={`seq-step-delay-${s.templateId}`}
+                        className="block text-[11px] text-charcoal-soft font-mono uppercase tracking-[0.12em]"
+                      >
+                        Delay (hours)
+                      </label>
+                      <Input
+                        id={`seq-step-delay-${s.templateId}`}
+                        type="number"
+                        min={0}
+                        inputMode="numeric"
+                        value={s.delayHours}
+                        onChange={(e) => updateDelay(s.templateId, Number(e.target.value))}
+                        className="h-11 w-full px-3 py-2 text-right"
+                      />
+                    </div>
+                    <div className="space-y-1">
+                      <label
+                        htmlFor={`seq-step-variant-${s.templateId}`}
+                        className="block text-[11px] text-charcoal-soft font-mono uppercase tracking-[0.12em]"
+                      >
+                        Variant (optional)
+                      </label>
+                      <Input
+                        id={`seq-step-variant-${s.templateId}`}
+                        type="text"
+                        value={s.variantKey ?? ''}
+                        onChange={(e) =>
+                          setState((prev) => ({
+                            ...prev,
+                            steps: prev.steps.map((st) =>
+                              st.templateId === s.templateId
+                                ? { ...st, variantKey: e.target.value || undefined }
+                                : st,
+                            ),
+                          }))
+                        }
+                        className="h-11 w-full"
+                        placeholder="leave blank for default"
+                        autoCapitalize="off"
+                        autoCorrect="off"
+                        spellCheck={false}
+                      />
+                    </div>
+                  </div>
+                ) : (
+                  <div className="flex items-center gap-1.5 ml-auto">
+                    <label
+                      htmlFor={`seq-step-delay-${s.templateId}-desktop`}
+                      className="text-[11px] text-charcoal-soft font-mono"
+                    >
+                      delay (h)
+                    </label>
+                    <Input
+                      id={`seq-step-delay-${s.templateId}-desktop`}
+                      type="number"
+                      min={0}
+                      value={s.delayHours}
+                      onChange={(e) => updateDelay(s.templateId, Number(e.target.value))}
+                      className="h-8 w-16 px-2 py-1 text-right"
+                    />
+                  </div>
+                )}
+              </div>
+            );
+          })}
+        </div>
+      )}
+
+      {saveError && (
+        <p className="text-xs text-rust" role="alert">
+          {saveError}
+        </p>
+      )}
+    </>
+  );
+
+  const footerButtons = (
+    <>
+      {step !== 'audience' && (
+        <Button
+          variant="outline"
+          size={isMobile ? 'touch' : 'sm'}
+          onClick={() => setStep(step === 'review' ? 'templates' : 'audience')}
+        >
+          Back
+        </Button>
+      )}
+      <Button variant="outline" size={isMobile ? 'touch' : 'sm'} onClick={onClose}>
+        Cancel
+      </Button>
+      {step !== 'review' ? (
+        <Button
+          variant="primary"
+          size={isMobile ? 'touch' : 'sm'}
+          disabled={step === 'audience' && !state.name.trim()}
+          onClick={() => {
+            if (step === 'audience') setStep('templates');
+            else setStep('review');
+          }}
+        >
+          Next
+        </Button>
+      ) : (
+        <Button
+          variant="primary"
+          size={isMobile ? 'touch' : 'sm'}
+          disabled={saving}
+          onClick={() => {
+            void handleCreate();
+          }}
+        >
+          {saving ? 'Creating…' : 'Create sequence'}
+        </Button>
+      )}
+    </>
+  );
+
+  if (isMobile) {
+    // Full-screen bottom sheet wizard at <md per the M3 plan. snapPoints={[1]}
+    // pins the sheet to 100dvh on open so the founder gets the full canvas
+    // (templates list, step editor) without the half-height intermediate.
+    return (
+      <Sheet
+        open={open}
+        onOpenChange={(o) => {
+          if (!o) onClose();
+        }}
+      >
+        <SheetContent side="bottom" snapPoints={[1]} aria-label="New sequence wizard">
+          <SheetHeader>
+            <div className="flex flex-col">
+              <SheetTitle>
+                New Sequence
+                <span className="ml-2 font-mono text-[11px] text-charcoal-soft font-normal">
+                  Step {stepIndex} of 3
+                </span>
+              </SheetTitle>
+              <p className="text-[12px] text-charcoal-soft mt-1">{stepCopy}</p>
+            </div>
+            <SheetClose asChild>
+              <button
+                type="button"
+                className="font-mono text-[12px] text-charcoal-soft hover:text-charcoal"
+                aria-label="Close new sequence wizard"
+              >
+                ✕
+              </button>
+            </SheetClose>
+          </SheetHeader>
+          <SheetBody className="px-5 py-4 space-y-4">{wizardBody}</SheetBody>
+          <SheetFooter className="border-t border-line">{footerButtons}</SheetFooter>
+        </SheetContent>
+      </Sheet>
+    );
+  }
+
   return (
     <Dialog
       open={open}
@@ -198,160 +485,15 @@ function NewSequenceWizard({ open, onClose, projectId, audiences, onCreated }: W
           <DialogTitle className="text-[16px] font-semibold text-charcoal">
             New Sequence
             <span className="ml-2 font-mono text-[11px] text-charcoal-soft font-normal">
-              Step {step === 'audience' ? 1 : step === 'templates' ? 2 : 3} of 3
+              Step {stepIndex} of 3
             </span>
           </DialogTitle>
           <DialogDescription className="text-[12px] text-charcoal-soft">
-            {step === 'audience' && 'Name your sequence and optionally link an audience.'}
-            {step === 'templates' && 'Pick one or more templates for the sequence steps.'}
-            {step === 'review' && 'Review step delays before creating.'}
+            {stepCopy}
           </DialogDescription>
         </DialogHeader>
-
-        {/* Step 1: Audience */}
-        {step === 'audience' && (
-          <div className="space-y-4 py-2">
-            <div>
-              <label className="block text-[11px] font-mono uppercase tracking-[0.1em] text-charcoal-soft mb-1">
-                Sequence name *
-              </label>
-              <Input
-                type="text"
-                value={state.name}
-                onChange={(e) => setState((prev) => ({ ...prev, name: e.target.value }))}
-                placeholder="e.g. Onboarding drip"
-              />
-            </div>
-            <div>
-              <label className="block text-[11px] font-mono uppercase tracking-[0.1em] text-charcoal-soft mb-1">
-                Audience (optional)
-              </label>
-              <Select
-                value={state.audienceId ?? '__none__'}
-                onValueChange={(value) =>
-                  setState((prev) => ({
-                    ...prev,
-                    audienceId: value === '__none__' ? undefined : value,
-                  }))
-                }
-              >
-                <SelectTrigger>
-                  <SelectValue />
-                </SelectTrigger>
-                <SelectContent>
-                  <SelectItem value="__none__">— No audience (manual enrollment only) —</SelectItem>
-                  {audiences.map((a) => (
-                    <SelectItem key={a.id} value={a.id}>
-                      {a.name}
-                      {a.cachedCount != null ? ` (${a.cachedCount.toLocaleString()})` : ''}
-                    </SelectItem>
-                  ))}
-                </SelectContent>
-              </Select>
-            </div>
-          </div>
-        )}
-
-        {/* Step 2: Templates */}
-        {step === 'templates' && (
-          <div className="space-y-2 py-2 max-h-64 overflow-y-auto">
-            {templatesLoading && (
-              <p className="text-sm text-charcoal-soft font-mono">Loading templates…</p>
-            )}
-            {!templatesLoading && templates.length === 0 && (
-              <p className="text-sm text-charcoal-soft italic">No active templates found.</p>
-            )}
-            {templates.map((tpl) => {
-              const selected = state.selectedTemplates.some((t) => t.id === tpl.id);
-              return (
-                <label
-                  key={tpl.id}
-                  className="flex items-center gap-3 px-3 py-2 rounded-card border-[1.5px] cursor-pointer transition-colors border-charcoal/30 hover:border-charcoal bg-cream"
-                >
-                  <Checkbox checked={selected} onCheckedChange={() => toggleTemplate(tpl)} />
-                  <span className="text-sm text-charcoal font-medium">{tpl.name}</span>
-                </label>
-              );
-            })}
-          </div>
-        )}
-
-        {/* Step 3: Review delays */}
-        {step === 'review' && (
-          <div className="space-y-3 py-2">
-            {state.steps.map((s, i) => {
-              const tpl = state.selectedTemplates.find((t) => t.id === s.templateId);
-              return (
-                <div
-                  key={s.templateId}
-                  className="flex items-center gap-3 p-3 border-[1.5px] border-line rounded-card bg-cream-warm"
-                >
-                  <span className="inline-flex items-center justify-center w-6 h-6 rounded-full bg-charcoal text-cream text-[11px] font-mono font-bold flex-none">
-                    {i + 1}
-                  </span>
-                  <span className="flex-1 text-sm font-medium text-charcoal truncate">
-                    {tpl?.name ?? s.templateId.slice(0, 8) + '…'}
-                  </span>
-                  <div className="flex items-center gap-1.5">
-                    <label className="text-[11px] text-charcoal-soft font-mono">delay (h)</label>
-                    <Input
-                      type="number"
-                      min={0}
-                      value={s.delayHours}
-                      onChange={(e) => updateDelay(s.templateId, Number(e.target.value))}
-                      className="h-8 w-16 px-2 py-1 text-right"
-                    />
-                  </div>
-                </div>
-              );
-            })}
-          </div>
-        )}
-
-        {saveError && (
-          <p className="text-xs text-rust" role="alert">
-            {saveError}
-          </p>
-        )}
-
-        <DialogFooter>
-          {step !== 'audience' && (
-            <Button
-              variant="outline"
-              size="sm"
-              onClick={() => setStep(step === 'review' ? 'templates' : 'audience')}
-            >
-              Back
-            </Button>
-          )}
-          <Button variant="outline" size="sm" onClick={onClose}>
-            Cancel
-          </Button>
-          {step !== 'review' ? (
-            <Button
-              variant="primary"
-              size="sm"
-              disabled={step === 'audience' && !state.name.trim()}
-              onClick={() => {
-                if (step === 'audience') setStep('templates');
-                else setStep('review');
-              }}
-            >
-              Next
-            </Button>
-          ) : (
-            <Button
-              variant="primary"
-              size="sm"
-              disabled={saving}
-              onClick={() => {
-                void handleCreate();
-              }}
-            >
-              {saving ? 'Creating…' : 'Create sequence'}
-            </Button>
-          )}
-        </DialogFooter>
+        {wizardBody}
+        <DialogFooter>{footerButtons}</DialogFooter>
       </DialogContent>
     </Dialog>
   );
@@ -555,9 +697,11 @@ export function Sequences() {
     setSequences((prev) => [seq, ...prev]);
   }
 
+  const isMobile = useIsBelow('md');
+
   return (
-    <div className="py-12 px-8 lg:px-12 space-y-8">
-      <div className="flex items-end justify-between">
+    <div className="py-6 px-4 md:py-12 md:px-8 lg:px-12 space-y-6 md:space-y-8">
+      <div className="flex flex-col gap-3 md:flex-row md:items-end md:justify-between">
         <SectionHead
           eyebrow="Sequences"
           heading={
@@ -575,7 +719,12 @@ export function Sequences() {
           }
           sub="Multi-step drip sequences for saved audiences."
         />
-        <Button variant="primary" onClick={() => setWizardOpen(true)} className="shrink-0">
+        <Button
+          variant="primary"
+          size={isMobile ? 'touch' : 'default'}
+          onClick={() => setWizardOpen(true)}
+          className="shrink-0"
+        >
           + New sequence
         </Button>
       </div>
@@ -600,7 +749,61 @@ export function Sequences() {
         />
       )}
 
-      {sequences.length > 0 && (
+      {sequences.length > 0 && isMobile && (
+        <ul className="space-y-3" aria-label="Sequences">
+          {sequences.map((seq) => {
+            const stepWord = seq.steps.length === 1 ? 'step' : 'steps';
+            const enrolled =
+              seq.enrollmentCount != null
+                ? `${seq.enrollmentCount.toLocaleString()} enrolled`
+                : 'No enrollments yet';
+            return (
+              <li key={seq.id}>
+                <DataCard
+                  onClick={() => {
+                    void handleRowClick(seq);
+                  }}
+                  ariaLabel={`View details for sequence ${seq.name}`}
+                >
+                  <div className="flex items-start justify-between gap-3 pr-20">
+                    <DataCard.Primary>{seq.name}</DataCard.Primary>
+                    <Pill variant={statusVariant(seq.status)}>{seq.status}</Pill>
+                  </div>
+                  <DataCard.Secondary>
+                    {seq.steps.length} {stepWord} · {enrolled}
+                  </DataCard.Secondary>
+                  <DataCard.Meta>Last activity {formatRelative(seq.lastActivityAt)}</DataCard.Meta>
+                  {(seq.status === 'active' || seq.status === 'paused') && (
+                    <DataCard.Actions>
+                      {seq.status === 'active' ? (
+                        <Button
+                          variant="outline"
+                          size="touch"
+                          onClick={() => setConfirmAction({ type: 'pause', seq })}
+                          aria-label={`Pause sequence ${seq.name}`}
+                        >
+                          Pause
+                        </Button>
+                      ) : (
+                        <Button
+                          variant="outline"
+                          size="touch"
+                          onClick={() => setConfirmAction({ type: 'resume', seq })}
+                          aria-label={`Resume sequence ${seq.name}`}
+                        >
+                          Resume
+                        </Button>
+                      )}
+                    </DataCard.Actions>
+                  )}
+                </DataCard>
+              </li>
+            );
+          })}
+        </ul>
+      )}
+
+      {sequences.length > 0 && !isMobile && (
         <div className="border-[1.5px] border-charcoal rounded-card overflow-hidden">
           {/* Header row */}
           <div

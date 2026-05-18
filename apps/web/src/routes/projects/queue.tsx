@@ -37,6 +37,14 @@ import {
   SelectTrigger,
   SelectValue,
 } from '@/components/ui/select';
+import {
+  Sheet,
+  SheetContent,
+  SheetHeader,
+  SheetBody,
+  SheetTitle,
+  SheetClose,
+} from '@/components/ui/sheet';
 import { Textarea } from '@/components/ui/textarea';
 import { SectionHead } from '@/components/ui/section-head';
 import { EmptyCard } from '@/components/ui/empty-card';
@@ -45,6 +53,7 @@ import { IntentChip } from '@/components/intent-chip';
 import { toneVariant } from './replies';
 import { Skeleton } from '@/components/ui/skeleton';
 import { CohortCard } from '@/components/cohort-card';
+import { useIsBelow } from '@/lib/viewport';
 
 const ACTIVE_PROJECT_KEY = 'arm.activeProjectId';
 const POLL_INTERVAL_MS = 10_000;
@@ -329,7 +338,10 @@ function DraftActions({ draft, onUpdate }: { draft: Draft; onUpdate: (updated: D
             // Add a 1.5 px charcoal border, taller hit area, and stronger
             // ··· glyph weight so the trigger is discoverable next to the
             // status pill + countdown timer that already crowd this corner.
-            className="border-[1.5px] border-charcoal/40 hover:border-charcoal hover:bg-cream-warm rounded-pill h-8 w-9 p-0 text-charcoal text-base font-bold leading-none"
+            // At <md the trigger expands to 44px to honour the WCAG touch
+            // target floor (M2). On md+ the original 32px tight density
+            // is preserved so the queue stays scannable on desktop.
+            className="border-[1.5px] border-charcoal/40 hover:border-charcoal hover:bg-cream-warm rounded-pill h-11 w-11 md:h-8 md:w-9 p-0 text-charcoal text-base font-bold leading-none"
           >
             ···
           </Button>
@@ -411,11 +423,17 @@ function DraftActions({ draft, onUpdate }: { draft: Draft; onUpdate: (updated: D
             </div>
           </div>
           <DialogFooter>
-            <Button variant="outline" onClick={() => setEditOpen(false)} disabled={loading}>
+            <Button
+              variant="outline"
+              size="touch"
+              onClick={() => setEditOpen(false)}
+              disabled={loading}
+            >
               Cancel
             </Button>
             <Button
               variant="primary"
+              size="touch"
               onClick={() => {
                 void handleEditSubmit();
               }}
@@ -458,6 +476,7 @@ function DraftActions({ draft, onUpdate }: { draft: Draft; onUpdate: (updated: D
             </Button>
             <Button
               variant="primary"
+              size="touch"
               onClick={() => {
                 void handlePostponeSubmit();
               }}
@@ -485,6 +504,7 @@ function DraftActions({ draft, onUpdate }: { draft: Draft; onUpdate: (updated: D
               Cancel
             </Button>
             <Button
+              size="touch"
               onClick={() => {
                 void handleApprove();
               }}
@@ -512,6 +532,7 @@ function DraftActions({ draft, onUpdate }: { draft: Draft; onUpdate: (updated: D
             </Button>
             <Button
               variant="destructive"
+              size="touch"
               onClick={() => {
                 void handleSkipConfirm();
               }}
@@ -615,7 +636,11 @@ function QueueDraftRowSkeleton() {
 
 function QueueSkeleton() {
   return (
-    <div className="py-12 px-8 lg:px-12 space-y-8" aria-busy="true" aria-label="Loading drafts">
+    <div
+      className="py-6 px-4 md:py-12 md:px-8 lg:px-12 space-y-6 md:space-y-8"
+      aria-busy="true"
+      aria-label="Loading drafts"
+    >
       {/* SectionHead skeleton — eyebrow + 44px heading + sub right-aligned */}
       <div className="flex items-end justify-between gap-8 mb-12">
         <div className="space-y-3">
@@ -671,6 +696,12 @@ export function Queue() {
   const projectId = localStorage.getItem(ACTIVE_PROJECT_KEY);
   const [activeTab, setActiveTab] = useState<QueueTab>('pending');
   const [, setChatContext] = useChatContext();
+  const isMobile = useIsBelow('md');
+  // Filter bottom-sheet visibility — only used at <md per M2 §5.3. The
+  // existing trigger-filter state stays the source of truth for both the
+  // desktop dropdown and the mobile sheet so the filter persists across
+  // tab + viewport changes.
+  const [filterSheetOpen, setFilterSheetOpen] = useState(false);
 
   useEffect(() => {
     setChatContext({ kind: 'queue' });
@@ -776,7 +807,7 @@ export function Queue() {
   }
 
   return (
-    <div className="py-12 px-8 lg:px-12 space-y-8">
+    <div className="py-6 px-4 md:py-12 md:px-8 lg:px-12 space-y-6 md:space-y-8">
       <SectionHead
         eyebrow="Draft queue"
         heading={
@@ -811,10 +842,15 @@ export function Queue() {
         </p>
       )}
 
-      {/* Toolbar */}
+      {/* Toolbar — at md+ the tab chips and the trigger-filter dropdown sit
+          inline. At <md the trigger-filter collapses to a single "Filter"
+          button that opens a bottom sheet with all the options (M2 §5.3).
+          The tab chips themselves stay on the toolbar at all viewports —
+          they scroll horizontally inside their own pill container on narrow
+          widths because the chip row uses overflow-x-auto. */}
       <div className="flex items-center gap-3 flex-wrap">
         {/* Tab chips */}
-        <div className="flex gap-1 border-[1.5px] border-charcoal rounded-card bg-cream-warm p-1">
+        <div className="flex gap-1 border-[1.5px] border-charcoal rounded-card bg-cream-warm p-1 overflow-x-auto max-w-full">
           {(Object.keys(TAB_LABELS) as QueueTab[]).map((tab) => (
             <button
               key={tab}
@@ -823,7 +859,7 @@ export function Queue() {
                 setActiveTab(tab);
               }}
               className={[
-                'inline-flex items-center gap-1.5 px-3 py-1.5 rounded-[14px] text-[12px] font-medium font-sans transition-colors',
+                'inline-flex items-center gap-1.5 px-3 py-1.5 rounded-[14px] text-[12px] font-medium font-sans transition-colors whitespace-nowrap shrink-0',
                 activeTab === tab
                   ? 'bg-charcoal text-cream'
                   : 'text-charcoal-soft hover:text-charcoal hover:bg-cream',
@@ -848,34 +884,118 @@ export function Queue() {
 
         <div className="flex-1" />
 
-        <DropdownMenu>
-          <DropdownMenuTrigger asChild>
-            <Button variant="default" size="sm" disabled={availableTriggers.length === 0}>
-              {triggerFilter ?? 'Filter by trigger'} ▾
-            </Button>
-          </DropdownMenuTrigger>
-          <DropdownMenuContent align="end">
-            {triggerFilter !== null && (
-              <DropdownMenuItem onSelect={() => setTriggerFilter(null)}>
-                Clear filter
-              </DropdownMenuItem>
-            )}
-            {availableTriggers.length === 0 ? (
-              <DropdownMenuItem disabled>No triggers in this tab</DropdownMenuItem>
-            ) : (
-              availableTriggers.map((trigger) => (
-                <DropdownMenuItem
-                  key={trigger}
-                  onSelect={() => setTriggerFilter(trigger)}
-                  aria-checked={triggerFilter === trigger}
-                >
-                  {trigger}
+        {/* Mobile: single "Filter" button → bottom sheet. */}
+        <Button
+          type="button"
+          variant="default"
+          size="touch"
+          onClick={() => setFilterSheetOpen(true)}
+          disabled={availableTriggers.length === 0}
+          className="md:hidden"
+          aria-label={
+            triggerFilter !== null
+              ? `Filter applied: ${triggerFilter}. Open filters.`
+              : 'Open filters'
+          }
+        >
+          Filter{triggerFilter !== null ? ` · ${triggerFilter}` : ''}
+        </Button>
+
+        {/* Desktop: existing trigger-filter dropdown unchanged. */}
+        <div className="hidden md:block">
+          <DropdownMenu>
+            <DropdownMenuTrigger asChild>
+              <Button variant="default" size="sm" disabled={availableTriggers.length === 0}>
+                {triggerFilter ?? 'Filter by trigger'} ▾
+              </Button>
+            </DropdownMenuTrigger>
+            <DropdownMenuContent align="end">
+              {triggerFilter !== null && (
+                <DropdownMenuItem onSelect={() => setTriggerFilter(null)}>
+                  Clear filter
                 </DropdownMenuItem>
-              ))
-            )}
-          </DropdownMenuContent>
-        </DropdownMenu>
+              )}
+              {availableTriggers.length === 0 ? (
+                <DropdownMenuItem disabled>No triggers in this tab</DropdownMenuItem>
+              ) : (
+                availableTriggers.map((trigger) => (
+                  <DropdownMenuItem
+                    key={trigger}
+                    onSelect={() => setTriggerFilter(trigger)}
+                    aria-checked={triggerFilter === trigger}
+                  >
+                    {trigger}
+                  </DropdownMenuItem>
+                ))
+              )}
+            </DropdownMenuContent>
+          </DropdownMenu>
+        </div>
       </div>
+
+      {/* Mobile filter bottom-sheet — only mounted at <md per the useIsBelow
+          gate so the desktop tree stays free of an inactive sheet portal.
+          Re-uses the same triggerFilter setter as the desktop dropdown so
+          URL-param work and any future analytics on the filter stay in one
+          code path. */}
+      {isMobile && (
+        <Sheet open={filterSheetOpen} onOpenChange={setFilterSheetOpen}>
+          <SheetContent side="bottom" snapPoints={[0.6]} aria-label="Filter drafts">
+            <SheetHeader>
+              <SheetTitle>Filter by trigger</SheetTitle>
+              <SheetClose
+                aria-label="Close filter sheet"
+                className="font-mono text-[11px] uppercase tracking-[0.12em] text-charcoal-soft"
+              >
+                Close
+              </SheetClose>
+            </SheetHeader>
+            <SheetBody className="px-4 py-4 space-y-2">
+              {availableTriggers.length === 0 ? (
+                <p className="text-[13px] text-charcoal-soft">No triggers in this tab.</p>
+              ) : (
+                <>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setTriggerFilter(null);
+                      setFilterSheetOpen(false);
+                    }}
+                    aria-pressed={triggerFilter === null}
+                    className={[
+                      'w-full text-left px-4 py-3 rounded-card border-[1.5px] min-h-11 transition-colors',
+                      triggerFilter === null
+                        ? 'bg-charcoal text-cream border-charcoal'
+                        : 'bg-cream text-charcoal-soft border-charcoal/40 hover:border-charcoal hover:text-charcoal',
+                    ].join(' ')}
+                  >
+                    All triggers
+                  </button>
+                  {availableTriggers.map((trigger) => (
+                    <button
+                      key={trigger}
+                      type="button"
+                      onClick={() => {
+                        setTriggerFilter(trigger);
+                        setFilterSheetOpen(false);
+                      }}
+                      aria-pressed={triggerFilter === trigger}
+                      className={[
+                        'w-full text-left px-4 py-3 rounded-card border-[1.5px] min-h-11 transition-colors',
+                        triggerFilter === trigger
+                          ? 'bg-charcoal text-cream border-charcoal'
+                          : 'bg-cream text-charcoal-soft border-charcoal/40 hover:border-charcoal hover:text-charcoal',
+                      ].join(' ')}
+                    >
+                      {trigger}
+                    </button>
+                  ))}
+                </>
+              )}
+            </SheetBody>
+          </SheetContent>
+        </Sheet>
+      )}
 
       {/* Draft list */}
       {activeDrafts.length === 0 && !error && (

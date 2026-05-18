@@ -40,6 +40,7 @@ vi.mock('@/lib/users-client', () => ({
 // Mock audiences API
 vi.mock('@/lib/api/audiences', () => ({
   listAudiences: vi.fn(),
+  saveAudience: vi.fn(),
   deleteAudience: vi.fn(),
 }));
 
@@ -261,14 +262,15 @@ describe('Users route', () => {
         </MemoryRouter>,
       );
 
+      // jsdom's matchMedia mock resolves useIsBelow('md') → true, so the
+      // mobile empty-state copy renders. The desktop copy is asserted via
+      // the M3 spec for the chip strip's md+ variant in the route doc.
       await waitFor(() => {
-        expect(
-          screen.getByText(/save a segment from chat or via the predicate editor/i),
-        ).toBeInTheDocument();
+        expect(screen.getByText(/tap create to save your first audience/i)).toBeInTheDocument();
       });
     });
 
-    it('renders chips for each audience with cachedCount', async () => {
+    it('renders cards for each audience with cachedCount at <md', async () => {
       vi.mocked(usersClientMock.listTrackedUsers).mockResolvedValue(makeListResponse([]));
       vi.mocked(audiencesMock.listAudiences).mockResolvedValue([
         makeAudience('aud-1', 'Power users', 77),
@@ -281,11 +283,14 @@ describe('Users route', () => {
         </MemoryRouter>,
       );
 
+      // The mobile variant (DataCard list) renders at <md since the
+      // jsdom matchMedia mock answers `matches:false` for every query →
+      // useIsBelow('md') resolves to true.
       await waitFor(() => {
         expect(screen.getByText('Power users')).toBeInTheDocument();
-        expect(screen.getByText('77')).toBeInTheDocument();
+        expect(screen.getByText(/77 members/)).toBeInTheDocument();
         expect(screen.getByText('Trial users')).toBeInTheDocument();
-        expect(screen.getByText('34')).toBeInTheDocument();
+        expect(screen.getByText(/34 members/)).toBeInTheDocument();
       });
     });
 
@@ -333,14 +338,130 @@ describe('Users route', () => {
         expect(screen.getByText('Beta testers')).toBeInTheDocument();
       });
 
-      const chip = screen.getByText('Beta testers');
-      await user.click(chip); // set filter
-      await user.click(chip); // clear filter
+      // The DataCard at <md is itself the interactive element — clicking
+      // anywhere on the card (the name, the count, the meta) opens the
+      // filter. Re-query for the same card on each click so the second
+      // selection sees the "selected" variant.
+      const card = screen.getByRole('button', {
+        name: /filter users by audience beta testers/i,
+      });
+      await user.click(card); // set filter
+
+      await waitFor(() => {
+        const calls = vi.mocked(usersClientMock.listTrackedUsers).mock.calls;
+        const lastCall = calls[calls.length - 1];
+        expect(lastCall[1]?.audienceId).toBe('aud-5');
+      });
+
+      const cardSelected = screen.getByRole('button', {
+        name: /clear filter for audience beta testers/i,
+      });
+      await user.click(cardSelected); // clear filter
 
       await waitFor(() => {
         const calls = vi.mocked(usersClientMock.listTrackedUsers).mock.calls;
         const lastCall = calls[calls.length - 1];
         expect(lastCall[1]?.audienceId).toBeUndefined();
+      });
+    });
+  });
+
+  describe('create audience sheet (mobile)', () => {
+    it('opens the full-screen Sheet wizard from the Create button', async () => {
+      const user = userEvent.setup();
+      vi.mocked(usersClientMock.listTrackedUsers).mockResolvedValue(makeListResponse([]));
+      vi.mocked(audiencesMock.listAudiences).mockResolvedValue([]);
+
+      render(
+        <MemoryRouter>
+          <Users />
+        </MemoryRouter>,
+      );
+
+      // Wait for the audience strip to render its mobile empty state.
+      await waitFor(() => {
+        expect(screen.getByRole('button', { name: /create audience/i })).toBeInTheDocument();
+      });
+
+      await user.click(screen.getByRole('button', { name: /create audience/i }));
+
+      // Sheet renders with the wizard form.
+      await waitFor(() => {
+        expect(screen.getByLabelText(/audience name/i)).toBeInTheDocument();
+      });
+    });
+
+    it('renders each tracked user as a DataCard at <md (M2)', async () => {
+      // M2 §5.4: at <md the user table collapses to a vertical card list.
+      // Each card carries an aria-label "Open profile for <email>" so the
+      // whole-card tap opens the existing UserProfileDrawer. The desktop
+      // grid table is suppressed in this mode — there is no header row
+      // with "Email / ID" / "Name" / "Stage" / "Created" labels.
+      vi.mocked(usersClientMock.listTrackedUsers).mockResolvedValue(
+        makeListResponse([
+          makeUser('u1', 'activated', { email: 'jane@example.com', name: 'Jane' }),
+          makeUser('u2', 'at_risk', { email: 'bob@example.com', name: 'Bob' }),
+        ]),
+      );
+      vi.mocked(audiencesMock.listAudiences).mockResolvedValue([]);
+
+      render(
+        <MemoryRouter>
+          <Users />
+        </MemoryRouter>,
+      );
+
+      // Both cards reachable by their open-profile aria-label.
+      expect(
+        await screen.findByRole('button', { name: /open profile for jane@example.com/i }),
+      ).toBeInTheDocument();
+      expect(
+        screen.getByRole('button', { name: /open profile for bob@example.com/i }),
+      ).toBeInTheDocument();
+
+      // Desktop column headers are NOT in the mobile DOM tree — the table
+      // branch is conditionally rendered, not just CSS-hidden.
+      expect(screen.queryByText(/^Email \/ ID$/)).not.toBeInTheDocument();
+    });
+
+    it('saves a new audience and shows it in the list', async () => {
+      const user = userEvent.setup();
+      vi.mocked(usersClientMock.listTrackedUsers).mockResolvedValue(makeListResponse([]));
+      vi.mocked(audiencesMock.listAudiences).mockResolvedValue([]);
+      vi.mocked(audiencesMock.saveAudience).mockResolvedValue({
+        id: 'aud-new',
+        projectId: 'proj-1',
+        name: 'High-intent trial',
+        predicateJson: { lifecycleStage: 'trial' },
+        cachedCount: null,
+        cachedAt: null,
+        createdAt: '2025-01-01T00:00:00Z',
+        updatedAt: '2025-01-01T00:00:00Z',
+      });
+
+      render(
+        <MemoryRouter>
+          <Users />
+        </MemoryRouter>,
+      );
+
+      await user.click(await screen.findByRole('button', { name: /create audience/i }));
+
+      const nameInput = await screen.findByLabelText(/audience name/i);
+      await user.type(nameInput, 'High-intent trial');
+
+      await user.click(screen.getByRole('button', { name: /save audience/i }));
+
+      await waitFor(() => {
+        expect(audiencesMock.saveAudience).toHaveBeenCalledWith(
+          'proj-1',
+          expect.objectContaining({ name: 'High-intent trial' }),
+        );
+      });
+
+      // Newly saved audience appears in the card list.
+      await waitFor(() => {
+        expect(screen.getByText('High-intent trial')).toBeInTheDocument();
       });
     });
   });

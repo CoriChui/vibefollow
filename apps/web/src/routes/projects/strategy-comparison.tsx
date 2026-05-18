@@ -63,19 +63,19 @@ function StrategyCard({ strategy, b }: { strategy: DraftGenerationStrategy; b: B
   const denom = b.delivered + b.opened + b.clicked;
   const badge = sampleSizeBadge(b);
   return (
-    <Card variant="paper" className="p-6 space-y-4">
+    <Card variant="paper" className="p-4 md:p-6 space-y-4 h-full">
       <header className="space-y-2">
-        <Eyebrow tone="teal" prefix="none" className="text-[10px]">
+        <Eyebrow tone="teal" prefix="none" className="text-[11px] md:text-[10px]">
           {STRATEGY_LABELS[strategy]}
         </Eyebrow>
-        <p className="text-[12px] text-charcoal-soft leading-snug">
+        <p className="text-[13px] md:text-[12px] text-charcoal-soft leading-snug">
           {STRATEGY_DESCRIPTIONS[strategy]}
         </p>
         <div>
           <Pill variant={badge.variant}>{badge.label}</Pill>
         </div>
       </header>
-      <dl className="grid grid-cols-2 gap-x-4 gap-y-2 text-[13px]">
+      <dl className="grid grid-cols-2 gap-x-4 gap-y-2 text-[14px] md:text-[13px]">
         <dt className="font-mono text-[10px] uppercase tracking-[0.1em] text-charcoal-soft">CTR</dt>
         <dd className="text-right tabular-nums">{formatRate(b.clickRate)}</dd>
         <dt className="font-mono text-[10px] uppercase tracking-[0.1em] text-charcoal-soft">
@@ -129,14 +129,14 @@ function BayesianVerdict({ verdict }: { verdict: BayesianStopResult }) {
       : '—';
 
   return (
-    <Card variant="paper" className="p-6 space-y-3">
-      <div className="flex items-center gap-3">
-        <Eyebrow tone="rust" prefix="arrow" className="text-[10px]">
+    <Card variant="paper" className="p-4 md:p-6 space-y-3">
+      <div className="flex flex-col gap-2 md:flex-row md:items-center md:gap-3">
+        <Eyebrow tone="rust" prefix="arrow" className="text-[11px] md:text-[10px]">
           Bayesian verdict
         </Eyebrow>
         <Pill variant={variant}>{label}</Pill>
       </div>
-      <dl className="grid grid-cols-2 gap-x-6 gap-y-2 text-[13px]">
+      <dl className="grid grid-cols-2 gap-x-4 md:gap-x-6 gap-y-2 text-[14px] md:text-[13px]">
         <dt className="font-mono text-[10px] uppercase tracking-[0.1em] text-charcoal-soft">
           Median Δ CTR
         </dt>
@@ -190,7 +190,7 @@ function StrategyCardSkeleton() {
 function StrategyComparisonSkeleton() {
   return (
     <div
-      className="py-12 px-8 lg:px-12 space-y-10"
+      className="py-6 px-4 md:py-12 md:px-8 lg:px-12 space-y-8 md:space-y-10"
       aria-busy="true"
       aria-label="Loading strategy comparison"
     >
@@ -270,7 +270,7 @@ export function StrategyComparison() {
 
   if (error) {
     return (
-      <div className="py-12 px-8">
+      <div className="py-6 px-4 md:py-12 md:px-8">
         <p className="text-sm text-rust" role="alert">
           {error}
         </p>
@@ -281,7 +281,7 @@ export function StrategyComparison() {
   if (!data) return null;
 
   return (
-    <div className="py-12 px-8 lg:px-12 space-y-10">
+    <div className="py-6 px-4 md:py-12 md:px-8 lg:px-12 space-y-8 md:space-y-10">
       <SectionHead
         eyebrow="A/B comparison"
         heading={
@@ -294,6 +294,14 @@ export function StrategyComparison() {
 
       {verdict && <BayesianVerdict verdict={verdict} />}
 
+      {/* Strategy cards stack vertically at <md per the M3 DoD ("stacked
+          A/B summary cards"). At sm+ the 2-col grid kicks in so a tablet
+          founder still sees side-by-side cards. Each card is mobile-padded
+          internally (p-4 md:p-6) so the dense metric grid stays readable
+          at 360px. The carousel pattern is reserved for chart-like
+          surfaces (Analytics MTD/sender-quality/AI-cost) — A/B summary
+          cards are dense text, not charts, so stacking reads better than
+          swiping through them. */}
       <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
         {DRAFT_GENERATION_STRATEGIES.map((s) => (
           <StrategyCard key={s} strategy={s} b={data.byStrategy[s]} />

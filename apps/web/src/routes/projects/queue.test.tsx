@@ -452,4 +452,38 @@ describe('Queue route', () => {
       expect(draftsClientMock.listDrafts).toHaveBeenCalledTimes(2);
     });
   });
+
+  describe('(f) Mobile filter sheet (M2)', () => {
+    it('opens the trigger-filter bottom sheet on the "Filter" tap and applies the chosen trigger', async () => {
+      const user = userEvent.setup();
+      // Two drafts on two distinct triggers so the sheet has options to choose.
+      const d1 = makeDraft('d-a', 'pending', { triggerRule: 'welcome', subject: 'Subj A' });
+      const d2 = makeDraft('d-b', 'pending', { triggerRule: 'first_login', subject: 'Subj B' });
+      vi.mocked(draftsClientMock.listDrafts).mockResolvedValue(makeListResponse([d1, d2]));
+
+      render(
+        <MemoryRouter>
+          <Queue />
+        </MemoryRouter>,
+      );
+
+      // jsdom's matchMedia mock answers `matches: false` for every query, so
+      // useIsBelow('md') resolves to true and the mobile "Filter" button
+      // renders. The desktop dropdown is hidden via the `md:block` wrapper
+      // and lives outside this assertion path.
+      const filterBtn = await screen.findByRole('button', { name: /open filters/i });
+      await user.click(filterBtn);
+
+      // Both trigger options + "All triggers" surface in the sheet.
+      const firstLoginOpt = await screen.findByRole('button', { name: /^first_login$/i });
+      await user.click(firstLoginOpt);
+
+      // After the tap the sheet closes (button no longer in document) and
+      // only the first_login draft remains in the visible list.
+      await waitFor(() => {
+        expect(screen.getByText('Subj B')).toBeInTheDocument();
+        expect(screen.queryByText('Subj A')).not.toBeInTheDocument();
+      });
+    });
+  });
 });

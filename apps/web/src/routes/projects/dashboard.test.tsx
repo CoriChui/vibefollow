@@ -361,6 +361,26 @@ describe('Dashboard route (R16)', () => {
       const link = await screen.findByRole('link', { name: /view all replies/i });
       expect(link.getAttribute('href')).toBe('/projects/replies');
     });
+
+    it('"View detailed analytics" link points at /projects/analytics (M2 mobile)', async () => {
+      // M2 §5.2: at <md the dashboard surfaces a single chart-snippet
+      // shortcut to /analytics in lieu of inline charts. The link element
+      // is rendered at every viewport (visibility gated by `md:hidden`);
+      // its aria-label is the canonical query handle for the link target
+      // — we assert the route, not the visibility.
+      vi.mocked(usageClientMock.getMonthlyUsage).mockResolvedValue(makeUsage());
+      vi.mocked(draftsClientMock.listDrafts).mockResolvedValue(makeListResponse([]));
+      vi.mocked(repliesClientMock.listReplies).mockResolvedValue(makeListResponse([]));
+
+      render(
+        <MemoryRouter>
+          <Dashboard />
+        </MemoryRouter>,
+      );
+
+      const link = await screen.findByRole('link', { name: /view detailed analytics/i });
+      expect(link.getAttribute('href')).toBe('/projects/analytics');
+    });
   });
 
   describe('no active project', () => {

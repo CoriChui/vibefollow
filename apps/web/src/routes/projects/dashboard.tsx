@@ -51,6 +51,12 @@ interface MetricStripProps {
 }
 
 function MetricStrip({ loading, error, usage }: MetricStripProps) {
+  // At <md the grid stacks vertically (single column). At sm: and up it
+  // returns to the existing 3-column layout. The plan's M2 §5.2 line item
+  // "metric strip stacks vertically (currently a 4-col grid at desktop)"
+  // refers to the original design; the strip is already 3-col at sm: in
+  // production code — we keep the desktop layout intact and only force a
+  // single column below the sm breakpoint so the cards stack at 360px.
   if (loading) {
     return (
       <div
@@ -94,6 +100,31 @@ function MetricStrip({ loading, error, usage }: MetricStripProps) {
         sub="Drafts generated this month"
       />
     </div>
+  );
+}
+
+// ─── Section: Analytics shortcut (mobile-only) ───────────────────────────────
+// The plan's M2 DoD calls for "chart snippets collapse to a single summary
+// number + a 'View detail' link to /analytics" on the dashboard. The current
+// dashboard has no inline charts (those live on /analytics in full), so on
+// mobile we surface a single compact "View detailed analytics" affordance
+// below the metric strip. At md+ the link is hidden — the metric strip and
+// snippets are already sufficiently scannable on desktop.
+
+function AnalyticsShortcut() {
+  return (
+    <Link
+      to="/projects/analytics"
+      className="md:hidden inline-flex items-center justify-between w-full px-4 py-3 rounded-card border-[1.5px] border-line bg-paper hover:bg-cream-warm transition-colors no-underline min-h-11"
+      aria-label="View detailed analytics"
+    >
+      <span className="font-mono text-[11px] uppercase tracking-[0.18em] text-charcoal-soft">
+        View detailed analytics
+      </span>
+      <span aria-hidden="true" className="font-mono text-[14px] text-charcoal">
+        →
+      </span>
+    </Link>
   );
 }
 
@@ -188,6 +219,10 @@ interface RepliesSnippetProps {
 }
 
 function RepliesSnippetSkeleton() {
+  // Skeleton mirrors the live <ReplyRow> grid at md+ (5 cols). The actual
+  // <ReplyRow> handles its own responsive collapse at <md inside the row
+  // component itself (M2 change), so the skeleton here matches the desktop
+  // layout — at narrow widths the row's own padding governs.
   return (
     <div
       className="border-[1.5px] border-charcoal rounded-card overflow-hidden"
@@ -197,7 +232,7 @@ function RepliesSnippetSkeleton() {
       {Array.from({ length: 4 }).map((_, i) => (
         <div
           key={i}
-          className="grid gap-4 px-5 py-4 items-center border-b-[1.5px] border-line last:border-b-0 bg-paper"
+          className="hidden md:grid gap-4 px-5 py-4 items-center border-b-[1.5px] border-line last:border-b-0 bg-paper"
           style={{ gridTemplateColumns: '44px 1fr 96px 140px 110px' }}
         >
           <Skeleton className="w-11 h-11 rounded-full" />
@@ -208,6 +243,19 @@ function RepliesSnippetSkeleton() {
           <Skeleton className="h-[22px] w-16 rounded-pill" />
           <Skeleton className="h-[22px] w-24 rounded-pill" />
           <Skeleton className="h-[12px] w-20" />
+        </div>
+      ))}
+      {/* Mobile-only skeleton rows — stacked subject + meta */}
+      {Array.from({ length: 4 }).map((_, i) => (
+        <div
+          key={`m-${i}`}
+          className="md:hidden flex items-center gap-3 px-4 py-3 border-b-[1.5px] border-line last:border-b-0 bg-paper"
+        >
+          <Skeleton className="w-10 h-10 rounded-full shrink-0" />
+          <div className="space-y-1.5 min-w-0 flex-1">
+            <Skeleton className="h-[14px] w-2/3" />
+            <Skeleton className="h-[12px] w-4/5" />
+          </div>
         </div>
       ))}
     </div>
@@ -352,7 +400,7 @@ export function Dashboard() {
   }
 
   return (
-    <div className="py-12 px-8 lg:px-12 space-y-10">
+    <div className="py-6 px-4 md:py-12 md:px-8 lg:px-12 space-y-8 md:space-y-10">
       <SectionHead
         eyebrow="Dashboard"
         heading={
@@ -364,6 +412,11 @@ export function Dashboard() {
       />
 
       <MetricStrip loading={usageLoading} error={usageError} usage={usage} />
+
+      {/* Mobile-only chart shortcut — collapses what would be inline charts
+          on a richer dashboard to a single "View detailed analytics" link
+          per M2 §5.2. Hidden at md+ where the strip + snippets already fit. */}
+      <AnalyticsShortcut />
 
       <DraftsSnippet
         loading={draftsLoading}

@@ -247,7 +247,7 @@ export function ReplyDraftPreview({
           <div className="flex gap-2">
             <Button
               variant="primary"
-              size="sm"
+              size="touch"
               onClick={() =>
                 void run('save', async () => {
                   await onEdit(editValue);
@@ -260,7 +260,7 @@ export function ReplyDraftPreview({
             </Button>
             <Button
               variant="default"
-              size="sm"
+              size="touch"
               onClick={() => {
                 setEditMode(false);
                 setEditValue('');
@@ -278,12 +278,16 @@ export function ReplyDraftPreview({
         </pre>
       )}
 
-      {/* Action buttons — only shown outside edit mode */}
+      {/* Action buttons — only shown outside edit mode. The buttons use
+          `size="touch"` (44px) so they meet the WCAG mobile target at
+          <md. At md+ the larger size is still acceptable inside the
+          two-pane layout — it's the bottom of the action chain, no other
+          buttons crowd this corner. */}
       {!editMode && (
         <div className="flex flex-wrap gap-2 pt-1">
           <Button
             variant="default"
-            size="sm"
+            size="touch"
             onClick={() => {
               setEditValue(draft.bodyText);
               setEditMode(true);
@@ -295,7 +299,7 @@ export function ReplyDraftPreview({
           </Button>
           <Button
             variant="primary"
-            size="sm"
+            size="touch"
             onClick={() => void run('approve', onApprove)}
             disabled={busy}
             aria-label="Approve and send"
@@ -304,7 +308,7 @@ export function ReplyDraftPreview({
           </Button>
           <Button
             variant="default"
-            size="sm"
+            size="touch"
             onClick={() => void run('skip', onSkip)}
             disabled={busy}
             aria-label="Skip draft"
@@ -313,7 +317,7 @@ export function ReplyDraftPreview({
           </Button>
           <Button
             variant="ghost"
-            size="sm"
+            size="touch"
             onClick={() => void run('regenerate', onRegenerate)}
             disabled={busy}
             aria-label="Regenerate draft"

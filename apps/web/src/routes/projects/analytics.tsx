@@ -9,6 +9,7 @@ import { Card } from '@/components/ui/card';
 import { SectionHead } from '@/components/ui/section-head';
 import { Eyebrow } from '@/components/ui/eyebrow';
 import { Skeleton } from '@/components/ui/skeleton';
+import { ChartCarousel } from '@/components/mobile/chart-carousel';
 
 const ACTIVE_PROJECT_KEY = 'arm.activeProjectId';
 const CLIENT_TZ = 'UTC';
@@ -32,18 +33,21 @@ const TONE_TEXT_CLASS: Record<NonNullable<MetricCardProps['tone']>, string> = {
 
 export function MetricCard({ label, value, sub, tone = 'teal' }: MetricCardProps) {
   return (
-    <Card variant="paper" className="p-6 space-y-2">
-      <Eyebrow tone="teal" prefix="none" className="text-[10px]">
+    <Card variant="paper" className="p-6 space-y-2 h-full">
+      <Eyebrow tone="teal" prefix="none" className="text-[11px] md:text-[10px]">
         {label}
       </Eyebrow>
       <div
         className={`font-serif font-bold leading-none [font-variation-settings:'opsz'_48,'SOFT'_0] ${TONE_TEXT_CLASS[tone]}`}
-        style={{ fontSize: '48px' }}
+        // Larger axis-style number on mobile, matching the M3 plan's
+        // "increase Recharts axis + tooltip font sizes at <md for
+        // readability" guidance applied to our single-canvas metric.
+        style={{ fontSize: '56px' }}
         aria-label={`${label}: ${typeof value === 'string' ? value : ''}`}
       >
         {value}
       </div>
-      {sub && <p className="text-[12px] text-charcoal-soft">{sub}</p>}
+      {sub && <p className="text-[13px] md:text-[12px] text-charcoal-soft">{sub}</p>}
     </Card>
   );
 }
@@ -126,7 +130,11 @@ export function MetricCardSkeleton() {
 
 function AnalyticsSkeleton() {
   return (
-    <div className="py-12 px-8 lg:px-12 space-y-10" aria-busy="true" aria-label="Loading analytics">
+    <div
+      className="py-6 px-4 md:py-12 md:px-8 lg:px-12 space-y-8 md:space-y-10"
+      aria-busy="true"
+      aria-label="Loading analytics"
+    >
       {/* SectionHead */}
       <div className="flex items-end justify-between gap-8 mb-12">
         <div className="space-y-3">
@@ -229,7 +237,7 @@ export function Analytics() {
     typeof n === 'number' && Number.isFinite(n) ? n : 0;
 
   return (
-    <div className="py-12 px-8 lg:px-12 space-y-10">
+    <div className="py-6 px-4 md:py-12 md:px-8 lg:px-12 space-y-8 md:space-y-10">
       <SectionHead
         eyebrow="Analytics"
         heading={
@@ -249,22 +257,30 @@ export function Analytics() {
       {/* MTD snapshot — single canvas; the big card trio above this used to
           duplicate these same numbers and was cut as visual redundancy.
           "Pipeline influenced" was a dash with no definition — removed
-          until there's a real attribution model behind it. */}
+          until there's a real attribution model behind it.
+          At <md each metric becomes its own snap-point page in the
+          ChartCarousel ("one chart per screen" per the M3 plan §5.6);
+          at md+ it falls back to a flat grid. */}
       {usage && (
-        <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
-          <MetricCard
-            label="Emails sent (MTD)"
-            value={safeNum(usage.emailsSent).toLocaleString()}
-          />
-          <MetricCard
-            label="Drafts queued (MTD)"
-            value={safeNum(usage.draftsQueued).toLocaleString()}
-          />
-          <MetricCard
-            label="Replies received (MTD)"
-            value={safeNum(usage.repliesReceived).toLocaleString()}
-          />
-        </div>
+        <ChartCarousel ariaLabel="Month-to-date snapshot">
+          {[
+            <MetricCard
+              key="emails-sent"
+              label="Emails sent (MTD)"
+              value={safeNum(usage.emailsSent).toLocaleString()}
+            />,
+            <MetricCard
+              key="drafts-queued"
+              label="Drafts queued (MTD)"
+              value={safeNum(usage.draftsQueued).toLocaleString()}
+            />,
+            <MetricCard
+              key="replies-received"
+              label="Replies received (MTD)"
+              value={safeNum(usage.repliesReceived).toLocaleString()}
+            />,
+          ]}
+        </ChartCarousel>
       )}
 
       {/* Sender quality */}
@@ -302,34 +318,39 @@ export function Analytics() {
               ? ` · calibrating below ${SENDER_QUALITY_MIN_SAMPLES.toLocaleString()} sends`
               : '';
             return (
-              <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
-                <MetricCard
-                  label="Bounce rate"
-                  value={formatRate(sq.bounceRate)}
-                  sub={`${sq.bouncedCount} hard bounces · target < 2%${calibratingNote}`}
-                  tone={bRate}
-                />
-                <MetricCard
-                  label="Complaint rate"
-                  value={formatRate(sq.complaintRate)}
-                  sub={`${sq.complainedCount} spam reports · target < 0.05%${calibratingNote}`}
-                  tone={cRate}
-                />
-                <MetricCard
-                  label="Sender health"
-                  value={compositeLabel}
-                  sub={
-                    insufficient
-                      ? `Composite verdict activates after ${SENDER_QUALITY_MIN_SAMPLES.toLocaleString()} sends`
-                      : compositeTone === 'rust'
-                        ? 'Pause sends and investigate before deliverability drops further'
-                        : compositeTone === 'mustard'
-                          ? 'Monitor and tighten send criteria if it climbs'
-                          : 'Both metrics inside target — no action needed'
-                  }
-                  tone={compositeTone}
-                />
-              </div>
+              <ChartCarousel ariaLabel="Sender quality metrics">
+                {[
+                  <MetricCard
+                    key="bounce-rate"
+                    label="Bounce rate"
+                    value={formatRate(sq.bounceRate)}
+                    sub={`${sq.bouncedCount} hard bounces · target < 2%${calibratingNote}`}
+                    tone={bRate}
+                  />,
+                  <MetricCard
+                    key="complaint-rate"
+                    label="Complaint rate"
+                    value={formatRate(sq.complaintRate)}
+                    sub={`${sq.complainedCount} spam reports · target < 0.05%${calibratingNote}`}
+                    tone={cRate}
+                  />,
+                  <MetricCard
+                    key="sender-health"
+                    label="Sender health"
+                    value={compositeLabel}
+                    sub={
+                      insufficient
+                        ? `Composite verdict activates after ${SENDER_QUALITY_MIN_SAMPLES.toLocaleString()} sends`
+                        : compositeTone === 'rust'
+                          ? 'Pause sends and investigate before deliverability drops further'
+                          : compositeTone === 'mustard'
+                            ? 'Monitor and tighten send criteria if it climbs'
+                            : 'Both metrics inside target — no action needed'
+                    }
+                    tone={compositeTone}
+                  />,
+                ]}
+              </ChartCarousel>
             );
           })()}
         </section>
@@ -345,40 +366,45 @@ export function Analytics() {
             heading="Draft generation cost"
             sub="LLM spend on Anthropic for autopilot drafts this period. Cache hit rate shows how much of the prompt is reused across drafts — higher is cheaper."
           />
-          <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
-            <MetricCard
-              label="Total spend (MTD)"
-              value={formatMicroUsd(cost.totalCostMicroUsd)}
-              sub={
-                cost.draftsCount > 0
-                  ? `${cost.draftsCount.toLocaleString()} draft${cost.draftsCount === 1 ? '' : 's'}`
-                  : 'No drafts generated yet'
-              }
-            />
-            <MetricCard
-              label="Median per draft"
-              value={
-                cost.medianCostMicroUsd !== null ? formatMicroUsd(cost.medianCostMicroUsd) : '—'
-              }
-              sub={
-                cost.medianCostMicroUsd !== null
-                  ? 'Median cost across all drafts in range'
-                  : 'Needs ≥1 draft to compute'
-              }
-            />
-            <MetricCard
-              label="Prompt reuse"
-              value={
-                cost.cacheHitRatio !== null ? `${(cost.cacheHitRatio * 100).toFixed(1)}%` : '—'
-              }
-              sub={
-                cost.cacheHitRatio !== null
-                  ? 'Share of prompt tokens served from cache. Climbs as cohorts mature.'
-                  : 'No tokens recorded yet'
-              }
-              tone="teal"
-            />
-          </div>
+          <ChartCarousel ariaLabel="AI cost metrics">
+            {[
+              <MetricCard
+                key="total-spend"
+                label="Total spend (MTD)"
+                value={formatMicroUsd(cost.totalCostMicroUsd)}
+                sub={
+                  cost.draftsCount > 0
+                    ? `${cost.draftsCount.toLocaleString()} draft${cost.draftsCount === 1 ? '' : 's'}`
+                    : 'No drafts generated yet'
+                }
+              />,
+              <MetricCard
+                key="median-per-draft"
+                label="Median per draft"
+                value={
+                  cost.medianCostMicroUsd !== null ? formatMicroUsd(cost.medianCostMicroUsd) : '—'
+                }
+                sub={
+                  cost.medianCostMicroUsd !== null
+                    ? 'Median cost across all drafts in range'
+                    : 'Needs ≥1 draft to compute'
+                }
+              />,
+              <MetricCard
+                key="prompt-reuse"
+                label="Prompt reuse"
+                value={
+                  cost.cacheHitRatio !== null ? `${(cost.cacheHitRatio * 100).toFixed(1)}%` : '—'
+                }
+                sub={
+                  cost.cacheHitRatio !== null
+                    ? 'Share of prompt tokens served from cache. Climbs as cohorts mature.'
+                    : 'No tokens recorded yet'
+                }
+                tone="teal"
+              />,
+            ]}
+          </ChartCarousel>
         </section>
       )}
 

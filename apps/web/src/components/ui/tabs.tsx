@@ -145,7 +145,11 @@ export function Tabs({
               {isActive && (
                 <span
                   aria-hidden="true"
-                  className="absolute left-0 right-0 -bottom-[1.5px] h-[2px] bg-rust"
+                  // Fade-in the active underline on select so the indicator
+                  // doesn't "flash" appear at the new tab — a sub-150ms
+                  // opacity ramp reads as the indicator gliding rather than
+                  // teleporting between triggers.
+                  className="absolute left-0 right-0 -bottom-[1.5px] h-[2px] bg-rust animate-in fade-in-0 duration-150"
                 />
               )}
             </button>

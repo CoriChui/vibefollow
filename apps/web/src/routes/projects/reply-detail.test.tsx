@@ -228,6 +228,24 @@ describe('ReplyDetail route', () => {
     });
   });
 
+  describe('back link (M2 mobile)', () => {
+    it('renders a Back-to-replies link with an accessible aria-label', async () => {
+      // M2 §5.3: the back affordance is the primary way out of a single-pane
+      // reply-detail at <md. Asserting the route + label so future styling
+      // tweaks can't accidentally drop the link.
+      vi.mocked(repliesClientMock.getReply).mockResolvedValue({
+        reply: makeReply(),
+        draftExcerpt: makeDraftExcerpt(),
+        latestReplyDraft: null,
+      });
+
+      renderWithRoute();
+
+      const backLink = await screen.findByRole('link', { name: /back to replies/i });
+      expect(backLink.getAttribute('href')).toBe('/projects/replies');
+    });
+  });
+
   describe('intent chip', () => {
     it("renders 'Interested' chip when intent='interested'", async () => {
       vi.mocked(repliesClientMock.getReply).mockResolvedValue({

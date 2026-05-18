@@ -16,6 +16,7 @@ import {
   SelectValue,
 } from '@/components/ui/select';
 import { Input } from '@/components/ui/input';
+import { useIsBelow } from '@/lib/viewport';
 
 const ACTIVE_PROJECT_KEY = 'arm.activeProjectId';
 const POLL_INTERVAL_MS = 10_000;
@@ -85,47 +86,98 @@ function avatarColor(id: string): string {
 
 // Exported for reuse by /projects/dashboard (R16) so the inbox snippet on the
 // dashboard renders rows that are byte-for-byte identical to the full inbox.
+//
+// Responsive layout via `useIsBelow('md')`:
+//   md+   : 5-column grid (avatar | from+subject | tone | intent | time) —
+//           the production layout, byte-identical to pre-M2.
+//   <md   : single-row stacked card — avatar at left, from/subject column
+//           takes remaining width, and tone+intent pills + time live on a
+//           second line under the subject.
+//
+// Render branches (not CSS-hidden duplicates) because both shells in the
+// DOM at once would create duplicate text nodes that getByText() in tests
+// can't disambiguate. JSDOM defaults matchMedia to `false`, so the mobile
+// branch renders by default in tests — column-header coverage and other
+// assertions are adjusted accordingly in `replies.test.tsx`.
+//
+// Tapping the whole `<Link>` navigates to the reply detail at every
+// viewport, so list-only behaviour at <md is achieved by simply not
+// rendering an inline preview pane (replies.tsx never had one — the
+// preview lives on the reply-detail route).
 export function ReplyRow({ reply }: { reply: Reply }) {
   const color = avatarColor(reply.id);
   const initials = emailInitials(reply.fromEmail);
+  const isMobile = useIsBelow('md');
   return (
     <li>
       <Link
         to={`/projects/replies/${reply.id}`}
         className="block focus:outline-none focus-visible:ring-2 focus-visible:ring-orange"
       >
-        <div
-          className="grid gap-4 px-5 py-4 items-center border-b-[1.5px] border-line last:border-b-0 hover:bg-cream-warm transition-colors cursor-pointer"
-          style={{ gridTemplateColumns: '44px 1fr 96px 140px 110px' }}
-        >
-          {/* Avatar */}
-          <div
-            className="w-11 h-11 rounded-full flex-none grid place-items-center font-serif font-bold text-[14px] text-cream border-[1.5px] border-charcoal"
-            style={{ backgroundColor: color }}
-          >
-            {initials}
-          </div>
-
-          {/* Name + subject */}
-          <div className="min-w-0">
-            <div className="font-medium text-[14px] text-charcoal truncate">{reply.fromEmail}</div>
-            <div className="font-serif text-[15px] text-charcoal truncate mt-0.5 [font-variation-settings:'opsz'_14,'SOFT'_30]">
-              {reply.subject ?? reply.fromEmail}
+        {isMobile ? (
+          /* Mobile layout — stacked. Tone + intent + time wrap onto a
+             second line under the from/subject pair. */
+          <div className="flex items-start gap-3 px-4 py-3 border-b-[1.5px] border-line last:border-b-0 hover:bg-cream-warm transition-colors cursor-pointer min-h-11">
+            <div
+              className="w-10 h-10 rounded-full flex-none grid place-items-center font-serif font-bold text-[13px] text-cream border-[1.5px] border-charcoal mt-0.5"
+              style={{ backgroundColor: color }}
+            >
+              {initials}
+            </div>
+            <div className="flex-1 min-w-0 space-y-1">
+              <div className="font-medium text-[13px] text-charcoal truncate">
+                {reply.fromEmail}
+              </div>
+              <div className="font-serif text-[15px] text-charcoal truncate [font-variation-settings:'opsz'_14,'SOFT'_30]">
+                {reply.subject ?? reply.fromEmail}
+              </div>
+              <div className="flex flex-wrap items-center gap-x-2 gap-y-1 pt-1">
+                {reply.tone !== null && <TonePill tone={reply.tone} />}
+                <IntentChip intent={reply.intent ?? null} />
+                <span className="font-mono text-[11px] text-charcoal-soft whitespace-nowrap">
+                  {formatReceivedAt(reply.receivedAt)}
+                </span>
+              </div>
             </div>
           </div>
+        ) : (
+          /* Desktop layout — 5-col grid preserved. */
+          <div
+            className="grid gap-4 px-5 py-4 items-center border-b-[1.5px] border-line last:border-b-0 hover:bg-cream-warm transition-colors cursor-pointer"
+            style={{ gridTemplateColumns: '44px 1fr 96px 140px 110px' }}
+          >
+            {/* Avatar */}
+            <div
+              className="w-11 h-11 rounded-full flex-none grid place-items-center font-serif font-bold text-[14px] text-cream border-[1.5px] border-charcoal"
+              style={{ backgroundColor: color }}
+            >
+              {initials}
+            </div>
 
-          {/* Tone chip — proper Pill matching Intent chip style; legacy color classes still
-              available via toneBadgeClass for the reply-detail import. */}
-          {reply.tone !== null ? <TonePill tone={reply.tone} /> : <span />}
+            {/* Name + subject */}
+            <div className="min-w-0">
+              <div className="font-medium text-[14px] text-charcoal truncate">
+                {reply.fromEmail}
+              </div>
+              <div className="font-serif text-[15px] text-charcoal truncate mt-0.5 [font-variation-settings:'opsz'_14,'SOFT'_30]">
+                {reply.subject ?? reply.fromEmail}
+              </div>
+            </div>
 
-          {/* Intent chip */}
-          <IntentChip intent={reply.intent ?? null} />
+            {/* Tone chip — proper Pill matching Intent chip style; legacy color
+                classes still available via toneBadgeClass for the reply-detail
+                import. */}
+            {reply.tone !== null ? <TonePill tone={reply.tone} /> : <span />}
 
-          {/* Time */}
-          <span className="font-mono text-[12px] text-charcoal-soft whitespace-nowrap">
-            {formatReceivedAt(reply.receivedAt)}
-          </span>
-        </div>
+            {/* Intent chip */}
+            <IntentChip intent={reply.intent ?? null} />
+
+            {/* Time */}
+            <span className="font-mono text-[12px] text-charcoal-soft whitespace-nowrap">
+              {formatReceivedAt(reply.receivedAt)}
+            </span>
+          </div>
+        )}
       </Link>
     </li>
   );
@@ -269,7 +321,7 @@ export function Replies() {
   }
 
   return (
-    <div className="py-12 px-8 lg:px-12 space-y-8">
+    <div className="py-6 px-4 md:py-12 md:px-8 lg:px-12 space-y-6 md:space-y-8">
       <SectionHead
         eyebrow="Replies"
         heading={
@@ -291,9 +343,13 @@ export function Replies() {
       {/* Filters — tone + intent dropdowns and a debounced free-text search.
           All three filters are AND-combined on the backend. Clear button
           appears when any non-default filter is active so the founder can
-          reset back to the full inbox in one click. */}
-      <div className="flex flex-wrap items-center gap-3">
-        <div className="w-44">
+          reset back to the full inbox in one click.
+
+          At <md the search input is also sticky at the top of the scrolling
+          surface so it stays reachable while the founder scrolls the reply
+          list. The two select pills sit on the row above it. */}
+      <div className="flex flex-wrap items-center gap-2 md:gap-3 sticky top-0 z-10 -mx-4 px-4 py-2 bg-cream md:static md:mx-0 md:px-0 md:py-0 md:bg-transparent">
+        <div className="w-1/2 sm:w-44 md:w-44">
           <Select value={toneFilter} onValueChange={(v) => setToneFilter(v as typeof toneFilter)}>
             <SelectTrigger aria-label="Filter by tone">
               <SelectValue />
@@ -308,7 +364,7 @@ export function Replies() {
           </Select>
         </div>
 
-        <div className="w-48">
+        <div className="flex-1 sm:flex-none sm:w-48 md:w-48">
           <Select
             value={intentFilter}
             onValueChange={(v) => setIntentFilter(v as ReplyIntent | 'all')}
@@ -326,13 +382,14 @@ export function Replies() {
           </Select>
         </div>
 
-        <div className="flex-1 min-w-[220px] max-w-[400px]">
+        <div className="w-full sm:flex-1 sm:min-w-[220px] sm:max-w-[400px]">
           <Input
             type="search"
             value={searchInput}
             onChange={(e) => setSearchInput(e.target.value)}
             placeholder="Search by sender, subject, or body"
             aria-label="Search replies"
+            className="h-11 md:h-10"
           />
         </div>
 
@@ -344,7 +401,7 @@ export function Replies() {
               setIntentFilter('all');
               setSearchInput('');
             }}
-            className="font-mono text-[11px] uppercase tracking-[0.12em] text-teal-deep hover:opacity-70"
+            className="font-mono text-[11px] uppercase tracking-[0.12em] text-teal-deep hover:opacity-70 min-h-11 md:min-h-0 px-2"
             aria-label="Clear all filters"
           >
             Clear
@@ -377,9 +434,11 @@ export function Replies() {
 
       {replyList.length > 0 && (
         <div className="border-[1.5px] border-charcoal rounded-card overflow-hidden">
-          {/* Column headers */}
+          {/* Column headers — desktop only. The stacked mobile card layout
+              implies the same column meaning without an explicit header
+              row, and the 5-column header grid would overflow at 360px. */}
           <div
-            className="grid gap-4 px-5 py-2.5 bg-cream-warm border-b-[1.5px] border-charcoal text-[10px] font-mono uppercase tracking-[0.14em] text-charcoal-soft"
+            className="hidden md:grid gap-4 px-5 py-2.5 bg-cream-warm border-b-[1.5px] border-charcoal text-[10px] font-mono uppercase tracking-[0.14em] text-charcoal-soft"
             style={{ gridTemplateColumns: '44px 1fr 96px 140px 110px' }}
           >
             <span />
