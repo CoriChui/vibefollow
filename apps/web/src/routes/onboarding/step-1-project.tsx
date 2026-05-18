@@ -6,13 +6,7 @@ import { useWizardState } from '@/lib/use-wizard-state';
 import { Eyebrow } from '@/components/ui/eyebrow';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
-import {
-  Select,
-  SelectContent,
-  SelectItem,
-  SelectTrigger,
-  SelectValue,
-} from '@/components/ui/select';
+import { TimezoneCombobox } from '@/components/ui/timezone-combobox';
 import { DotsLoader } from '@/components/icons/dots-loader';
 import { StepDots, WizardBackLink } from './_wizard-shell';
 
@@ -311,22 +305,28 @@ export function Step1Project() {
           >
             Timezone
           </label>
-          <Select value={timezone} onValueChange={setTimezone} disabled={!!existingProjectId}>
-            <SelectTrigger
+          {existingProjectId ? (
+            // Once a project exists the timezone is read-only here — founders
+            // edit it from Settings to avoid silently re-bucketing in-flight
+            // drafts. Show the value with the same affordance the Select had.
+            <Input
               id="project-timezone"
-              aria-label="Project timezone"
-              className={existingProjectId ? 'cursor-not-allowed' : ''}
-            >
-              <SelectValue placeholder="Pick a timezone" />
-            </SelectTrigger>
-            <SelectContent>
-              {TIMEZONES.map((tz) => (
-                <SelectItem key={tz} value={tz}>
-                  {tz}
-                </SelectItem>
-              ))}
-            </SelectContent>
-          </Select>
+              value={timezone}
+              readOnly
+              disabled
+              className="h-11 md:h-10 border-line text-charcoal-soft cursor-not-allowed"
+              aria-label="Project timezone (locked — edit in Settings)"
+            />
+          ) : (
+            <TimezoneCombobox
+              id="project-timezone"
+              value={timezone}
+              onChange={setTimezone}
+              options={TIMEZONES}
+              ariaLabel="Project timezone"
+              placeholder="Search timezones (e.g. Tashkent, New_York)"
+            />
+          )}
         </div>
 
         {error && (
