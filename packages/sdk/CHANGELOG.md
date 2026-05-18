@@ -2,6 +2,14 @@
 
 All notable changes to `@vibefollow/sdk` are documented here. Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). Versioning: [SemVer](https://semver.org/spec/v2.0.0.html).
 
+## [1.0.3] - 2026-05-18 — dual ESM + CJS build
+
+### Fixed
+
+- The published package is now consumable from both ESM (`import`) and CommonJS (`require`) callers. Previously only an ESM entry was declared in `exports`, so any CJS consumer (e.g. a NestJS service compiled with `module: "CommonJS"`) hit `ERR_PACKAGE_PATH_NOT_EXPORTED: No "exports" main defined`.
+- `dist/cjs/` ships a CommonJS build alongside the existing ESM build at `dist/`. The package marker `dist/cjs/package.json` carries `{ "type": "commonjs" }` so Node parses those `.js` files as CJS regardless of the parent `"type": "module"`.
+- `exports["."]` now declares `import`, `require`, `types`, and `default` keys; `"main"` falls back to the CJS entry for tooling that doesn't read `exports`.
+
 ## [1.0.2] - 2026-05-18 — homepage repointed to docs site
 
 ### Changed
