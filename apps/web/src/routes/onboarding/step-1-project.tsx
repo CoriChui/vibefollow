@@ -53,14 +53,30 @@ export function Step1Project() {
   // `?new=1`. That signals an explicit additional-project creation: ignore
   // whatever's in ACTIVE_PROJECT_KEY (the dashboard's currently-selected
   // project) so the form doesn't pre-fill from a sibling project.
+  //
+  // We also wipe the TEMP_PROJECT_ID scratch key BEFORE the useWizardState
+  // hook reads it — otherwise leftover scratch from a previous successful
+  // create (e.g. the founder's first project) re-hydrates the form. The
+  // useState initialisers below read state.scratch.* on first render, so
+  // the clear must happen synchronously at module-evaluation time, not in
+  // an effect.
   const isCreatingNew = searchParams.get('new') === '1';
+  if (isCreatingNew && typeof window !== 'undefined') {
+    try {
+      window.localStorage.removeItem(`arm.onboarding.${TEMP_PROJECT_ID}`);
+    } catch {
+      // Storage quota / private mode — non-fatal; the form just won't auto-clear.
+    }
+  }
   const existingProjectId = isCreatingNew ? '' : (localStorage.getItem(ACTIVE_PROJECT_KEY) ?? '');
   const scratchKey = existingProjectId || TEMP_PROJECT_ID;
   const { state, patchScratch, setStep } = useWizardState(scratchKey);
 
-  const [name, setName] = useState(state.scratch.projectName ?? '');
-  const [timezone, setTimezone] = useState(state.scratch.projectTimezone ?? 'UTC');
-  const [url, setUrl] = useState(state.scratch.homepageUrl ?? '');
+  const [name, setName] = useState(isCreatingNew ? '' : (state.scratch.projectName ?? ''));
+  const [timezone, setTimezone] = useState(
+    isCreatingNew ? 'UTC' : (state.scratch.projectTimezone ?? 'UTC'),
+  );
+  const [url, setUrl] = useState(isCreatingNew ? '' : (state.scratch.homepageUrl ?? ''));
   const [submitting, setSubmitting] = useState(false);
   const [phase, setPhase] = useState<'idle' | 'creating' | 'crawling'>('idle');
   const [captionIndex, setCaptionIndex] = useState(0);
