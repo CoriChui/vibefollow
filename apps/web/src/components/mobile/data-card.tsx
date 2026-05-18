@@ -105,11 +105,20 @@ function Meta({ children, className }: { children: React.ReactNode; className?: 
 
 function Actions({ children, className }: { children: React.ReactNode; className?: string }) {
   // The `data-card-actions` marker lets DataCardRoot's onClick handler
-  // ignore taps that originated inside this slot.
+  // ignore taps that originated inside this slot. We also `stopPropagation`
+  // on click here as a safety net: some portal-based components (Radix
+  // DropdownMenuTrigger) capture pointer events before the synthetic React
+  // click reaches the card root, and not every browser/test runner honours
+  // `closest()` traversal across portal mount boundaries.
   const markerProp: Record<string, ''> = { [ACTIONS_MARKER]: '' };
+  function stop(e: React.MouseEvent<HTMLDivElement> | React.KeyboardEvent<HTMLDivElement>) {
+    e.stopPropagation();
+  }
   return (
     <div
       {...markerProp}
+      onClick={stop}
+      onKeyDown={stop}
       className={cn('absolute top-3 right-3 flex items-center gap-1', className)}
     >
       {children}

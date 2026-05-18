@@ -74,7 +74,7 @@ export function RevealKeyDialog({ issued, onClose, onAfterClose }: RevealKeyDial
       }}
     >
       <DialogContent
-        className="bg-paper border-[1.5px] border-orange rounded-card max-w-[560px]"
+        className="md:bg-paper md:border-[1.5px] md:border-orange md:rounded-card md:max-w-[560px] px-5 pb-5 md:px-6 md:pb-6"
         aria-label="Your new API key"
         onInteractOutside={(event) => {
           // Block overlay clicks and any focus-loss dismissals.
@@ -116,6 +116,7 @@ export function RevealKeyDialog({ issued, onClose, onAfterClose }: RevealKeyDial
               <Button
                 type="button"
                 variant="primary"
+                size="touch"
                 onClick={() => {
                   void handleCopy();
                 }}
@@ -134,6 +135,7 @@ export function RevealKeyDialog({ issued, onClose, onAfterClose }: RevealKeyDial
               <Button
                 type="button"
                 variant="secondary"
+                size="touch"
                 onClick={handleConfirmClose}
                 aria-label="I've saved the API key"
               >

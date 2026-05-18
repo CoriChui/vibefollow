@@ -191,7 +191,7 @@ export function Step1Project() {
         <Eyebrow tone="rust" prefix="arrow" className="mb-3">
           Step 01 / 05 — Project
         </Eyebrow>
-        <h2 className="font-serif font-black text-[42px] leading-none tracking-tight mt-3 mb-3 font-fraunces-display">
+        <h2 className="font-serif font-black text-[32px] sm:text-[42px] leading-none tracking-tight mt-3 mb-3 font-fraunces-display">
           Reading <em className="font-fraunces-display-soft italic text-orange">your site…</em>
         </h2>
         <div
@@ -225,7 +225,7 @@ export function Step1Project() {
       <Eyebrow tone="rust" prefix="arrow" className="mb-3">
         Step 01 / 05 — Project
       </Eyebrow>
-      <h2 className="font-serif font-black text-[42px] leading-none tracking-tight mt-3 mb-3 font-fraunces-display">
+      <h2 className="font-serif font-black text-[32px] sm:text-[42px] leading-none tracking-tight mt-3 mb-3 font-fraunces-display">
         What are we sending <em className="font-fraunces-display-soft italic text-orange">for?</em>
       </h2>
       <p className="text-charcoal-soft text-base mb-10 max-w-[540px]">
@@ -252,7 +252,12 @@ export function Step1Project() {
             onChange={(e) => setName(e.target.value)}
             placeholder="My SaaS"
             readOnly={!!existingProjectId}
-            className={existingProjectId ? 'border-line text-charcoal-soft cursor-not-allowed' : ''}
+            autoComplete="organization"
+            className={
+              existingProjectId
+                ? 'h-11 md:h-10 border-line text-charcoal-soft cursor-not-allowed'
+                : 'h-11 md:h-10'
+            }
             aria-label="Project name"
           />
         </div>
@@ -267,10 +272,12 @@ export function Step1Project() {
             inputMode="url"
             autoCapitalize="off"
             autoCorrect="off"
+            autoComplete="url"
             spellCheck={false}
             value={url}
             onChange={(e) => setUrl(e.target.value)}
             placeholder="yourproduct.com"
+            className="h-11 md:h-10"
             aria-label="Homepage URL"
           />
         </div>
@@ -328,6 +335,7 @@ export function Step1Project() {
             </button>
             <Button
               variant="orange"
+              size="touch"
               type="submit"
               disabled={submitting}
               aria-label="Create project and continue"

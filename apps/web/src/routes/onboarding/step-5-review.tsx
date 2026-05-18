@@ -200,7 +200,7 @@ export function Step5Review() {
         <Eyebrow tone="rust" prefix="arrow" className="mb-3">
           Step 05 / 05 — Review
         </Eyebrow>
-        <h2 className="font-serif font-black text-[42px] leading-none tracking-tight mt-3 mb-3 font-fraunces-display">
+        <h2 className="font-serif font-black text-[32px] sm:text-[42px] leading-none tracking-tight mt-3 mb-3 font-fraunces-display">
           Reviewing the <em className="font-fraunces-display-soft italic text-orange">defaults…</em>
         </h2>
         <div className="flex flex-col items-start gap-3 py-8">
@@ -221,7 +221,7 @@ export function Step5Review() {
       <Eyebrow tone="rust" prefix="arrow" className="mb-3">
         Step 05 / 05 — Review
       </Eyebrow>
-      <h2 className="font-serif font-black text-[42px] leading-none tracking-tight mt-3 mb-3 font-fraunces-display">
+      <h2 className="font-serif font-black text-[32px] sm:text-[42px] leading-none tracking-tight mt-3 mb-3 font-fraunces-display">
         Almost <em className="font-fraunces-display-soft italic text-orange">there.</em>
       </h2>
       <p className="text-charcoal-soft text-base mb-8 max-w-[540px]">
@@ -326,6 +326,7 @@ export function Step5Review() {
           <Button
             type="button"
             variant="orange"
+            size="touch"
             onClick={() => {
               void handleFinish();
             }}

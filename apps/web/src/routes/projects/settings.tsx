@@ -48,6 +48,8 @@ import { BrandProfileSection } from '@/components/brand-profile/brand-profile-se
 import { TemplatesGrid } from '@/components/templates/TemplatesGrid';
 import { TriggerRulesSection } from '@/components/trigger-rules-section';
 import { Skeleton } from '@/components/ui/skeleton';
+import { DnsRecordCard } from '@/components/mobile/dns-record-card';
+import { useIsBelow } from '@/lib/viewport';
 
 // Mirror of EVENT_NAME_REGEX in services/api
 const EVENT_NAME_REGEX = /^[a-z][a-z0-9_]{1,79}$/;
@@ -115,7 +117,7 @@ function SettingsSection({
   children: React.ReactNode;
 }) {
   return (
-    <Card variant="paper" className="p-6 lg:p-7 space-y-5">
+    <Card variant="paper" className="p-4 md:p-6 lg:p-7 space-y-5">
       <div className="space-y-1">
         <Eyebrow tone="rust" prefix="arrow">
           {eyebrow}
@@ -251,6 +253,7 @@ function AvatarSection({
 }
 
 function SendingDomainSection({ projectId }: { projectId: string }) {
+  const isMobile = useIsBelow('md');
   const [domain, setDomain] = useState<EmailDomain | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
@@ -322,7 +325,7 @@ function SendingDomainSection({ projectId }: { projectId: string }) {
     return (
       <Card
         variant="paper"
-        className="p-6 lg:p-7 space-y-5"
+        className="p-4 md:p-6 lg:p-7 space-y-5"
         aria-busy="true"
         aria-label="Loading sending domain"
       >
@@ -370,7 +373,7 @@ function SendingDomainSection({ projectId }: { projectId: string }) {
 
   if (!domain) {
     return (
-      <Card variant="paper" className="p-8 space-y-4">
+      <Card variant="paper" className="p-4 md:p-8 space-y-4">
         <Eyebrow tone="rust" prefix="arrow">
           Sending domain
         </Eyebrow>
@@ -401,16 +404,18 @@ function SendingDomainSection({ projectId }: { projectId: string }) {
         ? 'Verification failed'
         : 'DKIM pending verification';
 
+  const dkimStatus: 'verified' | 'pending' = domain.status === 'verified' ? 'verified' : 'pending';
+
   return (
-    <Card variant="paper" className="p-6 lg:p-7 space-y-5">
+    <Card variant="paper" className="p-4 md:p-6 lg:p-7 space-y-5">
       {/* Domain header */}
-      <div className="flex items-start justify-between gap-4">
-        <div className="space-y-1">
+      <div className="flex flex-col gap-3 md:flex-row md:items-start md:justify-between md:gap-4">
+        <div className="space-y-1 min-w-0">
           <Eyebrow tone="rust" prefix="arrow">
             Sending domain
           </Eyebrow>
           <h2
-            className="font-serif font-bold text-charcoal [font-variation-settings:'opsz'_26,'SOFT'_30]"
+            className="font-serif font-bold text-charcoal break-all [font-variation-settings:'opsz'_26,'SOFT'_30]"
             style={{ fontSize: '26px' }}
           >
             {domain.name}
@@ -421,11 +426,11 @@ function SendingDomainSection({ projectId }: { projectId: string }) {
             </p>
           )}
         </div>
-        <div className="flex items-center gap-3 shrink-0">
+        <div className="flex flex-wrap items-center gap-3 shrink-0">
           <Pill variant={domainStatusVariant}>{domainStatusLabel}</Pill>
           <Button
             variant="primary"
-            size="sm"
+            size={isMobile ? 'touch' : 'sm'}
             onClick={() => {
               void handleRecheck();
             }}
@@ -437,79 +442,114 @@ function SendingDomainSection({ projectId }: { projectId: string }) {
         </div>
       </div>
 
-      {/* DNS table */}
-      <div className="border-[1.5px] border-charcoal rounded-card overflow-hidden">
-        {/* Column headers */}
-        <div
-          className="grid px-5 py-2.5 bg-cream-warm border-b-[1.5px] border-charcoal text-[10px] font-mono uppercase tracking-[0.14em] text-charcoal-soft"
-          style={{ gridTemplateColumns: '80px 1fr 130px 110px' }}
-        >
-          <span>Type</span>
-          <span>Hostname / Value</span>
-          <span>Status</span>
-          <span />
-        </div>
+      {/* Hostname-paste hint — most DNS providers auto-append the parent
+          domain, so showing the full FQDN here would lead to doubled-suffix
+          mistakes (the .startclaw.ai.startclaw.ai trap). */}
+      <p className="text-[11px] font-mono text-charcoal-soft leading-snug">
+        Most DNS providers (Cloudflare, DigitalOcean, Namecheap, GoDaddy) add{' '}
+        <span className="text-charcoal">.{domain.name}</span> automatically. Paste only the prefix
+        shown to the left of the dot.
+      </p>
 
-        {/* Hostname-paste hint — most DNS providers auto-append the parent
-            domain, so showing the full FQDN here would lead to doubled-suffix
-            mistakes (the .startclaw.ai.startclaw.ai trap). The faded suffix
-            in each row's hostname makes the typeable prefix obvious. */}
-        <div className="px-5 py-2.5 bg-paper border-b-[1.5px] border-line text-[11px] font-mono text-charcoal-soft">
-          Most DNS providers (Cloudflare, DigitalOcean, Namecheap, GoDaddy) add{' '}
-          <span className="text-charcoal">.{domain.name}</span> automatically. Paste only the prefix
-          shown to the left of the dot.
-        </div>
-
-        {/* DKIM row */}
-        <div className="border-b-[1.5px] border-line">
-          <div className="px-5 pt-3 text-[10px] font-mono uppercase tracking-[0.14em] text-charcoal-soft">
-            DKIM (TXT)
-          </div>
-          <DnsRow
+      {isMobile ? (
+        // Mobile: stack of DnsRecordCards. Each card has its own copy buttons
+        // (44px touch targets, always visible — no hover affordance).
+        <div className="space-y-3">
+          <DnsRecordCard
             type="TXT"
             name={domain.dkimHost}
             parentDomain={domain.name}
             value={domain.dkimTextValue}
-            status={domain.status === 'verified' ? 'verified' : 'pending'}
+            status={dkimStatus}
           />
+          <DnsRecordCard
+            type="CNAME"
+            name={domain.returnPathHost}
+            parentDomain={domain.name}
+            value={domain.returnPathCNAMEValue}
+            status={dkimStatus}
+          />
+          <div>
+            <button
+              type="button"
+              onClick={() => setShowDmarc((s) => !s)}
+              className="text-[11px] font-mono uppercase tracking-[0.12em] text-charcoal-soft hover:text-charcoal min-h-11 inline-flex items-center"
+              aria-label={showDmarc ? 'Hide optional DMARC record' : 'Show optional DMARC record'}
+              aria-expanded={showDmarc}
+            >
+              {showDmarc ? '▾' : '▸'} Optional: DMARC record (improves deliverability)
+            </button>
+            {showDmarc && (
+              <div className="mt-3">
+                <DnsRecordCard
+                  type="TXT"
+                  name="_dmarc"
+                  parentDomain={domain.name}
+                  value={domain.recommendedDmarcTxt}
+                  status="pending"
+                />
+              </div>
+            )}
+          </div>
         </div>
-
-        {/* Return-Path row — same status as DKIM since Postmark's verifyDkim
-            validates both records atomically. Hardcoding `pending` here
-            misled the founder into thinking the CNAME wasn't picked up
-            even after the domain reached `verified` overall. */}
-        <DnsRow
-          type="CNAME"
-          name={domain.returnPathHost}
-          parentDomain={domain.name}
-          value={domain.returnPathCNAMEValue}
-          status={domain.status === 'verified' ? 'verified' : 'pending'}
-        />
-
-        {/* DMARC toggle */}
-        <div className="px-5 py-3 border-t-[1.5px] border-line">
-          <button
-            type="button"
-            onClick={() => setShowDmarc((s) => !s)}
-            className="text-[11px] font-mono uppercase tracking-[0.12em] text-charcoal-soft hover:text-charcoal"
-            aria-label={showDmarc ? 'Hide optional DMARC record' : 'Show optional DMARC record'}
-            aria-expanded={showDmarc}
+      ) : (
+        // Desktop: original DNS table.
+        <div className="border-[1.5px] border-charcoal rounded-card overflow-hidden">
+          <div
+            className="grid px-5 py-2.5 bg-cream-warm border-b-[1.5px] border-charcoal text-[10px] font-mono uppercase tracking-[0.14em] text-charcoal-soft"
+            style={{ gridTemplateColumns: '80px 1fr 130px 110px' }}
           >
-            {showDmarc ? '▾' : '▸'} Optional: DMARC record (improves deliverability)
-          </button>
-          {showDmarc && (
-            <div className="mt-3">
-              <DnsRow
-                type="TXT"
-                name="_dmarc"
-                parentDomain={domain.name}
-                value={domain.recommendedDmarcTxt}
-                status="pending"
-              />
+            <span>Type</span>
+            <span>Hostname / Value</span>
+            <span>Status</span>
+            <span />
+          </div>
+
+          <div className="border-b-[1.5px] border-line">
+            <div className="px-5 pt-3 text-[10px] font-mono uppercase tracking-[0.14em] text-charcoal-soft">
+              DKIM (TXT)
             </div>
-          )}
+            <DnsRow
+              type="TXT"
+              name={domain.dkimHost}
+              parentDomain={domain.name}
+              value={domain.dkimTextValue}
+              status={dkimStatus}
+            />
+          </div>
+
+          <DnsRow
+            type="CNAME"
+            name={domain.returnPathHost}
+            parentDomain={domain.name}
+            value={domain.returnPathCNAMEValue}
+            status={dkimStatus}
+          />
+
+          <div className="px-5 py-3 border-t-[1.5px] border-line">
+            <button
+              type="button"
+              onClick={() => setShowDmarc((s) => !s)}
+              className="text-[11px] font-mono uppercase tracking-[0.12em] text-charcoal-soft hover:text-charcoal"
+              aria-label={showDmarc ? 'Hide optional DMARC record' : 'Show optional DMARC record'}
+              aria-expanded={showDmarc}
+            >
+              {showDmarc ? '▾' : '▸'} Optional: DMARC record (improves deliverability)
+            </button>
+            {showDmarc && (
+              <div className="mt-3">
+                <DnsRow
+                  type="TXT"
+                  name="_dmarc"
+                  parentDomain={domain.name}
+                  value={domain.recommendedDmarcTxt}
+                  status="pending"
+                />
+              </div>
+            )}
+          </div>
         </div>
-      </div>
+      )}
 
       {error && (
         <p className="text-xs text-rust" role="alert">
@@ -982,7 +1022,7 @@ function KnowledgeBaseSection({ projectId }: { projectId: string }) {
 
 function SettingsCardSkeleton({ rows = 2 }: { rows?: number }) {
   return (
-    <Card variant="paper" className="p-6 lg:p-7 space-y-5">
+    <Card variant="paper" className="p-4 md:p-6 lg:p-7 space-y-5">
       <div className="space-y-1">
         <Skeleton className="h-[10px] w-24" />
         <Skeleton className="h-[20px] w-48" />
@@ -999,7 +1039,11 @@ function SettingsCardSkeleton({ rows = 2 }: { rows?: number }) {
 
 function SettingsSkeleton() {
   return (
-    <div className="py-8 px-8 lg:px-12 space-y-6" aria-busy="true" aria-label="Loading settings">
+    <div
+      className="py-6 px-4 md:py-8 md:px-8 lg:px-12 space-y-6"
+      aria-busy="true"
+      aria-label="Loading settings"
+    >
       {/* SectionHead skeleton */}
       <div className="flex items-end justify-between gap-8 mb-2">
         <div className="space-y-3">
@@ -1202,6 +1246,7 @@ export function Settings() {
                         <Input
                           id="deadline-hours"
                           type="number"
+                          inputMode="numeric"
                           min={1}
                           max={72}
                           value={form.deadlineHours}
@@ -1214,7 +1259,7 @@ export function Settings() {
                         </p>
                       </div>
 
-                      <div className="flex gap-4">
+                      <div className="flex flex-col gap-4 sm:flex-row">
                         <div>
                           <Label
                             htmlFor="quiet-start"
@@ -1225,6 +1270,7 @@ export function Settings() {
                           <Input
                             id="quiet-start"
                             type="number"
+                            inputMode="numeric"
                             min={0}
                             max={23}
                             value={form.quietHoursStart}
@@ -1245,6 +1291,7 @@ export function Settings() {
                           <Input
                             id="quiet-end"
                             type="number"
+                            inputMode="numeric"
                             min={0}
                             max={23}
                             value={form.quietHoursEnd}
@@ -1275,6 +1322,8 @@ export function Settings() {
                         <Input
                           id="reply-to"
                           type="email"
+                          inputMode="email"
+                          autoComplete="email"
                           value={form.replyTo}
                           onChange={(e) => handleChange('replyTo', e.target.value)}
                           placeholder="support@yourdomain.com"
@@ -1361,10 +1410,11 @@ export function Settings() {
                     )}
 
                     {/* Submit */}
-                    <div className="flex items-center gap-4 pt-2">
+                    <div className="flex flex-wrap items-center gap-4 pt-2">
                       <Button
                         type="submit"
                         variant="primary"
+                        size="touch"
                         disabled={saving}
                         aria-label="Save settings"
                       >

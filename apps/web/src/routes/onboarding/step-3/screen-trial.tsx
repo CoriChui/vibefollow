@@ -110,7 +110,7 @@ export function ScreenTrial({ projectId, projectName, domainName, onComplete }: 
       <Eyebrow tone="rust" prefix="arrow" className="mb-3">
         Step 03 / 05 — Sending domain
       </Eyebrow>
-      <h2 className="font-serif font-black text-[42px] leading-none tracking-tight mt-3 mb-3 font-fraunces-display">
+      <h2 className="font-serif font-black text-[32px] sm:text-[42px] leading-none tracking-tight mt-3 mb-3 font-fraunces-display">
         Mail from <em className="font-fraunces-display-soft italic text-orange">your</em> own
         letterhead.
       </h2>
@@ -185,6 +185,7 @@ export function ScreenTrial({ projectId, projectName, domainName, onComplete }: 
         <Button
           type="button"
           variant="orange"
+          size="touch"
           onClick={handleContinue}
           aria-label="Continue to next step"
         >

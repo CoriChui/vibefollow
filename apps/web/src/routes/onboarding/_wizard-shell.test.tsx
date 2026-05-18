@@ -62,10 +62,12 @@ describe('WizardShell', () => {
       </MemoryRouter>,
     );
 
-    // The shell renders a centered full-screen layout wrapping a card
+    // The shell renders a centered full-screen layout wrapping a card.
+    // Uses `100dvh` (not `100vh`) so the iOS address bar doesn't push the
+    // sticky footer / safe-area inset off-screen on mobile.
     const main = document.querySelector('main');
     expect(main).toBeInTheDocument();
-    expect(main).toHaveClass('min-h-screen');
+    expect(main).toHaveClass('min-h-[100dvh]');
   });
 
   it('renders the background ornament SVG', () => {

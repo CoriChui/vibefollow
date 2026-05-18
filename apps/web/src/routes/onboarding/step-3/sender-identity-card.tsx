@@ -198,9 +198,11 @@ export function SenderIdentityCard({ projectId, domainName }: Props) {
               aria-label="Sender address prefix"
               aria-describedby={prefixError ? 'sid-prefix-error' : undefined}
               autoComplete="off"
+              autoCapitalize="off"
+              autoCorrect="off"
               spellCheck={false}
               maxLength={64}
-              className="font-mono"
+              className="font-mono h-11 md:h-10"
             />
           </div>
           <p className="mt-1 font-mono text-[11px] text-charcoal-soft truncate">
@@ -233,8 +235,10 @@ export function SenderIdentityCard({ projectId, domainName }: Props) {
             aria-label="Reply-to address"
             aria-describedby={replyToError ? 'sid-reply-to-error' : 'sid-reply-to-help'}
             autoComplete="email"
+            autoCapitalize="off"
+            autoCorrect="off"
             spellCheck={false}
-            className="font-mono"
+            className="font-mono h-11 md:h-10"
           />
           {replyToError ? (
             <p id="sid-reply-to-error" className="mt-1 text-xs text-rust" role="alert">
@@ -263,6 +267,7 @@ export function SenderIdentityCard({ projectId, domainName }: Props) {
         <Button
           type="button"
           variant="default"
+          size="touch"
           onClick={() => {
             void handleSave();
           }}

@@ -75,7 +75,7 @@ export function CreateKeyDialog({ projectId, open, onClose, onIssued }: CreateKe
       }}
     >
       <DialogContent
-        className="bg-paper border-[1.5px] border-charcoal rounded-card max-w-[480px]"
+        className="md:bg-paper md:border-[1.5px] md:border-charcoal md:rounded-card md:max-w-[480px] px-5 pb-5 md:px-6 md:pb-6"
         aria-label="Create new API key"
       >
         <DialogHeader>
@@ -111,6 +111,7 @@ export function CreateKeyDialog({ projectId, open, onClose, onIssued }: CreateKe
               autoFocus
               aria-label="API key name"
               aria-invalid={error ? 'true' : undefined}
+              className="h-11 md:h-10"
             />
             <p className="mt-1 text-[11px] font-mono text-charcoal-soft">
               {trimmedLen}/{MAX_NAME}
@@ -127,6 +128,7 @@ export function CreateKeyDialog({ projectId, open, onClose, onIssued }: CreateKe
             <Button
               type="button"
               variant="secondary"
+              size="touch"
               onClick={onClose}
               disabled={submitting}
               aria-label="Cancel"
@@ -136,6 +138,7 @@ export function CreateKeyDialog({ projectId, open, onClose, onIssued }: CreateKe
             <Button
               type="submit"
               variant="primary"
+              size="touch"
               disabled={submitting || !isValid}
               aria-label="Create API key"
             >

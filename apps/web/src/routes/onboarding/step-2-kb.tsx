@@ -198,7 +198,7 @@ export function Step2Kb() {
       <Eyebrow tone="rust" prefix="arrow" className="mb-3">
         Step 02 / 05 — Knowledge base
       </Eyebrow>
-      <h2 className="font-serif font-black text-[42px] leading-none tracking-tight mt-3 mb-3 font-fraunces-display">
+      <h2 className="font-serif font-black text-[32px] sm:text-[42px] leading-none tracking-tight mt-3 mb-3 font-fraunces-display">
         Feed it your <em className="font-fraunces-display-soft italic text-orange">house style.</em>
       </h2>
       <p className="text-charcoal-soft text-base mb-12 max-w-[540px]">
@@ -272,6 +272,8 @@ export function Step2Kb() {
               type="text"
               value={facts.product_name}
               onChange={(e) => handleFactChange('product_name', e.target.value)}
+              autoComplete="organization"
+              className="h-11 md:h-10"
               aria-label="Product name"
             />
           </div>
@@ -285,6 +287,7 @@ export function Step2Kb() {
               rows={3}
               value={facts.value_prop}
               onChange={(e) => handleFactChange('value_prop', e.target.value)}
+              className="min-h-[120px] md:min-h-[96px]"
               aria-label="Value proposition"
             />
           </div>
@@ -301,6 +304,7 @@ export function Step2Kb() {
               rows={3}
               value={tariffsText}
               onChange={(e) => setTariffsText(e.target.value)}
+              className="min-h-[120px] md:min-h-[96px]"
               aria-label="Pricing / plans"
               placeholder={'Starter: $9/mo — Core features&#10;Pro: $29/mo — Unlimited usage'}
             />
@@ -316,6 +320,7 @@ export function Step2Kb() {
               rows={3}
               value={featuresText}
               onChange={(e) => setFeaturesText(e.target.value)}
+              className="min-h-[120px] md:min-h-[96px]"
               aria-label="Key features"
               placeholder={
                 'AI emails — Personalized lifecycle emails&#10;Analytics — Engagement dashboard'
@@ -330,19 +335,25 @@ export function Step2Kb() {
           <p className="text-sm text-charcoal-soft">
             Add documentation pages or blog posts for richer context.
           </p>
-          <div className="flex gap-2">
+          <div className="flex flex-col gap-2 sm:flex-row">
             <Input
               id="kb-url"
               type="url"
+              inputMode="url"
+              autoCapitalize="off"
+              autoCorrect="off"
+              autoComplete="url"
+              spellCheck={false}
               value={kbUrl}
               onChange={(e) => setKbUrl(e.target.value)}
               placeholder="https://docs.yourproduct.com/guide"
-              className="flex-1"
+              className="flex-1 h-11 md:h-10"
               aria-label="Knowledge base source URL"
             />
             <Button
               type="button"
               variant="default"
+              size="touch"
               onClick={() => {
                 void handleAddSource();
               }}
@@ -375,6 +386,7 @@ export function Step2Kb() {
           <div className="ml-auto flex gap-3 items-center">
             <Button
               variant="orange"
+              size="touch"
               type="submit"
               disabled={submitting || formInvalidReason !== null}
               aria-label="Save knowledge base and continue"

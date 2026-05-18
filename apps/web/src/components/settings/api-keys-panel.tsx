@@ -27,6 +27,8 @@ import { Button } from '@/components/ui/button';
 import { Pill } from '@/components/ui/badge';
 import { Skeleton } from '@/components/ui/skeleton';
 import { Eyebrow } from '@/components/ui/eyebrow';
+import { DataCard } from '@/components/mobile/data-card';
+import { useIsBelow } from '@/lib/viewport';
 import { revokeApiKey, maskedKeyDisplay, type ApiKeyListItem } from '@/lib/api-keys-client';
 
 interface ApiKeysPanelProps {
@@ -71,7 +73,7 @@ function ConfirmRevokeDialog({
       }}
     >
       <DialogContent
-        className="bg-paper border-[1.5px] border-charcoal rounded-card max-w-[480px]"
+        className="md:bg-paper md:border-[1.5px] md:border-charcoal md:rounded-card md:max-w-[480px] px-5 pb-5 md:px-6 md:pb-6"
         aria-label="Confirm revoke API key"
       >
         <DialogHeader>
@@ -99,6 +101,7 @@ function ConfirmRevokeDialog({
           <Button
             type="button"
             variant="secondary"
+            size="touch"
             onClick={onCancel}
             disabled={submitting}
             aria-label="Cancel revoke"
@@ -108,6 +111,7 @@ function ConfirmRevokeDialog({
           <Button
             type="button"
             variant="primary"
+            size="touch"
             onClick={onConfirm}
             disabled={submitting}
             aria-label="Confirm revoke"
@@ -185,6 +189,54 @@ function KeyRow({ apiKey, onRevokeClick }: KeyRowProps) {
   );
 }
 
+// Mobile (<md) variant — stacks the same data as a vertical card with the
+// revoke action docked top-right. Uses the M0 <DataCard> primitive.
+function KeyCard({ apiKey, onRevokeClick }: KeyRowProps) {
+  const masked = maskedKeyDisplay(apiKey.last4);
+  const isActive = apiKey.status === 'active';
+  return (
+    <DataCard>
+      <DataCard.Primary>{apiKey.name}</DataCard.Primary>
+      <DataCard.Secondary>
+        <code
+          className="font-mono text-[12px] text-charcoal-soft break-all"
+          title={`Display only — actual key never re-shown. Ends in ${apiKey.last4}.`}
+        >
+          {masked}
+        </code>
+      </DataCard.Secondary>
+      <div className="flex items-center justify-between gap-3 mt-1">
+        <span className="font-mono text-[11px] uppercase tracking-[0.12em] text-charcoal-soft">
+          Last used {relativeTime(apiKey.lastUsedAt)}
+        </span>
+        {isActive ? (
+          <Pill variant="approved" className="text-[10px]">
+            Active
+          </Pill>
+        ) : (
+          <Pill variant="skipped" className="text-[10px]">
+            Revoked
+          </Pill>
+        )}
+      </div>
+      <DataCard.Actions>
+        {isActive ? (
+          <Button
+            type="button"
+            variant="ghost"
+            size="touch"
+            onClick={() => onRevokeClick(apiKey)}
+            className="text-rust font-mono text-[11px] uppercase tracking-[0.12em]"
+            aria-label={`Revoke ${apiKey.name}`}
+          >
+            Revoke
+          </Button>
+        ) : null}
+      </DataCard.Actions>
+    </DataCard>
+  );
+}
+
 // ── Skeleton row ─────────────────────────────────────────────────────────────
 
 function SkeletonRow() {
@@ -220,6 +272,7 @@ export function ApiKeysPanel({
   onChange,
   onCreateClick,
 }: ApiKeysPanelProps) {
+  const isMobile = useIsBelow('md');
   const [revokeTarget, setRevokeTarget] = useState<ApiKeyListItem | null>(null);
   const [revokeSubmitting, setRevokeSubmitting] = useState(false);
   const [revokeError, setRevokeError] = useState<string | null>(null);
@@ -347,12 +400,22 @@ export function ApiKeysPanel({
         </Button>
       }
     >
-      <div className="border-[1.5px] border-line rounded-card overflow-hidden">
-        <HeaderRow />
-        {keys.map((k) => (
-          <KeyRow key={k.id} apiKey={k} onRevokeClick={setRevokeTarget} />
-        ))}
-      </div>
+      {isMobile ? (
+        <ul className="space-y-3" aria-label="API keys">
+          {keys.map((k) => (
+            <li key={k.id}>
+              <KeyCard apiKey={k} onRevokeClick={setRevokeTarget} />
+            </li>
+          ))}
+        </ul>
+      ) : (
+        <div className="border-[1.5px] border-line rounded-card overflow-hidden">
+          <HeaderRow />
+          {keys.map((k) => (
+            <KeyRow key={k.id} apiKey={k} onRevokeClick={setRevokeTarget} />
+          ))}
+        </div>
+      )}
 
       <ConfirmRevokeDialog
         apiKey={revokeTarget}

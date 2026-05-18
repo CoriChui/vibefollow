@@ -245,4 +245,25 @@ describe('WebhooksPanel', () => {
       expect(screen.getByText('Disabled')).toBeInTheDocument();
     });
   });
+
+  it('renders the mobile DataCard list (one card per endpoint) when <md breakpoint is active', async () => {
+    // JSDOM matchMedia mock resolves matches:false → useIsBelow('md') is true,
+    // so the panel renders the mobile DataCard variant.
+    vi.mocked(webhooksMock.listWebhookEndpoints).mockResolvedValue([
+      makeEndpoint({ id: 'wh-1', url: 'https://example.com/a', status: 'active' }),
+      makeEndpoint({ id: 'wh-2', url: 'https://example.com/b', status: 'active' }),
+    ]);
+
+    render(<WebhooksPanel projectId="proj-1" />);
+
+    const list = await screen.findByRole('list', { name: 'Webhook endpoints' });
+    expect(list.querySelectorAll('li')).toHaveLength(2);
+    // Each card surfaces the URL primary + a kebab action menu trigger.
+    expect(
+      screen.getByRole('button', { name: 'Open actions for https://example.com/a' }),
+    ).toBeInTheDocument();
+    expect(
+      screen.getByRole('button', { name: 'Open actions for https://example.com/b' }),
+    ).toBeInTheDocument();
+  });
 });

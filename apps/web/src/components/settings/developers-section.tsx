@@ -97,7 +97,7 @@ export function DevelopersSection({ projectId }: DevelopersSectionProps) {
   }
 
   return (
-    <Card variant="paper" className="p-6 lg:p-7 space-y-7" id="developers">
+    <Card variant="paper" className="p-4 md:p-6 lg:p-7 space-y-7" id="developers">
       <div className="space-y-1">
         <Eyebrow tone="rust" prefix="arrow">
           Developers

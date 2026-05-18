@@ -188,7 +188,7 @@ export function ScreenDomain({
       <Eyebrow tone="rust" prefix="arrow" className="mb-3">
         Step 03 / 05 — Sending domain
       </Eyebrow>
-      <h2 className="font-serif font-black text-[42px] leading-none tracking-tight mt-3 mb-3 font-fraunces-display">
+      <h2 className="font-serif font-black text-[32px] sm:text-[42px] leading-none tracking-tight mt-3 mb-3 font-fraunces-display">
         Mail from <em className="font-fraunces-display-soft italic text-orange">your</em> own
         letterhead.
       </h2>
@@ -211,6 +211,7 @@ export function ScreenDomain({
           <Input
             id="sending-domain"
             type="text"
+            inputMode="url"
             value={domain}
             onChange={(e) => {
               setDomain(e.target.value);
@@ -220,7 +221,10 @@ export function ScreenDomain({
             aria-label="Sending domain"
             aria-describedby={validationError ? 'domain-error' : undefined}
             autoComplete="off"
+            autoCapitalize="off"
+            autoCorrect="off"
             spellCheck={false}
+            className="h-11 md:h-10"
           />
           {validationError && (
             <p id="domain-error" className="mt-1 text-xs text-rust" role="alert">
@@ -233,7 +237,7 @@ export function ScreenDomain({
           <label htmlFor="from-local-part" className="block text-sm font-medium text-charcoal mb-1">
             Sender prefix
           </label>
-          <div className="flex items-center gap-2">
+          <div className="flex flex-col gap-2 sm:flex-row sm:items-center">
             <Input
               id="from-local-part"
               type="text"
@@ -247,11 +251,13 @@ export function ScreenDomain({
               aria-label="Sender address prefix"
               aria-describedby={localPartError ? 'local-part-error' : undefined}
               autoComplete="off"
+              autoCapitalize="off"
+              autoCorrect="off"
               spellCheck={false}
               maxLength={64}
-              className="font-mono max-w-[220px]"
+              className="font-mono max-w-full sm:max-w-[220px] h-11 md:h-10"
             />
-            <span className="font-mono text-sm text-charcoal-soft whitespace-nowrap">
+            <span className="font-mono text-sm text-charcoal-soft break-all sm:whitespace-nowrap">
               @{domain.trim() || 'your-domain'}
             </span>
           </div>
@@ -284,8 +290,10 @@ export function ScreenDomain({
             aria-label="Reply-to address"
             aria-describedby={replyToError ? 'reply-to-error' : 'reply-to-help'}
             autoComplete="email"
+            autoCapitalize="off"
+            autoCorrect="off"
             spellCheck={false}
-            className="font-mono"
+            className="font-mono h-11 md:h-10"
           />
           {replyToError ? (
             <p id="reply-to-error" className="mt-1 text-xs text-rust" role="alert">
@@ -317,6 +325,7 @@ export function ScreenDomain({
           <div className="ml-auto flex gap-3 items-center">
             <Button
               variant="orange"
+              size="touch"
               type="submit"
               disabled={submitting}
               aria-label="Register domain and continue"

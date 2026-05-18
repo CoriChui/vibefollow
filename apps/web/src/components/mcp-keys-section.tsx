@@ -6,6 +6,9 @@ import { Label } from '@/components/ui/label';
 import { Pill } from '@/components/ui/badge';
 import { Eyebrow } from '@/components/ui/eyebrow';
 import { Checkbox } from '@/components/ui/checkbox';
+import { Button } from '@/components/ui/button';
+import { DataCard } from '@/components/mobile/data-card';
+import { useIsBelow } from '@/lib/viewport';
 import { listMcpKeys, issueMcpKey, revokeMcpKey, type McpKey, type IssuedMcpKey } from '@/lib/api';
 
 const ALL_SCOPES = [
@@ -262,6 +265,65 @@ interface KeyRowProps {
   onRevoked: (id: string) => void;
 }
 
+// Mobile (<md) DataCard variant of the MCP key row.
+function KeyCard({ mcpKey, projectId, onRevoked }: KeyRowProps) {
+  const [revoking, setRevoking] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const isRevoked = mcpKey.status === 'revoked';
+
+  async function handleRevoke() {
+    if (!window.confirm(`Revoke "${mcpKey.name}"? This cannot be undone.`)) return;
+    setError(null);
+    setRevoking(true);
+    try {
+      await revokeMcpKey(projectId, mcpKey.id);
+      onRevoked(mcpKey.id);
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Failed to revoke key');
+      setRevoking(false);
+    }
+  }
+
+  return (
+    <DataCard>
+      <DataCard.Primary>{mcpKey.name}</DataCard.Primary>
+      <DataCard.Secondary>
+        <span className="font-mono text-[12px] text-charcoal-soft">···{mcpKey.last4}</span>
+      </DataCard.Secondary>
+      <div className="flex flex-wrap gap-1 mt-1.5">
+        {mcpKey.scopes.map((scope) => (
+          <Pill key={scope} variant="skipped" className="text-[10px]">
+            {scope}
+          </Pill>
+        ))}
+      </div>
+      <div className="font-mono text-[11px] uppercase tracking-[0.12em] text-charcoal-soft mt-1">
+        Last used {mcpKey.lastUsedAt ? relativeTime(mcpKey.lastUsedAt) : 'never'}
+      </div>
+      {error && (
+        <p className="text-xs text-rust mt-1" role="alert">
+          {error}
+        </p>
+      )}
+      <DataCard.Actions>
+        <Button
+          type="button"
+          variant="ghost"
+          size="touch"
+          onClick={() => {
+            void handleRevoke();
+          }}
+          disabled={revoking || isRevoked}
+          className="text-rust font-mono text-[11px] uppercase tracking-[0.12em]"
+          aria-label={`Revoke ${mcpKey.name}`}
+        >
+          {revoking ? 'Revoking…' : isRevoked ? 'Revoked' : 'Revoke'}
+        </Button>
+      </DataCard.Actions>
+    </DataCard>
+  );
+}
+
 function KeyRow({ mcpKey, projectId, onRevoked }: KeyRowProps) {
   const [revoking, setRevoking] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -324,6 +386,7 @@ function KeyRow({ mcpKey, projectId, onRevoked }: KeyRowProps) {
 // ── Main component ────────────────────────────────────────────────────────────
 
 export function McpKeysSection({ projectId }: { projectId: string }) {
+  const isMobile = useIsBelow('md');
   const [keys, setKeys] = useState<McpKey[]>([]);
   const [loading, setLoading] = useState(true);
   const [loadError, setLoadError] = useState<string | null>(null);
@@ -398,23 +461,37 @@ export function McpKeysSection({ projectId }: { projectId: string }) {
 
       {!loading && !loadError && (
         <>
-          <div className="border-[1.5px] border-line rounded-card overflow-hidden">
-            <div className="grid grid-cols-12 gap-3 px-5 py-2.5 bg-cream-warm border-b-[1.5px] border-line text-[10px] font-mono uppercase tracking-[0.14em] text-charcoal-soft">
-              <div className="col-span-3">Name</div>
-              <div className="col-span-5">Scopes</div>
-              <div className="col-span-2">Last used</div>
-              <div className="col-span-2 text-right" />
-            </div>
-            {keys.length === 0 ? (
-              <p className="px-5 py-3 text-sm text-charcoal-soft">
-                No MCP keys yet. Issue one below.
-              </p>
+          {isMobile ? (
+            keys.length === 0 ? (
+              <p className="text-sm text-charcoal-soft">No MCP keys yet. Issue one below.</p>
             ) : (
-              keys.map((k) => (
-                <KeyRow key={k.id} mcpKey={k} projectId={projectId} onRevoked={handleRevoked} />
-              ))
-            )}
-          </div>
+              <ul className="space-y-3" aria-label="MCP keys">
+                {keys.map((k) => (
+                  <li key={k.id}>
+                    <KeyCard mcpKey={k} projectId={projectId} onRevoked={handleRevoked} />
+                  </li>
+                ))}
+              </ul>
+            )
+          ) : (
+            <div className="border-[1.5px] border-line rounded-card overflow-hidden">
+              <div className="grid grid-cols-12 gap-3 px-5 py-2.5 bg-cream-warm border-b-[1.5px] border-line text-[10px] font-mono uppercase tracking-[0.14em] text-charcoal-soft">
+                <div className="col-span-3">Name</div>
+                <div className="col-span-5">Scopes</div>
+                <div className="col-span-2">Last used</div>
+                <div className="col-span-2 text-right" />
+              </div>
+              {keys.length === 0 ? (
+                <p className="px-5 py-3 text-sm text-charcoal-soft">
+                  No MCP keys yet. Issue one below.
+                </p>
+              ) : (
+                keys.map((k) => (
+                  <KeyRow key={k.id} mcpKey={k} projectId={projectId} onRevoked={handleRevoked} />
+                ))
+              )}
+            </div>
+          )}
 
           <IssueForm projectId={projectId} onIssued={handleIssued} />
         </>

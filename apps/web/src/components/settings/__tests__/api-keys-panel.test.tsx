@@ -129,7 +129,9 @@ describe('ApiKeysPanel', () => {
       />,
     );
 
-    expect(screen.getByText('never')).toBeInTheDocument();
+    // Match both layouts: desktop renders a bare "never" cell, mobile DataCard
+    // renders "Last used never" inline. Either is acceptable.
+    expect(screen.getByText(/never/)).toBeInTheDocument();
   });
 
   it('renders the loading skeleton when loading=true', () => {
@@ -203,5 +205,31 @@ describe('ApiKeysPanel', () => {
     // Cancel out of the dialog and ensure the row is still Active.
     await userEvent.click(screen.getByRole('button', { name: 'Cancel revoke' }));
     expect(screen.getByText('Active')).toBeInTheDocument();
+  });
+
+  it('renders the mobile DataCard list (one card per key) when <md breakpoint is active', () => {
+    // JSDOM matchMedia mock returns matches:false for every query — that
+    // makes useIsBelow('md') resolve to true, so the panel renders the
+    // mobile DataCard layout. We assert the cards exist as <li>s inside a
+    // labelled <ul>, with no <HeaderRow> grid wrapper.
+    render(
+      <ApiKeysPanel
+        projectId="proj-1"
+        keys={[makeKey({ id: 'k1', name: 'Production' })]}
+        loading={false}
+        error={null}
+        onRetry={() => {}}
+        onChange={() => {}}
+        onCreateClick={() => {}}
+      />,
+    );
+
+    const list = screen.getByRole('list', { name: 'API keys' });
+    expect(list).toBeInTheDocument();
+    expect(list.querySelectorAll('li')).toHaveLength(1);
+    // Mobile card surfaces "Last used <relative>" inline — desktop showed
+    // it in a dedicated column. Both surfaces still contain "never" for an
+    // unused key but only the card stitches the prefix in front of it.
+    expect(screen.getByText(/Last used/)).toBeInTheDocument();
   });
 });

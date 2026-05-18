@@ -25,6 +25,7 @@ import {
 import { Button } from '@/components/ui/button';
 import { Pill } from '@/components/ui/badge';
 import { Skeleton } from '@/components/ui/skeleton';
+import { useIsBelow } from '@/lib/viewport';
 import {
   listWebhookDeliveries,
   redeliverWebhook,
@@ -74,6 +75,7 @@ function lastAttemptIso(d: WebhookDelivery): string {
 }
 
 export function DeliveriesDrawer({ projectId, endpoint, onClose }: DeliveriesDrawerProps) {
+  const isMobile = useIsBelow('md');
   const [deliveries, setDeliveries] = useState<WebhookDelivery[]>([]);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -160,7 +162,7 @@ export function DeliveriesDrawer({ projectId, endpoint, onClose }: DeliveriesDra
 
   return (
     <Sheet open={open} onOpenChange={(next) => (next ? undefined : onClose())}>
-      <SheetContent>
+      <SheetContent side={isMobile ? 'bottom' : 'right'} snapPoints={isMobile ? [1] : undefined}>
         <SheetHeader>
           <div className="min-w-0">
             <SheetTitle className="truncate">Webhook deliveries</SheetTitle>
@@ -321,7 +323,7 @@ function DeliveryRow({ delivery, onRedeliver, redeliverError }: DeliveryRowProps
           <Button
             type="button"
             variant="secondary"
-            size="sm"
+            size="touch"
             onClick={onRedeliver}
             aria-label={`Redeliver ${delivery.eventType}`}
           >

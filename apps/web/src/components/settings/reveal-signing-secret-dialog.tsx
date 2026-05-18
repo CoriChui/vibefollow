@@ -79,7 +79,7 @@ export function RevealSigningSecretDialog({
       }}
     >
       <DialogContent
-        className="bg-paper border-[1.5px] border-orange rounded-card max-w-[600px]"
+        className="md:bg-paper md:border-[1.5px] md:border-orange md:rounded-card md:max-w-[600px] px-5 pb-5 md:px-6 md:pb-6"
         aria-label="Your new webhook signing secret"
         onInteractOutside={(event) => {
           event.preventDefault();
@@ -134,6 +134,7 @@ export function RevealSigningSecretDialog({
               <Button
                 type="button"
                 variant="primary"
+                size="touch"
                 onClick={() => {
                   void handleCopy();
                 }}
@@ -152,6 +153,7 @@ export function RevealSigningSecretDialog({
               <Button
                 type="button"
                 variant="secondary"
+                size="touch"
                 onClick={handleConfirmClose}
                 aria-label="I've saved the signing secret"
               >

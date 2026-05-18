@@ -5,6 +5,8 @@ import { sendTestEmail } from '@/lib/settings-client';
 import { Eyebrow } from '@/components/ui/eyebrow';
 import { Button } from '@/components/ui/button';
 import { DnsRow } from '@/components/ui/dns-row';
+import { DnsRecordCard } from '@/components/mobile/dns-record-card';
+import { useIsBelow } from '@/lib/viewport';
 import { StepDots, WizardBackLink } from '../_wizard-shell';
 import { SenderIdentityCard } from './sender-identity-card';
 
@@ -105,6 +107,7 @@ interface Props {
 }
 
 export function ScreenDns({ projectId, domain: initialDomain, onVerified, onLater }: Props) {
+  const isMobile = useIsBelow('md');
   const [domain, setDomain] = useState<EmailDomain>(initialDomain);
   const [showDmarc, setShowDmarc] = useState(false);
   const intervalRef = useRef<ReturnType<typeof setInterval> | null>(null);
@@ -144,7 +147,7 @@ export function ScreenDns({ projectId, domain: initialDomain, onVerified, onLate
       </Eyebrow>
       <div className="flex items-start justify-between gap-4">
         <div className="flex-1">
-          <h2 className="font-serif font-black text-[42px] leading-none tracking-tight mt-3 mb-3 font-fraunces-display">
+          <h2 className="font-serif font-black text-[32px] sm:text-[42px] leading-none tracking-tight mt-3 mb-3 font-fraunces-display">
             Mail from <em className="font-fraunces-display-soft italic text-orange">your</em> own
             letterhead.
           </h2>
@@ -158,29 +161,49 @@ export function ScreenDns({ projectId, domain: initialDomain, onVerified, onLate
 
       <StatusBanner status={domain.status} />
 
-      {/* DNS records using the new DnsRow component.
-          `parentDomain` lets the row strip the project's zone from the
-          displayed hostname and copy only the relative prefix (e.g.
-          `pm-bounces` rather than `pm-bounces.startclaw.ai`). Modern DNS
-          UIs (Cloudflare, Namecheap, GoDaddy) auto-append the zone to the
-          host field; surfacing the FQDN there causes the doubled-suffix
-          gotcha we've already seen in the field. */}
-      <div className="rounded-card border-[1.5px] border-charcoal overflow-hidden">
-        <DnsRow
-          type="TXT"
-          name={domain.dkimHost}
-          parentDomain={domain.name}
-          value={domain.dkimTextValue}
-          status={domain.dkimVerified ? 'verified' : 'pending'}
-        />
-        <DnsRow
-          type="CNAME"
-          name={domain.returnPathHost}
-          parentDomain={domain.name}
-          value={domain.returnPathCNAMEValue}
-          status={domain.dkimVerified ? 'verified' : 'pending'}
-        />
-      </div>
+      {/* DNS records.
+          `parentDomain` strips the project's zone from the displayed
+          hostname so the copy buttons only surface the relative prefix
+          (e.g. `pm-bounces` rather than `pm-bounces.startclaw.ai`). Modern
+          DNS UIs (Cloudflare, Namecheap, GoDaddy) auto-append the zone to
+          the host field; the FQDN there causes the doubled-suffix gotcha.
+          At <md we stack two <DnsRecordCard>s with always-visible copy
+          buttons; at md+ the original table layout is preserved. */}
+      {isMobile ? (
+        <div className="space-y-3">
+          <DnsRecordCard
+            type="TXT"
+            name={domain.dkimHost}
+            parentDomain={domain.name}
+            value={domain.dkimTextValue}
+            status={domain.dkimVerified ? 'verified' : 'pending'}
+          />
+          <DnsRecordCard
+            type="CNAME"
+            name={domain.returnPathHost}
+            parentDomain={domain.name}
+            value={domain.returnPathCNAMEValue}
+            status={domain.dkimVerified ? 'verified' : 'pending'}
+          />
+        </div>
+      ) : (
+        <div className="rounded-card border-[1.5px] border-charcoal overflow-hidden">
+          <DnsRow
+            type="TXT"
+            name={domain.dkimHost}
+            parentDomain={domain.name}
+            value={domain.dkimTextValue}
+            status={domain.dkimVerified ? 'verified' : 'pending'}
+          />
+          <DnsRow
+            type="CNAME"
+            name={domain.returnPathHost}
+            parentDomain={domain.name}
+            value={domain.returnPathCNAMEValue}
+            status={domain.dkimVerified ? 'verified' : 'pending'}
+          />
+        </div>
+      )}
 
       {/* Sender prefix + reply-to remain editable while DNS propagates so a
           founder past the domain-entry sub-screen can still adjust them. */}
@@ -197,11 +220,27 @@ export function ScreenDns({ projectId, domain: initialDomain, onVerified, onLate
         >
           {showDmarc ? '▾' : '▸'} Optional: DMARC record (improves deliverability)
         </button>
-        {showDmarc && (
-          <div className="mt-2 rounded-card border-[1.5px] border-charcoal overflow-hidden">
-            <DnsRow type="TXT" name="_dmarc" value={domain.recommendedDmarcTxt} status="pending" />
-          </div>
-        )}
+        {showDmarc &&
+          (isMobile ? (
+            <div className="mt-3">
+              <DnsRecordCard
+                type="TXT"
+                name="_dmarc"
+                parentDomain={domain.name}
+                value={domain.recommendedDmarcTxt}
+                status="pending"
+              />
+            </div>
+          ) : (
+            <div className="mt-2 rounded-card border-[1.5px] border-charcoal overflow-hidden">
+              <DnsRow
+                type="TXT"
+                name="_dmarc"
+                value={domain.recommendedDmarcTxt}
+                status="pending"
+              />
+            </div>
+          ))}
       </div>
 
       {/* R28: polling already auto-advances on DKIM verify, so the

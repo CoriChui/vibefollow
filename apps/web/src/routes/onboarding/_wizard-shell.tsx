@@ -86,10 +86,13 @@ export function WizardShell() {
   const currentStep = pathnameToStep(location.pathname);
 
   return (
-    <main className="min-h-screen flex items-center justify-center px-8 py-16">
+    <main
+      className="min-h-[100dvh] flex items-start md:items-center justify-center px-3 md:px-8 py-6 md:py-16"
+      style={{ paddingBottom: 'env(safe-area-inset-bottom)' }}
+    >
       <Card
         variant="cream"
-        className="w-full max-w-[760px] rounded-card-lg p-10 lg:p-14 relative overflow-hidden"
+        className="w-full max-w-[760px] rounded-card-lg p-5 md:p-10 lg:p-14 relative overflow-hidden"
       >
         <BgOrnament />
         <Outlet context={{ currentStep, highestStep: state.highestStep }} />

@@ -104,7 +104,7 @@ export function Step4Connect() {
         <Eyebrow tone="rust" prefix="arrow" className="mb-3">
           Step 04 / 05 — Connect &amp; verify
         </Eyebrow>
-        <h2 className="font-serif font-black text-[42px] leading-none tracking-tight mt-3 mb-3 font-fraunces-display">
+        <h2 className="font-serif font-black text-[32px] sm:text-[42px] leading-none tracking-tight mt-3 mb-3 font-fraunces-display">
           Wire it into your{' '}
           <em className="font-fraunces-display-soft italic text-orange">backend.</em>
         </h2>
@@ -119,7 +119,7 @@ export function Step4Connect() {
         <Eyebrow tone="rust" prefix="arrow" className="mb-3">
           Step 04 / 05 — Connect &amp; verify
         </Eyebrow>
-        <h2 className="font-serif font-black text-[42px] leading-none tracking-tight mt-3 mb-3 font-fraunces-display">
+        <h2 className="font-serif font-black text-[32px] sm:text-[42px] leading-none tracking-tight mt-3 mb-3 font-fraunces-display">
           Wire it into your{' '}
           <em className="font-fraunces-display-soft italic text-orange">backend.</em>
         </h2>
@@ -136,7 +136,7 @@ export function Step4Connect() {
         <Eyebrow tone="rust" prefix="arrow" className="mb-3">
           Step 04 / 05 — Connect &amp; verify
         </Eyebrow>
-        <h2 className="font-serif font-black text-[42px] leading-none tracking-tight mt-3 mb-3 font-fraunces-display">
+        <h2 className="font-serif font-black text-[32px] sm:text-[42px] leading-none tracking-tight mt-3 mb-3 font-fraunces-display">
           Wire it into your{' '}
           <em className="font-fraunces-display-soft italic text-orange">backend.</em>
         </h2>
@@ -155,7 +155,7 @@ export function Step4Connect() {
       <Eyebrow tone="rust" prefix="arrow" className="mb-3">
         Step 04 / 05 — Connect &amp; verify
       </Eyebrow>
-      <h2 className="font-serif font-black text-[42px] leading-none tracking-tight mt-3 mb-3 font-fraunces-display">
+      <h2 className="font-serif font-black text-[32px] sm:text-[42px] leading-none tracking-tight mt-3 mb-3 font-fraunces-display">
         Wire it into your <em className="font-fraunces-display-soft italic text-orange">backend</em>
         .
       </h2>
@@ -169,18 +169,19 @@ export function Step4Connect() {
         <label htmlFor="api-key-token" className="block text-sm font-medium text-charcoal">
           API key
         </label>
-        <div className="flex gap-2">
+        <div className="flex flex-col gap-2 sm:flex-row">
           <Input
             id="api-key-token"
             type="text"
             readOnly
             value={token}
-            className="flex-1 font-mono"
+            className="flex-1 font-mono h-11 md:h-10 break-all"
             aria-label="API key token"
           />
           <Button
             type="button"
             variant="default"
+            size="touch"
             onClick={() => {
               void handleCopy();
             }}
@@ -211,6 +212,7 @@ export function Step4Connect() {
             <Button
               type="button"
               variant="orange"
+              size="touch"
               onClick={handleContinue}
               aria-label="Continue to review"
             >

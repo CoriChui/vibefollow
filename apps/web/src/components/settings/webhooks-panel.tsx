@@ -35,6 +35,8 @@ import { Button } from '@/components/ui/button';
 import { Pill } from '@/components/ui/badge';
 import { Skeleton } from '@/components/ui/skeleton';
 import { Eyebrow } from '@/components/ui/eyebrow';
+import { DataCard } from '@/components/mobile/data-card';
+import { useIsBelow } from '@/lib/viewport';
 import {
   deleteWebhookEndpoint,
   listWebhookEndpoints,
@@ -105,7 +107,7 @@ function ConfirmDisableDialog({
       }}
     >
       <DialogContent
-        className="bg-paper border-[1.5px] border-charcoal rounded-card max-w-[480px]"
+        className="md:bg-paper md:border-[1.5px] md:border-charcoal md:rounded-card md:max-w-[480px] px-5 pb-5 md:px-6 md:pb-6"
         aria-label="Confirm disable webhook endpoint"
       >
         <DialogHeader>
@@ -133,6 +135,7 @@ function ConfirmDisableDialog({
           <Button
             type="button"
             variant="secondary"
+            size="touch"
             onClick={onCancel}
             disabled={submitting}
             aria-label="Cancel disable"
@@ -142,6 +145,7 @@ function ConfirmDisableDialog({
           <Button
             type="button"
             variant="primary"
+            size="touch"
             onClick={onConfirm}
             disabled={submitting}
             aria-label="Confirm disable"
@@ -179,7 +183,7 @@ function ConfirmDeleteDialog({
       }}
     >
       <DialogContent
-        className="bg-paper border-[1.5px] border-charcoal rounded-card max-w-[480px]"
+        className="md:bg-paper md:border-[1.5px] md:border-charcoal md:rounded-card md:max-w-[480px] px-5 pb-5 md:px-6 md:pb-6"
         aria-label="Confirm delete webhook endpoint"
       >
         <DialogHeader>
@@ -207,6 +211,7 @@ function ConfirmDeleteDialog({
           <Button
             type="button"
             variant="secondary"
+            size="touch"
             onClick={onCancel}
             disabled={submitting}
             aria-label="Cancel delete"
@@ -216,6 +221,7 @@ function ConfirmDeleteDialog({
           <Button
             type="button"
             variant="primary"
+            size="touch"
             onClick={onConfirm}
             disabled={submitting}
             aria-label="Confirm delete"
@@ -235,6 +241,74 @@ interface EndpointRowProps {
   onView: (endpoint: WebhookEndpointListItem) => void;
   onToggle: (endpoint: WebhookEndpointListItem) => void;
   onDelete: (endpoint: WebhookEndpointListItem) => void;
+}
+
+// Mobile (<md) DataCard variant — URL primary, events + status secondary,
+// kebab menu docked top-right. Tap on the body opens deliveries; menu has
+// the same actions as the desktop row.
+function EndpointCard({ endpoint, onView, onToggle, onDelete }: EndpointRowProps) {
+  const isActive = endpoint.status === 'active';
+  return (
+    <DataCard onClick={() => onView(endpoint)} ariaLabel={`View deliveries for ${endpoint.url}`}>
+      <DataCard.Primary>
+        <code className="font-mono text-[13px] text-charcoal break-all" title={endpoint.url}>
+          {endpoint.url}
+        </code>
+      </DataCard.Primary>
+      <DataCard.Secondary>Created {relativeTime(endpoint.createdAt)}</DataCard.Secondary>
+      <div className="flex items-center justify-between gap-3 mt-1 flex-wrap">
+        <EventsCell events={endpoint.events} />
+        {isActive ? (
+          <Pill variant="approved" className="text-[10px]">
+            Active
+          </Pill>
+        ) : (
+          <Pill variant="skipped" className="text-[10px]">
+            Disabled
+          </Pill>
+        )}
+      </div>
+      <DataCard.Actions>
+        <DropdownMenu>
+          <DropdownMenuTrigger asChild>
+            <button
+              type="button"
+              className="h-11 w-11 grid place-items-center text-charcoal-soft hover:text-charcoal hover:bg-cream-warm rounded-pill"
+              aria-label={`Open actions for ${endpoint.url}`}
+            >
+              <span aria-hidden="true" className="text-[16px] leading-none">
+                ⋮
+              </span>
+            </button>
+          </DropdownMenuTrigger>
+          <DropdownMenuContent
+            align="end"
+            className="bg-paper border-[1.5px] border-charcoal rounded-card min-w-[180px]"
+          >
+            <DropdownMenuItem
+              onSelect={() => onView(endpoint)}
+              className="text-[13px] text-charcoal hover:bg-cream-warm cursor-pointer"
+            >
+              View deliveries…
+            </DropdownMenuItem>
+            <DropdownMenuSeparator />
+            <DropdownMenuItem
+              onSelect={() => onToggle(endpoint)}
+              className="text-[13px] text-charcoal hover:bg-cream-warm cursor-pointer"
+            >
+              {isActive ? 'Disable' : 'Enable'}
+            </DropdownMenuItem>
+            <DropdownMenuItem
+              onSelect={() => onDelete(endpoint)}
+              className="text-[13px] text-rust hover:bg-rust/10 cursor-pointer"
+            >
+              Delete…
+            </DropdownMenuItem>
+          </DropdownMenuContent>
+        </DropdownMenu>
+      </DataCard.Actions>
+    </DataCard>
+  );
 }
 
 function EndpointRow({ endpoint, onView, onToggle, onDelete }: EndpointRowProps) {
@@ -343,6 +417,7 @@ function SkeletonRow() {
 // ── Main panel ───────────────────────────────────────────────────────────────
 
 export function WebhooksPanel({ projectId }: WebhooksPanelProps) {
+  const isMobile = useIsBelow('md');
   const [endpoints, setEndpoints] = useState<WebhookEndpointListItem[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
@@ -587,18 +662,33 @@ export function WebhooksPanel({ projectId }: WebhooksPanelProps) {
         </Button>
       }
     >
-      <div className="border-[1.5px] border-line rounded-card overflow-hidden" role="table">
-        <HeaderRow />
-        {endpoints.map((e) => (
-          <EndpointRow
-            key={e.id}
-            endpoint={e}
-            onView={setDrawerEndpoint}
-            onToggle={handleToggle}
-            onDelete={setDeleteTarget}
-          />
-        ))}
-      </div>
+      {isMobile ? (
+        <ul className="space-y-3" aria-label="Webhook endpoints">
+          {endpoints.map((e) => (
+            <li key={e.id}>
+              <EndpointCard
+                endpoint={e}
+                onView={setDrawerEndpoint}
+                onToggle={handleToggle}
+                onDelete={setDeleteTarget}
+              />
+            </li>
+          ))}
+        </ul>
+      ) : (
+        <div className="border-[1.5px] border-line rounded-card overflow-hidden" role="table">
+          <HeaderRow />
+          {endpoints.map((e) => (
+            <EndpointRow
+              key={e.id}
+              endpoint={e}
+              onView={setDrawerEndpoint}
+              onToggle={handleToggle}
+              onDelete={setDeleteTarget}
+            />
+          ))}
+        </div>
+      )}
 
       <ConfirmDisableDialog
         endpoint={disableTarget}

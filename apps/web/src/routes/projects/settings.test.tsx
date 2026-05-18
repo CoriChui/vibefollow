@@ -281,8 +281,12 @@ describe('Settings route', () => {
       );
 
       await waitFor(() => {
+        // Domain name renders in the header (both desktop and mobile layouts).
         expect(screen.getByText('acme.io')).toBeInTheDocument();
-        expect(screen.getByText('DKIM (TXT)')).toBeInTheDocument();
+        // DKIM TXT record body — content is present in both the desktop
+        // DnsRow grid and the mobile DnsRecordCard variant. We assert on the
+        // record value rather than a layout-specific label.
+        expect(screen.getByText(/k=rsa/)).toBeInTheDocument();
       });
     });
 

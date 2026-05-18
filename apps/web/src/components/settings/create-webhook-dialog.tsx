@@ -139,7 +139,7 @@ export function CreateWebhookDialog({
       }}
     >
       <DialogContent
-        className="bg-paper border-[1.5px] border-charcoal rounded-card max-w-[520px]"
+        className="md:bg-paper md:border-[1.5px] md:border-charcoal md:rounded-card md:max-w-[520px] px-5 pb-5 md:px-6 md:pb-6"
         aria-label="Create new webhook endpoint"
       >
         <DialogHeader>
@@ -169,14 +169,19 @@ export function CreateWebhookDialog({
             <Input
               id="dev-create-webhook-url"
               type="url"
+              inputMode="url"
               value={url}
               onChange={(e) => setUrl(e.target.value)}
               onBlur={() => setUrlBlurred(true)}
               placeholder="https://api.example.com/vibefollow/webhooks"
               autoFocus
               autoComplete="off"
+              autoCapitalize="off"
+              autoCorrect="off"
+              spellCheck={false}
               aria-label="Webhook endpoint URL"
               aria-invalid={showUrlError ? 'true' : undefined}
+              className="h-11 md:h-10"
             />
             {showUrlError ? (
               <p className="mt-1 text-[12px] text-rust" role="alert">
@@ -245,6 +250,7 @@ export function CreateWebhookDialog({
             <Button
               type="button"
               variant="secondary"
+              size="touch"
               onClick={onClose}
               disabled={submitting}
               aria-label="Cancel"
@@ -254,6 +260,7 @@ export function CreateWebhookDialog({
             <Button
               type="submit"
               variant="primary"
+              size="touch"
               disabled={submitting || !isValid}
               aria-label="Create webhook endpoint"
             >
