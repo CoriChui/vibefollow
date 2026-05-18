@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { useNavigate } from 'react-router';
+import { useNavigate, useSearchParams } from 'react-router';
 import { createProject, getProjects } from '@/lib/auth-client';
 import { autoImportProductFacts } from '@/lib/onboarding-client';
 import { useWizardState } from '@/lib/use-wizard-state';
@@ -46,9 +46,15 @@ const TIMEZONES: string[] = (() => {
  */
 export function Step1Project() {
   const navigate = useNavigate();
+  const [searchParams] = useSearchParams();
 
   const TEMP_PROJECT_ID = '__new__';
-  const existingProjectId = localStorage.getItem(ACTIVE_PROJECT_KEY) ?? '';
+  // When the founder clicks "Create project" on /projects we route here with
+  // `?new=1`. That signals an explicit additional-project creation: ignore
+  // whatever's in ACTIVE_PROJECT_KEY (the dashboard's currently-selected
+  // project) so the form doesn't pre-fill from a sibling project.
+  const isCreatingNew = searchParams.get('new') === '1';
+  const existingProjectId = isCreatingNew ? '' : (localStorage.getItem(ACTIVE_PROJECT_KEY) ?? '');
   const scratchKey = existingProjectId || TEMP_PROJECT_ID;
   const { state, patchScratch, setStep } = useWizardState(scratchKey);
 

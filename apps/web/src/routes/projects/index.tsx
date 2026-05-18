@@ -303,9 +303,10 @@ export function ProjectsPicker() {
                   onSelect={() => selectProject(project.id)}
                 />
               ))}
-              {/* Final CTA card — routes to onboarding step 1 (the same form
-                  the picker dialog used to host inline). */}
-              <CreateProjectCard onClick={() => void navigate('/onboarding/project')} />
+              {/* Final CTA card — routes to onboarding step 1 with ?new=1 so
+                  the wizard knows this is an additional-project creation and
+                  ignores the dashboard's currently-active project. */}
+              <CreateProjectCard onClick={() => void navigate('/onboarding/project?new=1')} />
             </div>
           )}
         </div>
