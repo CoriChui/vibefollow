@@ -31,7 +31,7 @@ export function Register() {
   }
 
   return (
-    <main className="min-h-screen flex items-center justify-center px-8 py-16">
+    <main className="min-h-[100dvh] flex items-center justify-center px-8 py-16">
       <Card variant="cream" className="w-full max-w-[480px] p-10 lg:p-12 relative overflow-hidden">
         {/* Ornament */}
         <Starburst

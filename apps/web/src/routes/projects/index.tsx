@@ -212,7 +212,7 @@ export function ProjectsPicker() {
   });
 
   return (
-    <div className="min-h-screen">
+    <div className="min-h-[100dvh]">
       {/* Account pill — pinned top-right so the founder can switch accounts
           or sign out from the otherwise sidebar-less projects picker. */}
       <div className="absolute top-4 right-4 lg:top-6 lg:right-8 z-10">

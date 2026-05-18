@@ -638,6 +638,7 @@ function KeyActionRow({ action, onUpdate, onDelete }: KeyActionRowProps) {
       <div className="col-span-2">
         <Input
           type="number"
+          inputMode="numeric"
           min={1}
           max={10}
           value={weight}
@@ -785,6 +786,7 @@ function AddKeyActionForm({ projectId, onAdd }: AddKeyActionFormProps) {
           <Input
             id="new-ka-weight"
             type="number"
+            inputMode="numeric"
             min={1}
             max={10}
             value={weight}

@@ -55,7 +55,7 @@ export function Spinner({ size = 'md', label, className, ...rest }: SpinnerProps
  */
 export function PageSpinner({ label }: { label?: string }) {
   return (
-    <div className="grid min-h-screen place-items-center bg-cream">
+    <div className="grid min-h-[100dvh] place-items-center bg-cream">
       <Spinner size="lg" label={label} />
     </div>
   );

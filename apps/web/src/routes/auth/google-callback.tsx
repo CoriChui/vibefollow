@@ -22,7 +22,7 @@ export function GoogleCallback() {
   }, [status, navigate]);
 
   return (
-    <main className="min-h-screen flex items-center justify-center px-8 py-16">
+    <main className="min-h-[100dvh] flex items-center justify-center px-8 py-16">
       <Card
         variant="cream"
         className="w-full max-w-[480px] p-10 lg:p-12 flex flex-col items-center text-center gap-6 relative overflow-hidden"

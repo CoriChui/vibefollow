@@ -102,10 +102,10 @@ export function DashboardLayout() {
   }
 
   return (
-    <div className="min-h-screen md:flex bg-cream">
+    <div className="min-h-[100dvh] md:flex bg-cream">
       {/* — Desktop sidebar — visible at md+, hidden at <md. CSS-driven so
             the DOM is always present (tests target it via aria-labels). */}
-      <aside className="hidden md:flex w-[240px] flex-none border-r-[1.5px] border-charcoal bg-cream h-screen sticky top-0 flex-col">
+      <aside className="hidden md:flex w-[240px] flex-none border-r-[1.5px] border-charcoal bg-cream h-[100dvh] sticky top-0 flex-col">
         {/* — Top zone: workspace context — */}
         <div className="px-5 pt-6 pb-5 border-b-[1.5px] border-charcoal">
           <Link to="/" className="flex items-center gap-2 no-underline text-charcoal">
@@ -297,7 +297,7 @@ export function DashboardLayout() {
       </div>
 
       {/* — Main content — */}
-      <main className="flex-1 min-w-0">
+      <main className="flex-1 min-w-0 overflow-x-hidden">
         <Outlet />
       </main>
     </div>
