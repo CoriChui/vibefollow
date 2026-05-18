@@ -128,12 +128,38 @@ export function Step1Project() {
     setPhase('creating');
     const project = await createProject({ name: name.trim(), timezone });
     localStorage.setItem(ACTIVE_PROJECT_KEY, project.id);
-    const rawKey = `arm.onboarding.${project.id}`;
-    const initial = {
+    // Migrate the TEMP scratch (where step-1 has been writing since mount)
+    // into the new project's scratch key. Otherwise downstream patchScratch
+    // calls in THIS handler (homepageUrl + productFacts from auto-import)
+    // would land under TEMP and step-2 reads under the new project id,
+    // missing the auto-imported facts even though they wrote to the API.
+    const tempKey = `arm.onboarding.${TEMP_PROJECT_ID}`;
+    const projectKey = `arm.onboarding.${project.id}`;
+    let migrated: Record<string, unknown> = {
       highestStep: 1,
       scratch: { projectName: project.name, projectTimezone: project.timezone },
     };
-    localStorage.setItem(rawKey, JSON.stringify(initial));
+    try {
+      const raw = localStorage.getItem(tempKey);
+      if (raw) {
+        const parsed = JSON.parse(raw) as {
+          highestStep?: number;
+          scratch?: Record<string, unknown>;
+        };
+        migrated = {
+          highestStep: Math.max(1, parsed.highestStep ?? 0),
+          scratch: {
+            ...(parsed.scratch ?? {}),
+            projectName: project.name,
+            projectTimezone: project.timezone,
+          },
+        };
+      }
+    } catch {
+      // Malformed temp scratch — fall through with the seed `migrated` above.
+    }
+    localStorage.setItem(projectKey, JSON.stringify(migrated));
+    localStorage.removeItem(tempKey);
     patchScratch({ projectName: project.name, projectTimezone: project.timezone });
     return project.id;
   }
