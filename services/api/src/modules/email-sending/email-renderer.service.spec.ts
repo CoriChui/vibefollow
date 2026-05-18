@@ -61,6 +61,7 @@ function makeDraft(): Draft {
     lastSendFailureAt: null,
     prompt: null,
     retrievedChunks: null,
+    openerContext: null,
   };
 }
 

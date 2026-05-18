@@ -21,7 +21,7 @@
 
 import { Inject, Injectable, Logger } from '@nestjs/common';
 import { DateTime } from 'luxon';
-import type { DraftStatus, TriggerRule, TrackedUser } from '@prisma/client';
+import { Prisma, type DraftStatus, type TriggerRule, type TrackedUser } from '@prisma/client';
 import { parseEnv } from '@ai-revenue-manager/shared';
 import { PrismaService } from '../../../database/prisma.service.js';
 import { pushOutOfQuietHours } from '../quiet-hours.js';
@@ -275,6 +275,13 @@ export class CohortOrchestratorService {
     let openerOutputTokens = 0;
     let openerCachedTokens = 0;
     let openerCacheCreationTokens = 0;
+    // REQ-101 (cohort plan §3.8): capture the per-recipient opener audit on
+    // the Draft so SendOrchestrator can copy it into email_send_logs at
+    // send-tx-commit time. `null` on `cohort_only` strategy (no opener call
+    // ran) — the corresponding email_send_logs.opener_* columns stay NULL by
+    // design in that path.
+    let openerAudit: { prompt: string; completion: string; confidence: number | null } | null =
+      null;
     if (strategy === 'cohort_with_opener') {
       const recent = await this.prisma.event.findFirst({
         where: { trackedUserId: user.id, projectId: input.projectId },
@@ -307,6 +314,7 @@ export class CohortOrchestratorService {
       openerOutputTokens = opener.usage.outputTokens;
       openerCachedTokens = opener.usage.cacheReadInputTokens;
       openerCacheCreationTokens = opener.usage.cacheCreationInputTokens;
+      openerAudit = opener.audit;
     }
 
     const ctx: MergeTagContext = {
@@ -347,6 +355,25 @@ export class CohortOrchestratorService {
 
     const draftStatus: DraftStatus = 'pending';
 
+    // REQ-101 (cohort plan §3.8): persist the per-recipient opener audit +
+    // merge-tag context on the Draft. SendOrchestrator copies these into
+    // email_send_logs in the same transaction as the status flip so
+    // post-cleanup audit reconstruction does not need to LEFT JOIN the
+    // (possibly deleted) cohort_drafts row.
+    //
+    // Shape:
+    //   { opener: { prompt, completion, confidence } | null,
+    //     mergeTags: { ... resolved MergeTagContext, with read-back-safe scalars } }
+    //
+    // `opener` is null on the `cohort_only` strategy (no Haiku call ran), so
+    // the three email_send_logs.opener_* columns stay NULL there by design.
+    // `mergeTags` is ALWAYS populated — including on cohort_only — because
+    // the merge-tag substitution always happens at materialization time.
+    const openerContext: Prisma.InputJsonValue = {
+      opener: openerAudit,
+      mergeTags: serializeMergeTagContext(ctx),
+    };
+
     await this.prisma.draft.create({
       data: {
         projectId: input.projectId,
@@ -364,6 +391,7 @@ export class CohortOrchestratorService {
         deadlineAt: adjusted.toJSDate(),
         cohortDraftId,
         generationStrategy: strategy,
+        openerContext,
         // Per-recipient drafts inherit the Sonnet cohort cost = 0 (cost is on
         // the cohort row). The opener Haiku call (if any) is recorded here so
         // the cost meter sums it correctly.
@@ -391,4 +419,29 @@ export class CohortOrchestratorService {
       locale: (traits['locale'] as string | null | undefined) ?? 'en',
     };
   }
+}
+
+/**
+ * Serialise a MergeTagContext to a JSON-safe record suitable for storage on
+ * `Draft.openerContext.mergeTags` and replay into `EmailSendLog.merge_tag_context`.
+ *
+ * The resolved view captured here is the SAME data the merge-tag substitution
+ * consumes — first_name/display_name/plan_name/etc. — recorded BEFORE escape
+ * + length-cap, so the audit row shows what was actually applied.
+ */
+function serializeMergeTagContext(ctx: MergeTagContext): Prisma.InputJsonObject {
+  return {
+    firstName: ctx.firstName ?? null,
+    displayName: ctx.displayName ?? null,
+    planName: ctx.planName ?? null,
+    email: ctx.email ?? null,
+    daysSinceSignup: ctx.daysSinceSignup,
+    lastActionDone: ctx.lastActionDone ?? null,
+    keyActionsRemaining: [...ctx.keyActionsRemaining],
+    projectName: ctx.projectName,
+    founderFirstName: ctx.founderFirstName ?? null,
+    ctaUrl: ctx.ctaUrl,
+    ctaText: ctx.ctaText,
+    opener: ctx.opener ?? null,
+  };
 }

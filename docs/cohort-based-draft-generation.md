@@ -10,7 +10,7 @@ Verification pass against `main` (commit `afbb8bf`). Two-line verdict: **the v4 
 
 The recent `audiences` + `sequences` modules (commits `fb00aec`, `9271dd3`, `1f2c482`) do **not** supersede this plan — they are an orthogonal layer. Audiences filter trigger eligibility (a `Rule.audienceId` filter applied in `trigger.evaluator.ts`); sequences sequence multi-touch enrollment. Cohort dedup still runs *underneath* both, at draft-generation time. The cohort `signature` field does not yet incorporate `sequence_step_id` — see §5 open question 2 (still unresolved).
 
-Bucket counts across the major artifacts in this plan: **Shipped: 17 · Shipped with delta: 4 · Not shipped: 3 · Superseded: 0.**
+Bucket counts across the major artifacts in this plan: **Shipped: 19 · Shipped with delta: 3 · Not shipped: 2 · Superseded: 0.** (Updated 2026-05-18: REQ-101 per-recipient opener audit closed — `§3.8` flipped from "shipped with delta" to "shipped" and `email_send_logs.opener_*` columns flipped from "not shipped" to "shipped".)
 
 | Artifact (plan section) | Status | Code / notes |
 |---|---|---|
@@ -23,7 +23,7 @@ Bucket counts across the major artifacts in this plan: **Shipped: 17 · Shipped 
 | Advisory-lock concurrency (§3.6.2) | Shipped | `cohort-cache.service.ts` (`pg_advisory_xact_lock`, 60s tx timeout) |
 | Cleanup cron (§3.6.3, §4 Phase 4b) | Shipped | `cohort-cleanup.processor.ts` + `cohort-cleanup.scheduler.ts` (BullMQ daily) |
 | Lever 3 — Haiku opener (§3.7) | Shipped | `cohort/haiku-opener-generator.service.ts`; `{{opener}}` merge tag in allow-list; deterministic fallback |
-| Hallucination-log denormalization at send (§3.8, §4 Phase 4a) | Shipped with delta | `send-orchestrator.service.ts:210–248` copies `prompt + retrievedChunks + reasoning + confidence` into `email_send_logs` inside the send transaction. **Delta:** the plan also called for `email_send_logs.merge_tag_context`, `opener_prompt`, `opener_completion`, `opener_confidence` columns — these columns do **not** exist on `EmailSendLog` (`prisma/schema.prisma:707`). Per-recipient opener prompt/completion is not separately audited at send time. |
+| Hallucination-log denormalization at send (§3.8, §4 Phase 4a) | Shipped | `send-orchestrator.service.ts` copies `prompt + retrievedChunks + reasoning + confidence` into `email_send_logs` inside the send transaction. **Closed 2026-05-18 (migration `20260518_email_send_log_opener_audit`):** the four originally-planned columns `email_send_logs.merge_tag_context`, `opener_prompt`, `opener_completion`, `opener_confidence` now exist and are populated transactionally with the status flip, sourced from `Draft.opener_context` (set by `CohortOrchestrator.materializeDraft`). REQ-101 compliance gap on the per-recipient opener path is now closed. |
 | `Draft.cohortDraftId` FK `ON DELETE Restrict` (§4 Phase 4a) | Shipped | `prisma/schema.prisma:620` (`onDelete: Restrict`, matches v2 design) |
 | Quality fence — VIP carve-out (§3.9) | Shipped with delta | `escalateToHuman` per-draft flag exists; `ALWAYS_PER_USER_RULES` enforced. **Delta:** `Setting.cohort_excluded_predicates` JSON predicate DSL and `traits.high_value_customer = true` routing are not implemented. The §3.3 promise of "per-project override" of cohort-excluded rules is also not in code. |
 | `BenchmarksService.forProjectByStrategy` (§4 Phase 3) | Shipped | `benchmarks.service.ts:270`; controller exposes `GET /benchmarks/by-strategy` |
@@ -34,7 +34,7 @@ Bucket counts across the major artifacts in this plan: **Shipped: 17 · Shipped 
 | Chat tool surface for strategy (§8 Phase 2 checklist) | Shipped | `services/api/src/modules/chat/tools/af-get-settings.tool.ts:45` exposes `draftGenerationStrategy` |
 | Founder-facing "cohort" → "cluster" relabel | Shipped with delta | Commit `73cf13e` renamed UI labels; the plan/doc still uses "cohort" everywhere. Code identifiers unchanged; product surface only. |
 | 2-week A/B calendar window + ADR (§4 Phase 3 acceptance) | Not shipped | Dev complete; the ≥800-sends-per-arm window and 1-page ADR are not yet recorded in this repo. |
-| `email_send_logs.opener_*` columns (§3.8) | Not shipped | See denormalization delta above. Cohort body audit is durable; per-recipient opener audit is not separately persisted. |
+| `email_send_logs.opener_*` columns (§3.8) | Shipped | Migration `20260518_email_send_log_opener_audit` adds the four columns (`opener_prompt`, `opener_completion`, `opener_confidence`, `merge_tag_context`) plus the upstream `Draft.opener_context` JSON write-site. Populated in the same transaction as the `pending → auto_sent` flip; tests in `send-orchestrator.spec.ts` cover the `cohort_with_opener`, `cohort_only`, per-user, and malformed-context paths. |
 | Phase 5 — Message Batches for 8h/24h deadlines (§4 Phase 5) | Not shipped | No `CohortBatchGenerator`/`MessageBatch` code in `services/api/src/`. Plan marks this optional. |
 | Phase 6 refinements (§4 Phase 6): per-rule signature schemas, embedding-cosine cohort merging, KB/template invalidation, Haiku for trigger-eval cron | Not shipped (opportunistic) | Open by design; no code yet. |
 
@@ -393,7 +393,10 @@ The opener replaces a `{{opener}}` placeholder in the cohort body template. The 
 
 **Failure mode**: opener generation fails → fall back to a deterministic cohort-default opener (also generated by the cohort call as a backup, persisted on `CohortDraft.bodyTextTemplate` next to the `{{opener}}` slot).
 
-### 3.8 Hallucination log (REQ-101 — denormalized at send) (△ shipped with delta)
+### 3.8 Hallucination log (REQ-101 — denormalized at send) (✓ shipped)
+
+> Shipped 2026-05-18 — all four columns now populated transactionally with status flip. Closes REQ-101 compliance gap on per-recipient opener path.
+
 
 The contract: every sent email logs prompt + retrievals + reasoning + confidence atomically with the `pending → auto_sent` flip.
 

@@ -98,6 +98,62 @@ function escapeHtmlInline(s: string): string {
 }
 
 // ---------------------------------------------------------------------------
+// Opener audit extraction (REQ-101 cohort plan §3.8)
+// ---------------------------------------------------------------------------
+
+interface OpenerAuditFields {
+  openerPrompt: string | null;
+  openerCompletion: string | null;
+  openerConfidence: number | null;
+  mergeTagContext: Record<string, unknown> | null;
+}
+
+/**
+ * Pulls the per-recipient opener audit + merge-tag context off a Draft's
+ * `openerContext` JSON column for write-through into `email_send_logs`.
+ *
+ * Shape (set by CohortOrchestrator.materializeDraft):
+ *   { opener: { prompt, completion, confidence } | null, mergeTags: { ... } }
+ *
+ * - `cohort_with_opener`: `opener` is the Haiku call's audit triple.
+ * - `cohort_only`: `opener` is `null` (the three opener_* columns stay NULL).
+ * - per-user / reply-draft / legacy: `openerContext` is `null` → all four
+ *   returned fields are `null`.
+ *
+ * Returns `null` for any field that's missing or wrong-shaped — we never
+ * raise here. A malformed audit row is a worse outcome than missing fields:
+ * the send must still complete.
+ */
+function extractOpenerAuditFields(rawContext: unknown): OpenerAuditFields {
+  const empty: OpenerAuditFields = {
+    openerPrompt: null,
+    openerCompletion: null,
+    openerConfidence: null,
+    mergeTagContext: null,
+  };
+  if (rawContext == null || typeof rawContext !== 'object') return empty;
+  const ctx = rawContext as Record<string, unknown>;
+
+  const opener = ctx['opener'];
+  const openerObj =
+    opener != null && typeof opener === 'object' ? (opener as Record<string, unknown>) : null;
+  const openerPrompt =
+    openerObj && typeof openerObj['prompt'] === 'string' ? openerObj['prompt'] : null;
+  const openerCompletion =
+    openerObj && typeof openerObj['completion'] === 'string' ? openerObj['completion'] : null;
+  const openerConfidence =
+    openerObj && typeof openerObj['confidence'] === 'number' ? openerObj['confidence'] : null;
+
+  const mergeTags = ctx['mergeTags'];
+  const mergeTagContext =
+    mergeTags != null && typeof mergeTags === 'object'
+      ? (mergeTags as Record<string, unknown>)
+      : null;
+
+  return { openerPrompt, openerCompletion, openerConfidence, mergeTagContext };
+}
+
+// ---------------------------------------------------------------------------
 // Sendable draft statuses
 // ---------------------------------------------------------------------------
 
@@ -339,6 +395,15 @@ export class SendOrchestrator {
     const now = DateTime.utc().toJSDate();
     const priorStatus = draft.status;
 
+    // REQ-101 per-recipient opener audit (cohort plan §3.8). Read the
+    // captured opener prompt/completion/confidence + merge-tag context off
+    // the Draft so they get copied into email_send_logs in the same
+    // transaction as the status flip. `openerContext` is NULL for legacy
+    // rows + reply-draft sends + drafts created via the per-user path; in
+    // those cases the four new audit columns stay NULL (the negative case
+    // in the cohort_only spec).
+    const openerAuditFields = extractOpenerAuditFields(draft.openerContext);
+
     let logId: string;
     await this.prisma.$transaction(async (tx) => {
       const log = await this.logRepo.createWithinTransaction(tx, {
@@ -353,6 +418,10 @@ export class SendOrchestrator {
         llmReasoning: hallucinationContext.llmReasoning,
         confidenceScore: hallucinationContext.confidenceScore,
         sentAt: now,
+        openerPrompt: openerAuditFields.openerPrompt,
+        openerCompletion: openerAuditFields.openerCompletion,
+        openerConfidence: openerAuditFields.openerConfidence,
+        mergeTagContext: openerAuditFields.mergeTagContext,
       });
       logId = log.id;
 

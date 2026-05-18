@@ -607,6 +607,202 @@ describe('SendOrchestrator', () => {
     });
   });
 
+  // ── Case 11b: REQ-101 per-recipient opener audit (cohort plan §3.8) ───────
+  //
+  // Closes the per-recipient-opener compliance gap. The four columns
+  // (opener_prompt, opener_completion, opener_confidence, merge_tag_context)
+  // get populated transactionally with the status flip — sourced from the
+  // Draft.openerContext JSON column set by CohortOrchestrator at
+  // materialization time.
+
+  describe('opener audit columns (REQ-101)', () => {
+    it('writes all four columns when Draft.openerContext carries opener + mergeTags', async () => {
+      const openerContext = {
+        opener: {
+          prompt: 'Lifecycle stage: signed_up\nDays since signup: 2\n…',
+          completion: 'Quick note — saw you wired up the first integration yesterday.',
+          confidence: 0.82,
+        },
+        mergeTags: {
+          firstName: 'Jane',
+          projectName: 'Acme',
+          daysSinceSignup: 2,
+          opener: 'Quick note — saw you wired up the first integration yesterday.',
+        },
+      };
+      const draft = makeDraft({
+        cohortDraftId: 'cohort-uuid-1',
+        generationStrategy: 'cohort_with_opener',
+        openerContext,
+      });
+      logRepo.findByDraftId.mockResolvedValueOnce(null);
+      prisma.draft.findUnique.mockResolvedValueOnce(draft);
+      prisma.cohortDraft.findUnique.mockResolvedValueOnce({
+        prompt: {},
+        retrievedChunks: [],
+        reasoning: 'cohort reason',
+        confidence: 0.9,
+      });
+
+      await orchestrator.sendDraft('draft-uuid-1');
+
+      expect(logRepo.createWithinTransaction).toHaveBeenCalledWith(
+        expect.anything(),
+        expect.objectContaining({
+          openerPrompt: openerContext.opener.prompt,
+          openerCompletion: openerContext.opener.completion,
+          openerConfidence: 0.82,
+          mergeTagContext: openerContext.mergeTags,
+        }),
+      );
+    });
+
+    it('cohort_only: opener_* columns NULL, mergeTagContext still populated', async () => {
+      const openerContext = {
+        opener: null,
+        mergeTags: {
+          firstName: 'Sam',
+          projectName: 'Acme',
+          daysSinceSignup: 14,
+          opener: null,
+        },
+      };
+      const draft = makeDraft({
+        cohortDraftId: 'cohort-uuid-1',
+        generationStrategy: 'cohort_only',
+        openerContext,
+      });
+      logRepo.findByDraftId.mockResolvedValueOnce(null);
+      prisma.draft.findUnique.mockResolvedValueOnce(draft);
+      prisma.cohortDraft.findUnique.mockResolvedValueOnce({
+        prompt: {},
+        retrievedChunks: [],
+        reasoning: 'cohort reason',
+        confidence: 0.9,
+      });
+
+      await orchestrator.sendDraft('draft-uuid-1');
+
+      const call = (
+        logRepo.createWithinTransaction.mock.calls as Array<
+          [
+            unknown,
+            {
+              openerPrompt: string | null;
+              openerCompletion: string | null;
+              openerConfidence: number | null;
+              mergeTagContext: Record<string, unknown> | null;
+            },
+          ]
+        >
+      ).at(-1);
+      expect(call?.[1].openerPrompt).toBeNull();
+      expect(call?.[1].openerCompletion).toBeNull();
+      expect(call?.[1].openerConfidence).toBeNull();
+      expect(call?.[1].mergeTagContext).toEqual(openerContext.mergeTags);
+    });
+
+    it('per-user (no openerContext): all four columns NULL', async () => {
+      const draft = makeDraft({
+        cohortDraftId: null,
+        generationStrategy: 'per_user_sonnet',
+        openerContext: null,
+      });
+      logRepo.findByDraftId.mockResolvedValueOnce(null);
+      prisma.draft.findUnique.mockResolvedValueOnce(draft);
+
+      await orchestrator.sendDraft('draft-uuid-1');
+
+      const call = (
+        logRepo.createWithinTransaction.mock.calls as Array<
+          [
+            unknown,
+            {
+              openerPrompt: string | null;
+              openerCompletion: string | null;
+              openerConfidence: number | null;
+              mergeTagContext: Record<string, unknown> | null;
+            },
+          ]
+        >
+      ).at(-1);
+      expect(call?.[1].openerPrompt).toBeNull();
+      expect(call?.[1].openerCompletion).toBeNull();
+      expect(call?.[1].openerConfidence).toBeNull();
+      expect(call?.[1].mergeTagContext).toBeNull();
+    });
+
+    it('tolerates a malformed openerContext (wrong shape) → all four NULL', async () => {
+      // A malformed audit JSON must not break the send. The extractor returns
+      // null for missing/wrong-typed fields — the send still completes; the
+      // hallucination log row just carries fewer audit values.
+      const draft = makeDraft({
+        cohortDraftId: 'cohort-uuid-1',
+        generationStrategy: 'cohort_with_opener',
+        openerContext: { opener: 'not-an-object', mergeTags: 42 },
+      });
+      logRepo.findByDraftId.mockResolvedValueOnce(null);
+      prisma.draft.findUnique.mockResolvedValueOnce(draft);
+      prisma.cohortDraft.findUnique.mockResolvedValueOnce({
+        prompt: {},
+        retrievedChunks: [],
+        reasoning: 'cohort reason',
+        confidence: 0.9,
+      });
+
+      await orchestrator.sendDraft('draft-uuid-1');
+
+      const call = (
+        logRepo.createWithinTransaction.mock.calls as Array<
+          [
+            unknown,
+            {
+              openerPrompt: string | null;
+              openerCompletion: string | null;
+              openerConfidence: number | null;
+              mergeTagContext: Record<string, unknown> | null;
+            },
+          ]
+        >
+      ).at(-1);
+      expect(call?.[1].openerPrompt).toBeNull();
+      expect(call?.[1].openerCompletion).toBeNull();
+      expect(call?.[1].openerConfidence).toBeNull();
+      expect(call?.[1].mergeTagContext).toBeNull();
+    });
+
+    it('opener audit + status flip are atomic — both happen inside the same $transaction call', async () => {
+      // REQ-101 contract: per-send audit values + status flip must commit
+      // together. The two writes happen inside ONE $transaction callback; if
+      // the test ever sees them split across two transactions, the contract
+      // is broken.
+      const draft = makeDraft({
+        cohortDraftId: 'cohort-uuid-1',
+        generationStrategy: 'cohort_with_opener',
+        openerContext: {
+          opener: { prompt: 'p', completion: 'c', confidence: null },
+          mergeTags: { firstName: 'Pat', projectName: 'Acme', daysSinceSignup: 1, opener: 'c' },
+        },
+      });
+      logRepo.findByDraftId.mockResolvedValueOnce(null);
+      prisma.draft.findUnique.mockResolvedValueOnce(draft);
+      prisma.cohortDraft.findUnique.mockResolvedValueOnce({
+        prompt: {},
+        retrievedChunks: [],
+        reasoning: 'cohort reason',
+        confidence: 0.9,
+      });
+
+      await orchestrator.sendDraft('draft-uuid-1');
+
+      // Exactly one commit tx (no compensation). createLog + draft.update
+      // both invoked through the same tx client.
+      expect(prisma.$transaction).toHaveBeenCalledTimes(1);
+      expect(logRepo.createWithinTransaction).toHaveBeenCalledTimes(1);
+      expect(prisma._txClient.draft.update).toHaveBeenCalledTimes(1);
+    });
+  });
+
   // ── Case 12: Unsubscribe URL builder failure paths ────────────────────────
 
   describe('unsubscribe URL builder', () => {

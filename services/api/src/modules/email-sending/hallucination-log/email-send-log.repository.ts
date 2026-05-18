@@ -27,6 +27,20 @@ export interface CreateEmailSendLogInput {
   confidenceScore: number;
   providerMessageId?: string;
   sentAt: Date;
+  /**
+   * REQ-101 per-recipient opener audit (cohort plan §3.8). Captured at send
+   * time from `Draft.openerContext.opener`. NULL on the `cohort_only`
+   * strategy + legacy rows + reply-draft sends.
+   */
+  openerPrompt?: string | null;
+  openerCompletion?: string | null;
+  openerConfidence?: number | null;
+  /**
+   * Resolved merge-tag context applied at materialization (cohort path) or
+   * built at send time (per-user path). NULL only for reply-draft sends and
+   * legacy rows pre-2026-05-18.
+   */
+  mergeTagContext?: Record<string, unknown> | null;
 }
 
 @Injectable()
@@ -57,6 +71,13 @@ export class EmailSendLogRepository {
         confidenceScore: input.confidenceScore,
         providerMessageId: input.providerMessageId,
         sentAt: input.sentAt,
+        openerPrompt: input.openerPrompt ?? null,
+        openerCompletion: input.openerCompletion ?? null,
+        openerConfidence: input.openerConfidence ?? null,
+        mergeTagContext:
+          input.mergeTagContext != null
+            ? (input.mergeTagContext as Prisma.InputJsonValue)
+            : Prisma.JsonNull,
       },
     });
   }

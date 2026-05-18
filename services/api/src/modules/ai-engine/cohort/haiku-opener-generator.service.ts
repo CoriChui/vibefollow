@@ -44,6 +44,26 @@ export interface OpenerGenInput {
 export interface OpenerResult {
   /** The generated sentence (always trimmed). `null` on Haiku failure. */
   text: string | null;
+  /**
+   * REQ-101 audit fields — captured for every opener call (even rejected ones)
+   * so SendOrchestrator can write them to `email_send_logs.opener_*` columns
+   * in the same transaction as the status flip. See cohort-plan §3.8.
+   *
+   * - `prompt`: the user-message string actually sent to Haiku (the system
+   *   prompt is identical for every call and lives in source — recording it
+   *   per-row would be pure noise).
+   * - `completion`: the raw text Haiku returned BEFORE cleaning/validation.
+   *   When the call failed entirely (no API response), this is the empty
+   *   string and `text` is null.
+   * - `confidence`: 0.0–1.0 if Haiku self-reports one in the future; null
+   *   today because the system prompt does not ask for it. Kept as a
+   *   first-class field so the audit column stays nullable + forward-compat.
+   */
+  audit: {
+    prompt: string;
+    completion: string;
+    confidence: number | null;
+  };
   /** Tokens consumed + cost — recorded on the materialized Draft. */
   usage: {
     inputTokens: number;
@@ -121,6 +141,7 @@ export class HaikuOpenerGeneratorService {
       );
       return {
         text: null,
+        audit: { prompt: userPrompt, completion: '', confidence: null },
         usage: {
           inputTokens: 0,
           outputTokens: 0,
@@ -153,12 +174,17 @@ export class HaikuOpenerGeneratorService {
       );
       return {
         text: null,
+        audit: { prompt: userPrompt, completion: raw, confidence: null },
         usage: extractUsage(rawResponse, model),
       };
     }
 
     return {
       text: cleaned,
+      // Persist the RAW completion (pre-clean) for the audit trail — a future
+      // hallucination review needs to see what Haiku actually said, not the
+      // post-trimmed display form.
+      audit: { prompt: userPrompt, completion: raw, confidence: null },
       usage: extractUsage(rawResponse, model),
     };
   }

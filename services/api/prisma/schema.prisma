@@ -610,6 +610,15 @@ model Draft {
   prompt          Json?
   retrievedChunks Json? @map("retrieved_chunks")
 
+  /// Haiku per-recipient opener context — prompt + completion + self-reported
+  /// confidence captured at materialization time. Read by SendOrchestrator
+  /// and copied into email_send_logs at send time in the same transaction
+  /// as the pending→auto_sent flip (REQ-101: per-recipient opener audit on
+  /// the cohort_with_opener path). JSON shape: `{ prompt, completion,
+  /// confidence | null }`. NULL when strategy was `cohort_only` (no opener
+  /// call) or for legacy rows pre-2026-05-18.
+  openerContext Json? @map("opener_context") @db.JsonB
+
   project            Project             @relation(fields: [projectId], references: [id], onDelete: Cascade)
   trackedUser        TrackedUser         @relation(fields: [trackedUserId], references: [id], onDelete: Cascade)
   editAudits         DraftEditAudit[]
@@ -720,6 +729,19 @@ model EmailSendLog {
   providerMessageId String?            @map("provider_message_id")
   sentAt            DateTime           @map("sent_at") @db.Timestamptz
   createdAt         DateTime           @default(now()) @map("created_at") @db.Timestamptz
+
+  /// Haiku per-recipient opener — prompt + completion + confidence captured
+  /// at draft generation time, persisted at send time in the same transaction
+  /// as status flip pending→sent. Required by REQ-101 (hallucination log is
+  /// mandatory and transactional). NULL on legacy rows + when strategy was
+  /// `cohort_only` (no per-recipient opener). See cohort-plan §3.8.
+  openerPrompt     String?  @map("opener_prompt")
+  openerCompletion String?  @map("opener_completion")
+  /// 0.0–1.0; Haiku-self-reported when available, NULL when not provided.
+  openerConfidence Float?   @map("opener_confidence")
+  /// JSON of merge-tag values used at compile time — already exposed
+  /// elsewhere but not previously denormalised here. JSONB.
+  mergeTagContext  Json?    @map("merge_tag_context") @db.JsonB
 
   draft       Draft?      @relation(fields: [draftId], references: [id], onDelete: Cascade)
   replyDraft  ReplyDraft? @relation(fields: [replyDraftId], references: [id], onDelete: SetNull)

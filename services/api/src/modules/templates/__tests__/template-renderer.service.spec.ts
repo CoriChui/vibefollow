@@ -62,6 +62,7 @@ function makeDraft(overrides: Partial<Draft> = {}): Draft {
     lastSendFailureAt: null,
     prompt: null,
     retrievedChunks: null,
+    openerContext: null,
     ...overrides,
   };
 }
