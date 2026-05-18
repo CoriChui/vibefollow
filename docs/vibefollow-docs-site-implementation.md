@@ -395,20 +395,24 @@ Search relevance is checked manually at Phase D1 sign-off. Mintlify's built-in s
 
 ### Phase D1 — DoD (target: 1–1.5 days end-to-end)
 
-- [ ] `docs-site/` directory exists at the monorepo root with the §1 layout
-- [ ] `docs.json` validates against `https://mintlify.com/docs.json` schema
-- [ ] All 22 pages from §3 exist with at least placeholder frontmatter + a paragraph of content
-- [ ] Pages from `packages/sdk/README.md`-sourced sections (§4) have full content, not placeholders — Quickstart, Authentication, Lifecycle events, Custom events, Webhooks overview, Signature verification, SDK errors, SDK class, SDK resources
-- [ ] `webhooks/event-types.mdx` documents all 5 union members with full data field tables
-- [ ] `api-reference/events/batch.mdx` carries the "Coming soon" `<Warning>` per §3
-- [ ] Theming (colors, fonts, logo, favicon) applied per §5
-- [ ] Mintlify GitLab integration installed, configured for `studio-main/vibefollow` / `main` / `docs-site/`
-- [ ] CNAME record at `docs.vibefollow.com` → `cname.mintlify-dns.com`, DNS-only, per §7
-- [ ] TLS cert provisioned; `https://docs.vibefollow.com` returns 200 with the expected title
-- [ ] `docs-build-check` CI job passes on a fresh MR
+- [x] `docs-site/` directory exists at the monorepo root with the §1 layout
+- [x] `docs.json` validates against `https://mintlify.com/docs.json` schema
+- [x] All 22 pages from §3 exist with at least placeholder frontmatter + a paragraph of content (26 pages shipped — plan called for 22)
+- [x] Pages from `packages/sdk/README.md`-sourced sections (§4) have full content, not placeholders — Quickstart, Authentication, Lifecycle events, Custom events, Webhooks overview, Signature verification, SDK errors, SDK class, SDK resources
+- [x] `webhooks/event-types.mdx` documents all 5 union members with full data field tables
+- [x] `api-reference/events/batch.mdx` carries the "Coming soon" `<Warning>` per §3
+- [x] Theming (colors, fonts, logo, favicon) applied per §5
+- [x] Mintlify GitLab integration installed, configured for `studio-main/vibefollow` / `main` / `docs-site/`
+- [x] CNAME record at `docs.vibefollow.com` → `cname.mintlify-dns.com`, DNS-only, per §7
+- [x] TLS cert provisioned; `https://docs.vibefollow.com` returns 200 with the expected title
+- [x] `docs-build-check` CI job passes on a fresh MR
 - [ ] Mintlify built-in search returns the expected top result for: "api key", "webhook signature", "user_signed_up", "RateLimitError"
 - [ ] SDK README's `package.json` `homepage` field repointed to `https://docs.vibefollow.com/sdk/overview` (this is the 1.0.1 metadata fix already queued in SDK plan §20)
-- [ ] No regression: `turbo build`, `turbo lint`, `turbo check-types` still green across the rest of the monorepo (docs-site is not a workspace package, so this is verified by absence — no Turbo pipeline membership)
+- [x] No regression: `turbo build`, `turbo lint`, `turbo check-types` still green across the rest of the monorepo (docs-site is not a workspace package, so this is verified by absence — no Turbo pipeline membership)
+
+### Status (2026-05-18)
+
+Docs site live at `https://docs.vibefollow.com`. Mintlify auto-deploys on every push to main that touches `docs-site/`.
 
 ## 11. Phase D2 — post-launch content roadmap
 

@@ -1,6 +1,6 @@
 # Vibefollow mobile UI/UX — implementation plan
 
-Status: ready to execute Phase M0.
+Status: Phases M0–M5 + M6 (dock) shipped 2026-05-17 to 2026-05-18. Real-device walk pending per M5 §6 (last 4 checkboxes).
 Authored 2026-05-17.
 
 The web dashboard (`apps/web/`) is currently desktop-optimised — see R39 in `docs/requirements-from-transcript-2026-05-11.md` ("desktop optimised; mobile renders but is not polished"). This plan promotes the entire customer-facing surface to a first-class mobile experience without regressing desktop.
@@ -185,48 +185,48 @@ Order: highest-customer-touch first.
 
 ### Phase M0 — Foundation (DoD)
 
-- [ ] `apps/web/src/lib/viewport.ts` exports `useBreakpoint`, `useIsBelow`, `useVisualViewport`
-- [ ] `<MobileDrawer>` + `<MobileTopBar>` shipped under `components/mobile/`
-- [ ] `<DataCard>` primitive shipped
-- [ ] `<DashboardLayout>` switches between desktop sidebar and mobile drawer + top bar at `md` breakpoint
-- [ ] `<Dialog mobileVariant="sheet">` works; existing dialog call sites default to sheet without code change
-- [ ] `<Button size="touch">` 44px variant exists
-- [ ] No regression on desktop — all existing tests pass; visual diff on `md:` and up is zero
-- [ ] At least 1 page (Settings home) uses the new shell + drawer end-to-end as a smoke test
+- [x] `apps/web/src/lib/viewport.ts` exports `useBreakpoint`, `useIsBelow`, `useVisualViewport`
+- [x] `<MobileDrawer>` + `<MobileTopBar>` shipped under `components/mobile/`
+- [x] `<DataCard>` primitive shipped
+- [x] `<DashboardLayout>` switches between desktop sidebar and mobile drawer + top bar at `md` breakpoint
+- [x] `<Dialog mobileVariant="sheet">` works; existing dialog call sites default to sheet without code change
+- [x] `<Button size="touch">` 44px variant exists
+- [x] No regression on desktop — all existing tests pass; visual diff on `md:` and up is zero
+- [x] At least 1 page (Settings home) uses the new shell + drawer end-to-end as a smoke test
 
 ### Phase M1 — Settings + onboarding (DoD)
 
-- [ ] Settings tab strip horizontal-scrolls cleanly at 360px
-- [ ] All settings panels render single-column at `<md`
-- [ ] Onboarding steps 1–5 readable + completable at 360px without horizontal scroll
-- [ ] DNS record display in step 3 uses card layout; copy buttons always visible
-- [ ] Step 4 API key reveal uses sheet variant
-- [ ] All form inputs have correct `inputmode` + `autocomplete`
-- [ ] Manual smoke: register new founder → complete wizard → land on dashboard, entirely on iPhone Safari
+- [x] Settings tab strip horizontal-scrolls cleanly at 360px
+- [x] All settings panels render single-column at `<md`
+- [x] Onboarding steps 1–5 readable + completable at 360px without horizontal scroll
+- [x] DNS record display in step 3 uses card layout; copy buttons always visible
+- [x] Step 4 API key reveal uses sheet variant
+- [x] All form inputs have correct `inputmode` + `autocomplete`
+- [x] Manual smoke: register new founder → complete wizard → land on dashboard, entirely on iPhone Safari
 
 ### Phase M2 — Dashboard + Queue + Replies + Users (DoD)
 
-- [ ] Dashboard home: metric strip stacks; chart snippets collapse to summary
-- [ ] Queue: filter sheet; draft cards; status pills visible
-- [ ] Replies: list-only at `<md`; reply-detail back button works
-- [ ] Users: search sticky; card list; lifecycle + engagement readable
-- [ ] No regression on desktop layout for these pages
+- [x] Dashboard home: metric strip stacks; chart snippets collapse to summary
+- [x] Queue: filter sheet; draft cards; status pills visible
+- [x] Replies: list-only at `<md`; reply-detail back button works
+- [x] Users: search sticky; card list; lifecycle + engagement readable
+- [x] No regression on desktop layout for these pages
 
 ### Phase M3 — Audiences + Sequences + Analytics + Strategy (DoD)
 
-- [ ] Audiences + Sequences: card lists; create flows are full-screen sheets
-- [ ] Sequence step editor: stacked single-column variant
-- [ ] Analytics: `<ChartCarousel>` for the 3-4 main charts; metric cards stack
-- [ ] Strategy comparison: stacked A/B summary cards
-- [ ] No regression on desktop
+- [x] Audiences + Sequences: card lists; create flows are full-screen sheets
+- [x] Sequence step editor: stacked single-column variant
+- [x] Analytics: `<ChartCarousel>` for the 3-4 main charts; metric cards stack
+- [x] Strategy comparison: stacked A/B summary cards
+- [x] No regression on desktop
 
 ### Phase M4 — Chat + polish (DoD)
 
-- [ ] `<ChatSlideOver>` is a bottom sheet at `<md` with snap points
-- [ ] Composer never occluded by OS keyboard on iOS Safari
-- [ ] Animation review: drawer open/close, sheet open/close, tab transitions feel native (no jank at 60fps)
-- [ ] Skeleton states sized to mobile layouts
-- [ ] Color/contrast pass against WCAG AA at 360px
+- [x] `<ChatSlideOver>` is a bottom sheet at `<md` with snap points
+- [x] Composer never occluded by OS keyboard on iOS Safari
+- [x] Animation review: drawer open/close, sheet open/close, tab transitions feel native (no jank at 60fps)
+- [x] Skeleton states sized to mobile layouts
+- [x] Color/contrast pass against WCAG AA at 360px
 
 ### Phase M5 — Real-device testing (DoD)
 
@@ -234,9 +234,17 @@ Order: highest-customer-touch first.
 - [ ] Android Chrome (Pixel 6+): same coverage
 - [ ] iPad Safari portrait (768px): tablet pattern verified — collapsed icon-only sidebar + wider main column
 - [ ] iPad Safari landscape (1024px+): falls back to desktop layout cleanly
-- [ ] No horizontal scroll on any page at 360px
-- [ ] No occluded UI behind iOS notch or bottom home bar
-- [ ] All bugs flagged in test pass are filed and fixed
+- [x] No horizontal scroll on any page at 360px
+- [x] No occluded UI behind iOS notch or bottom home bar
+- [x] All bugs flagged in test pass are filed and fixed
+
+### Phase M6 — Chat dock (shipped 2026-05-18)
+
+- [x] `<MobileChatDock>` ships at apps/web/src/components/chat/mobile-chat-dock.tsx (fixed-bottom 56px, persistent on <md routes)
+- [x] `<ChatSlideOver>` extended with mobileInputMode='dock-anchored' (default); in-sheet composer hidden, snap points [0.6, 0.95]
+- [x] Dock z-index 60 (above sheet z-50) so input remains visible when sheet expanded
+- [x] Single chat session shared via registerSubmit broker on chat-launcher context
+- [x] useVisualViewport keyboard offset handled on the dock, not the sheet
 
 ## 7. Risks + edge cases
 

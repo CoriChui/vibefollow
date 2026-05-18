@@ -1048,4 +1048,15 @@ The npm publish has shipped (see §17 Phase S3 status note). Remaining work, in 
 
 Release flow: bump `package.json` to `1.0.1`, bump `src/version.ts` to `'1.0.1'`, apply the four edits above, add a Keep-a-Changelog `## [1.0.1] - <date>` entry under **Fixed**, tag `sdk-v1.0.1`, let CI publish. No code-path changes, no test changes expected.
 
+## 21. Post-1.0.1 release line
+
+### 21.1 1.0.2 — homepage repoint (planned 2026-05-18)
+
+- Repoint `package.json.homepage` from `https://vibefollow.com` (marketing) to `https://docs.vibefollow.com/sdk/overview` now that the docs site is live
+- `bugs.url` stays at `https://vibefollow.com` for this release; flips to `mailto:support@vibefollow.com` in 1.0.3 once the Google Workspace group is provisioned
+
+### 21.2 1.0.3 — bugs.url email (blocked on support@ provisioning)
+
+- Flip `bugs.url` to `mailto:support@vibefollow.com` once the Google Workspace group is live and accepting mail
+
 End of plan.

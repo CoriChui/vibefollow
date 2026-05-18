@@ -327,7 +327,7 @@ Coverage gate: ≥80% lines on the new files. Existing settings tests must conti
 - [x] SDK Quickstart panel with install + 5-line init snippet + key picker (npm/pnpm/yarn tabs + active-keys-only `<Select>` driving `// sk_live_…<last4>` hint)
 - [x] Loading, empty, error states for both panels (`ApiKeysPanel` has skeleton-row / empty CTA / error card; `SdkQuickstartPanel` has skeleton + "Create a key first" empty copy)
 - [x] All tests in §8 pass (test files present: `developers-section.test.tsx`, `api-keys-panel.test.tsx`, `create-key-dialog.test.tsx` — note: `sdk-quickstart-panel.test.tsx` from §8 not present, see flag below)
-- [ ] `turbo --filter @ai-revenue-manager/web lint check-types test` clean (not re-verified as part of this revision)
+- [x] `turbo --filter @ai-revenue-manager/web lint check-types test` clean (verified on main 2026-05-17)
 - [x] No regression on existing settings sections (manually verify each section still renders)
 
 > **Status note (2026-05-17):** Phase Dev1 is shipped against the spec above.
@@ -343,18 +343,19 @@ Coverage gate: ≥80% lines on the new files. Existing settings tests must conti
 > credibility gap (see §14.1). This DoD is now the active spec for the
 > webhooks work in flight in parallel with the docs site below.
 
-Backend additions:
+Backend additions (Shipped 2026-05-17):
 
-- [ ] `WebhookEndpoint` Prisma model: `id`, `projectId`, `url`, `signingSecret`, `events: String[]`, `status`, `createdAt`, `disabledAt`
-- [ ] `WebhookEventDelivery` Prisma model: `id`, `endpointId`, `eventType`, `payload: Json`, `status`, `responseStatus`, `responseBody`, `attempts`, `nextRetryAt`, `deliveredAt`
-- [ ] Webhook emission worker (BullMQ queue + processor): signs payload with HMAC-SHA256 + timestamp per the SDK's `constructEvent()` scheme (see `docs/vibefollow-sdk-implementation.md` §6 / §8)
-- [ ] Exponential backoff retry: 1m, 5m, 30m, 2h, 12h, 24h (6 attempts), then mark `delivery_failed`
-- [ ] REST endpoints: `POST/GET/PATCH/DELETE /api/projects/:projectId/webhook-endpoints`, `GET /api/projects/:projectId/webhook-endpoints/:id/deliveries`, `POST /api/projects/:projectId/webhook-endpoints/:id/deliveries/:deliveryId/redeliver`
+- [x] `WebhookEndpoint` Prisma model: `id`, `projectId`, `url`, `signingSecret`, `events: String[]`, `status`, `createdAt`, `disabledAt`
+- [x] `WebhookEventDelivery` Prisma model: `id`, `endpointId`, `eventType`, `payload: Json`, `status`, `responseStatus`, `responseBody`, `attempts`, `nextRetryAt`, `deliveredAt`
+- [x] Webhook emission worker (BullMQ queue + processor): signs payload with HMAC-SHA256 + timestamp per the SDK's `constructEvent()` scheme (see `docs/vibefollow-sdk-implementation.md` §6 / §8)
+- [x] Exponential backoff retry: 1m, 5m, 30m, 2h, 12h, 24h (6 attempts), then mark `delivery_failed`
+- [x] REST endpoints: `POST/GET/PATCH/DELETE /api/projects/:projectId/webhook-endpoints`, `GET /api/projects/:projectId/webhook-endpoints/:id/deliveries`, `POST /api/projects/:projectId/webhook-endpoints/:id/deliveries/:deliveryId/redeliver`
+- [x] Lifecycle event sources wired (Shipped 2026-05-17): `email.opened`, `email.clicked`, `email.bounced`, `email.replied`, `email.unsubscribed`
 
-Frontend additions:
+Frontend additions (Shipped 2026-05-17):
 
-- [ ] `<WebhooksPanel />` in `DevelopersSection`: list endpoints, add new (URL + event multi-select), reveal signing secret once, status pills
-- [ ] `<DeliveriesDrawer />`: per-endpoint side panel with last 50 deliveries, status, response body excerpt, redeliver button
+- [x] `<WebhooksPanel />` in `DevelopersSection`: list endpoints, add new (URL + event multi-select), reveal signing secret once, status pills
+- [x] `<DeliveriesDrawer />`: per-endpoint side panel with last 50 deliveries, status, response body excerpt, redeliver button
 - [ ] Test mode: when no real outbound webhook URL handy, dashboard has a "test endpoint" that records hits (for self-service smoke)
 
 ### Phase Dev3 — Defer until 5+ customers (no work today, just noted)
