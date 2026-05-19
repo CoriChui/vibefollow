@@ -37,7 +37,11 @@ import { CurrentFounder } from '../auth/decorators/current-founder.decorator.js'
 import { Public } from '../auth/decorators/public.decorator.js';
 import type { FounderWithoutPassword } from '../auth/strategies/jwt.strategy.js';
 import { PrismaService } from '../../database/prisma.service.js';
-import { BillingService, type BillingInterval } from './billing.service.js';
+import {
+  BillingService,
+  getCurrentPeriodEndDate,
+  type BillingInterval,
+} from './billing.service.js';
 
 const CheckoutSchema = z.object({
   plan: z.enum(['startup', 'growing', 'scale']),
@@ -93,12 +97,11 @@ export class BillingController {
     const updated = await this.billing.cancelSubscription(sub.stripeSubscriptionId);
     // Don't write to our DB here — the customer.subscription.updated webhook
     // syncs cancel_at_period_end. Webhook is authoritative.
+    const periodEnd = getCurrentPeriodEndDate(updated);
     return {
       data: {
         cancelAtPeriodEnd: true,
-        currentPeriodEnd: updated.current_period_end
-          ? new Date(updated.current_period_end * 1000).toISOString()
-          : null,
+        currentPeriodEnd: periodEnd ? periodEnd.toISOString() : null,
       },
     };
   }
@@ -235,6 +238,7 @@ export class BillingController {
     const subscription = await this.billing.retrieveSubscription(subscriptionId);
     const priceId = subscription.items.data[0]?.price.id ?? '';
 
+    const currentPeriodEnd = getCurrentPeriodEndDate(subscription);
     await this.prisma.$transaction([
       this.prisma.subscription.upsert({
         where: { founderId },
@@ -244,9 +248,7 @@ export class BillingController {
           stripeSubscriptionId: subscriptionId,
           stripePriceId: priceId,
           status: subscription.status,
-          currentPeriodEnd: subscription.current_period_end
-            ? new Date(subscription.current_period_end * 1000)
-            : null,
+          currentPeriodEnd,
           cancelAtPeriodEnd: subscription.cancel_at_period_end,
         },
         update: {
@@ -254,9 +256,7 @@ export class BillingController {
           stripeSubscriptionId: subscriptionId,
           stripePriceId: priceId,
           status: subscription.status,
-          currentPeriodEnd: subscription.current_period_end
-            ? new Date(subscription.current_period_end * 1000)
-            : null,
+          currentPeriodEnd,
           cancelAtPeriodEnd: subscription.cancel_at_period_end,
         },
       }),
@@ -294,9 +294,7 @@ export class BillingController {
       data: {
         status: subscription.status,
         stripePriceId: priceId,
-        currentPeriodEnd: subscription.current_period_end
-          ? new Date(subscription.current_period_end * 1000)
-          : null,
+        currentPeriodEnd: getCurrentPeriodEndDate(subscription),
         cancelAtPeriodEnd: subscription.cancel_at_period_end,
       },
     });

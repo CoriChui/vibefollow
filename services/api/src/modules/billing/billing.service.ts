@@ -20,6 +20,25 @@ import { PLAN_PRICES_MONTHLY_USD } from '@ai-revenue-manager/shared';
 
 export type BillingInterval = 'monthly' | 'annual';
 
+/**
+ * Stripe API versions from 2024-09-30+ moved `current_period_end` and
+ * `current_period_start` off the Subscription top-level onto each
+ * SubscriptionItem (multi-period support). Read the item value first,
+ * fall back to top-level for older API versions. Subscriptions with a
+ * single line item — the only shape we create — have one items[0] entry.
+ *
+ * https://docs.stripe.com/changelog/basil/2025-03-31/billing-period-changes
+ */
+export function getCurrentPeriodEndUnix(sub: Stripe.Subscription): number | null {
+  const item = sub.items.data[0] as { current_period_end?: number | null } | undefined;
+  return item?.current_period_end ?? sub.current_period_end ?? null;
+}
+
+export function getCurrentPeriodEndDate(sub: Stripe.Subscription): Date | null {
+  const unix = getCurrentPeriodEndUnix(sub);
+  return unix ? new Date(unix * 1000) : null;
+}
+
 export interface CreateCheckoutInput {
   founderId: string;
   plan: Exclude<Plan, 'trial' | 'enterprise'>;
@@ -179,7 +198,7 @@ export class BillingService {
       cancel_at_period_end: true,
     });
     this.logger.log(
-      { subscriptionId, currentPeriodEnd: updated.current_period_end },
+      { subscriptionId, currentPeriodEnd: getCurrentPeriodEndUnix(updated) },
       'Stripe subscription set to cancel at period end',
     );
     return updated;
