@@ -126,7 +126,11 @@ export class WebhooksController {
    * touching `EmailSendLog`'s return shape, which is consumed in several other
    * code paths.
    */
-  private async lookupExternalUserId(trackedUserId: string): Promise<string | null> {
+  private async lookupExternalUserId(trackedUserId: string | null): Promise<string | null> {
+    // Returns null when the tracked user no longer exists — REQ-101 audit
+    // rows can outlive their TrackedUser (FK is ON DELETE SET NULL), in
+    // which case webhook fan-out simply skips.
+    if (trackedUserId === null) return null;
     const row = await this.prisma.trackedUser.findUnique({
       where: { id: trackedUserId },
       select: { externalUserId: true },

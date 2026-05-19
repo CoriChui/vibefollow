@@ -171,11 +171,17 @@ export class BenchmarksService {
       }),
     ]);
 
-    const uniqueRecipients = uniqueRecipientsResult.length;
+    // Drop logs whose TrackedUser was deleted (REQ-101 retention: audit rows
+    // outlive their tracked user via ON DELETE SET NULL). For conversion
+    // attribution, anonymous-row sends simply don't count toward the funnel.
+    const withTrackedUser = uniqueRecipientsResult.filter(
+      (r): r is { trackedUserId: string; sentAt: Date } => r.trackedUserId !== null,
+    );
+    const uniqueRecipients = withTrackedUser.length;
 
     const conversions = await this.computeConversions(
       projectId,
-      uniqueRecipientsResult.map((r) => ({ trackedUserId: r.trackedUserId, sentAt: r.sentAt })),
+      withTrackedUser.map((r) => ({ trackedUserId: r.trackedUserId, sentAt: r.sentAt })),
     );
 
     return {

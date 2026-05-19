@@ -719,7 +719,10 @@ model EmailSendLog {
   projectId         String             @map("project_id") @db.Uuid
   draftId           String?            @unique @map("draft_id") @db.Uuid
   replyDraftId      String?            @unique @map("reply_draft_id") @db.Uuid
-  trackedUserId     String             @map("tracked_user_id") @db.Uuid
+  /// Nullable + ON DELETE SET NULL so REQ-101 audit rows survive a
+  /// TrackedUser delete (right-to-be-forgotten, test cleanup). The
+  /// send-time `to_email` and all hallucination-log fields remain.
+  trackedUserId     String?            @map("tracked_user_id") @db.Uuid
   toEmail           String             @map("to_email")
   status            EmailSendLogStatus @default(sent)
   prompt            Json               @db.JsonB
@@ -743,10 +746,10 @@ model EmailSendLog {
   /// elsewhere but not previously denormalised here. JSONB.
   mergeTagContext  Json?    @map("merge_tag_context") @db.JsonB
 
-  draft       Draft?      @relation(fields: [draftId], references: [id], onDelete: Cascade)
-  replyDraft  ReplyDraft? @relation(fields: [replyDraftId], references: [id], onDelete: SetNull)
-  project     Project     @relation(fields: [projectId], references: [id], onDelete: Cascade)
-  trackedUser TrackedUser @relation(fields: [trackedUserId], references: [id], onDelete: Cascade)
+  draft       Draft?       @relation(fields: [draftId], references: [id], onDelete: SetNull)
+  replyDraft  ReplyDraft?  @relation(fields: [replyDraftId], references: [id], onDelete: SetNull)
+  project     Project      @relation(fields: [projectId], references: [id], onDelete: Cascade)
+  trackedUser TrackedUser? @relation(fields: [trackedUserId], references: [id], onDelete: SetNull)
 
   @@index([projectId, sentAt])
   @@index([trackedUserId, sentAt])
