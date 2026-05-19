@@ -166,6 +166,44 @@ export async function getBillingOverview(): Promise<BillingOverviewRow[]> {
   return handleResponse<BillingOverviewRow[]>(res);
 }
 
+// ── Stripe Checkout + Cancel ──────────────────────────────────────────────────
+
+export async function createCheckoutSession(input: {
+  projectId: string;
+  plan: 'startup' | 'growing' | 'scale';
+  interval: 'monthly' | 'annual';
+}): Promise<{ url: string }> {
+  const res = await fetch(`${API_URL}/billing/checkout`, {
+    method: 'POST',
+    credentials: 'include',
+    headers: makeHeaders(),
+    body: JSON.stringify(input),
+  });
+  return handleResponse<{ url: string }>(res);
+}
+
+export async function cancelSubscription(
+  projectId: string,
+): Promise<{ cancelAtPeriodEnd: true; currentPeriodEnd: string | null }> {
+  const res = await fetch(`${API_URL}/billing/cancel/${projectId}`, {
+    method: 'POST',
+    credentials: 'include',
+    headers: makeHeaders(),
+  });
+  return handleResponse<{ cancelAtPeriodEnd: true; currentPeriodEnd: string | null }>(res);
+}
+
+export async function reactivateSubscription(
+  projectId: string,
+): Promise<{ cancelAtPeriodEnd: false }> {
+  const res = await fetch(`${API_URL}/billing/reactivate/${projectId}`, {
+    method: 'POST',
+    credentials: 'include',
+    headers: makeHeaders(),
+  });
+  return handleResponse<{ cancelAtPeriodEnd: false }>(res);
+}
+
 // ── Agent actions API ─────────────────────────────────────────────────────────
 
 export async function listAgentActions(

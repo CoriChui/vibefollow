@@ -3,6 +3,7 @@ import { Processor, WorkerHost } from '@nestjs/bullmq';
 import { Job } from 'bullmq';
 import { DateTime } from 'luxon';
 import type { TrackedUser, TriggerRule } from '@prisma/client';
+import { PLAN_LIMITS, SOFT_THROTTLE_RATIO } from '@ai-revenue-manager/shared';
 import { QueueName } from '../../../queues/queue-names.js';
 import { PrismaService } from '../../../database/prisma.service.js';
 import { TriggerEvaluator } from './trigger.evaluator.js';
@@ -73,20 +74,64 @@ export class TriggerRulesProcessor extends WorkerHost {
     // was described in the plan but not yet added to the schema. Pausing is handled
     // at project level (ProjectStatus: active/paused_manual/paused_bounce/paused_spam).
     // We only process projects with status='active' — which excludes all paused variants.
+    //
+    // `plan` + `timezone` + `planExpiresAt` are pulled so we can soft-throttle
+    // over-quota projects and skip trial-expired ones in the same loop without
+    // a second query per project.
     const projects = await this.prisma.project.findMany({
       where: {
         status: 'active',
       },
-      select: { id: true },
+      select: { id: true, plan: true, timezone: true, planExpiresAt: true },
     });
 
     this.logger.log({ count: projects.length }, 'trigger-rules tick — projects to evaluate');
 
     let totalDraftsEmitted = 0;
 
-    for (const { id: projectId } of projects) {
+    for (const project of projects) {
+      const projectId = project.id;
       const startedAt = DateTime.utc().toJSDate();
       let draftsEmitted = 0;
+
+      // ── Trial expiry gate ─────────────────────────────────────────────
+      // Projects whose 14-day trial has elapsed are read-only: no new
+      // drafts. The founder can still log in to view the queue + upgrade.
+      if (
+        project.plan === 'trial' &&
+        project.planExpiresAt !== null &&
+        project.planExpiresAt < new Date()
+      ) {
+        this.logger.log(
+          { projectId, planExpiresAt: project.planExpiresAt },
+          'trigger-rules: trial expired — skipping project',
+        );
+        continue;
+      }
+
+      // ── Soft-throttle gate ────────────────────────────────────────────
+      // If the project's current-month active-nurtured-user count is at or
+      // above SOFT_THROTTLE_RATIO * tier limit, skip new-user intake. The
+      // sequence-tick processor still fires existing enrolments, so users
+      // already in a sequence keep getting nurtured — only NEW survivors
+      // are blocked. Enterprise tier has no cap.
+      const limits = PLAN_LIMITS[project.plan];
+      if (Number.isFinite(limits.activeNurturedUsers)) {
+        const cap = Math.floor(limits.activeNurturedUsers * SOFT_THROTTLE_RATIO);
+        const yearMonth = DateTime.utc().setZone(project.timezone).toFormat('yyyy-MM');
+        const usage = await this.prisma.monthlyUsage.findUnique({
+          where: { projectId_yearMonth: { projectId, yearMonth } },
+          select: { activeNurturedUsers: true },
+        });
+        const currentUsers = usage?.activeNurturedUsers ?? 0;
+        if (currentUsers >= cap) {
+          this.logger.log(
+            { projectId, plan: project.plan, currentUsers, cap },
+            'trigger-rules: soft-throttled — skipping new-user intake',
+          );
+          continue;
+        }
+      }
 
       // Create TriggerRuleRun with status=scheduled
       const run = await this.prisma.triggerRuleRun.create({

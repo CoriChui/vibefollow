@@ -42,6 +42,26 @@ function makePrismaMock() {
     trackedUser: {
       findUnique: jest.fn().mockResolvedValue(null),
     },
+    // Billing soft-throttle reads current-month usage. Default = 0 so the
+    // gate never blocks. Specific tests can override.
+    monthlyUsage: {
+      findUnique: jest.fn().mockResolvedValue({ activeNurturedUsers: 0 }),
+    },
+  };
+}
+
+// Soft-throttle gate also reads project.plan + timezone. Default mock projects
+// in tests pass only { id }. Wrap to ensure required fields exist.
+function project(
+  id: string,
+  overrides: Partial<{ plan: string; timezone: string; planExpiresAt: Date | null }> = {},
+) {
+  return {
+    id,
+    plan: 'startup',
+    timezone: 'UTC',
+    planExpiresAt: null,
+    ...overrides,
   };
 }
 
@@ -115,7 +135,7 @@ describe('TriggerRulesProcessor', () => {
   describe('process("trigger-rules-hourly")', () => {
     it('evaluates only active projects with non-paused settings; skips paused project', async () => {
       // Two projects returned by prisma (active + non-paused filter applied in query).
-      prisma.project.findMany.mockResolvedValue([{ id: 'project-active' }]);
+      prisma.project.findMany.mockResolvedValue([project('project-active')]);
       evaluator.evaluateProject.mockResolvedValue([]);
 
       const result = await processor.process(makeJob('trigger-rules-hourly'));
@@ -132,7 +152,7 @@ describe('TriggerRulesProcessor', () => {
     });
 
     it('writes TriggerRuleRun with status=completed and drafts_emitted count on success', async () => {
-      prisma.project.findMany.mockResolvedValue([{ id: 'project-1' }]);
+      prisma.project.findMany.mockResolvedValue([project('project-1')]);
       evaluator.evaluateProject.mockResolvedValue([
         { trackedUserId: 'user-1', rule: 'welcome', triggerRuleConfigId: 'cfg-1' },
         { trackedUserId: 'user-2', rule: 'onboarding_stall', triggerRuleConfigId: 'cfg-2' },
@@ -156,7 +176,7 @@ describe('TriggerRulesProcessor', () => {
     });
 
     it('writes TriggerRuleRun with status=failed and error captured when evaluator throws', async () => {
-      prisma.project.findMany.mockResolvedValue([{ id: 'project-fail' }]);
+      prisma.project.findMany.mockResolvedValue([project('project-fail')]);
       evaluator.evaluateProject.mockRejectedValue(new Error('DB connection lost'));
 
       await processor.process(makeJob('trigger-rules-hourly'));
@@ -170,7 +190,7 @@ describe('TriggerRulesProcessor', () => {
     });
 
     it('failure of one project does NOT abort the tick — all projects iterated', async () => {
-      prisma.project.findMany.mockResolvedValue([{ id: 'project-fail' }, { id: 'project-ok' }]);
+      prisma.project.findMany.mockResolvedValue([project('project-fail'), project('project-ok')]);
       // First project throws, second succeeds.
       evaluator.evaluateProject.mockRejectedValueOnce(new Error('boom')).mockResolvedValueOnce([]);
 
@@ -199,7 +219,7 @@ describe('TriggerRulesProcessor', () => {
     });
 
     it('forwards templateId to DraftOrchestrator.run when survivor has templateId set', async () => {
-      prisma.project.findMany.mockResolvedValue([{ id: 'project-custom' }]);
+      prisma.project.findMany.mockResolvedValue([project('project-custom')]);
       evaluator.evaluateProject.mockResolvedValue([
         {
           trackedUserId: 'user-custom',
@@ -222,7 +242,7 @@ describe('TriggerRulesProcessor', () => {
     });
 
     it('omits templateId from DraftOrchestrator.run when survivor has no templateId', async () => {
-      prisma.project.findMany.mockResolvedValue([{ id: 'project-1' }]);
+      prisma.project.findMany.mockResolvedValue([project('project-1')]);
       evaluator.evaluateProject.mockResolvedValue([
         { trackedUserId: 'user-1', rule: 'welcome', triggerRuleConfigId: 'cfg-1' },
       ]);
@@ -238,7 +258,7 @@ describe('TriggerRulesProcessor', () => {
     });
 
     it('enrols survivors into a Sequence when the rule config has one attached', async () => {
-      prisma.project.findMany.mockResolvedValue([{ id: 'project-seq' }]);
+      prisma.project.findMany.mockResolvedValue([project('project-seq')]);
       evaluator.evaluateProject.mockResolvedValue([
         { trackedUserId: 'user-1', rule: 'welcome', triggerRuleConfigId: 'cfg-with-seq' },
         { trackedUserId: 'user-2', rule: 'onboarding_stall', triggerRuleConfigId: 'cfg-no-seq' },
@@ -270,7 +290,7 @@ describe('TriggerRulesProcessor', () => {
     });
 
     it('does not enrol when enroll() returns already_enrolled (idempotent)', async () => {
-      prisma.project.findMany.mockResolvedValue([{ id: 'project-seq' }]);
+      prisma.project.findMany.mockResolvedValue([project('project-seq')]);
       evaluator.evaluateProject.mockResolvedValue([
         { trackedUserId: 'user-1', rule: 'welcome', triggerRuleConfigId: 'cfg-with-seq' },
       ]);

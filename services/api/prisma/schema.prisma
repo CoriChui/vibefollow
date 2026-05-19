@@ -161,6 +161,7 @@ model Project {
   replies             Reply[]
   replyDrafts         ReplyDraft[]
   monthlyUsages       MonthlyUsage[]
+  subscription        Subscription?
   brandProfiles       BrandProfile[]
   templates           Template[]
   triggerRuleConfigs  TriggerRuleConfig[]
@@ -1345,4 +1346,38 @@ model SequenceEnrollment {
   @@index([nextSendAt, exitedAt])
   @@index([projectId, exitedAt])
   @@map("sequence_enrollments")
+}
+
+/// Stripe subscription persistence (Phase 2 — Stripe Checkout). One row per
+/// Project — switching plans replaces the row's stripe_subscription_id +
+/// stripe_price_id rather than creating a second row. `status` mirrors
+/// Stripe's enum but is stored as text so a new Stripe value never breaks
+/// the API (mapped to "unknown" by the webhook handler).
+model Subscription {
+  id                   String    @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  projectId            String    @unique @map("project_id") @db.Uuid
+  stripeCustomerId     String    @map("stripe_customer_id")
+  stripeSubscriptionId String    @unique @map("stripe_subscription_id")
+  status               String
+  currentPeriodEnd     DateTime? @map("current_period_end") @db.Timestamptz
+  cancelAtPeriodEnd    Boolean   @default(false) @map("cancel_at_period_end")
+  stripePriceId        String    @map("stripe_price_id")
+  createdAt            DateTime  @default(now()) @map("created_at") @db.Timestamptz
+  updatedAt            DateTime  @updatedAt @map("updated_at") @db.Timestamptz
+
+  project Project @relation(fields: [projectId], references: [id], onDelete: Cascade)
+
+  @@index([stripeCustomerId])
+  @@map("subscriptions")
+}
+
+/// Webhook idempotency — Stripe retries events on 5xx, so dedupe by event.id.
+/// Each handled event id is recorded; the handler skips events already here.
+model StripeWebhookEvent {
+  id          String   @id
+  type        String
+  processedAt DateTime @default(now()) @map("processed_at") @db.Timestamptz
+
+  @@index([processedAt])
+  @@map("stripe_webhook_events")
 }

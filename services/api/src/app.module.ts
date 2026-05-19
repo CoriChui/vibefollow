@@ -13,6 +13,7 @@ import { QueuesModule } from './queues/queues.module.js';
 import { AuthModule } from './modules/auth/auth.module.js';
 import { JwtAuthGuard } from './modules/auth/guards/jwt-auth.guard.js';
 import { ProjectsModule } from './modules/projects/projects.module.js';
+import { BillingModule } from './modules/billing/billing.module.js';
 import { ApiKeysModule } from './modules/api-keys/api-keys.module.js';
 import { KeyActionsModule } from './modules/key-actions/key-actions.module.js';
 import { IngestModule } from './modules/ingest/ingest.module.js';
@@ -77,6 +78,7 @@ import { WebhooksModule } from './modules/webhooks/index.js';
     MeteringModule,
     OnboardingImportModule,
     ProjectsModule,
+    BillingModule,
     ReplyHandlingModule,
     SettingsModule,
     TrackedUsersModule,

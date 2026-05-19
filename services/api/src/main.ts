@@ -12,7 +12,14 @@ import { HttpErrorFilter } from './common/http-error.filter.js';
 async function bootstrap() {
   const env = parseEnv(process.env);
 
-  const app = await NestFactory.create<NestExpressApplication>(AppModule, { bufferLogs: true });
+  // `rawBody: true` exposes the raw request body on `req.rawBody` (Buffer)
+  // alongside the parsed JSON body. Required by the Stripe webhook endpoint
+  // (services/api/src/modules/billing/billing.controller.ts) which verifies
+  // the Stripe-Signature header against the unmodified payload.
+  const app = await NestFactory.create<NestExpressApplication>(AppModule, {
+    bufferLogs: true,
+    rawBody: true,
+  });
 
   app.useLogger(app.get(Logger));
   app.set('trust proxy', true);

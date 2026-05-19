@@ -16,9 +16,20 @@ const baseSchema = z.object({
   GOOGLE_CLIENT_SECRET: z.string().optional(),
   GOOGLE_CALLBACK_URL: z.string().url().default('http://localhost:54676/api/auth/google/callback'),
 
-  // Stripe
+  // Stripe — Checkout + webhooks (Phase 2). Optional so dev environments
+  // without a Stripe key still boot; BillingService throws a clear error
+  // if a checkout/webhook is invoked without the key present.
   STRIPE_SECRET_KEY: z.string().optional(),
   STRIPE_WEBHOOK_SECRET: z.string().optional(),
+  // Plan → price-id lookup. All 6 SKUs (3 plans × {monthly, annual}) are
+  // optional so the api boots without billing, but the checkout endpoint
+  // rejects a {plan, interval} combination whose env var is unset.
+  STRIPE_PRICE_STARTUP_MONTHLY: z.string().optional(),
+  STRIPE_PRICE_STARTUP_ANNUAL: z.string().optional(),
+  STRIPE_PRICE_GROWING_MONTHLY: z.string().optional(),
+  STRIPE_PRICE_GROWING_ANNUAL: z.string().optional(),
+  STRIPE_PRICE_SCALE_MONTHLY: z.string().optional(),
+  STRIPE_PRICE_SCALE_ANNUAL: z.string().optional(),
 
   // AI providers
   ANTHROPIC_API_KEY: z.string().min(1),

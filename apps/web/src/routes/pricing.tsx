@@ -6,8 +6,11 @@
  * which kicks off the 14-day no-CC trial.
  */
 
+import { useState } from 'react';
 import { Link } from 'react-router';
 import { PLAN_CARDS, TRIAL_DAYS, MONEY_BACK_GUARANTEE_DAYS } from '@ai-revenue-manager/shared';
+import { useAuth } from '../lib/auth-context';
+import { createCheckoutSession, getBillingOverview } from '../lib/api';
 
 const FAQ = [
   {
@@ -41,6 +44,31 @@ function formatPrice(n: number | null): string {
 }
 
 export function Pricing() {
+  const { status } = useAuth();
+  const [checkoutBusy, setCheckoutBusy] = useState<string | null>(null);
+  const [checkoutError, setCheckoutError] = useState<string | null>(null);
+
+  async function startCheckout(plan: 'startup' | 'growing' | 'scale') {
+    setCheckoutError(null);
+    setCheckoutBusy(plan);
+    try {
+      // The Checkout endpoint requires a projectId. Resolve the founder's
+      // first project here; in the multi-project case we'd surface a picker.
+      const overview = await getBillingOverview();
+      if (overview.length === 0) {
+        window.location.href = '/onboarding/project';
+        return;
+      }
+      const projectId = overview[0].projectId;
+      const { url } = await createCheckoutSession({ projectId, plan, interval: 'monthly' });
+      window.location.href = url;
+    } catch (err) {
+      setCheckoutError(err instanceof Error ? err.message : 'Could not start Checkout');
+    } finally {
+      setCheckoutBusy(null);
+    }
+  }
+
   return (
     <div className="min-h-screen bg-stone-50">
       <header className="border-b border-stone-200 bg-white">
@@ -111,20 +139,43 @@ export function Pricing() {
 
               <p className="mb-4 text-xs text-stone-500">Best for: {card.bestFor}</p>
 
-              <Link
-                to="/auth/register"
-                className={
-                  'block w-full rounded-md px-4 py-2 text-center text-sm font-medium transition ' +
-                  (card.highlighted
-                    ? 'bg-stone-900 text-white hover:bg-stone-800'
-                    : 'border border-stone-300 text-stone-900 hover:bg-stone-100')
-                }
-              >
-                Start {TRIAL_DAYS}-day free trial
-              </Link>
+              {status === 'authed' ? (
+                <button
+                  onClick={() => {
+                    void startCheckout(card.plan as 'startup' | 'growing' | 'scale');
+                  }}
+                  disabled={checkoutBusy !== null}
+                  className={
+                    'block w-full rounded-md px-4 py-2 text-center text-sm font-medium transition disabled:opacity-50 ' +
+                    (card.highlighted
+                      ? 'bg-stone-900 text-white hover:bg-stone-800'
+                      : 'border border-stone-300 text-stone-900 hover:bg-stone-100')
+                  }
+                >
+                  {checkoutBusy === card.plan ? 'Loading…' : `Upgrade to ${card.name}`}
+                </button>
+              ) : (
+                <Link
+                  to="/auth/register"
+                  className={
+                    'block w-full rounded-md px-4 py-2 text-center text-sm font-medium transition ' +
+                    (card.highlighted
+                      ? 'bg-stone-900 text-white hover:bg-stone-800'
+                      : 'border border-stone-300 text-stone-900 hover:bg-stone-100')
+                  }
+                >
+                  Start {TRIAL_DAYS}-day free trial
+                </Link>
+              )}
             </article>
           ))}
         </section>
+
+        {checkoutError !== null && (
+          <p className="mt-6 rounded border border-red-200 bg-red-50 px-4 py-3 text-center text-sm text-red-800">
+            {checkoutError}
+          </p>
+        )}
 
         <p className="mt-6 text-center text-xs text-stone-500">
           {TRIAL_DAYS}-day free trial · No credit card required · {MONEY_BACK_GUARANTEE_DAYS}-day
