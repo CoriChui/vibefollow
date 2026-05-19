@@ -140,6 +140,32 @@ export async function revokeMcpKey(projectId: string, keyId: string): Promise<vo
   }
 }
 
+// ── Billing overview API ──────────────────────────────────────────────────────
+
+export interface BillingOverviewRow {
+  projectId: string;
+  projectName: string;
+  plan: 'trial' | 'startup' | 'growing' | 'scale' | 'enterprise';
+  planExpiresAt: string | null;
+  planAnniversary: string | null;
+  status: string;
+  yearMonth: string;
+  activeNurturedUsers: number;
+  limit: number | null;
+  usagePercent: number | null;
+  emailsSent: number;
+  trialDaysLeft: number | null;
+}
+
+export async function getBillingOverview(): Promise<BillingOverviewRow[]> {
+  const res = await fetch(`${API_URL}/projects/billing-overview`, {
+    method: 'GET',
+    credentials: 'include',
+    headers: makeHeaders(),
+  });
+  return handleResponse<BillingOverviewRow[]>(res);
+}
+
 // ── Agent actions API ─────────────────────────────────────────────────────────
 
 export async function listAgentActions(

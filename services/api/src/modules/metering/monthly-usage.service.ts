@@ -22,6 +22,8 @@ export interface MonthlyUsageRollup {
   emailsSent: number;
   draftsQueued: number;
   repliesReceived: number;
+  /** Billable unit — see MonthlyUsage.activeNurturedUsers Prisma docstring. */
+  activeNurturedUsers: number;
   recomputedAt: Date | null;
   /**
    * Sender quality, computed live on each getRollup call from email_send_logs
@@ -62,7 +64,7 @@ export class MonthlyUsageService {
     const monthEnd = monthStart.plus({ months: 1 });
     const yearMonth = now.toFormat('yyyy-MM');
 
-    const [emailsSent, draftsQueued, repliesReceived] = await Promise.all([
+    const [emailsSent, draftsQueued, repliesReceived, activeNurturedUsers] = await Promise.all([
       this.prisma.emailSendLog.count({
         where: {
           projectId,
@@ -90,6 +92,29 @@ export class MonthlyUsageService {
           },
         },
       }),
+      // ── Active nurtured users ─────────────────────────────────────────
+      // The billable unit. Counts TrackedUsers in non-terminal lifecycle
+      // stages (signed_up + cancelled + churned + unsubscribed excluded)
+      // who received at least one SENT draft inside the month boundary.
+      // Drafts in `pending` / `escalated` / `skipped` / `expired` don't
+      // count — only what actually went out the door.
+      this.prisma.trackedUser.count({
+        where: {
+          projectId,
+          lifecycleStage: {
+            in: ['onboarding', 'trial', 'activated', 'converted', 'past_due', 'at_risk'],
+          },
+          drafts: {
+            some: {
+              sentAt: {
+                gte: monthStart.toJSDate(),
+                lt: monthEnd.toJSDate(),
+              },
+              status: 'auto_sent',
+            },
+          },
+        },
+      }),
     ]);
 
     const recomputedAt = DateTime.utc().toJSDate();
@@ -102,18 +127,20 @@ export class MonthlyUsageService {
         emailsSent,
         draftsQueued,
         repliesReceived,
+        activeNurturedUsers,
         recomputedAt,
       },
       update: {
         emailsSent,
         draftsQueued,
         repliesReceived,
+        activeNurturedUsers,
         recomputedAt,
       },
     });
 
     this.logger.log(
-      { projectId, yearMonth, emailsSent, draftsQueued, repliesReceived },
+      { projectId, yearMonth, emailsSent, draftsQueued, repliesReceived, activeNurturedUsers },
       'MonthlyUsage recomputed',
     );
 
@@ -158,6 +185,7 @@ export class MonthlyUsageService {
       emailsSent: 0,
       draftsQueued: 0,
       repliesReceived: 0,
+      activeNurturedUsers: 0,
       recomputedAt: null,
       senderQuality,
     };

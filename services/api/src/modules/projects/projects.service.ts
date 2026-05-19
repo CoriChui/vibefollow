@@ -1,5 +1,6 @@
 import { Injectable, Logger, NotFoundException } from '@nestjs/common';
-import { Project, ProjectStatus, Prisma } from '@prisma/client';
+import { Project, ProjectStatus, Prisma, Plan } from '@prisma/client';
+import { DateTime } from 'luxon';
 import { PrismaService } from '../../database/prisma.service.js';
 import { CreateProjectDto } from './dto/create-project.dto.js';
 import {
@@ -8,7 +9,23 @@ import {
   defaultCadenceFor,
   defaultSequenceNameFor,
 } from '../ai-engine/trigger-engine/rules/index.js';
-import { TriggerRuleKind } from '@ai-revenue-manager/shared';
+import { TriggerRuleKind, PLAN_LIMITS } from '@ai-revenue-manager/shared';
+
+export interface BillingOverviewRow {
+  projectId: string;
+  projectName: string;
+  plan: Plan;
+  planExpiresAt: string | null;
+  planAnniversary: string | null;
+  status: ProjectStatus;
+  yearMonth: string;
+  activeNurturedUsers: number;
+  limit: number | null;
+  usagePercent: number | null;
+  emailsSent: number;
+  /** Days until trial expires; null when not on `trial`. */
+  trialDaysLeft: number | null;
+}
 
 @Injectable()
 export class ProjectsService {
@@ -100,6 +117,76 @@ export class ProjectsService {
    */
   async seedDefaultRuleConfigs(projectId: string): Promise<void> {
     await seedDefaultRuleConfigsForProject(projectId, this.prisma);
+  }
+
+  /**
+   * Per-founder billing overview — one row per project with plan, current-
+   * month active nurtured users, tier limit, and trial countdown. Powers the
+   * Phase-1 admin "Usage vs Plan" widget. Reads the existing MonthlyUsage
+   * row for the current calendar month per project; falls back to zero when
+   * the metering cron hasn't recomputed yet this month.
+   */
+  async billingOverview(founderId: string): Promise<BillingOverviewRow[]> {
+    const projects = await this.prisma.project.findMany({
+      where: { founderId },
+      select: {
+        id: true,
+        name: true,
+        plan: true,
+        planExpiresAt: true,
+        planAnniversary: true,
+        status: true,
+        timezone: true,
+      },
+      orderBy: { createdAt: 'asc' },
+    });
+
+    if (projects.length === 0) return [];
+
+    // Each project's "current month" is computed in its own timezone, so we
+    // query MonthlyUsage rows per-project rather than in one bulk lookup.
+    const rows = await Promise.all(
+      projects.map(async (p) => {
+        const yearMonth = DateTime.utc().setZone(p.timezone).toFormat('yyyy-MM');
+        const usage = await this.prisma.monthlyUsage.findUnique({
+          where: { projectId_yearMonth: { projectId: p.id, yearMonth } },
+          select: { activeNurturedUsers: true, emailsSent: true },
+        });
+
+        const limits = PLAN_LIMITS[p.plan];
+        const limit = Number.isFinite(limits.activeNurturedUsers)
+          ? limits.activeNurturedUsers
+          : null;
+        const activeNurturedUsers = usage?.activeNurturedUsers ?? 0;
+        const usagePercent =
+          limit !== null && limit > 0 ? Math.round((activeNurturedUsers / limit) * 100) : null;
+
+        const trialDaysLeft =
+          p.plan === 'trial' && p.planExpiresAt
+            ? Math.max(
+                0,
+                Math.ceil(DateTime.fromJSDate(p.planExpiresAt).diff(DateTime.utc(), 'days').days),
+              )
+            : null;
+
+        return {
+          projectId: p.id,
+          projectName: p.name,
+          plan: p.plan,
+          planExpiresAt: p.planExpiresAt?.toISOString() ?? null,
+          planAnniversary: p.planAnniversary?.toISOString() ?? null,
+          status: p.status,
+          yearMonth,
+          activeNurturedUsers,
+          limit,
+          usagePercent,
+          emailsSent: usage?.emailsSent ?? 0,
+          trialDaysLeft,
+        } satisfies BillingOverviewRow;
+      }),
+    );
+
+    return rows;
   }
 }
 

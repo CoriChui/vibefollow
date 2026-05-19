@@ -17,3 +17,4 @@ export * from './types/templates.js';
 export * from './types/sequences.js';
 export * from './types/triggers.js';
 export * from './types/audiences.js';
+export * from './billing.js';

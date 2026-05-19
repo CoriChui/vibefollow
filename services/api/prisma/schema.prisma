@@ -47,6 +47,20 @@ enum ProjectStatus {
   @@map("project_status")
 }
 
+/// Subscription tier per Project. `trial` is the 14-day no-CC default for
+/// new projects; the others map 1:1 to the pricing page (Startup $49,
+/// Growing $199, Scale $449, Enterprise custom). Tier limits live in
+/// `packages/shared/src/billing.ts` (PLAN_LIMITS).
+enum Plan {
+  trial
+  startup
+  growing
+  scale
+  enterprise
+
+  @@map("plan")
+}
+
 enum DomainStatus {
   pending_dns
   trial_active
@@ -115,6 +129,16 @@ model Project {
   name      String
   timezone  String
   status    ProjectStatus @default(active)
+  /// Subscription tier. Defaults to `trial` for new projects (14-day no-CC
+  /// trial of Startup-tier capabilities). Moves to `startup` / `growing` /
+  /// `scale` / `enterprise` on payment.
+  plan              Plan      @default(trial)
+  /// Only set while `plan = 'trial'`. Hourly cron + draft pipeline treat
+  /// the project as read-only after this timestamp. Null on paid plans.
+  planExpiresAt     DateTime? @map("plan_expires_at") @db.Timestamptz
+  /// Anchor day-of-cycle for paid plans (set when the project first moves
+  /// off trial to a paid tier). Used by the metering cycle math.
+  planAnniversary   DateTime? @map("plan_anniversary") @db.Timestamptz
   createdAt DateTime      @default(now()) @map("created_at") @db.Timestamptz
   updatedAt DateTime      @updatedAt @map("updated_at") @db.Timestamptz
 
@@ -786,6 +810,10 @@ model MonthlyUsage {
   emailsSent      Int       @default(0) @map("emails_sent")
   draftsQueued    Int       @default(0) @map("drafts_queued")
   repliesReceived Int       @default(0) @map("replies_received")
+  /// Billable unit: TrackedUsers in (onboarding | trial | activated |
+  /// converted | past_due | at_risk) who received >= 1 sent draft this
+  /// month. Source of truth for plan-limit enforcement (Phase 2).
+  activeNurturedUsers Int   @default(0) @map("active_nurtured_users")
   recomputedAt    DateTime? @map("recomputed_at") @db.Timestamptz
 
   project Project @relation(fields: [projectId], references: [id], onDelete: Cascade)

@@ -30,6 +30,7 @@ function makeMonthlyUsageRow(yearMonth: string) {
     emailsSent: 5,
     draftsQueued: 10,
     repliesReceived: 2,
+    activeNurturedUsers: 3,
     recomputedAt: new Date(),
   };
 }
@@ -52,6 +53,9 @@ describe('MonthlyUsageService', () => {
     reply: {
       count: jest.Mock;
     };
+    trackedUser: {
+      count: jest.Mock;
+    };
     monthlyUsage: {
       upsert: jest.Mock;
       findUnique: jest.Mock;
@@ -72,6 +76,9 @@ describe('MonthlyUsageService', () => {
       },
       reply: {
         count: jest.fn().mockResolvedValue(2),
+      },
+      trackedUser: {
+        count: jest.fn().mockResolvedValue(3),
       },
       monthlyUsage: {
         upsert: jest.fn(),

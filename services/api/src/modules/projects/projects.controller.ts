@@ -26,6 +26,11 @@ export class ProjectsController {
     return { data: await this.projectsService.create(founder.id, dto) };
   }
 
+  @Get('billing-overview')
+  async billingOverview(@CurrentFounder() founder: FounderWithoutPassword) {
+    return { data: await this.projectsService.billingOverview(founder.id) };
+  }
+
   @Get()
   async list(@CurrentFounder() founder: FounderWithoutPassword, @Query() q: ListProjectsQueryDto) {
     const { rows, total } = await this.projectsService.listForFounder(founder.id, q);

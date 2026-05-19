@@ -19,7 +19,9 @@ import { Settings } from './routes/projects/settings';
 import { Analytics } from './routes/projects/analytics';
 import { StrategyComparison } from './routes/projects/strategy-comparison';
 import { Sequences } from './routes/projects/sequences';
+import { Billing } from './routes/projects/billing';
 import { Unsubscribe } from './routes/unsubscribe';
+import { Pricing } from './routes/pricing';
 import { WizardShell } from './routes/onboarding/_wizard-shell';
 import { Step1Project } from './routes/onboarding/step-1-project';
 import { Step2Kb } from './routes/onboarding/step-2-kb';
@@ -58,6 +60,10 @@ const router = createBrowserRouter([
   {
     path: '/unsubscribe/:token',
     element: <Unsubscribe />,
+  },
+  {
+    path: '/pricing',
+    element: <Pricing />,
   },
   {
     // Onboarding wizard — requires auth but has its own layout (not DashboardLayout)
@@ -113,6 +119,10 @@ const router = createBrowserRouter([
           {
             path: 'settings',
             element: <Settings />,
+          },
+          {
+            path: 'billing',
+            element: <Billing />,
           },
           {
             path: 'analytics',

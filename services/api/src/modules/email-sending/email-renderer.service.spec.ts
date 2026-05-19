@@ -94,6 +94,9 @@ function makeProject(): Project {
     name: 'Test Project',
     timezone: 'UTC',
     status: 'active',
+    plan: 'startup',
+    planExpiresAt: null,
+    planAnniversary: null,
     createdAt: new Date(),
     updatedAt: new Date(),
   };
