@@ -28,9 +28,14 @@ export const afSaveAudienceTool = defineTool({
   inputSchema: z.object({
     name: z.string().min(1).max(120).describe('Human-readable label for the audience'),
     predicateJson: z.unknown().describe('PredicateDsl object (lifecycleStage, planInterval, etc.)'),
-    projectId: z.string().uuid().describe('UUID of the project this audience belongs to'),
   }),
   handler: async (args, ctx) => {
+    // projectId is auto-resolved from the chat session — not asked from the
+    // model. Previously the schema exposed projectId and the model passed the
+    // literal string "current" as a placeholder, which failed uuid validation
+    // at confirm-execute time. Auto-injecting from ctx removes the round-trip
+    // and aligns with how every other mutation tool consumes ctx.projectId.
+    const projectId = ctx.projectId;
     const services = ctx.services as ChatToolServices;
     const { agentActionWriter, prisma, audiencesService } = services;
 
@@ -38,10 +43,28 @@ export const afSaveAudienceTool = defineTool({
     if (!prisma) throw new Error('prisma service is required');
     if (!audiencesService) throw new Error('audiencesService is required');
 
+    // Coerce a JSON-string predicate into an object — the model commonly
+    // stringifies the DSL because the description says "object" but the
+    // schema accepts `z.unknown()`. Accepting either shape spares the
+    // founder a round-trip retry.
+    let predicate: unknown = args.predicateJson;
+    if (typeof predicate === 'string') {
+      try {
+        predicate = JSON.parse(predicate);
+      } catch {
+        return {
+          error: {
+            code: 'predicate_invalid',
+            message: 'predicateJson must be a JSON object or a JSON-encoded string',
+          },
+        };
+      }
+    }
+
     // Validate DSL + check for indexed fields
     let compiled;
     try {
-      compiled = compilePredicate(args.predicateJson);
+      compiled = compilePredicate(predicate);
     } catch (err) {
       if (err instanceof NeedsIndexWarning) {
         return { error: { code: 'needs_index_warning', message: err.message } };
@@ -52,7 +75,7 @@ export const afSaveAudienceTool = defineTool({
     // Live count guard BEFORE persisting (BR-3 — live count, not cached)
     const liveCount = await prisma.trackedUser.count({
       where: {
-        projectId: args.projectId,
+        projectId: projectId,
         AND: compiled.where.AND as Record<string, unknown>[],
       },
     });
@@ -72,18 +95,18 @@ export const afSaveAudienceTool = defineTool({
 
     const result = await agentActionWriter.execute({
       surface,
-      projectId: args.projectId,
+      projectId: projectId,
       founderId: ctx.founderId,
       toolName: 'af_save_audience',
-      args: { name: args.name, predicateJson: args.predicateJson, projectId: args.projectId },
+      args: { name: args.name, predicateJson: predicate, projectId: projectId },
       idempotencyKey: ctx.idempotencyKey ?? null,
       beforeStateLoader: (_tx) => Promise.resolve(null),
       mutator: async (tx) => {
         const audience = await tx.audience.create({
           data: {
-            projectId: args.projectId,
+            projectId: projectId,
             name: args.name,
-            predicateJson: args.predicateJson as Prisma.InputJsonValue,
+            predicateJson: predicate as Prisma.InputJsonValue,
             cachedCount: liveCount,
             cachedAt: new Date(),
           },

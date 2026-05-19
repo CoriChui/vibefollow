@@ -25,7 +25,6 @@ function makeCtx(services: Partial<ChatToolServices> = {}): ToolHandlerCtx {
 }
 
 const VALID_PREDICATE = { lifecycleStage: { eq: 'trial' } };
-const PROJECT_ID = 'proj-1';
 
 function makeServices(overrides: Partial<ChatToolServices> = {}): ChatToolServices {
   const audienceMock = { id: 'aud-1', name: 'Trial Users', cachedCount: 42, cachedAt: new Date() };
@@ -72,7 +71,7 @@ describe('af_save_audience handler', () => {
     const ctx = makeCtx(services);
 
     const result = await afSaveAudienceTool.handler(
-      { name: 'Trial Users', predicateJson: VALID_PREDICATE, projectId: PROJECT_ID },
+      { name: 'Trial Users', predicateJson: VALID_PREDICATE },
       ctx,
     );
 
@@ -89,7 +88,7 @@ describe('af_save_audience handler', () => {
     const ctx = makeCtx(services);
 
     const result = await afSaveAudienceTool.handler(
-      { name: 'Huge Cohort', predicateJson: VALID_PREDICATE, projectId: PROJECT_ID },
+      { name: 'Huge Cohort', predicateJson: VALID_PREDICATE },
       ctx,
     );
 
@@ -104,7 +103,6 @@ describe('af_save_audience handler', () => {
       {
         name: 'Traits Only',
         predicateJson: { traits: { plan: { eq: 'pro' } } },
-        projectId: PROJECT_ID,
       },
       ctx,
     );
@@ -119,10 +117,7 @@ describe('af_save_audience handler', () => {
     });
 
     await expect(
-      afSaveAudienceTool.handler(
-        { name: 'Test', predicateJson: VALID_PREDICATE, projectId: PROJECT_ID },
-        ctx,
-      ),
+      afSaveAudienceTool.handler({ name: 'Test', predicateJson: VALID_PREDICATE }, ctx),
     ).rejects.toThrow('audiencesService is required');
   });
 });

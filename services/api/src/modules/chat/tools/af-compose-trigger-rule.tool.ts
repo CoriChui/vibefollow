@@ -43,10 +43,29 @@ export const afComposeTriggerRuleTool = defineTool({
     if (!agentActionWriter) throw new Error('agentActionWriter service is required');
     if (!prisma) throw new Error('prisma service is required');
 
+    // Coerce a JSON-string predicate into an object — the model commonly
+    // stringifies the DSL because the description says "object" but the
+    // schema accepts `z.unknown()`. Accepting either shape spares the
+    // founder a round-trip retry. Parse failures fall through to the
+    // existing `predicate_invalid` error from compilePredicate.
+    let predicate: unknown = args.predicateDsl;
+    if (typeof predicate === 'string') {
+      try {
+        predicate = JSON.parse(predicate);
+      } catch {
+        return {
+          error: {
+            code: 'predicate_invalid',
+            message: 'predicateDsl must be a JSON object or a JSON-encoded string',
+          },
+        };
+      }
+    }
+
     // 1. Validate DSL and check for indexed fields.
     let compiled;
     try {
-      compiled = compilePredicate(args.predicateDsl);
+      compiled = compilePredicate(predicate);
     } catch (err) {
       if (err instanceof NeedsIndexWarning) {
         return { error: { code: 'needs_index_warning', message: err.message } };
@@ -55,7 +74,7 @@ export const afComposeTriggerRuleTool = defineTool({
     }
 
     // 2. Dry-run count preview (audience size).
-    const preview = await dryRunSvc.dryRunCount(ctx.projectId, args.predicateDsl);
+    const preview = await dryRunSvc.dryRunCount(ctx.projectId, predicate);
 
     const surface = ctx.executorKind === 'mcp' ? ('mcp_stdio' as const) : ('in_app_chat' as const);
 
@@ -84,7 +103,7 @@ export const afComposeTriggerRuleTool = defineTool({
             projectId: ctx.projectId,
             kind: 'custom_segment',
             name: args.name,
-            predicateJson: args.predicateDsl as Prisma.InputJsonValue,
+            predicateJson: predicate as Prisma.InputJsonValue,
             templateId: args.templateId ?? null,
             priority,
             enabled: true,

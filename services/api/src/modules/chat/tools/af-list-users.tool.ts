@@ -7,6 +7,7 @@
 
 import { z } from 'zod';
 import { defineTool } from '@ai-revenue-manager/mcp-tools';
+import { LifecycleStage } from '@ai-revenue-manager/shared';
 import type { ChatToolServices } from '../chat.types.js';
 
 export const afListUsersTool = defineTool({
@@ -18,20 +19,9 @@ export const afListUsersTool = defineTool({
   scopes: ['read:*'] as const,
   inputSchema: z.object({
     search: z.string().optional().describe('Search by email substring (case-insensitive)'),
-    lifecycleStage: z
-      .enum([
-        'signed_up',
-        'onboarding',
-        'activated',
-        'paying',
-        'at_risk',
-        'churned',
-        'trial',
-        'past_due',
-        'cancelled',
-      ])
-      .optional()
-      .describe('Filter by lifecycle stage'),
+    lifecycleStage: LifecycleStage.optional().describe(
+      'Filter by lifecycle stage (signed_up / onboarding / trial / activated / converted / past_due / at_risk / cancelled / churned / unsubscribed)',
+    ),
     limit: z.coerce.number().int().min(1).max(100).default(20).describe('Max users to return'),
   }),
   handler: async (args, ctx) => {
@@ -40,9 +30,7 @@ export const afListUsersTool = defineTool({
 
     const result = await services.trackedUsers.listForProject(ctx.projectId, {
       search,
-      lifecycleStage: lifecycleStage as Parameters<
-        typeof services.trackedUsers.listForProject
-      >[1]['lifecycleStage'],
+      lifecycleStage,
       offset: 0,
       limit,
     });

@@ -8,12 +8,13 @@
 
 import { z } from 'zod';
 import { defineTool } from '@ai-revenue-manager/mcp-tools';
-import { LifecycleStage, Prisma } from '@prisma/client';
+import { Prisma } from '@prisma/client';
+import { LifecycleStage as LifecycleStageSchema } from '@ai-revenue-manager/shared';
 import type { ChatToolServices } from '../chat.types.js';
 import { assertCohortWithinLimit, CohortTooLargeError } from './cohort-estimator.js';
 
 const cohortSchema = z.object({
-  lifecycleStage: z.string().optional().describe('Filter by lifecycle stage'),
+  lifecycleStage: LifecycleStageSchema.optional().describe('Filter by lifecycle stage'),
   inactiveDays: z.number().int().min(1).optional().describe('Users inactive for at least N days'),
 });
 
@@ -94,7 +95,7 @@ export const afPauseUserTool = defineTool({
     }
 
     const where: Prisma.TrackedUserWhereInput = { projectId: ctx.projectId };
-    if (filter.lifecycleStage) where.lifecycleStage = filter.lifecycleStage as LifecycleStage;
+    if (filter.lifecycleStage) where.lifecycleStage = filter.lifecycleStage;
     if (filter.inactiveDays != null) {
       const { DateTime } = await import('luxon');
       where.lastEventAt = { lte: DateTime.utc().minus({ days: filter.inactiveDays }).toJSDate() };

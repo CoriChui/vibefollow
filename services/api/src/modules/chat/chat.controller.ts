@@ -248,6 +248,15 @@ export class ChatController {
           HttpStatus.BAD_REQUEST,
         );
       }
+      // Preserve the inner HttpException so domain-layer errors (e.g.
+      // `disallowed_transition` from DraftActionsService, `cohort_too_large`
+      // from af_save_audience) reach the founder with their original code
+      // and status code rather than collapsing into a generic 500. Without
+      // this, mutation failures showed up in the chat UI as the unhelpful
+      // string "Unprocessable Entity Exception".
+      if (err instanceof HttpException) {
+        throw err;
+      }
       throw new HttpException(
         { errors: [{ code: 'execution_failed', message }] },
         HttpStatus.INTERNAL_SERVER_ERROR,
