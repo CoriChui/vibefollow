@@ -1,6 +1,10 @@
 /**
  * stuckOnboardingRule unit tests.
  * TZ=UTC enforced by jest.setup.cjs.
+ *
+ * Specs drive the matcher via the canonical Event + KeyAction tables —
+ * the same projection the lifecycle service uses for stage transitions.
+ * No `traits.key_actions_done` stand-in is involved.
  */
 
 import { DateTime } from 'luxon';
@@ -9,10 +13,32 @@ import { defaultPredicateFor } from './predicate-types.js';
 
 const FIXED_NOW = new Date('2024-06-05T10:00:00.000Z');
 
-function makePrisma(users: Array<{ id: string; traits: Record<string, unknown> }>) {
+interface FakeKeyAction {
+  name: string;
+  eventNames: string[];
+  requiredCount: number;
+}
+
+interface FakeUser {
+  id: string;
+}
+
+interface FakeEventCount {
+  trackedUserId: string;
+  name: string;
+  _count: { _all: number };
+}
+
+function makePrisma(keyActions: FakeKeyAction[], users: FakeUser[], eventCounts: FakeEventCount[]) {
   return {
+    keyAction: {
+      findMany: jest.fn().mockResolvedValue(keyActions),
+    },
     trackedUser: {
       findMany: jest.fn().mockResolvedValue(users),
+    },
+    event: {
+      groupBy: jest.fn().mockResolvedValue(eventCounts),
     },
   };
 }
@@ -28,12 +54,18 @@ describe('stuckOnboardingRule', () => {
 
   afterEach(() => jest.useRealTimers());
 
-  it('returns users with lifecycle=onboarding, created >= 48h ago, key_actions_done < 2', async () => {
-    const users = [
-      { id: 'user-1', traits: { key_actions_done: 0 } },
-      { id: 'user-2', traits: { key_actions_done: 1 } },
-    ];
-    const prisma = makePrisma(users);
+  const threeKeyActions: FakeKeyAction[] = [
+    { name: 'workspace_created', eventNames: ['workspace_created'], requiredCount: 1 },
+    { name: 'invited_teammate', eventNames: ['user_invited'], requiredCount: 1 },
+    { name: 'first_export', eventNames: ['export_completed'], requiredCount: 1 },
+  ];
+
+  it('returns users with <2 KeyActions done (event-derived) and stale signup', async () => {
+    const prisma = makePrisma(
+      threeKeyActions,
+      [{ id: 'user-zero' }, { id: 'user-one' }],
+      [{ trackedUserId: 'user-one', name: 'workspace_created', _count: { _all: 1 } }],
+    );
 
     const result = await stuckOnboardingRule({
       projectId: 'project-1',
@@ -42,16 +74,22 @@ describe('stuckOnboardingRule', () => {
     });
 
     expect(result).toHaveLength(2);
-    expect(result.map((r) => r.trackedUserId)).toEqual(['user-1', 'user-2']);
+    expect(result.map((r) => r.trackedUserId).sort()).toEqual(['user-one', 'user-zero']);
     expect(result.every((r) => r.ruleName === 'onboarding_stall')).toBe(true);
   });
 
-  it('excludes users with key_actions_done >= 2', async () => {
-    const users = [
-      { id: 'user-completed', traits: { key_actions_done: 2 } },
-      { id: 'user-completed-more', traits: { key_actions_done: 5 } },
-    ];
-    const prisma = makePrisma(users);
+  it('excludes users with ≥2 KeyActions satisfied', async () => {
+    const prisma = makePrisma(
+      threeKeyActions,
+      [{ id: 'user-two' }, { id: 'user-three' }],
+      [
+        { trackedUserId: 'user-two', name: 'workspace_created', _count: { _all: 1 } },
+        { trackedUserId: 'user-two', name: 'user_invited', _count: { _all: 1 } },
+        { trackedUserId: 'user-three', name: 'workspace_created', _count: { _all: 1 } },
+        { trackedUserId: 'user-three', name: 'user_invited', _count: { _all: 1 } },
+        { trackedUserId: 'user-three', name: 'export_completed', _count: { _all: 1 } },
+      ],
+    );
 
     const result = await stuckOnboardingRule({
       projectId: 'project-1',
@@ -62,9 +100,8 @@ describe('stuckOnboardingRule', () => {
     expect(result).toHaveLength(0);
   });
 
-  it('treats missing key_actions_done trait as 0 (eligible)', async () => {
-    const users = [{ id: 'user-no-trait', traits: {} }];
-    const prisma = makePrisma(users);
+  it('treats no events as 0 KeyActions done (eligible)', async () => {
+    const prisma = makePrisma(threeKeyActions, [{ id: 'user-cold' }], []);
 
     const result = await stuckOnboardingRule({
       projectId: 'project-1',
@@ -75,8 +112,24 @@ describe('stuckOnboardingRule', () => {
     expect(result).toHaveLength(1);
   });
 
+  it('matches all stuck users when project has no KeyActions configured', async () => {
+    // Projects without KeyActions can't compute "partial completion" — every
+    // user reads as 0 done, which always satisfies `< maxKeyActions=2`. The
+    // intent is preserved: stuck users in projects that haven't configured
+    // KeyActions yet are still eligible to be nudged.
+    const prisma = makePrisma([], [{ id: 'user-1' }, { id: 'user-2' }], []);
+
+    const result = await stuckOnboardingRule({
+      projectId: 'project-1',
+      predicate: defaultPredicate,
+      prisma: prisma as never,
+    });
+
+    expect(result).toHaveLength(2);
+  });
+
   it('queries prisma with user_signed_up-event cutoff (48h ago) and lifecycle=onboarding', async () => {
-    const prisma = makePrisma([]);
+    const prisma = makePrisma(threeKeyActions, [], []);
 
     await stuckOnboardingRule({
       projectId: 'project-1',
@@ -91,10 +144,6 @@ describe('stuckOnboardingRule', () => {
     };
     const [firstCallArgs] = prisma.trackedUser.findMany.mock.calls as [[{ where: Where }]];
     expect(firstCallArgs[0].where.lifecycleStage).toBe('onboarding');
-    // The query filters by the historical user_signed_up event's occurredAt — NOT
-    // TrackedUser.createdAt — so backfilled / migrated users with row-insert
-    // time of "today" still match if their user_signed_up event is older than the
-    // cutoff.
     expect(firstCallArgs[0].where.events.some.name).toBe('user_signed_up');
     expect(firstCallArgs[0].where.events.some.occurredAt.lte.getTime()).toBeCloseTo(
       expectedCutoff.getTime(),

@@ -64,13 +64,15 @@ export interface ChurnedReactivationPredicate {
 export interface PlanLimitUpsellPredicate {
   /**
    * Event name the client backend emits when a user approaches a plan cap.
-   * Default: 'usage_warning'. The matcher expects the event's `properties` to
-   * carry a numeric `usagePercent` field.
+   * Default: 'usage_threshold_reached' — the canonical SDK event emitted by
+   * `users.usageThresholdReached(userId, { usagePercent, meter?, limit? })`.
+   * Can be overridden per-project to a custom event name if the founder
+   * uses `events.track()` with a different name for usage signals.
    */
   usageEventName: string;
   /** Fire when the most recent matching event's `usagePercent` ≥ this value. Default: 80. */
   usagePercentThreshold: number;
-  /** How far back to look for the warning event. Default: 168 (7 days). */
+  /** How far back to look for the threshold event. Default: 168 (7 days). */
   lookbackHours: number;
   /** Suppression window — don't fire again within N days of the last upsell draft. Default: 30. */
   cooldownDays: number;
@@ -78,8 +80,11 @@ export interface PlanLimitUpsellPredicate {
 
 export interface RenewalReminderPredicate {
   /**
-   * Fire when a `subscription_changed` event carries a `renewal_at` ISO timestamp
-   * that falls within this many days from now. Default: 7.
+   * Fire when a paying user's next auto-renewal — derived from
+   * `TrackedUser.planInterval` (`'monthly' | 'yearly'`) and `planChangedAt`
+   * (denormalized at ingest from `subscription_changed`) — falls within this
+   * many days from now. Default: 7. Users on `'lifetime'` interval are
+   * excluded (no renewal).
    */
   daysBefore: number;
   /** Suppression window — don't fire again within N days of the last reminder. Default: 30. */
@@ -119,7 +124,7 @@ const DEFAULTS: Record<
   payment_failed: { eventWindowHours: 24 } satisfies PaymentFailedPredicate,
   churned_reactivation: { minDaysSinceCancel: 7 } satisfies ChurnedReactivationPredicate,
   plan_limit_upsell: {
-    usageEventName: 'usage_warning',
+    usageEventName: 'usage_threshold_reached',
     usagePercentThreshold: 80,
     lookbackHours: 168,
     cooldownDays: 30,

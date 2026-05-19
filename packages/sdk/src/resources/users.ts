@@ -3,7 +3,7 @@ import { STANDARD_EVENT_NAMES } from '../types.js';
 import type { EventProperties, IdentifyTraits } from '../types.js';
 
 /**
- * Typed helpers for the 9 standard lifecycle event names plus `identify`.
+ * Typed helpers for the 10 standard lifecycle event names plus `identify`.
  *
  * Each lifecycle method emits the canonical event name from
  * `STANDARD_EVENT_NAMES` — the SDK and lifecycle engine can never drift
@@ -97,6 +97,20 @@ export class UsersAPI {
   /** Emits `user_invited`. */
   async userInvited(userId: string, properties: { invitedEmail: string }): Promise<void> {
     await this.emit(userId, STANDARD_EVENT_NAMES[8], properties);
+  }
+
+  /**
+   * Emits `usage_threshold_reached` — drives the `plan_limit_upsell` trigger.
+   * Send when a user crosses a configurable usage threshold (default 80%)
+   * against a metered plan limit. `meter` is an optional free-form label
+   * (e.g. `'seats'`, `'api_calls'`) so audience rules can target a specific
+   * meter; `limit` is the absolute cap if known.
+   */
+  async usageThresholdReached(
+    userId: string,
+    properties: { usagePercent: number; meter?: string; limit?: number },
+  ): Promise<void> {
+    await this.emit(userId, STANDARD_EVENT_NAMES[9], properties);
   }
 
   private async emit(userId: string, name: string, properties?: EventProperties): Promise<void> {

@@ -98,6 +98,20 @@ describe('UsersAPI', () => {
     expect(STANDARD_EVENT_NAMES[8]).toBe('user_invited');
   });
 
+  it('usageThresholdReached emits usage_threshold_reached with metered properties', async () => {
+    await vf.users.usageThresholdReached('u_1', {
+      usagePercent: 85,
+      meter: 'api_calls',
+      limit: 10000,
+    });
+    expect(parsedBody(fetchMock).name).toBe(STANDARD_EVENT_NAMES[9]);
+    expect(STANDARD_EVENT_NAMES[9]).toBe('usage_threshold_reached');
+    const props = parsedBody(fetchMock).properties as Record<string, unknown>;
+    expect(props.usagePercent).toBe(85);
+    expect(props.meter).toBe('api_calls');
+    expect(props.limit).toBe(10000);
+  });
+
   it('identify posts to /api/v1/users with user id and traits', async () => {
     await vf.users.identify('u_1', { email: 'founder@example.com', plan: 'pro' });
     expect(calledUrl(fetchMock)).toBe('https://api.example.com/api/v1/users');

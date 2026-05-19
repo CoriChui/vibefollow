@@ -116,7 +116,9 @@ export class ReplyCopilotAnalyserService {
    * Side effects (all in a single $transaction):
    *  - Reply: tone, toneReasoning, intent, extractedData, state='analysed', analysedAt.
    *  - If tone=negative: TrackedUser negativelyRepliedAt, engagementScore -25, traits.
-   *  - If intent=unsubscribe_intent AND detector matches: upsert Suppression.
+   *  - If intent=unsubscribe_intent AND detector matches: upsert Suppression
+   *    with status='unsubscribe' AND cascade TrackedUser.lifecycleStage='unsubscribed'
+   *    (REQ-100 — reply-driven and one-click unsubscribes produce the same terminal state).
    *  - If intent in DRAFT_ELIGIBLE_INTENTS: create ReplyDraft.
    *
    * Never throws. Failure → Reply.state='failed'.
@@ -265,6 +267,16 @@ export class ReplyCopilotAnalyserService {
         }
 
         // 4c. If unsubscribe_intent AND detector matches: upsert Suppression
+        //     with status='unsubscribe' AND cascade lifecycleStage='unsubscribed'.
+        //
+        // The cascade is required for REQ-100 compliance — reply-driven
+        // unsubscribes must produce the same terminal state as one-click
+        // unsubscribes so audience filters that gate on
+        // `lifecycleStage = 'unsubscribed'` work uniformly. Using
+        // `SuppressionStatus.unsubscribe` (rather than the prior
+        // `user_request_inbound`) makes the cascade-eligible set explicit
+        // and mirrors SuppressionService.suppress() exactly. The `source`
+        // field preserves the reply-inbound attribution for audit.
         if (intent === 'unsubscribe_intent') {
           const detectorResult = detectExplicitUnsubscribe(reply.bodyText);
           if (detectorResult.matches) {
@@ -278,20 +290,29 @@ export class ReplyCopilotAnalyserService {
               create: {
                 projectId: reply.projectId,
                 emailLower: reply.fromEmail.toLowerCase(),
-                status: 'user_request_inbound',
+                status: 'unsubscribe',
                 source: 'reply_inbound',
                 reason: replyId,
               },
               update: {
-                status: 'user_request_inbound',
+                status: 'unsubscribe',
                 source: 'reply_inbound',
                 reason: replyId,
               },
             });
 
+            const cascaded = await tx.trackedUser.updateMany({
+              where: {
+                projectId: reply.projectId,
+                email: { equals: reply.fromEmail, mode: 'insensitive' },
+                lifecycleStage: { not: 'unsubscribed' },
+              },
+              data: { lifecycleStage: 'unsubscribed' },
+            });
+
             this.logger.log(
-              { replyId, email: reply.fromEmail },
-              'ReplyCopilotAnalyserService: suppression upserted for explicit unsubscribe',
+              { replyId, email: reply.fromEmail, lifecycleCascaded: cascaded.count },
+              'ReplyCopilotAnalyserService: reply-driven unsubscribe — suppression + lifecycle cascaded',
             );
           } else {
             this.logger.log(

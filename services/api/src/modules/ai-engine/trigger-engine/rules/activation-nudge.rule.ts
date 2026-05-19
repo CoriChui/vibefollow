@@ -3,12 +3,14 @@
  *
  * Matches TrackedUsers who:
  *   - lifecycle_stage = 'onboarding'
- *   - missing one or more configured key actions (v0: key_actions_done >= 1 but < total key actions)
- *   - last_event_at <= now - inactiveDays (inactiveDays+ days since last activity)
+ *   - have completed at least 1 KeyAction but not all of them
+ *   - have been inactive for >= inactiveDays
  *
- * v0 stand-in: `key_actions_done` from traits. A future feature derives this from
- * the Event + KeyAction tables. `total_key_actions` is read from traits.total_key_actions;
- * if absent, defaults to the project's KeyAction count.
+ * Mirrors the event-counting approach the lifecycle service already uses
+ * for stage transitions: count `Event` rows per `KeyAction.eventNames`
+ * group, count satisfied KeyActions, gate on the (1, total) window. This
+ * replaces a legacy `traits.key_actions_done` stand-in that no production
+ * code path ever wrote — the rule fired zero times for SDK customers.
  */
 
 import { DateTime } from 'luxon';
@@ -33,8 +35,14 @@ export async function activationNudgeRule(ctx: ActivationNudgeMatcherCtx): Promi
 
   const inactivityCutoff = DateTime.utc().minus({ days: inactiveDays }).toJSDate();
 
-  // Fetch total key actions for the project to compute "missing one".
-  const totalKeyActions = await prisma.keyAction.count({ where: { projectId } });
+  const keyActions = await prisma.keyAction.findMany({
+    where: { projectId },
+    select: { name: true, eventNames: true, requiredCount: true },
+  });
+  // A project with no configured KeyActions has no "in-between" cohort — every
+  // user is either at 0/0 or activated by the lifecycle service's fallback
+  // heuristic. Nothing to nudge.
+  if (keyActions.length === 0) return [];
 
   const users = await prisma.trackedUser.findMany({
     where: {
@@ -43,18 +51,32 @@ export async function activationNudgeRule(ctx: ActivationNudgeMatcherCtx): Promi
       manuallyDisabled: false,
       lastEventAt: { lte: inactivityCutoff },
     },
-    select: { id: true, traits: true },
+    select: { id: true },
   });
+  if (users.length === 0) return [];
+
+  const counts = await prisma.event.groupBy({
+    by: ['trackedUserId', 'name'],
+    where: { trackedUserId: { in: users.map((u) => u.id) } },
+    _count: { _all: true },
+  });
+  const countByUserAndName = new Map<string, Map<string, number>>();
+  for (const row of counts) {
+    let inner = countByUserAndName.get(row.trackedUserId);
+    if (!inner) {
+      inner = new Map();
+      countByUserAndName.set(row.trackedUserId, inner);
+    }
+    inner.set(row.name, row._count._all);
+  }
 
   return users
     .filter((u) => {
-      const traits = u.traits as Record<string, unknown>;
-      const keyActionsDone =
-        typeof traits.key_actions_done === 'number' ? traits.key_actions_done : 0;
-      // "Missing one configured key action" = completed at least 1 but not all.
-      // If project has no key actions configured, rule does not apply.
-      if (totalKeyActions === 0) return false;
-      return keyActionsDone >= 1 && keyActionsDone < totalKeyActions;
+      const userCounts = countByUserAndName.get(u.id) ?? new Map<string, number>();
+      const done = keyActions.filter(
+        (ka) => ka.eventNames.reduce((s, n) => s + (userCounts.get(n) ?? 0), 0) >= ka.requiredCount,
+      ).length;
+      return done >= 1 && done < keyActions.length;
     })
     .map((u) => ({ trackedUserId: u.id, ruleName: 'activation_nudge' satisfies TriggerRule }));
 }

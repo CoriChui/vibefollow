@@ -2,6 +2,17 @@
 
 All notable changes to `@vibefollow/sdk` are documented here. Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). Versioning: [SemVer](https://semver.org/spec/v2.0.0.html).
 
+## [1.1.0] - 2026-05-19 — `usage_threshold_reached` canonical event
+
+### Added
+
+- `users.usageThresholdReached(userId, { usagePercent, meter?, limit? })` — 10th typed lifecycle helper. Emits `usage_threshold_reached`, the canonical event consumed by the backend's `plan_limit_upsell` trigger rule. Send when a user crosses a configurable usage threshold (default 80%) against a metered plan limit; `meter` is an optional free-form label and `limit` is the absolute cap if known.
+- `STANDARD_EVENT_NAMES` now contains 10 entries (was 9); `StandardEventName` type updated transparently.
+
+### Why
+
+Before 1.1.0, the `plan_limit_upsell` trigger looked for an event named `usage_warning` that had no SDK helper and no place in `STANDARD_EVENT_NAMES`. Founders integrating via the SDK had no surface telling them to emit it, so the rule silently never fired for any SDK customer. The new canonical helper makes the contract self-documenting and type-safe.
+
 ## [1.0.3] - 2026-05-18 — dual ESM + CJS build
 
 ### Fixed

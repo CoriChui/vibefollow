@@ -6,19 +6,18 @@
  * Also satisfies FTC + California auto-renewal disclosure expectations
  * (clear advance notice before the renewal charge).
  *
- * Contract:
- *   - The client backend reports `subscription_changed` events whose
- *     `properties.renewal_at` is an ISO timestamp pointing at the next
- *     auto-renewal moment.
- *   - The matcher selects users whose most recent such event has a
- *     `renewal_at` that falls within `daysBefore` days from now.
- *   - A draft is suppressed if the same user already received a
- *     `renewal_reminder` draft within `cooldownDays`.
+ * The next renewal moment is DERIVED from the denormalized plan state on
+ * `TrackedUser` — `planChangedAt` + step(`planInterval`) — rather than read
+ * from an opaque event property. Snapshot semantics: ingest writes
+ * `planName / planInterval / planMrr / planChangedAt` on every
+ * `subscription_changed` event (`ingest.processor.ts`), so the derived
+ * renewal moment always reflects the latest known billing state.
  *
  * Stage filter is `activated` ∪ `converted`. Cancelled / past_due / churned
  * users are excluded — their state already implies the renewal won't happen
- * or is being actively recovered through other rules (payment_failed,
- * churned_reactivation).
+ * or is being actively recovered through other rules.
+ *
+ * `planInterval = 'lifetime'` is excluded — no recurring renewal exists.
  */
 
 import { DateTime } from 'luxon';
@@ -42,21 +41,16 @@ export async function renewalReminderRule(ctx: RenewalReminderMatcherCtx): Promi
   const { daysBefore, cooldownDays } = predicate;
 
   const now = DateTime.utc();
-  const reminderWindowEnd = now.plus({ days: daysBefore }).toJSDate();
+  const reminderWindowEnd = now.plus({ days: daysBefore });
   const cooldownCutoff = now.minus({ days: cooldownDays }).toJSDate();
 
-  // Pull users with a recent subscription_changed event AND who haven't
-  // received a renewal_reminder draft inside the cooldown window. The
-  // renewal_at property is checked in JS — Prisma can't compare a JSON
-  // ISO-string to a JS Date directly across drivers.
   const users = await prisma.trackedUser.findMany({
     where: {
       projectId,
       lifecycleStage: { in: ['activated', 'converted'] },
       manuallyDisabled: false,
-      events: {
-        some: { name: 'subscription_changed' },
-      },
+      planInterval: { in: ['monthly', 'yearly'] },
+      planChangedAt: { not: null },
       drafts: {
         none: {
           triggerRule: 'renewal_reminder',
@@ -64,31 +58,19 @@ export async function renewalReminderRule(ctx: RenewalReminderMatcherCtx): Promi
         },
       },
     },
-    select: {
-      id: true,
-      events: {
-        where: { name: 'subscription_changed' },
-        orderBy: { occurredAt: 'desc' },
-        take: 1,
-        select: { properties: true },
-      },
-    },
+    select: { id: true, planInterval: true, planChangedAt: true },
   });
-
-  const nowMs = now.toMillis();
-  const windowEndMs = reminderWindowEnd.getTime();
 
   return users
     .filter((u) => {
-      const properties = (u.events[0]?.properties ?? {}) as Record<string, unknown>;
-      const raw = properties.renewal_at;
-      if (typeof raw !== 'string') return false;
-      const renewal = DateTime.fromISO(raw, { zone: 'UTC' });
-      if (!renewal.isValid) return false;
-      const renewalMs = renewal.toMillis();
-      // Inside the window: renewal is in the future (or right now) but no
-      // further than `daysBefore` days out. Past-renewal events are ignored.
-      return renewalMs >= nowMs && renewalMs <= windowEndMs;
+      if (!u.planChangedAt || !u.planInterval) return false;
+      const start = DateTime.fromJSDate(u.planChangedAt);
+      const step = u.planInterval === 'yearly' ? { years: 1 } : { months: 1 };
+      let renewal = start.plus(step);
+      // Roll forward in case planChangedAt is multiple cycles old (e.g. a
+      // long-running monthly subscriber whose plan hasn't changed in 6 months).
+      while (renewal < now) renewal = renewal.plus(step);
+      return renewal >= now && renewal <= reminderWindowEnd;
     })
     .map((u) => ({
       trackedUserId: u.id,

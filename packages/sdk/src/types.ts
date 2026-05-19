@@ -26,7 +26,7 @@ export interface IdentifyTraits {
 export type EventProperties = Record<string, unknown>;
 
 /**
- * Canonical 9 lifecycle event names. Inlined from
+ * Canonical 10 lifecycle event names. Inlined from
  * @ai-revenue-manager/shared at SDK build time (see §2 Option A of the plan).
  * The backend's STANDARD_EVENT_NAMES is the source of truth; this copy is
  * committed alongside and validated by the API's zod schema on receive.
@@ -41,6 +41,7 @@ export const STANDARD_EVENT_NAMES = [
   'payment_failed',
   'trial_expiring',
   'user_invited',
+  'usage_threshold_reached',
 ] as const;
 export type StandardEventName = (typeof STANDARD_EVENT_NAMES)[number];
 

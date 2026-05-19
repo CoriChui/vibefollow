@@ -5,7 +5,11 @@ import { DateTime } from 'luxon';
 import { Prisma } from '@prisma/client';
 import { QueueName } from '../../queues/queue-names.js';
 import { PrismaService } from '../../database/prisma.service.js';
-import { AT_RISK_INACTIVE_DAYS, CHURN_AFTER_CANCEL_DAYS } from './lifecycle.constants.js';
+import {
+  AT_RISK_INACTIVE_DAYS,
+  CHURN_AFTER_CANCEL_DAYS,
+  ENGAGEMENT_WINDOW_DAYS,
+} from './lifecycle.constants.js';
 
 @Processor(QueueName.Lifecycle, { concurrency: 1 })
 export class LifecycleSweeperProcessor extends WorkerHost {
@@ -18,11 +22,17 @@ export class LifecycleSweeperProcessor extends WorkerHost {
   async process(job: Job): Promise<{
     atRiskAffected: number;
     churnedAffected: number;
+    engagementDecayed: number;
     scannedAt: string;
   }> {
     if (job.name !== 'at-risk-sweep') {
       this.logger.warn({ jobName: job.name }, 'Unknown job type — discarding');
-      return { atRiskAffected: 0, churnedAffected: 0, scannedAt: DateTime.utc().toISO() };
+      return {
+        atRiskAffected: 0,
+        churnedAffected: 0,
+        engagementDecayed: 0,
+        scannedAt: DateTime.utc().toISO(),
+      };
     }
 
     const scannedAt = DateTime.utc().toISO();
@@ -56,7 +66,27 @@ export class LifecycleSweeperProcessor extends WorkerHost {
         AND ev.cancelled_at < now() - INTERVAL ${Prisma.raw(`'${CHURN_AFTER_CANCEL_DAYS} days'`)}
     `;
 
-    this.logger.log({ atRiskAffected, churnedAffected, scannedAt }, 'lifecycle sweep complete');
-    return { atRiskAffected, churnedAffected, scannedAt };
+    // 3. Decay engagement_score → 0 for users with no events inside the
+    //    rolling engagement window. Without this, `recomputeForUser` (which
+    //    runs only on event ingest) leaves inactive users frozen at their
+    //    last computed score forever — skewing the deadline-cron's
+    //    `ORDER BY engagement_score DESC` selection toward stale users
+    //    while genuinely engaged users get deprioritised. Idempotent: only
+    //    rows with non-zero engagement are touched.
+    const engagementDecayed = await this.prisma.$executeRaw`
+      UPDATE tracked_users
+        SET engagement_score = 0, updated_at = now()
+      WHERE engagement_score > 0
+        AND (
+          last_event_at IS NULL
+          OR last_event_at < now() - INTERVAL ${Prisma.raw(`'${ENGAGEMENT_WINDOW_DAYS} days'`)}
+        )
+    `;
+
+    this.logger.log(
+      { atRiskAffected, churnedAffected, engagementDecayed, scannedAt },
+      'lifecycle sweep complete',
+    );
+    return { atRiskAffected, churnedAffected, engagementDecayed, scannedAt };
   }
 }

@@ -4,16 +4,19 @@
  * Fires when a paying user is approaching a plan cap — a high-ROI expansion
  * trigger for usage-based / per-seat SaaS. Default contract:
  *
- *   - The client backend emits a configurable event (default `usage_warning`)
- *     whose `properties.usagePercent` is a number ∈ [0, 100].
+ *   - The client backend emits `usage_threshold_reached` via the canonical
+ *     SDK helper `users.usageThresholdReached(userId, { usagePercent, meter?, limit? })`.
+ *     Customers using `events.track()` with a different name can override
+ *     `usageEventName` per-project.
  *   - The matcher selects users whose most-recent matching event within
  *     `lookbackHours` carries `usagePercent >= usagePercentThreshold`.
  *   - A draft is suppressed if the same user already received a
  *     `plan_limit_upsell` draft within the last `cooldownDays`.
  *
- * Stage filter is `activated` ∪ `converted` — the rule is intentionally reachable
- * post-conversion, since "you're hitting your seat limit, upgrade?" only makes
- * sense for paying customers.
+ * Stage filter is `activated` ∪ `converted`. Post-Tier-1 conversion cascade,
+ * `activated` is rarely persisted for paying customers (they pass straight
+ * to `converted`); the `activated` arm of the filter therefore captures
+ * free-tier-only users where "approaching cap → upgrade" still makes sense.
  */
 
 import { DateTime } from 'luxon';

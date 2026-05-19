@@ -15,6 +15,7 @@ export const STANDARD_EVENT_NAMES = [
   'payment_failed',
   'trial_expiring',
   'user_invited',
+  'usage_threshold_reached',
 ] as const;
 
 export type StandardEventName = (typeof STANDARD_EVENT_NAMES)[number];

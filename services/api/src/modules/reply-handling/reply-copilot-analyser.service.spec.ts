@@ -73,6 +73,7 @@ describe('ReplyCopilotAnalyserService', () => {
     trackedUser: {
       findUniqueOrThrow: jest.Mock;
       update: jest.Mock;
+      updateMany: jest.Mock;
     };
     suppression: {
       upsert: jest.Mock;
@@ -103,6 +104,7 @@ describe('ReplyCopilotAnalyserService', () => {
       trackedUser: {
         findUniqueOrThrow: jest.fn().mockResolvedValue({ traits: {} }),
         update: jest.fn().mockResolvedValue({}),
+        updateMany: jest.fn().mockResolvedValue({ count: 1 }),
       },
       suppression: {
         upsert: jest.fn().mockResolvedValue({}),
@@ -185,7 +187,7 @@ describe('ReplyCopilotAnalyserService', () => {
 
   // ── intent=unsubscribe_intent + detector match ───────────────────────────────
 
-  it('intent=unsubscribe_intent + detector match: upserts Suppression user_request_inbound, NO ReplyDraft', async () => {
+  it('intent=unsubscribe_intent + detector match: upserts Suppression unsubscribe + cascades lifecycleStage, NO ReplyDraft', async () => {
     mockPrisma.reply.findUnique.mockResolvedValue(
       makeReplyRow({ bodyText: 'Please remove me from your mailing list.' }),
     );
@@ -197,7 +199,9 @@ describe('ReplyCopilotAnalyserService', () => {
 
     await service.analyse(REPLY_ID);
 
-    // Suppression upserted
+    // Suppression upserted with status='unsubscribe' so the lifecycle-cascade
+    // logic (mirrored from SuppressionService.suppress) fires uniformly with
+    // one-click unsubscribes (REQ-100).
     expect(mockPrisma.suppression.upsert).toHaveBeenCalledWith(
       expect.objectContaining({
         where: {
@@ -208,10 +212,25 @@ describe('ReplyCopilotAnalyserService', () => {
         },
         // eslint-disable-next-line @typescript-eslint/no-unsafe-assignment
         create: expect.objectContaining({
-          status: 'user_request_inbound',
+          status: 'unsubscribe',
           source: 'reply_inbound',
           reason: REPLY_ID,
         }),
+      }),
+    );
+
+    // Lifecycle cascade: TrackedUser flipped to 'unsubscribed' so audience
+    // filters and outbound dashboards treat it as terminal.
+    expect(mockPrisma.trackedUser.updateMany).toHaveBeenCalledWith(
+      expect.objectContaining({
+        // eslint-disable-next-line @typescript-eslint/no-unsafe-assignment
+        where: expect.objectContaining({
+          projectId: PROJECT_ID,
+          email: { equals: FROM_EMAIL, mode: 'insensitive' },
+          lifecycleStage: { not: 'unsubscribed' },
+        }),
+        // eslint-disable-next-line @typescript-eslint/no-unsafe-assignment
+        data: expect.objectContaining({ lifecycleStage: 'unsubscribed' }),
       }),
     );
 

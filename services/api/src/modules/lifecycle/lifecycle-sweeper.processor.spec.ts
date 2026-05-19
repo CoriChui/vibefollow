@@ -42,15 +42,15 @@ describe('LifecycleSweeperProcessor', () => {
   });
 
   describe('process("at-risk-sweep")', () => {
-    it('runs both sweeps (at-risk + churn) and returns their counts', async () => {
-      // Two $executeRaw calls now: at-risk first, churn second.
-      prisma.$executeRaw.mockResolvedValueOnce(5).mockResolvedValueOnce(2);
+    it('runs all three sweeps (at-risk + churn + engagement decay) and returns counts', async () => {
+      // Three $executeRaw calls now: at-risk first, churn second, engagement-decay third.
+      prisma.$executeRaw.mockResolvedValueOnce(5).mockResolvedValueOnce(2).mockResolvedValueOnce(7);
 
       const result = await processor.process(makeJob('at-risk-sweep'));
 
-      expect(prisma.$executeRaw).toHaveBeenCalledTimes(2);
+      expect(prisma.$executeRaw).toHaveBeenCalledTimes(3);
 
-      // First call — at-risk promotion. Inspect the tagged template literal args.
+      // First call — at-risk promotion.
       const atRiskArgs = prisma.$executeRaw.mock.calls[0] as unknown[];
       const atRiskSql = (atRiskArgs[0] as TemplateStringsArray).join('');
       expect(atRiskSql).toMatch(/lifecycle_stage\s+IN\s+\('activated',\s*'converted'\)/);
@@ -69,8 +69,19 @@ describe('LifecycleSweeperProcessor', () => {
       expect(churnInterval.sql).toMatch(/30/);
       expect(churnInterval.sql).toMatch(/days/);
 
+      // Third call — engagement-score decay for users idle past the 30d window.
+      const decayArgs = prisma.$executeRaw.mock.calls[2] as unknown[];
+      const decaySql = (decayArgs[0] as TemplateStringsArray).join('');
+      expect(decaySql).toMatch(/SET engagement_score = 0/);
+      expect(decaySql).toMatch(/engagement_score > 0/);
+      expect(decaySql).toMatch(/last_event_at IS NULL/);
+      const decayInterval = decayArgs[1] as { sql: string };
+      expect(decayInterval.sql).toMatch(/30/);
+      expect(decayInterval.sql).toMatch(/days/);
+
       expect(result.atRiskAffected).toBe(5);
       expect(result.churnedAffected).toBe(2);
+      expect(result.engagementDecayed).toBe(7);
       expect(result.scannedAt).toBe(FIXED_NOW.toISOString());
     });
 
@@ -90,6 +101,7 @@ describe('LifecycleSweeperProcessor', () => {
       expect(prisma.$executeRaw).not.toHaveBeenCalled();
       expect(result.atRiskAffected).toBe(0);
       expect(result.churnedAffected).toBe(0);
+      expect(result.engagementDecayed).toBe(0);
       expect(result.scannedAt).toBe(FIXED_NOW.toISOString());
     });
   });

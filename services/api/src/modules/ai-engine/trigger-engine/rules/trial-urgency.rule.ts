@@ -1,10 +1,15 @@
 /**
  * TrialUrgencyRule (trial_expiring) matcher.
  *
- * Matches TrackedUsers whose trial expires within urgencyWindowHours and who have not converted.
+ * Matches TrackedUsers currently in the `trial` lifecycle stage whose trial
+ * expires within `urgencyWindowHours`. The trial-end timestamp is derived
+ * from the most recent `trial_started` event's `properties.trialDays` —
+ * the canonical SDK contract (`users.trialStarted(userId, { trialDays })`).
  *
- * v0 stand-in: reads traits.trial_ends_at (ISO string) from TrackedUser.traits (jsonb).
- * Condition: trial_ends_at is within (now, now + urgencyWindowHours) AND lifecycle_stage != 'converted'.
+ * Why event-derived rather than a `traits.trial_ends_at` stand-in: no part
+ * of the SDK contract or ingest pipeline writes a `trial_ends_at` trait, so
+ * the legacy trait read fired zero times in production. Deriving from the
+ * event stream uses signals the SDK and lifecycle service already trust.
  */
 
 import { DateTime } from 'luxon';
@@ -27,17 +32,24 @@ export async function trialUrgencyRule(ctx: TrialUrgencyMatcherCtx): Promise<Rul
   const { projectId, predicate, prisma } = ctx;
   const { urgencyWindowHours } = predicate;
 
+  // Pull `trial`-stage users with at least one `trial_started` event, plus
+  // the most recent such event so we can derive trial_ends_at = occurredAt + trialDays.
   const users = await prisma.trackedUser.findMany({
     where: {
       projectId,
       manuallyDisabled: false,
-      // Exclude users where a trial nudge no longer makes sense:
-      // converted (already paying), cancelled (already left), churned/
-      // unsubscribed (terminal). Without this filter, a cancelled user with
-      // a stale trial_ends_at trait would still receive a trial-expiring email.
-      lifecycleStage: { notIn: ['converted', 'cancelled', 'churned', 'unsubscribed'] },
+      lifecycleStage: 'trial',
+      events: { some: { name: 'trial_started' } },
     },
-    select: { id: true, traits: true },
+    select: {
+      id: true,
+      events: {
+        where: { name: 'trial_started' },
+        orderBy: { occurredAt: 'desc' },
+        take: 1,
+        select: { occurredAt: true, properties: true },
+      },
+    },
   });
 
   const now = DateTime.utc();
@@ -45,14 +57,13 @@ export async function trialUrgencyRule(ctx: TrialUrgencyMatcherCtx): Promise<Rul
 
   return users
     .filter((u) => {
-      const traits = u.traits as Record<string, unknown>;
-      const trialEndsAtRaw = traits.trial_ends_at;
-      if (typeof trialEndsAtRaw !== 'string') return false;
-
-      const trialEndsAt = DateTime.fromISO(trialEndsAtRaw, { zone: 'UTC' });
-      if (!trialEndsAt.isValid) return false;
-
-      // Trial must expire in the future (> now) but within the urgency window.
+      const ev = u.events[0];
+      if (!ev) return false;
+      const props = (ev.properties ?? {}) as Record<string, unknown>;
+      const trialDays = typeof props.trialDays === 'number' ? props.trialDays : null;
+      if (trialDays === null) return false;
+      const trialEndsAt = DateTime.fromJSDate(ev.occurredAt).plus({ days: trialDays });
+      // Trial must expire in the future but within the urgency window.
       return trialEndsAt > now && trialEndsAt <= windowEnd;
     })
     .map((u) => ({ trackedUserId: u.id, ruleName: 'trial_expiring' satisfies TriggerRule }));
