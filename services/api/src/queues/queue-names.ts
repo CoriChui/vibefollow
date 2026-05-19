@@ -12,6 +12,8 @@ export enum QueueName {
   CohortCleanup = 'cohort-cleanup',
   /** Outbound webhook emission (Phase Dev2). Sends signed event payloads to customer URLs with retry. */
   WebhookEmission = 'webhook-emission',
+  /** Phase 3b: daily 80/100/110% usage-threshold email cron. */
+  UsageThreshold = 'usage-threshold',
 }
 
 export const ALL_QUEUES = Object.values(QueueName);

@@ -134,6 +134,7 @@ model Founder {
   templateEdits       TemplateEdit[]
   replyDraftApprovals ReplyDraft[]      @relation("ReplyDraftApprovals")
   subscription        Subscription?
+  billingNotifications BillingNotification[]
 
   @@map("users")
 }
@@ -1374,6 +1375,27 @@ model Subscription {
 
   @@index([stripeCustomerId])
   @@map("subscriptions")
+}
+
+/// Usage-threshold notifications — one row per (founder, threshold, calendar
+/// month). The daily usage-threshold cron uses the UNIQUE constraint to
+/// guarantee each founder gets at most one email per threshold per billing
+/// month. The yearMonth key matches MonthlyUsage so a founder who drops
+/// below cap one month then hits it again the next month gets re-notified.
+model BillingNotification {
+  id         String   @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  founderId  String   @map("founder_id") @db.Uuid
+  /// Integer percent — 80, 100, or 110.
+  threshold  Int
+  /// "YYYY-MM" matching MonthlyUsage.yearMonth.
+  yearMonth  String   @map("year_month") @db.VarChar(7)
+  sentAt     DateTime @default(now()) @map("sent_at") @db.Timestamptz
+
+  founder Founder @relation(fields: [founderId], references: [id], onDelete: Cascade)
+
+  @@unique([founderId, threshold, yearMonth])
+  @@index([sentAt])
+  @@map("billing_notifications")
 }
 
 /// Webhook idempotency — Stripe retries events on 5xx, so dedupe by event.id.
