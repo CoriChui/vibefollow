@@ -1,7 +1,8 @@
 /**
- * Founder billing page — one founder-level plan header (active nurtured users
- * pooled across projects, tier limit, cancel button) plus a per-project
- * usage breakdown table.
+ * Founder billing page — mid-century redesign.
+ *
+ * One founder-level plan header (active nurtured users pooled across projects,
+ * tier limit, cancel button) plus a per-project usage breakdown table.
  *
  * Phase 2.5: subscription is founder-scoped. A single founder pays once for
  * a tier and that tier governs all their projects (with a pooled user cap
@@ -10,9 +11,79 @@
 
 import { useEffect, useState } from 'react';
 import { getBillingOverview, cancelSubscription, type BillingOverview } from '../../lib/api';
+import { Button } from '@/components/ui/button';
+import { Card } from '@/components/ui/card';
+import { Eyebrow } from '@/components/ui/eyebrow';
+import { Pill, type BadgeProps } from '@/components/ui/badge';
+import { SectionHead } from '@/components/ui/section-head';
+import { Skeleton } from '@/components/ui/skeleton';
+import { DateTime } from 'luxon';
 
-function planLabel(plan: BillingOverview['founder']['plan']): string {
+type FounderPlan = BillingOverview['founder']['plan'];
+
+function planLabel(plan: FounderPlan): string {
   return plan === 'trial' ? 'Free trial' : plan[0].toUpperCase() + plan.slice(1);
+}
+
+function planPillVariant(plan: FounderPlan): BadgeProps['variant'] {
+  if (plan === 'trial') return 'pending';
+  if (plan === 'enterprise') return 'sent';
+  return 'approved';
+}
+
+function projectStatusVariant(status: string): BadgeProps['variant'] {
+  if (status === 'active') return 'approved';
+  if (status === 'paused_manual') return 'pending';
+  return 'skipped';
+}
+
+function formatPeriodDate(iso: string | null): string | null {
+  if (!iso) return null;
+  return DateTime.fromISO(iso).toLocaleString({ month: 'short', day: 'numeric', year: 'numeric' });
+}
+
+function usageBarTone(percent: number | null): string {
+  if (percent === null) return 'bg-teal';
+  if (percent >= 100) return 'bg-rust';
+  if (percent >= 80) return 'bg-orange';
+  return 'bg-teal';
+}
+
+function BillingSkeleton() {
+  return (
+    <div className="space-y-6" aria-busy="true" aria-label="Loading billing">
+      <Card variant="paper" className="p-6 md:p-8">
+        <div className="grid grid-cols-1 md:grid-cols-3 gap-8">
+          <div className="space-y-3">
+            <Skeleton className="h-3 w-16" />
+            <Skeleton className="h-9 w-32" />
+            <Skeleton className="h-4 w-40" />
+          </div>
+          <div className="space-y-3">
+            <Skeleton className="h-3 w-44" />
+            <Skeleton className="h-9 w-28" />
+            <Skeleton className="h-2 w-full rounded-pill" />
+          </div>
+          <div className="md:justify-self-end">
+            <Skeleton className="h-10 w-40 rounded-pill" />
+          </div>
+        </div>
+      </Card>
+      <Card variant="paper" className="overflow-hidden p-0">
+        {Array.from({ length: 2 }).map((_, i) => (
+          <div
+            key={i}
+            className="border-b-[1.5px] border-line last:border-b-0 px-5 py-4 flex items-center gap-6"
+          >
+            <Skeleton className="h-4 w-40" />
+            <Skeleton className="h-4 w-20" />
+            <Skeleton className="h-4 w-20" />
+            <Skeleton className="h-[22px] w-16 rounded-pill" />
+          </div>
+        ))}
+      </Card>
+    </div>
+  );
 }
 
 export function Billing() {
@@ -54,139 +125,198 @@ export function Billing() {
     }
   }
 
+  const founder = overview?.founder;
+  const isTrial = founder?.plan === 'trial';
+  const usagePercent = founder?.usagePercent ?? null;
+  const periodEnd = formatPeriodDate(founder?.currentPeriodEnd ?? null);
+
   return (
-    <div className="mx-auto max-w-5xl px-4 py-6 sm:px-6 lg:px-8">
-      <div className="mb-6">
-        <h1 className="text-2xl font-semibold text-stone-900">Billing</h1>
-        <p className="mt-1 text-sm text-stone-600">
-          One subscription covers all your projects with a pooled user cap.
-        </p>
-      </div>
+    <div className="py-6 px-4 md:py-8 md:px-8 lg:px-12 space-y-6">
+      <SectionHead
+        eyebrow="Subscription"
+        heading={
+          <>
+            <em>Billing</em> &amp; usage
+          </>
+        }
+        sub="One subscription covers every project in your workspace, with a pooled active-nurtured-user cap."
+        className="mb-2"
+      />
 
       {error !== null && (
-        <div className="mb-4 rounded border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-800">
-          {error}
-        </div>
+        <Card variant="paper" className="p-4 md:p-5 border-rust">
+          <p className="text-sm text-rust" role="alert">
+            {error}
+          </p>
+        </Card>
       )}
 
-      {overview === null && error === null && (
-        <div className="rounded border border-stone-200 bg-stone-50 px-4 py-12 text-center text-sm text-stone-500">
-          Loading…
-        </div>
-      )}
+      {overview === null && error === null && <BillingSkeleton />}
 
-      {overview !== null && (
+      {overview !== null && founder && (
         <>
-          {/* Founder header */}
-          <div className="mb-6 rounded border border-stone-200 bg-white p-6">
-            <div className="flex flex-wrap items-start justify-between gap-4">
-              <div>
-                <div className="text-xs uppercase tracking-wide text-stone-500">Plan</div>
-                <div className="mt-1 text-2xl font-semibold text-stone-900">
-                  {planLabel(overview.founder.plan)}
+          {/* ── Founder header ─────────────────────────────────────────────── */}
+          <Card variant="paper" className="p-6 md:p-8">
+            <div className="grid grid-cols-1 md:grid-cols-3 gap-8 md:gap-10 items-start">
+              {/* Plan */}
+              <div className="space-y-3">
+                <Eyebrow tone="rust" prefix="none">
+                  Plan
+                </Eyebrow>
+                <div className="flex items-baseline gap-3 flex-wrap">
+                  <h3 className="font-serif font-bold text-[36px] leading-none tracking-[-0.02em]">
+                    {planLabel(founder.plan)}
+                  </h3>
+                  <Pill variant={planPillVariant(founder.plan)}>{founder.plan}</Pill>
                 </div>
-                {overview.founder.plan === 'trial' && overview.founder.trialDaysLeft !== null && (
-                  <div className="mt-1 text-sm text-stone-500">
-                    {overview.founder.trialDaysLeft > 0
-                      ? `${overview.founder.trialDaysLeft} days left in trial`
-                      : 'Trial expired'}
-                  </div>
+                {isTrial && founder.trialDaysLeft !== null && (
+                  <p className="text-sm text-charcoal-soft">
+                    {founder.trialDaysLeft > 0
+                      ? `${founder.trialDaysLeft} day${founder.trialDaysLeft === 1 ? '' : 's'} left in trial`
+                      : 'Trial has expired'}
+                  </p>
                 )}
-                {overview.founder.cancelAtPeriodEnd && overview.founder.currentPeriodEnd && (
-                  <div className="mt-1 text-sm text-amber-700">
-                    Cancels at end of period —{' '}
-                    {new Date(overview.founder.currentPeriodEnd).toLocaleDateString()}
-                  </div>
+                {founder.cancelAtPeriodEnd && periodEnd && (
+                  <p className="text-sm text-rust">Cancels on {periodEnd}</p>
+                )}
+                {!isTrial && !founder.cancelAtPeriodEnd && periodEnd && (
+                  <p className="text-sm text-charcoal-soft">Renews on {periodEnd}</p>
                 )}
               </div>
 
-              <div className="text-right">
-                <div className="text-xs uppercase tracking-wide text-stone-500">
-                  Active nurtured users this month
-                </div>
-                <div className="mt-1 text-2xl font-semibold text-stone-900">
-                  {overview.founder.activeNurturedUsersTotal.toLocaleString()}
-                  {overview.founder.activeNurturedUsersLimit !== null && (
-                    <span className="text-stone-400">
-                      {' '}
-                      / {overview.founder.activeNurturedUsersLimit.toLocaleString()}
+              {/* Usage */}
+              <div className="space-y-3">
+                <Eyebrow tone="teal" prefix="none">
+                  Active nurtured users · {DateTime.utc().toFormat('LLL yyyy')}
+                </Eyebrow>
+                <div className="flex items-baseline gap-2">
+                  <span className="font-serif font-bold text-[36px] leading-none tracking-[-0.02em]">
+                    {founder.activeNurturedUsersTotal.toLocaleString()}
+                  </span>
+                  {founder.activeNurturedUsersLimit !== null && (
+                    <span className="font-serif text-[22px] text-charcoal-soft">
+                      / {founder.activeNurturedUsersLimit.toLocaleString()}
                     </span>
                   )}
                 </div>
-                {overview.founder.usagePercent !== null && (
-                  <div className="mt-1 text-xs text-stone-500">
-                    {overview.founder.usagePercent}% of plan
+                {founder.activeNurturedUsersLimit !== null && (
+                  <div className="space-y-1.5">
+                    <div className="h-2 w-full rounded-pill bg-cream-deep border-[1.5px] border-charcoal overflow-hidden">
+                      <div
+                        className={`h-full ${usageBarTone(usagePercent)} transition-all`}
+                        style={{ width: `${Math.min(100, usagePercent ?? 0)}%` }}
+                      />
+                    </div>
+                    <div className="flex justify-between text-[11px] font-mono uppercase tracking-[0.18em] text-charcoal-soft">
+                      <span>{usagePercent ?? 0}% of plan</span>
+                      {founder.projectsLimit !== null && (
+                        <span>
+                          {overview.projects.length} / {founder.projectsLimit} projects
+                        </span>
+                      )}
+                    </div>
                   </div>
                 )}
+                {founder.activeNurturedUsersLimit === null && (
+                  <p className="text-[11px] font-mono uppercase tracking-[0.18em] text-charcoal-soft">
+                    Unlimited tier
+                  </p>
+                )}
               </div>
 
-              <div className="flex gap-2">
-                {overview.founder.plan === 'trial' && (
-                  <a
-                    href="/pricing"
-                    className="inline-block rounded-md bg-stone-900 px-4 py-2 text-sm font-medium text-white hover:bg-stone-800"
-                  >
-                    Upgrade
-                  </a>
+              {/* Actions */}
+              <div className="flex md:justify-end items-start gap-3">
+                {isTrial && (
+                  <Button asChild variant="primary" size="lg">
+                    <a href="/pricing">Upgrade plan</a>
+                  </Button>
                 )}
-                {overview.founder.plan !== 'trial' && !overview.founder.cancelAtPeriodEnd && (
-                  <button
+                {!isTrial && founder.cancelAtPeriodEnd && (
+                  <Pill variant="pending">Cancellation scheduled</Pill>
+                )}
+                {!isTrial && !founder.cancelAtPeriodEnd && (
+                  <Button
+                    variant="outline"
+                    size="lg"
                     onClick={() => void handleCancel()}
                     disabled={busy}
-                    className="rounded-md border border-red-300 px-4 py-2 text-sm font-medium text-red-700 hover:bg-red-50 disabled:opacity-50"
+                    className="border-rust text-rust hover:bg-rust/5"
                   >
                     {busy ? 'Cancelling…' : 'Cancel subscription'}
-                  </button>
+                  </Button>
                 )}
               </div>
             </div>
-          </div>
+          </Card>
 
-          {/* Per-project usage */}
+          {/* ── Per-project usage ──────────────────────────────────────────── */}
           {overview.projects.length > 0 && (
-            <div className="overflow-hidden rounded border border-stone-200 bg-white">
-              <table className="w-full text-sm">
-                <thead className="bg-stone-50 text-left text-xs uppercase tracking-wide text-stone-500">
-                  <tr>
-                    <th className="px-4 py-3 font-medium">Project</th>
-                    <th className="px-4 py-3 font-medium">Active nurtured (this month)</th>
-                    <th className="px-4 py-3 font-medium">Emails sent</th>
-                    <th className="px-4 py-3 font-medium">Status</th>
-                  </tr>
-                </thead>
-                <tbody className="divide-y divide-stone-100">
-                  {overview.projects.map((row) => (
-                    <tr key={row.projectId}>
-                      <td className="px-4 py-3 font-medium text-stone-900">{row.projectName}</td>
-                      <td className="px-4 py-3 text-stone-700">
-                        {row.activeNurturedUsers.toLocaleString()}
-                      </td>
-                      <td className="px-4 py-3 text-stone-700">
-                        {row.emailsSent.toLocaleString()}
-                      </td>
-                      <td className="px-4 py-3 text-stone-600">{row.status}</td>
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
-            </div>
+            <section className="space-y-4">
+              <div className="flex items-end justify-between gap-4">
+                <div>
+                  <Eyebrow tone="teal" prefix="none" className="mb-2">
+                    Breakdown
+                  </Eyebrow>
+                  <h3 className="font-serif font-bold text-[24px] leading-none tracking-[-0.02em]">
+                    Usage by project
+                  </h3>
+                </div>
+              </div>
+
+              <div className="border-[1.5px] border-charcoal rounded-card overflow-hidden bg-paper">
+                {/* Header row */}
+                <div className="hidden md:grid grid-cols-[2fr_1fr_1fr_auto] gap-6 px-5 py-3 bg-cream-warm border-b-[1.5px] border-charcoal font-mono text-[11px] uppercase tracking-[0.18em] text-charcoal-soft">
+                  <span>Project</span>
+                  <span className="text-right">Active nurtured</span>
+                  <span className="text-right">Emails sent</span>
+                  <span className="text-right min-w-[88px]">Status</span>
+                </div>
+                {/* Data rows */}
+                {overview.projects.map((row) => (
+                  <div
+                    key={row.projectId}
+                    className="grid grid-cols-1 md:grid-cols-[2fr_1fr_1fr_auto] gap-2 md:gap-6 px-5 py-4 border-b-[1.5px] border-line last:border-b-0 items-center"
+                  >
+                    <div className="font-medium text-charcoal truncate">{row.projectName}</div>
+                    <div className="md:text-right text-charcoal-soft md:text-charcoal">
+                      <span className="md:hidden font-mono text-[10px] uppercase tracking-[0.18em] text-charcoal-soft mr-2">
+                        Active
+                      </span>
+                      {row.activeNurturedUsers.toLocaleString()}
+                    </div>
+                    <div className="md:text-right text-charcoal-soft md:text-charcoal">
+                      <span className="md:hidden font-mono text-[10px] uppercase tracking-[0.18em] text-charcoal-soft mr-2">
+                        Sent
+                      </span>
+                      {row.emailsSent.toLocaleString()}
+                    </div>
+                    <div className="md:text-right md:min-w-[88px]">
+                      <Pill variant={projectStatusVariant(row.status)}>{row.status}</Pill>
+                    </div>
+                  </div>
+                ))}
+              </div>
+            </section>
           )}
 
           {overview.projects.length === 0 && (
-            <div className="rounded border border-stone-200 bg-stone-50 px-4 py-12 text-center text-sm text-stone-500">
-              No projects yet. Create one to get started.
-            </div>
+            <Card variant="paper" className="p-12 text-center">
+              <p className="text-sm text-charcoal-soft">
+                No projects yet. Create one to start tracking users.
+              </p>
+            </Card>
           )}
+
+          {/* ── Refund note ────────────────────────────────────────────────── */}
+          <p className="text-xs font-mono uppercase tracking-[0.18em] text-charcoal-soft pt-2">
+            Need a refund? Email{' '}
+            <a className="underline hover:text-charcoal" href="mailto:support@vibefollow.com">
+              support@vibefollow.com
+            </a>{' '}
+            within 30 days of your first invoice — we&rsquo;ll process it the same day.
+          </p>
         </>
       )}
-
-      <p className="mt-6 text-xs text-stone-500">
-        Need a refund? Email{' '}
-        <a className="underline hover:text-stone-700" href="mailto:support@vibefollow.com">
-          support@vibefollow.com
-        </a>{' '}
-        within 30 days of your first invoice — we'll process it the same day.
-      </p>
     </div>
   );
 }

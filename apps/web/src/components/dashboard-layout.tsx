@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { Link, NavLink, Outlet, useNavigate } from 'react-router';
+import { Link, NavLink, Outlet, useLocation, useNavigate } from 'react-router';
 import { useAuth } from '../lib/auth-context';
 import { getProjects } from '../lib/auth-client';
 import { useChatLauncher } from '../lib/chat-launcher';
@@ -68,6 +68,12 @@ function navClass({ isActive }: { isActive: boolean }): string {
 export function DashboardLayout() {
   const { logout, founder } = useAuth();
   const navigate = useNavigate();
+  const location = useLocation();
+  // Founder-scoped routes don't require an active project — they apply
+  // across the founder's whole workspace. Billing is one subscription per
+  // founder (Phase 2.5), so a founder with no project picked can still
+  // reach it directly without bouncing through ProjectsPicker.
+  const isFounderScopedRoute = location.pathname.startsWith('/projects/billing');
   const { openChat } = useChatLauncher();
   const isMobile = useIsBelow('md');
   const [projectName, setProjectName] = useState<string | null>(null);
@@ -80,6 +86,7 @@ export function DashboardLayout() {
   useEffect(() => {
     const projectId = localStorage.getItem(ACTIVE_PROJECT_KEY);
     if (!projectId) {
+      if (isFounderScopedRoute) return;
       void navigate('/projects', { replace: true });
       return;
     }
@@ -90,14 +97,14 @@ export function DashboardLayout() {
         if (active) {
           setProjectName(active.name);
           setProjectInitial(active.name.charAt(0).toUpperCase());
-        } else {
+        } else if (!isFounderScopedRoute) {
           void navigate('/projects', { replace: true });
         }
       })
       .catch(() => {
         // Silently swallow — auth errors handled by Protected
       });
-  }, [navigate]);
+  }, [navigate, isFounderScopedRoute]);
 
   async function handleLogout() {
     await logout();
