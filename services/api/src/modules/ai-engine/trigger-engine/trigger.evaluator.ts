@@ -153,8 +153,12 @@ export class TriggerEvaluator {
           negativelyRepliedAt: trackedUser.negativelyRepliedAt,
         };
 
-        // Apply do-not-send gate.
-        const dnsResult = await doNotSendGate(snapshot, settingSnapshot, this.prisma);
+        // Apply do-not-send gate. Pass the rule kind so event-reaction
+        // rules (welcome / payment_failed / etc.) bypass the recent-activity
+        // gate — their trigger IS the recent event.
+        const dnsResult = await doNotSendGate(snapshot, settingSnapshot, this.prisma, {
+          triggerRuleKind: kind,
+        });
         if (!dnsResult.pass) {
           this.logger.log(
             {

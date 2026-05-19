@@ -123,6 +123,40 @@ describe('doNotSendGate', () => {
     expect(result).toEqual({ pass: false, reason: 'user_recently_active' });
   });
 
+  it('Rule 4: bypassed for event-reaction rule kinds (welcome / payment_failed / plan_limit_upsell / trial_expiring)', async () => {
+    // 2h-ago activity would normally block, but welcome reacts to a fresh event.
+    const user: TrackedUserSnapshot = {
+      ...BASE_USER,
+      lastEventAt: DateTime.fromJSDate(FIXED_NOW).minus({ hours: 2 }).toJSDate(),
+    };
+
+    for (const kind of ['welcome', 'payment_failed', 'plan_limit_upsell', 'trial_expiring']) {
+      const result = await doNotSendGate(user, BASE_SETTINGS, fakePrisma, {
+        triggerRuleKind: kind,
+      });
+      expect(result).toEqual({ pass: true });
+    }
+  });
+
+  it('Rule 4: NOT bypassed for engagement-axis rule kinds', async () => {
+    const user: TrackedUserSnapshot = {
+      ...BASE_USER,
+      lastEventAt: DateTime.fromJSDate(FIXED_NOW).minus({ hours: 2 }).toJSDate(),
+    };
+
+    for (const kind of [
+      'onboarding_stall',
+      'activation_nudge',
+      'conversion_push',
+      'at_risk_winback',
+    ]) {
+      const result = await doNotSendGate(user, BASE_SETTINGS, fakePrisma, {
+        triggerRuleKind: kind,
+      });
+      expect(result).toEqual({ pass: false, reason: 'user_recently_active' });
+    }
+  });
+
   it('Rule 5: fails when manuallyDisabled === true', async () => {
     const user: TrackedUserSnapshot = { ...BASE_USER, manuallyDisabled: true };
 

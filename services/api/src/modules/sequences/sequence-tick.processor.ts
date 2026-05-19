@@ -74,6 +74,7 @@ export class SequenceTickProcessor extends WorkerHost {
           sequence: {
             include: {
               steps: { orderBy: { position: 'asc' } },
+              triggerRuleConfig: { select: { kind: true } },
             },
           },
           trackedUser: {
@@ -102,10 +103,17 @@ export class SequenceTickProcessor extends WorkerHost {
         }
 
         try {
+          // Label the draft with the rule that originally enrolled the user
+          // (welcome / payment_failed / etc.) so dashboard filters, the
+          // frequency-preset gate's per-rule count, and per-rule analytics
+          // see the right value. Sequences not bound to a TriggerRuleConfig
+          // (founder-authored standalone sequences) fall back to `custom_segment`.
+          const ruleKind = en.sequence.triggerRuleConfig?.kind ?? 'custom_segment';
+
           const result = await this.orchestrator.run({
             projectId: p.id,
             trackedUserId: en.trackedUserId,
-            triggerRule: 'custom_segment',
+            triggerRule: ruleKind,
             templateId: step.templateId ?? undefined,
             sequenceEnrollmentId: en.id,
             sequenceStepId: step.id,

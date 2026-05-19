@@ -10,11 +10,26 @@ const mockOrchestrator = {
   run: jest.fn(),
 };
 
-function makeEnrollment(overrides: Partial<ReturnType<typeof defaultEnrollment>> = {}) {
+function makeEnrollment(overrides: Partial<TestEnrollment> = {}): TestEnrollment {
   return { ...defaultEnrollment(), ...overrides };
 }
 
-function defaultEnrollment() {
+interface TestEnrollment {
+  id: string;
+  trackedUserId: string;
+  projectId: string;
+  currentStep: number;
+  enrolledAt: Date;
+  sequence: {
+    id: string;
+    exitOnReply: boolean;
+    steps: Array<{ id: string; position: number; delayHours: number; templateId: string }>;
+    triggerRuleConfig: { kind: string } | null;
+  };
+  trackedUser: { id: string; engagementScore: number };
+}
+
+function defaultEnrollment(): TestEnrollment {
   return {
     id: 'enroll-1',
     trackedUserId: 'user-1',
@@ -28,6 +43,7 @@ function defaultEnrollment() {
         { id: 'step-1', position: 0, delayHours: 2, templateId: 'tpl-1' },
         { id: 'step-2', position: 1, delayHours: 24, templateId: 'tpl-2' },
       ],
+      triggerRuleConfig: { kind: 'welcome' },
     },
     trackedUser: { id: 'user-1', engagementScore: 100 },
   };
@@ -105,11 +121,34 @@ describe('SequenceTickProcessor', () => {
     expect(mockOrchestrator.run).toHaveBeenCalledWith({
       projectId: 'proj-1',
       trackedUserId: 'user-1',
-      triggerRule: 'custom_segment',
+      triggerRule: 'welcome',
       templateId: 'tpl-1',
       sequenceEnrollmentId: 'enroll-1',
       sequenceStepId: 'step-1',
     });
+  });
+
+  it('falls back to custom_segment when sequence has no triggerRuleConfig', async () => {
+    mockPrisma.project.findMany.mockResolvedValue([{ id: 'proj-1' }]);
+    mockPrisma.sequenceEnrollment.findMany.mockResolvedValue([
+      makeEnrollment({
+        sequence: {
+          id: 'seq-1',
+          exitOnReply: false,
+          steps: [{ id: 'step-1', position: 0, delayHours: 2, templateId: 'tpl-1' }],
+          triggerRuleConfig: null,
+        },
+      }),
+    ]);
+    mockOrchestrator.run.mockResolvedValue({ action: 'persisted' });
+    mockPrisma.sequenceEnrollment.update.mockResolvedValue({});
+    mockPrisma.reply.findFirst.mockResolvedValue(null);
+
+    await processor.process({} as Job);
+
+    expect(mockOrchestrator.run).toHaveBeenCalledWith(
+      expect.objectContaining({ triggerRule: 'custom_segment' }),
+    );
   });
 
   it('exits enrollment with reason=completed when orchestrator persists the last step', async () => {
@@ -122,6 +161,7 @@ describe('SequenceTickProcessor', () => {
           { id: 'step-1', position: 0, delayHours: 2, templateId: 'tpl-1' },
           { id: 'step-2', position: 1, delayHours: 24, templateId: 'tpl-2' },
         ],
+        triggerRuleConfig: { kind: 'welcome' },
       },
     });
 
@@ -174,6 +214,7 @@ describe('SequenceTickProcessor', () => {
           { id: 'step-1', position: 0, delayHours: 2, templateId: 'tpl-1' },
           { id: 'step-2', position: 1, delayHours: 24, templateId: 'tpl-2' },
         ],
+        triggerRuleConfig: { kind: 'welcome' },
       },
     });
 

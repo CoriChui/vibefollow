@@ -51,6 +51,33 @@ export interface DoNotSendResult {
   error?: string;
 }
 
+export interface DoNotSendGateOptions {
+  /**
+   * The rule kind being evaluated for this user. Used to bypass Rule 4
+   * (recent-activity inactivity gate) for event-reaction rules where the
+   * trigger event IS the recent activity. Without this, rules like
+   * `welcome` / `payment_failed` / `trial_expiring` / `plan_limit_upsell`
+   * silently wait `AI_ENGINE_MIN_RECENT_INACTIVE_HOURS` after the event
+   * before firing — making the rule late by design rather than fresh.
+   */
+  triggerRuleKind?: string;
+}
+
+/**
+ * Rule kinds that react to a specific lifecycle event and intentionally
+ * fire RIGHT AFTER the user's most recent activity. For these, Rule 4
+ * (recent-activity gate) is bypassed — the gate's "don't pester an
+ * actively-engaged user" intent doesn't apply when the activity IS the
+ * trigger event. Engagement-axis nudges (`activation_nudge`,
+ * `conversion_push`, `at_risk_winback`, etc.) remain gated normally.
+ */
+const RECENT_ACTIVITY_BYPASS_RULES = new Set<string>([
+  'welcome',
+  'payment_failed',
+  'plan_limit_upsell',
+  'trial_expiring',
+]);
+
 /**
  * Pure async gate function.
  *
@@ -58,11 +85,14 @@ export interface DoNotSendResult {
  * @param _settings   - Project Setting row (reserved for future use).
  * @param prisma      - PrismaService — used for the suppression-table lookup
  *                       (Rule 6). Reserved for future rule expansion as well.
+ * @param options     - Optional. Pass `triggerRuleKind` so event-reaction
+ *                       rules bypass the recent-activity gate.
  */
 export async function doNotSendGate(
   trackedUser: TrackedUserSnapshot,
   _settings: SettingSnapshot,
   prisma: PrismaService,
+  options?: DoNotSendGateOptions,
 ): Promise<DoNotSendResult> {
   try {
     const env = parseEnv(process.env);
@@ -96,7 +126,13 @@ export async function doNotSendGate(
     // Rule 4: last_event_at must be older than AI_ENGINE_MIN_RECENT_INACTIVE_HOURS.
     // If lastEventAt is null, the user has never fired an event — we treat absence as
     // "inactive enough" (pass), since there's nothing recent to block on.
-    if (trackedUser.lastEventAt !== null) {
+    //
+    // Bypassed for RECENT_ACTIVITY_BYPASS_RULES — for those rule kinds the
+    // recent event IS the trigger, so blocking on it would defeat the rule.
+    const bypassRecentActivity =
+      options?.triggerRuleKind !== undefined &&
+      RECENT_ACTIVITY_BYPASS_RULES.has(options.triggerRuleKind);
+    if (!bypassRecentActivity && trackedUser.lastEventAt !== null) {
       const lastEventAt = DateTime.fromJSDate(trackedUser.lastEventAt, { zone: 'UTC' });
       const hoursSinceLastEvent = DateTime.utc().diff(lastEventAt, 'hours').hours;
       if (hoursSinceLastEvent < minInactiveHours) {
