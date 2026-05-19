@@ -42,6 +42,7 @@ const envShape = {
   POSTMARK_INBOUND_PASS: z.string().min(8).optional(),
   POSTMARK_INBOUND_ADDRESS: z.string().email().optional(),
   EMAIL_FROM_FALLBACK: z.string().email().optional(),
+  ADMIN_EMAILS: z.string().optional(),
   UNSUBSCRIBE_HMAC_SECRET: z.string().min(32).optional(),
   UNSUBSCRIBE_PUBLIC_URL_BASE: z.string().url().optional(),
   FRONTEND_URL: z.string().url().default('http://localhost:50220'),
@@ -120,6 +121,8 @@ const descriptions: Record<string, string> = {
     'Postmark inbound stream address (<hash>@inbound.postmarkapp.com). Outbound Reply-To uses this so replies fire the inbound webhook + are forwarded to settings.replyTo.',
   EMAIL_FROM_FALLBACK:
     'Operator-noreply address (e.g. noreply@vibefollow.com). Used for system emails where no project-Domain context exists. NOT used for autopilot drafts. Required in prod.',
+  ADMIN_EMAILS:
+    'Comma-separated admin founder emails. Empty in dev means no admins — /admin/* routes 403 every request.',
   UNSUBSCRIBE_HMAC_SECRET:
     'Unsubscribe (RFC 8058 one-click) HMAC secret — required in prod, min 32 chars',
   UNSUBSCRIBE_PUBLIC_URL_BASE:

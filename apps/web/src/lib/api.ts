@@ -223,6 +223,42 @@ export async function getCustomerPortalUrl(): Promise<{ url: string }> {
   return handleResponse<{ url: string }>(res);
 }
 
+// ── Admin: COGS ──────────────────────────────────────────────────────────────
+
+export interface CogsRow {
+  founderId: string;
+  founderEmail: string;
+  founderName: string | null;
+  plan: 'trial' | 'startup' | 'growing' | 'scale' | 'enterprise';
+  mrrUsd: number | null;
+  costUsd: number;
+  costBreakdownUsd: { drafts: number; cohortDrafts: number; chat: number };
+  activeNurturedUsers: number;
+  grossMarginUsd: number | null;
+  grossMarginPercent: number | null;
+}
+
+export interface CogsSummary {
+  yearMonth: string;
+  rows: CogsRow[];
+  totals: {
+    mrrUsd: number;
+    costUsd: number;
+    grossMarginUsd: number;
+    grossMarginPercent: number | null;
+  };
+}
+
+export async function getCogs(yearMonth?: string): Promise<CogsSummary> {
+  const qs = yearMonth ? `?yearMonth=${encodeURIComponent(yearMonth)}` : '';
+  const res = await fetch(`${API_URL}/admin/cogs${qs}`, {
+    method: 'GET',
+    credentials: 'include',
+    headers: makeHeaders(),
+  });
+  return handleResponse<CogsSummary>(res);
+}
+
 // ── Agent actions API ─────────────────────────────────────────────────────────
 
 export async function listAgentActions(

@@ -28,6 +28,7 @@ import { Step2Kb } from './routes/onboarding/step-2-kb';
 import { Step3EmailDomain } from './routes/onboarding/step-3-email-domain';
 import { Step4Connect } from './routes/onboarding/step-4-connect';
 import { Step5Review } from './routes/onboarding/step-5-review';
+import { Cogs } from './routes/admin/cogs';
 
 function HomeRedirect() {
   const { status } = useAuth();
@@ -140,6 +141,19 @@ const router = createBrowserRouter([
             element: <Sequences />,
           },
         ],
+      },
+    ],
+  },
+  {
+    // Admin surfaces. Server-side AdminGuard does the real gating against
+    // ADMIN_EMAILS; the route is just behind Protected so guests bounce
+    // to login first.
+    path: '/admin',
+    element: <Protected />,
+    children: [
+      {
+        element: <DashboardLayout />,
+        children: [{ path: 'cogs', element: <Cogs /> }],
       },
     ],
   },

@@ -98,6 +98,16 @@ const baseSchema = z.object({
       'Operator-noreply address (e.g. noreply@vibefollow.com). Used for system emails (e.g., trial-mode founder verification reminders) where no project-Domain context exists. NOT used for autopilot drafts — those derive From from Domain.name.',
     ),
 
+  // Comma-separated list of admin emails (founder addresses) allowed into the
+  // /admin/* surfaces (COGS dashboard, etc.). Empty means no admins — the
+  // routes 403 every request. Not used in tests.
+  ADMIN_EMAILS: z
+    .string()
+    .optional()
+    .describe(
+      'Comma-separated admin founder emails. Empty in dev means no admins — /admin/* routes 403 every request.',
+    ),
+
   // Unsubscribe (RFC 8058 one-click) — required in production, must be https://
   UNSUBSCRIBE_HMAC_SECRET: z
     .string()

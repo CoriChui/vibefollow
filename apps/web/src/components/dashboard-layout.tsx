@@ -71,9 +71,10 @@ export function DashboardLayout() {
   const location = useLocation();
   // Founder-scoped routes don't require an active project — they apply
   // across the founder's whole workspace. Billing is one subscription per
-  // founder (Phase 2.5), so a founder with no project picked can still
-  // reach it directly without bouncing through ProjectsPicker.
-  const isFounderScopedRoute = location.pathname.startsWith('/projects/billing');
+  // founder (Phase 2.5); /admin/* is gated server-side by ADMIN_EMAILS and
+  // doesn't need a project context either.
+  const isFounderScopedRoute =
+    location.pathname.startsWith('/projects/billing') || location.pathname.startsWith('/admin');
   const { openChat } = useChatLauncher();
   const isMobile = useIsBelow('md');
   const [projectName, setProjectName] = useState<string | null>(null);
