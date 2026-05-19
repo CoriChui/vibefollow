@@ -10,7 +10,7 @@ import { useState } from 'react';
 import { Link } from 'react-router';
 import { PLAN_CARDS, TRIAL_DAYS, MONEY_BACK_GUARANTEE_DAYS } from '@ai-revenue-manager/shared';
 import { useAuth } from '../lib/auth-context';
-import { createCheckoutSession, getBillingOverview } from '../lib/api';
+import { createCheckoutSession } from '../lib/api';
 
 const FAQ = [
   {
@@ -52,15 +52,7 @@ export function Pricing() {
     setCheckoutError(null);
     setCheckoutBusy(plan);
     try {
-      // The Checkout endpoint requires a projectId. Resolve the founder's
-      // first project here; in the multi-project case we'd surface a picker.
-      const overview = await getBillingOverview();
-      if (overview.length === 0) {
-        window.location.href = '/onboarding/project';
-        return;
-      }
-      const projectId = overview[0].projectId;
-      const { url } = await createCheckoutSession({ projectId, plan, interval: 'monthly' });
+      const { url } = await createCheckoutSession({ plan, interval: 'monthly' });
       window.location.href = url;
     } catch (err) {
       setCheckoutError(err instanceof Error ? err.message : 'Could not start Checkout');

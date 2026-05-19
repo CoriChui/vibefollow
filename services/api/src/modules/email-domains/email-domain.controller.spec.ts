@@ -23,6 +23,10 @@ function makeFounder(): FounderWithoutPassword {
     googleSub: null,
     status: 'active',
     lastLoginAt: null,
+    plan: 'trial',
+    planExpiresAt: null,
+    planAnniversary: null,
+    stripeCustomerId: null,
     createdAt: new Date(),
     updatedAt: new Date(),
   };

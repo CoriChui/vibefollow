@@ -21,11 +21,17 @@ import { PLAN_PRICES_MONTHLY_USD } from '@ai-revenue-manager/shared';
 export type BillingInterval = 'monthly' | 'annual';
 
 export interface CreateCheckoutInput {
-  projectId: string;
+  founderId: string;
   plan: Exclude<Plan, 'trial' | 'enterprise'>;
   interval: BillingInterval;
   /** Founder email used to pre-fill Stripe Checkout. */
   founderEmail: string;
+  /**
+   * Stripe customer id if the founder has previously checked out; null on
+   * first checkout. Reusing the customer keeps cards on file + invoice
+   * history under one entity instead of one-per-Checkout.
+   */
+  stripeCustomerId: string | null;
   /** Where to land the founder after success / cancel. */
   successUrl: string;
   cancelUrl: string;
@@ -82,9 +88,10 @@ export class BillingService {
 
   /**
    * Creates a hosted Stripe Checkout session for a single subscription line.
-   * The session carries `client_reference_id = projectId` so the webhook
-   * handler can resolve the Project the payment is for. Founder email is
-   * pre-filled to skip the email field.
+   * Session carries `client_reference_id = founderId` so the webhook handler
+   * can resolve the Founder. If the founder has previously checked out, we
+   * reuse their Stripe customer so cards on file persist; otherwise we let
+   * Stripe create a new customer from `customer_email`.
    */
   async createCheckoutSession(input: CreateCheckoutInput): Promise<{ url: string; id: string }> {
     const stripe = this.requireStripe();
@@ -110,23 +117,29 @@ export class BillingService {
       });
     }
 
+    // Either reuse the existing Stripe customer OR seed via email. Stripe
+    // forbids both customer + customer_email on the same Checkout create.
+    const customerArgs = input.stripeCustomerId
+      ? { customer: input.stripeCustomerId }
+      : { customer_email: input.founderEmail };
+
     const session = await stripe.checkout.sessions.create({
       mode: 'subscription',
       line_items: [{ price: priceId, quantity: 1 }],
-      customer_email: input.founderEmail,
-      client_reference_id: input.projectId,
-      // Project + plan + interval on the session AND on the subscription so
+      ...customerArgs,
+      client_reference_id: input.founderId,
+      // Founder + plan + interval on the session AND on the subscription so
       // both checkout.session.completed and subsequent customer.subscription.*
-      // events carry enough context to update the Subscription + Project rows
+      // events carry enough context to update the Subscription + Founder rows
       // without a second DB lookup.
       metadata: {
-        projectId: input.projectId,
+        founderId: input.founderId,
         plan: input.plan,
         interval: input.interval,
       },
       subscription_data: {
         metadata: {
-          projectId: input.projectId,
+          founderId: input.founderId,
           plan: input.plan,
           interval: input.interval,
         },
@@ -145,7 +158,7 @@ export class BillingService {
 
     this.logger.log(
       {
-        projectId: input.projectId,
+        founderId: input.founderId,
         plan: input.plan,
         interval: input.interval,
         sessionId: session.id,
@@ -180,6 +193,16 @@ export class BillingService {
   async reactivateSubscription(subscriptionId: string): Promise<Stripe.Subscription> {
     const stripe = this.requireStripe();
     return stripe.subscriptions.update(subscriptionId, { cancel_at_period_end: false });
+  }
+
+  /**
+   * Fetch the current Stripe Subscription. Used by the webhook handler to
+   * read status + current_period_end + price right after Checkout completes,
+   * since the Checkout event payload doesn't carry those fields consistently.
+   */
+  async retrieveSubscription(subscriptionId: string): Promise<Stripe.Subscription> {
+    const stripe = this.requireStripe();
+    return stripe.subscriptions.retrieve(subscriptionId);
   }
 
   /**

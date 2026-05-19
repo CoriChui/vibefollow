@@ -108,6 +108,20 @@ model Founder {
   avatarUrl    String?       @map("avatar_url")
   status       FounderStatus @default(active)
   lastLoginAt  DateTime?     @map("last_login_at") @db.Timestamptz
+  /// Subscription tier owned by this founder. Applies to ALL their projects
+  /// (pooled active-nurtured-user limit + per-tier project cap from
+  /// PLAN_LIMITS). Defaults to `trial` for new signups (14-day no-CC).
+  plan              Plan      @default(trial)
+  /// Only set while `plan = 'trial'`. Hourly cron treats the founder's
+  /// projects as read-only after this timestamp.
+  planExpiresAt     DateTime? @map("plan_expires_at") @db.Timestamptz
+  /// Anchor day-of-cycle for the founder's paid plan (set when they first
+  /// move off trial). Used for cycle math + analytics.
+  planAnniversary   DateTime? @map("plan_anniversary") @db.Timestamptz
+  /// Stripe Customer ID — populated by the Checkout webhook on first
+  /// successful checkout. Reused on every subsequent Checkout so cards on
+  /// file persist when upgrading / downgrading.
+  stripeCustomerId  String?   @map("stripe_customer_id")
   createdAt    DateTime      @default(now()) @map("created_at") @db.Timestamptz
   updatedAt    DateTime      @updatedAt @map("updated_at") @db.Timestamptz
 
@@ -119,6 +133,7 @@ model Founder {
   templateVersions    TemplateVersion[]
   templateEdits       TemplateEdit[]
   replyDraftApprovals ReplyDraft[]      @relation("ReplyDraftApprovals")
+  subscription        Subscription?
 
   @@map("users")
 }
@@ -129,16 +144,6 @@ model Project {
   name      String
   timezone  String
   status    ProjectStatus @default(active)
-  /// Subscription tier. Defaults to `trial` for new projects (14-day no-CC
-  /// trial of Startup-tier capabilities). Moves to `startup` / `growing` /
-  /// `scale` / `enterprise` on payment.
-  plan              Plan      @default(trial)
-  /// Only set while `plan = 'trial'`. Hourly cron + draft pipeline treat
-  /// the project as read-only after this timestamp. Null on paid plans.
-  planExpiresAt     DateTime? @map("plan_expires_at") @db.Timestamptz
-  /// Anchor day-of-cycle for paid plans (set when the project first moves
-  /// off trial to a paid tier). Used by the metering cycle math.
-  planAnniversary   DateTime? @map("plan_anniversary") @db.Timestamptz
   createdAt DateTime      @default(now()) @map("created_at") @db.Timestamptz
   updatedAt DateTime      @updatedAt @map("updated_at") @db.Timestamptz
 
@@ -161,7 +166,6 @@ model Project {
   replies             Reply[]
   replyDrafts         ReplyDraft[]
   monthlyUsages       MonthlyUsage[]
-  subscription        Subscription?
   brandProfiles       BrandProfile[]
   templates           Template[]
   triggerRuleConfigs  TriggerRuleConfig[]
@@ -1348,14 +1352,15 @@ model SequenceEnrollment {
   @@map("sequence_enrollments")
 }
 
-/// Stripe subscription persistence (Phase 2 — Stripe Checkout). One row per
-/// Project — switching plans replaces the row's stripe_subscription_id +
-/// stripe_price_id rather than creating a second row. `status` mirrors
-/// Stripe's enum but is stored as text so a new Stripe value never breaks
-/// the API (mapped to "unknown" by the webhook handler).
+/// Stripe subscription persistence (Phase 2.5 — founder-scoped). One row per
+/// Founder. Plan switches replace the row's stripe_subscription_id +
+/// stripe_price_id rather than creating a second row. The founder's plan
+/// applies to ALL their projects (pooled limits per PLAN_LIMITS). `status`
+/// mirrors Stripe's enum but is stored as text so a new Stripe value never
+/// breaks the API (mapped to "unknown" by the webhook handler).
 model Subscription {
   id                   String    @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
-  projectId            String    @unique @map("project_id") @db.Uuid
+  founderId            String    @unique @map("founder_id") @db.Uuid
   stripeCustomerId     String    @map("stripe_customer_id")
   stripeSubscriptionId String    @unique @map("stripe_subscription_id")
   status               String
@@ -1365,7 +1370,7 @@ model Subscription {
   createdAt            DateTime  @default(now()) @map("created_at") @db.Timestamptz
   updatedAt            DateTime  @updatedAt @map("updated_at") @db.Timestamptz
 
-  project Project @relation(fields: [projectId], references: [id], onDelete: Cascade)
+  founder Founder @relation(fields: [founderId], references: [id], onDelete: Cascade)
 
   @@index([stripeCustomerId])
   @@map("subscriptions")

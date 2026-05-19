@@ -42,26 +42,39 @@ function makePrismaMock() {
     trackedUser: {
       findUnique: jest.fn().mockResolvedValue(null),
     },
-    // Billing soft-throttle reads current-month usage. Default = 0 so the
-    // gate never blocks. Specific tests can override.
+    // Billing soft-throttle pre-loads pooled MonthlyUsage rows across all
+    // founders in the tick. Default = [] so totals are zero.
     monthlyUsage: {
       findUnique: jest.fn().mockResolvedValue({ activeNurturedUsers: 0 }),
+      findMany: jest.fn().mockResolvedValue([]),
     },
   };
 }
 
-// Soft-throttle gate also reads project.plan + timezone. Default mock projects
-// in tests pass only { id }. Wrap to ensure required fields exist.
+// Soft-throttle + trial-expiry gates read project.founder.plan + project.founderId.
+// Trigger rules pull these via a select join. Tests pass `[project('p-1')]` to
+// the findMany mock; this helper fills the required shape.
 function project(
   id: string,
-  overrides: Partial<{ plan: string; timezone: string; planExpiresAt: Date | null }> = {},
+  overrides: Partial<{ founderId: string; plan: string; planExpiresAt: Date | null }> = {},
 ) {
   return {
     id,
-    plan: 'startup',
     timezone: 'UTC',
-    planExpiresAt: null,
-    ...overrides,
+    founderId: 'founder-1',
+    founder: {
+      plan: 'startup',
+      planExpiresAt: null,
+    },
+    ...(overrides.founderId !== undefined ? { founderId: overrides.founderId } : {}),
+    ...(overrides.plan !== undefined || overrides.planExpiresAt !== undefined
+      ? {
+          founder: {
+            plan: overrides.plan ?? 'startup',
+            planExpiresAt: overrides.planExpiresAt ?? null,
+          },
+        }
+      : {}),
   };
 }
 

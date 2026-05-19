@@ -1,45 +1,29 @@
 /**
- * Founder billing-overview page. Lists every project the current founder
- * owns, with their plan, current-month active-nurtured-user count, tier
- * limit, and trial countdown. For projects on a paid plan, surfaces a
- * "Cancel" button that hits POST /api/billing/cancel/:projectId.
+ * Founder billing page — one founder-level plan header (active nurtured users
+ * pooled across projects, tier limit, cancel button) plus a per-project
+ * usage breakdown table.
  *
- * Phase 2 wiring — Stripe Checkout for upgrades happens via the public
- * /pricing page (which auto-calls /billing/checkout when authed).
+ * Phase 2.5: subscription is founder-scoped. A single founder pays once for
+ * a tier and that tier governs all their projects (with a pooled user cap
+ * and a per-tier project-count cap).
  */
 
 import { useEffect, useState } from 'react';
-import { getBillingOverview, cancelSubscription, type BillingOverviewRow } from '../../lib/api';
+import { getBillingOverview, cancelSubscription, type BillingOverview } from '../../lib/api';
 
-function planLabel(plan: BillingOverviewRow['plan']): string {
+function planLabel(plan: BillingOverview['founder']['plan']): string {
   return plan === 'trial' ? 'Free trial' : plan[0].toUpperCase() + plan.slice(1);
 }
 
-function statusBadge(row: BillingOverviewRow): { text: string; tone: 'ok' | 'warn' | 'danger' } {
-  if (row.plan === 'trial') {
-    if (row.trialDaysLeft === null || row.trialDaysLeft <= 0) {
-      return { text: 'Trial expired', tone: 'danger' };
-    }
-    if (row.trialDaysLeft <= 3) {
-      return { text: `Trial — ${row.trialDaysLeft}d left`, tone: 'warn' };
-    }
-    return { text: `Trial — ${row.trialDaysLeft}d left`, tone: 'ok' };
-  }
-  if (row.usagePercent === null) return { text: 'Active', tone: 'ok' };
-  if (row.usagePercent >= 110) return { text: 'Over limit', tone: 'danger' };
-  if (row.usagePercent >= 80) return { text: 'Approaching limit', tone: 'warn' };
-  return { text: 'Active', tone: 'ok' };
-}
-
 export function Billing() {
-  const [rows, setRows] = useState<BillingOverviewRow[] | null>(null);
+  const [overview, setOverview] = useState<BillingOverview | null>(null);
   const [error, setError] = useState<string | null>(null);
-  const [actionProjectId, setActionProjectId] = useState<string | null>(null);
+  const [busy, setBusy] = useState(false);
 
   function reload() {
     setError(null);
     void getBillingOverview()
-      .then(setRows)
+      .then(setOverview)
       .catch((err) => setError(err instanceof Error ? err.message : 'Failed to load'));
   }
 
@@ -47,7 +31,7 @@ export function Billing() {
     let cancelled = false;
     void getBillingOverview()
       .then((data) => {
-        if (!cancelled) setRows(data);
+        if (!cancelled) setOverview(data);
       })
       .catch((err) => {
         if (!cancelled) setError(err instanceof Error ? err.message : 'Failed to load');
@@ -57,28 +41,25 @@ export function Billing() {
     };
   }, []);
 
-  async function handleCancel(projectId: string) {
-    if (!confirm('Cancel this subscription at the end of the current period?')) return;
-    setActionProjectId(projectId);
+  async function handleCancel() {
+    if (!confirm('Cancel your subscription at the end of the current period?')) return;
+    setBusy(true);
     try {
-      await cancelSubscription(projectId);
+      await cancelSubscription();
       reload();
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Cancel failed');
     } finally {
-      setActionProjectId(null);
+      setBusy(false);
     }
   }
-
-  // TODO: handleReactivate (undo cancel) ships when we add the "Subscription
-  // ends YYYY-MM-DD — reactivate" banner. The API endpoint already exists.
 
   return (
     <div className="mx-auto max-w-5xl px-4 py-6 sm:px-6 lg:px-8">
       <div className="mb-6">
         <h1 className="text-2xl font-semibold text-stone-900">Billing</h1>
         <p className="mt-1 text-sm text-stone-600">
-          Usage and plan status per project. Self-serve Checkout + cancel are live.
+          One subscription covers all your projects with a pooled user cap.
         </p>
       </div>
 
@@ -88,91 +69,115 @@ export function Billing() {
         </div>
       )}
 
-      {rows === null && error === null && (
+      {overview === null && error === null && (
         <div className="rounded border border-stone-200 bg-stone-50 px-4 py-12 text-center text-sm text-stone-500">
           Loading…
         </div>
       )}
 
-      {rows !== null && rows.length === 0 && (
-        <div className="rounded border border-stone-200 bg-stone-50 px-4 py-12 text-center text-sm text-stone-500">
-          No projects yet. Create one to get started.
-        </div>
-      )}
+      {overview !== null && (
+        <>
+          {/* Founder header */}
+          <div className="mb-6 rounded border border-stone-200 bg-white p-6">
+            <div className="flex flex-wrap items-start justify-between gap-4">
+              <div>
+                <div className="text-xs uppercase tracking-wide text-stone-500">Plan</div>
+                <div className="mt-1 text-2xl font-semibold text-stone-900">
+                  {planLabel(overview.founder.plan)}
+                </div>
+                {overview.founder.plan === 'trial' && overview.founder.trialDaysLeft !== null && (
+                  <div className="mt-1 text-sm text-stone-500">
+                    {overview.founder.trialDaysLeft > 0
+                      ? `${overview.founder.trialDaysLeft} days left in trial`
+                      : 'Trial expired'}
+                  </div>
+                )}
+                {overview.founder.cancelAtPeriodEnd && overview.founder.currentPeriodEnd && (
+                  <div className="mt-1 text-sm text-amber-700">
+                    Cancels at end of period —{' '}
+                    {new Date(overview.founder.currentPeriodEnd).toLocaleDateString()}
+                  </div>
+                )}
+              </div>
 
-      {rows !== null && rows.length > 0 && (
-        <div className="overflow-hidden rounded border border-stone-200 bg-white">
-          <table className="w-full text-sm">
-            <thead className="bg-stone-50 text-left text-xs uppercase tracking-wide text-stone-500">
-              <tr>
-                <th className="px-4 py-3 font-medium">Project</th>
-                <th className="px-4 py-3 font-medium">Plan</th>
-                <th className="px-4 py-3 font-medium">Active nurtured (this month)</th>
-                <th className="px-4 py-3 font-medium">Emails sent</th>
-                <th className="px-4 py-3 font-medium">Status</th>
-                <th className="px-4 py-3 font-medium">Actions</th>
-              </tr>
-            </thead>
-            <tbody className="divide-y divide-stone-100">
-              {rows.map((row) => {
-                const badge = statusBadge(row);
-                const badgeColor =
-                  badge.tone === 'danger'
-                    ? 'bg-red-100 text-red-800'
-                    : badge.tone === 'warn'
-                      ? 'bg-amber-100 text-amber-800'
-                      : 'bg-emerald-100 text-emerald-800';
-                const isPaid =
-                  row.plan === 'startup' || row.plan === 'growing' || row.plan === 'scale';
-                const isBusy = actionProjectId === row.projectId;
-                return (
-                  <tr key={row.projectId}>
-                    <td className="px-4 py-3 font-medium text-stone-900">{row.projectName}</td>
-                    <td className="px-4 py-3 text-stone-700">{planLabel(row.plan)}</td>
-                    <td className="px-4 py-3 text-stone-700">
-                      {row.activeNurturedUsers.toLocaleString()}
-                      {row.limit !== null && (
-                        <span className="text-stone-400"> / {row.limit.toLocaleString()}</span>
-                      )}
-                      {row.usagePercent !== null && (
-                        <span className="ml-2 text-xs text-stone-500">({row.usagePercent}%)</span>
-                      )}
-                    </td>
-                    <td className="px-4 py-3 text-stone-700">{row.emailsSent.toLocaleString()}</td>
-                    <td className="px-4 py-3">
-                      <span
-                        className={`inline-flex rounded-full px-2 py-0.5 text-xs font-medium ${badgeColor}`}
-                      >
-                        {badge.text}
-                      </span>
-                    </td>
-                    <td className="px-4 py-3">
-                      {row.plan === 'trial' && (
-                        <a
-                          href="/pricing"
-                          className="text-xs font-medium text-stone-900 underline hover:text-stone-700"
-                        >
-                          Upgrade
-                        </a>
-                      )}
-                      {isPaid && (
-                        <button
-                          onClick={() => {
-                            void handleCancel(row.projectId);
-                          }}
-                          disabled={isBusy}
-                          className="text-xs font-medium text-red-700 underline hover:text-red-900 disabled:opacity-50"
-                        >
-                          {isBusy ? 'Cancelling…' : 'Cancel'}
-                        </button>
-                      )}
-                    </td>
+              <div className="text-right">
+                <div className="text-xs uppercase tracking-wide text-stone-500">
+                  Active nurtured users this month
+                </div>
+                <div className="mt-1 text-2xl font-semibold text-stone-900">
+                  {overview.founder.activeNurturedUsersTotal.toLocaleString()}
+                  {overview.founder.activeNurturedUsersLimit !== null && (
+                    <span className="text-stone-400">
+                      {' '}
+                      / {overview.founder.activeNurturedUsersLimit.toLocaleString()}
+                    </span>
+                  )}
+                </div>
+                {overview.founder.usagePercent !== null && (
+                  <div className="mt-1 text-xs text-stone-500">
+                    {overview.founder.usagePercent}% of plan
+                  </div>
+                )}
+              </div>
+
+              <div className="flex gap-2">
+                {overview.founder.plan === 'trial' && (
+                  <a
+                    href="/pricing"
+                    className="inline-block rounded-md bg-stone-900 px-4 py-2 text-sm font-medium text-white hover:bg-stone-800"
+                  >
+                    Upgrade
+                  </a>
+                )}
+                {overview.founder.plan !== 'trial' && !overview.founder.cancelAtPeriodEnd && (
+                  <button
+                    onClick={() => void handleCancel()}
+                    disabled={busy}
+                    className="rounded-md border border-red-300 px-4 py-2 text-sm font-medium text-red-700 hover:bg-red-50 disabled:opacity-50"
+                  >
+                    {busy ? 'Cancelling…' : 'Cancel subscription'}
+                  </button>
+                )}
+              </div>
+            </div>
+          </div>
+
+          {/* Per-project usage */}
+          {overview.projects.length > 0 && (
+            <div className="overflow-hidden rounded border border-stone-200 bg-white">
+              <table className="w-full text-sm">
+                <thead className="bg-stone-50 text-left text-xs uppercase tracking-wide text-stone-500">
+                  <tr>
+                    <th className="px-4 py-3 font-medium">Project</th>
+                    <th className="px-4 py-3 font-medium">Active nurtured (this month)</th>
+                    <th className="px-4 py-3 font-medium">Emails sent</th>
+                    <th className="px-4 py-3 font-medium">Status</th>
                   </tr>
-                );
-              })}
-            </tbody>
-          </table>
-        </div>
+                </thead>
+                <tbody className="divide-y divide-stone-100">
+                  {overview.projects.map((row) => (
+                    <tr key={row.projectId}>
+                      <td className="px-4 py-3 font-medium text-stone-900">{row.projectName}</td>
+                      <td className="px-4 py-3 text-stone-700">
+                        {row.activeNurturedUsers.toLocaleString()}
+                      </td>
+                      <td className="px-4 py-3 text-stone-700">
+                        {row.emailsSent.toLocaleString()}
+                      </td>
+                      <td className="px-4 py-3 text-stone-600">{row.status}</td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          )}
+
+          {overview.projects.length === 0 && (
+            <div className="rounded border border-stone-200 bg-stone-50 px-4 py-12 text-center text-sm text-stone-500">
+              No projects yet. Create one to get started.
+            </div>
+          )}
+        </>
       )}
 
       <p className="mt-6 text-xs text-stone-500">

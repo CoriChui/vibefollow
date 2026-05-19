@@ -145,31 +145,40 @@ export async function revokeMcpKey(projectId: string, keyId: string): Promise<vo
 export interface BillingOverviewRow {
   projectId: string;
   projectName: string;
-  plan: 'trial' | 'startup' | 'growing' | 'scale' | 'enterprise';
-  planExpiresAt: string | null;
-  planAnniversary: string | null;
   status: string;
   yearMonth: string;
   activeNurturedUsers: number;
-  limit: number | null;
-  usagePercent: number | null;
   emailsSent: number;
-  trialDaysLeft: number | null;
 }
 
-export async function getBillingOverview(): Promise<BillingOverviewRow[]> {
+export interface BillingOverview {
+  founder: {
+    plan: 'trial' | 'startup' | 'growing' | 'scale' | 'enterprise';
+    planExpiresAt: string | null;
+    planAnniversary: string | null;
+    trialDaysLeft: number | null;
+    activeNurturedUsersLimit: number | null;
+    projectsLimit: number | null;
+    activeNurturedUsersTotal: number;
+    usagePercent: number | null;
+    cancelAtPeriodEnd: boolean;
+    currentPeriodEnd: string | null;
+  };
+  projects: BillingOverviewRow[];
+}
+
+export async function getBillingOverview(): Promise<BillingOverview> {
   const res = await fetch(`${API_URL}/projects/billing-overview`, {
     method: 'GET',
     credentials: 'include',
     headers: makeHeaders(),
   });
-  return handleResponse<BillingOverviewRow[]>(res);
+  return handleResponse<BillingOverview>(res);
 }
 
 // ── Stripe Checkout + Cancel ──────────────────────────────────────────────────
 
 export async function createCheckoutSession(input: {
-  projectId: string;
   plan: 'startup' | 'growing' | 'scale';
   interval: 'monthly' | 'annual';
 }): Promise<{ url: string }> {
@@ -182,10 +191,11 @@ export async function createCheckoutSession(input: {
   return handleResponse<{ url: string }>(res);
 }
 
-export async function cancelSubscription(
-  projectId: string,
-): Promise<{ cancelAtPeriodEnd: true; currentPeriodEnd: string | null }> {
-  const res = await fetch(`${API_URL}/billing/cancel/${projectId}`, {
+export async function cancelSubscription(): Promise<{
+  cancelAtPeriodEnd: true;
+  currentPeriodEnd: string | null;
+}> {
+  const res = await fetch(`${API_URL}/billing/cancel`, {
     method: 'POST',
     credentials: 'include',
     headers: makeHeaders(),
@@ -193,10 +203,8 @@ export async function cancelSubscription(
   return handleResponse<{ cancelAtPeriodEnd: true; currentPeriodEnd: string | null }>(res);
 }
 
-export async function reactivateSubscription(
-  projectId: string,
-): Promise<{ cancelAtPeriodEnd: false }> {
-  const res = await fetch(`${API_URL}/billing/reactivate/${projectId}`, {
+export async function reactivateSubscription(): Promise<{ cancelAtPeriodEnd: false }> {
+  const res = await fetch(`${API_URL}/billing/reactivate`, {
     method: 'POST',
     credentials: 'include',
     headers: makeHeaders(),

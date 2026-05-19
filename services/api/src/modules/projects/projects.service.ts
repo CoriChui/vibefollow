@@ -14,17 +14,34 @@ import { TriggerRuleKind, PLAN_LIMITS } from '@ai-revenue-manager/shared';
 export interface BillingOverviewRow {
   projectId: string;
   projectName: string;
-  plan: Plan;
-  planExpiresAt: string | null;
-  planAnniversary: string | null;
   status: ProjectStatus;
   yearMonth: string;
   activeNurturedUsers: number;
-  limit: number | null;
-  usagePercent: number | null;
   emailsSent: number;
-  /** Days until trial expires; null when not on `trial`. */
-  trialDaysLeft: number | null;
+}
+
+export interface BillingOverview {
+  /**
+   * Founder-level billing state — applies to every project in `projects`.
+   * Subscriptions are founder-scoped (Phase 2.5); per-project plan was
+   * removed because it duplicated this row and drifted on plan changes.
+   */
+  founder: {
+    plan: Plan;
+    planExpiresAt: string | null;
+    planAnniversary: string | null;
+    /** Days until trial expires; null when not on `trial`. */
+    trialDaysLeft: number | null;
+    /** PLAN_LIMITS for the founder's plan. Infinity → null over the wire. */
+    activeNurturedUsersLimit: number | null;
+    projectsLimit: number | null;
+    /** Pooled total across all the founder's projects this calendar month. */
+    activeNurturedUsersTotal: number;
+    usagePercent: number | null;
+    cancelAtPeriodEnd: boolean;
+    currentPeriodEnd: string | null;
+  };
+  projects: BillingOverviewRow[];
 }
 
 @Injectable()
@@ -120,73 +137,87 @@ export class ProjectsService {
   }
 
   /**
-   * Per-founder billing overview — one row per project with plan, current-
-   * month active nurtured users, tier limit, and trial countdown. Powers the
-   * Phase-1 admin "Usage vs Plan" widget. Reads the existing MonthlyUsage
-   * row for the current calendar month per project; falls back to zero when
-   * the metering cron hasn't recomputed yet this month.
+   * Founder billing overview — single founder-level header (plan, pooled
+   * limit, pooled usage) plus per-project usage rows. Subscription state
+   * is read from the Subscription row when present so cancel_at_period_end
+   * + current_period_end flow to the UI.
    */
-  async billingOverview(founderId: string): Promise<BillingOverviewRow[]> {
-    const projects = await this.prisma.project.findMany({
-      where: { founderId },
+  async billingOverview(founderId: string): Promise<BillingOverview> {
+    const founder = await this.prisma.founder.findUniqueOrThrow({
+      where: { id: founderId },
       select: {
-        id: true,
-        name: true,
         plan: true,
         planExpiresAt: true,
         planAnniversary: true,
-        status: true,
-        timezone: true,
+        subscription: {
+          select: { cancelAtPeriodEnd: true, currentPeriodEnd: true },
+        },
       },
+    });
+
+    const projects = await this.prisma.project.findMany({
+      where: { founderId },
+      select: { id: true, name: true, status: true, timezone: true },
       orderBy: { createdAt: 'asc' },
     });
 
-    if (projects.length === 0) return [];
-
-    // Each project's "current month" is computed in its own timezone, so we
-    // query MonthlyUsage rows per-project rather than in one bulk lookup.
-    const rows = await Promise.all(
+    // Pull each project's current-month usage in its own timezone.
+    const projectRows = await Promise.all(
       projects.map(async (p) => {
         const yearMonth = DateTime.utc().setZone(p.timezone).toFormat('yyyy-MM');
         const usage = await this.prisma.monthlyUsage.findUnique({
           where: { projectId_yearMonth: { projectId: p.id, yearMonth } },
           select: { activeNurturedUsers: true, emailsSent: true },
         });
-
-        const limits = PLAN_LIMITS[p.plan];
-        const limit = Number.isFinite(limits.activeNurturedUsers)
-          ? limits.activeNurturedUsers
-          : null;
-        const activeNurturedUsers = usage?.activeNurturedUsers ?? 0;
-        const usagePercent =
-          limit !== null && limit > 0 ? Math.round((activeNurturedUsers / limit) * 100) : null;
-
-        const trialDaysLeft =
-          p.plan === 'trial' && p.planExpiresAt
-            ? Math.max(
-                0,
-                Math.ceil(DateTime.fromJSDate(p.planExpiresAt).diff(DateTime.utc(), 'days').days),
-              )
-            : null;
-
         return {
           projectId: p.id,
           projectName: p.name,
-          plan: p.plan,
-          planExpiresAt: p.planExpiresAt?.toISOString() ?? null,
-          planAnniversary: p.planAnniversary?.toISOString() ?? null,
           status: p.status,
           yearMonth,
-          activeNurturedUsers,
-          limit,
-          usagePercent,
+          activeNurturedUsers: usage?.activeNurturedUsers ?? 0,
           emailsSent: usage?.emailsSent ?? 0,
-          trialDaysLeft,
         } satisfies BillingOverviewRow;
       }),
     );
 
-    return rows;
+    const activeNurturedUsersTotal = projectRows.reduce(
+      (sum, row) => sum + row.activeNurturedUsers,
+      0,
+    );
+
+    const limits = PLAN_LIMITS[founder.plan];
+    const activeNurturedUsersLimit = Number.isFinite(limits.activeNurturedUsers)
+      ? limits.activeNurturedUsers
+      : null;
+    const projectsLimit = Number.isFinite(limits.projects) ? limits.projects : null;
+    const usagePercent =
+      activeNurturedUsersLimit !== null && activeNurturedUsersLimit > 0
+        ? Math.round((activeNurturedUsersTotal / activeNurturedUsersLimit) * 100)
+        : null;
+
+    const trialDaysLeft =
+      founder.plan === 'trial' && founder.planExpiresAt
+        ? Math.max(
+            0,
+            Math.ceil(DateTime.fromJSDate(founder.planExpiresAt).diff(DateTime.utc(), 'days').days),
+          )
+        : null;
+
+    return {
+      founder: {
+        plan: founder.plan,
+        planExpiresAt: founder.planExpiresAt?.toISOString() ?? null,
+        planAnniversary: founder.planAnniversary?.toISOString() ?? null,
+        trialDaysLeft,
+        activeNurturedUsersLimit,
+        projectsLimit,
+        activeNurturedUsersTotal,
+        usagePercent,
+        cancelAtPeriodEnd: founder.subscription?.cancelAtPeriodEnd ?? false,
+        currentPeriodEnd: founder.subscription?.currentPeriodEnd?.toISOString() ?? null,
+      },
+      projects: projectRows,
+    };
   }
 }
 

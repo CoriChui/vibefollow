@@ -14,6 +14,10 @@ const FAKE_FOUNDER = {
   avatarUrl: null as string | null,
   status: 'active' as const,
   lastLoginAt: null as Date | null,
+  plan: 'trial' as const,
+  planExpiresAt: null as Date | null,
+  planAnniversary: null as Date | null,
+  stripeCustomerId: null as string | null,
   createdAt: new Date('2024-01-01T00:00:00Z'),
   updatedAt: new Date('2024-01-01T00:00:00Z'),
 };

@@ -69,23 +69,44 @@ export class TriggerRulesProcessor extends WorkerHost {
       return { projectsProcessed: 0, totalDraftsEmitted: 0 };
     }
 
-    // Fetch all active projects.
-    // NOTE: The Setting model in v0 does not have an is_paused field; that field
-    // was described in the plan but not yet added to the schema. Pausing is handled
-    // at project level (ProjectStatus: active/paused_manual/paused_bounce/paused_spam).
-    // We only process projects with status='active' — which excludes all paused variants.
-    //
-    // `plan` + `timezone` + `planExpiresAt` are pulled so we can soft-throttle
-    // over-quota projects and skip trial-expired ones in the same loop without
-    // a second query per project.
+    // Fetch all active projects with their founder's plan state. Pausing is
+    // handled at project level (ProjectStatus); only `status='active'` is
+    // processed. Founder.plan, planExpiresAt, and the founder id are needed
+    // for the trial-expiry + soft-throttle gates below — both pivot on the
+    // founder (Phase 2.5: subscription is founder-scoped, not project-scoped).
     const projects = await this.prisma.project.findMany({
       where: {
         status: 'active',
       },
-      select: { id: true, plan: true, timezone: true, planExpiresAt: true },
+      select: {
+        id: true,
+        timezone: true,
+        founderId: true,
+        founder: { select: { plan: true, planExpiresAt: true } },
+      },
     });
 
     this.logger.log({ count: projects.length }, 'trigger-rules tick — projects to evaluate');
+
+    // Pre-compute pooled active-nurtured-user totals per founder for the
+    // current calendar month — soft-throttle compares the founder-wide pool
+    // against the founder's plan cap. One groupBy per tick beats per-project
+    // queries inside the loop.
+    const currentYearMonth = DateTime.utc().toFormat('yyyy-MM');
+    const founderTotals = new Map<string, number>();
+    if (projects.length > 0) {
+      const usageRows = await this.prisma.monthlyUsage.findMany({
+        where: {
+          yearMonth: currentYearMonth,
+          project: { founderId: { in: projects.map((p) => p.founderId) } },
+        },
+        select: { activeNurturedUsers: true, project: { select: { founderId: true } } },
+      });
+      for (const row of usageRows) {
+        const prev = founderTotals.get(row.project.founderId) ?? 0;
+        founderTotals.set(row.project.founderId, prev + row.activeNurturedUsers);
+      }
+    }
 
     let totalDraftsEmitted = 0;
 
@@ -95,38 +116,38 @@ export class TriggerRulesProcessor extends WorkerHost {
       let draftsEmitted = 0;
 
       // ── Trial expiry gate ─────────────────────────────────────────────
-      // Projects whose 14-day trial has elapsed are read-only: no new
-      // drafts. The founder can still log in to view the queue + upgrade.
+      // Founders whose 14-day trial has elapsed have ALL their projects in
+      // read-only mode: no new drafts. They can still log in and upgrade.
       if (
-        project.plan === 'trial' &&
-        project.planExpiresAt !== null &&
-        project.planExpiresAt < new Date()
+        project.founder.plan === 'trial' &&
+        project.founder.planExpiresAt !== null &&
+        project.founder.planExpiresAt < new Date()
       ) {
         this.logger.log(
-          { projectId, planExpiresAt: project.planExpiresAt },
+          { projectId, founderId: project.founderId, planExpiresAt: project.founder.planExpiresAt },
           'trigger-rules: trial expired — skipping project',
         );
         continue;
       }
 
-      // ── Soft-throttle gate ────────────────────────────────────────────
-      // If the project's current-month active-nurtured-user count is at or
-      // above SOFT_THROTTLE_RATIO * tier limit, skip new-user intake. The
-      // sequence-tick processor still fires existing enrolments, so users
-      // already in a sequence keep getting nurtured — only NEW survivors
-      // are blocked. Enterprise tier has no cap.
-      const limits = PLAN_LIMITS[project.plan];
+      // ── Soft-throttle gate (pooled across founder's projects) ─────────
+      // The founder's plan caps active-nurtured-user count summed over all
+      // their projects. At 110% of the cap, new-user intake is blocked
+      // project-wide. Sequence-tick still fires existing enrolments, so
+      // users already in a sequence keep getting nurtured.
+      const limits = PLAN_LIMITS[project.founder.plan];
       if (Number.isFinite(limits.activeNurturedUsers)) {
         const cap = Math.floor(limits.activeNurturedUsers * SOFT_THROTTLE_RATIO);
-        const yearMonth = DateTime.utc().setZone(project.timezone).toFormat('yyyy-MM');
-        const usage = await this.prisma.monthlyUsage.findUnique({
-          where: { projectId_yearMonth: { projectId, yearMonth } },
-          select: { activeNurturedUsers: true },
-        });
-        const currentUsers = usage?.activeNurturedUsers ?? 0;
+        const currentUsers = founderTotals.get(project.founderId) ?? 0;
         if (currentUsers >= cap) {
           this.logger.log(
-            { projectId, plan: project.plan, currentUsers, cap },
+            {
+              projectId,
+              founderId: project.founderId,
+              plan: project.founder.plan,
+              currentUsers,
+              cap,
+            },
             'trigger-rules: soft-throttled — skipping new-user intake',
           );
           continue;

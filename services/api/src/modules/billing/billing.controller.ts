@@ -3,14 +3,17 @@
  * Stripe webhook receiver.
  *
  * Routes:
- *   POST /billing/checkout            — founder-auth; returns hosted Checkout URL
- *   POST /billing/cancel/:projectId   — founder-auth; flips cancel_at_period_end
- *   POST /billing/reactivate/:projectId — founder-auth; undoes a scheduled cancel
- *   POST /billing/webhook             — public; Stripe-Signature-verified
+ *   POST /billing/checkout    — founder-auth; returns hosted Checkout URL
+ *   POST /billing/cancel      — founder-auth; flips cancel_at_period_end
+ *   POST /billing/reactivate  — founder-auth; undoes a scheduled cancel
+ *   POST /billing/webhook     — public; Stripe-Signature-verified
  *
  * The webhook route requires the RAW request body for signature verification.
- * `main.ts` registers a `bodyParser.raw({ type: 'application/json' })` route
- * for /api/billing/webhook BEFORE the global JSON body parser so this works.
+ * `main.ts` enables `rawBody: true` so `req.rawBody` is populated.
+ *
+ * Phase 2.5: subscription is founder-scoped (not project-scoped). One
+ * subscription per founder applies to all their projects (pooled limits per
+ * PLAN_LIMITS).
  */
 
 import {
@@ -20,8 +23,6 @@ import {
   HttpException,
   HttpStatus,
   Logger,
-  Param,
-  ParseUUIDPipe,
   Post,
   Req,
   Res,
@@ -29,7 +30,7 @@ import {
 import { Request, Response } from 'express';
 import type Stripe from 'stripe';
 import { ConfigService } from '@nestjs/config';
-import type { Env, Plan } from '@ai-revenue-manager/shared';
+import type { Env } from '@ai-revenue-manager/shared';
 import { z } from 'zod';
 import { ZodValidationPipe } from '../../common/zod/zod-validation.pipe.js';
 import { CurrentFounder } from '../auth/decorators/current-founder.decorator.js';
@@ -39,7 +40,6 @@ import { PrismaService } from '../../database/prisma.service.js';
 import { BillingService, type BillingInterval } from './billing.service.js';
 
 const CheckoutSchema = z.object({
-  projectId: z.string().uuid(),
   plan: z.enum(['startup', 'growing', 'scale']),
   interval: z.enum(['monthly', 'annual']),
 });
@@ -63,26 +63,18 @@ export class BillingController {
     @CurrentFounder() founder: FounderWithoutPassword,
     @Body(new ZodValidationPipe(CheckoutSchema)) dto: CheckoutDto,
   ): Promise<{ data: { url: string } }> {
-    // Confirm the founder owns the project — Checkout would silently succeed
-    // otherwise (since Stripe doesn't know about our project model) and the
-    // webhook would later resolve to the wrong project.
-    const project = await this.prisma.project.findFirst({
-      where: { id: dto.projectId, founderId: founder.id },
-      select: { id: true },
+    const founderRow = await this.prisma.founder.findUnique({
+      where: { id: founder.id },
+      select: { stripeCustomerId: true },
     });
-    if (!project) {
-      throw new HttpException(
-        { errors: [{ code: 'project_not_found', message: 'Project not found.' }] },
-        HttpStatus.NOT_FOUND,
-      );
-    }
 
     const frontendUrl = this.config.get('FRONTEND_URL', { infer: true });
     const { url } = await this.billing.createCheckoutSession({
-      projectId: dto.projectId,
+      founderId: founder.id,
       plan: dto.plan,
       interval: dto.interval,
       founderEmail: founder.email,
+      stripeCustomerId: founderRow?.stripeCustomerId ?? null,
       successUrl: `${frontendUrl}/projects/billing?upgraded=1`,
       cancelUrl: `${frontendUrl}/pricing?cancelled=1`,
     });
@@ -92,16 +84,15 @@ export class BillingController {
 
   // ─── Cancel + reactivate ────────────────────────────────────────────────
 
-  @Post('cancel/:projectId')
+  @Post('cancel')
   @HttpCode(HttpStatus.OK)
   async cancel(
     @CurrentFounder() founder: FounderWithoutPassword,
-    @Param('projectId', new ParseUUIDPipe()) projectId: string,
   ): Promise<{ data: { cancelAtPeriodEnd: true; currentPeriodEnd: string | null } }> {
-    const sub = await this.findOwnedSubscription(founder.id, projectId);
+    const sub = await this.findOwnedSubscription(founder.id);
     const updated = await this.billing.cancelSubscription(sub.stripeSubscriptionId);
     // Don't write to our DB here — the customer.subscription.updated webhook
-    // will sync the cancel_at_period_end flag. Webhook is authoritative.
+    // syncs cancel_at_period_end. Webhook is authoritative.
     return {
       data: {
         cancelAtPeriodEnd: true,
@@ -112,34 +103,27 @@ export class BillingController {
     };
   }
 
-  @Post('reactivate/:projectId')
+  @Post('reactivate')
   @HttpCode(HttpStatus.OK)
   async reactivate(
     @CurrentFounder() founder: FounderWithoutPassword,
-    @Param('projectId', new ParseUUIDPipe()) projectId: string,
   ): Promise<{ data: { cancelAtPeriodEnd: false } }> {
-    const sub = await this.findOwnedSubscription(founder.id, projectId);
+    const sub = await this.findOwnedSubscription(founder.id);
     await this.billing.reactivateSubscription(sub.stripeSubscriptionId);
     return { data: { cancelAtPeriodEnd: false } };
   }
 
   private async findOwnedSubscription(
     founderId: string,
-    projectId: string,
   ): Promise<{ stripeSubscriptionId: string }> {
-    const row = await this.prisma.subscription.findFirst({
-      where: {
-        projectId,
-        project: { founderId },
-      },
+    const row = await this.prisma.subscription.findUnique({
+      where: { founderId },
       select: { stripeSubscriptionId: true },
     });
     if (!row) {
       throw new HttpException(
         {
-          errors: [
-            { code: 'subscription_not_found', message: 'No active subscription for this project.' },
-          ],
+          errors: [{ code: 'subscription_not_found', message: 'No active subscription.' }],
         },
         HttpStatus.NOT_FOUND,
       );
@@ -160,10 +144,6 @@ export class BillingController {
       });
       return;
     }
-    // `req.rawBody` is set by `NestFactory.create({rawBody: true})` in main.ts.
-    // Stripe's `constructEvent` requires the unmodified payload bytes — the
-    // JSON-parsed `req.body` would re-serialize with different whitespace and
-    // fail signature verification.
     const rawBody = (req as Request & { rawBody?: Buffer }).rawBody;
     if (!rawBody) {
       res.status(500).json({
@@ -184,9 +164,7 @@ export class BillingController {
     }
 
     // Idempotency check — Stripe retries on non-2xx, so a successful handle
-    // must mark the event id as processed BEFORE the handler runs. Race
-    // condition: if two retries fire concurrently, both pass the read but
-    // only one wins the unique-index insert. The loser logs a benign skip.
+    // must mark the event id as processed BEFORE the handler runs.
     try {
       await this.prisma.stripeWebhookEvent.create({
         data: { id: event.id, type: event.type },
@@ -233,12 +211,12 @@ export class BillingController {
   }
 
   private async handleCheckoutSessionCompleted(session: Stripe.Checkout.Session): Promise<void> {
-    const projectId = session.client_reference_id ?? session.metadata?.projectId ?? null;
-    const plan = session.metadata?.plan as Plan | undefined;
-    if (!projectId || !plan) {
+    const founderId = session.client_reference_id ?? session.metadata?.founderId ?? null;
+    const plan = session.metadata?.plan as 'startup' | 'growing' | 'scale' | undefined;
+    if (!founderId || !plan) {
       this.logger.warn(
-        { sessionId: session.id, projectId, plan },
-        'checkout.session.completed missing projectId or plan in metadata',
+        { sessionId: session.id, founderId, plan },
+        'checkout.session.completed missing founderId or plan in metadata',
       );
       return;
     }
@@ -249,24 +227,19 @@ export class BillingController {
       );
       return;
     }
-    // Fetch the subscription to get the current price + period end.
     const subscriptionId =
       typeof session.subscription === 'string' ? session.subscription : session.subscription.id;
     const customerId =
       typeof session.customer === 'string' ? session.customer : session.customer.id;
 
-    // Pull the live Stripe Subscription so we know status + period end + price.
-    // (Webhook payloads don't include the latter consistently.)
-    const stripe = (this.billing as unknown as { stripe: Stripe | null }).stripe;
-    if (!stripe) throw new Error('stripe client not initialised');
-    const subscription = await stripe.subscriptions.retrieve(subscriptionId);
+    const subscription = await this.billing.retrieveSubscription(subscriptionId);
     const priceId = subscription.items.data[0]?.price.id ?? '';
 
     await this.prisma.$transaction([
       this.prisma.subscription.upsert({
-        where: { projectId },
+        where: { founderId },
         create: {
-          projectId,
+          founderId,
           stripeCustomerId: customerId,
           stripeSubscriptionId: subscriptionId,
           stripePriceId: priceId,
@@ -287,30 +260,31 @@ export class BillingController {
           cancelAtPeriodEnd: subscription.cancel_at_period_end,
         },
       }),
-      this.prisma.project.update({
-        where: { id: projectId },
+      this.prisma.founder.update({
+        where: { id: founderId },
         data: {
-          plan: plan as 'startup' | 'growing' | 'scale',
+          plan,
           planExpiresAt: null,
           planAnniversary: new Date(),
+          stripeCustomerId: customerId,
         },
       }),
     ]);
 
     this.logger.log(
-      { projectId, subscriptionId, plan },
-      'checkout.session.completed processed — project upgraded',
+      { founderId, subscriptionId, plan },
+      'checkout.session.completed processed — founder upgraded',
     );
   }
 
   private async handleSubscriptionUpdated(subscription: Stripe.Subscription): Promise<void> {
-    const projectId =
-      (subscription.metadata?.projectId as string | undefined) ??
-      (await this.resolveProjectIdFromSubscriptionId(subscription.id));
-    if (!projectId) {
+    const founderId =
+      (subscription.metadata?.founderId as string | undefined) ??
+      (await this.resolveFounderIdFromSubscriptionId(subscription.id));
+    if (!founderId) {
       this.logger.warn(
         { subscriptionId: subscription.id },
-        'subscription.updated without resolvable projectId',
+        'subscription.updated without resolvable founderId',
       );
       return;
     }
@@ -327,42 +301,41 @@ export class BillingController {
       },
     });
     this.logger.log(
-      { subscriptionId: subscription.id, projectId, status: subscription.status },
+      { subscriptionId: subscription.id, founderId, status: subscription.status },
       'subscription.updated processed',
     );
   }
 
   private async handleSubscriptionDeleted(subscription: Stripe.Subscription): Promise<void> {
-    const projectId = await this.resolveProjectIdFromSubscriptionId(subscription.id);
-    if (!projectId) return;
+    const founderId = await this.resolveFounderIdFromSubscriptionId(subscription.id);
+    if (!founderId) return;
 
     await this.prisma.$transaction([
       this.prisma.subscription.update({
         where: { stripeSubscriptionId: subscription.id },
         data: { status: 'canceled', cancelAtPeriodEnd: true },
       }),
-      // Drop the project back to trial state — the founder can re-subscribe
-      // anytime via Checkout, and meanwhile autopilot stops sending. We do
-      // NOT delete the Subscription row; it remains for audit + analytics.
-      this.prisma.project.update({
-        where: { id: projectId },
+      // Drop the founder back to trial state — they can re-subscribe anytime
+      // via Checkout. We keep the Subscription row for audit + analytics.
+      this.prisma.founder.update({
+        where: { id: founderId },
         data: { plan: 'trial', planExpiresAt: new Date() },
       }),
     ]);
     this.logger.log(
-      { subscriptionId: subscription.id, projectId },
-      'subscription.deleted processed — project downgraded to trial',
+      { subscriptionId: subscription.id, founderId },
+      'subscription.deleted processed — founder downgraded to trial',
     );
   }
 
-  private async resolveProjectIdFromSubscriptionId(
+  private async resolveFounderIdFromSubscriptionId(
     stripeSubscriptionId: string,
   ): Promise<string | null> {
     const row = await this.prisma.subscription.findUnique({
       where: { stripeSubscriptionId },
-      select: { projectId: true },
+      select: { founderId: true },
     });
-    return row?.projectId ?? null;
+    return row?.founderId ?? null;
   }
 }
 
