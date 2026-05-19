@@ -190,6 +190,10 @@ export function DashboardLayout() {
             Account
           </div>
 
+          <NavLink to="/projects/billing" className={navClass}>
+            Billing
+          </NavLink>
+
           <NavLink to="/projects/settings" className={navClass}>
             Settings
           </NavLink>
@@ -269,6 +273,13 @@ export function DashboardLayout() {
             <div className="font-mono text-[10px] uppercase tracking-[0.18em] text-charcoal-soft px-3 mb-2">
               Account
             </div>
+            <NavLink
+              to="/projects/billing"
+              className={navClass}
+              onClick={() => setDrawerOpen(false)}
+            >
+              Billing
+            </NavLink>
             <NavLink
               to="/projects/settings"
               className={navClass}
