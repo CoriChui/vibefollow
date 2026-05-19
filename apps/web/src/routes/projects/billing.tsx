@@ -10,7 +10,7 @@
  */
 
 import { useEffect, useState } from 'react';
-import { getBillingOverview, cancelSubscription, type BillingOverview } from '../../lib/api';
+import { getBillingOverview, getCustomerPortalUrl, type BillingOverview } from '../../lib/api';
 import { Button } from '@/components/ui/button';
 import { Card } from '@/components/ui/card';
 import { Eyebrow } from '@/components/ui/eyebrow';
@@ -91,13 +91,6 @@ export function Billing() {
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
 
-  function reload() {
-    setError(null);
-    void getBillingOverview()
-      .then(setOverview)
-      .catch((err) => setError(err instanceof Error ? err.message : 'Failed to load'));
-  }
-
   useEffect(() => {
     let cancelled = false;
     void getBillingOverview()
@@ -112,15 +105,13 @@ export function Billing() {
     };
   }, []);
 
-  async function handleCancel() {
-    if (!confirm('Cancel your subscription at the end of the current period?')) return;
+  async function handleManageBilling() {
     setBusy(true);
     try {
-      await cancelSubscription();
-      reload();
+      const { url } = await getCustomerPortalUrl();
+      window.location.href = url;
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'Cancel failed');
-    } finally {
+      setError(err instanceof Error ? err.message : 'Failed to open billing portal');
       setBusy(false);
     }
   }
@@ -129,6 +120,7 @@ export function Billing() {
   const isTrial = founder?.plan === 'trial';
   const usagePercent = founder?.usagePercent ?? null;
   const periodEnd = formatPeriodDate(founder?.currentPeriodEnd ?? null);
+  const isPastDue = founder?.subscriptionStatus === 'past_due';
 
   return (
     <div className="py-6 px-4 md:py-8 md:px-8 lg:px-12 space-y-6">
@@ -155,6 +147,32 @@ export function Billing() {
 
       {overview !== null && founder && (
         <>
+          {/* ── Past-due banner (highest priority surface) ───────────────── */}
+          {isPastDue && (
+            <Card variant="paper" className="p-5 border-rust bg-rust/5">
+              <div className="flex flex-wrap items-center justify-between gap-4">
+                <div className="space-y-1 min-w-0">
+                  <Eyebrow tone="rust" prefix="none">
+                    Payment failed
+                  </Eyebrow>
+                  <p className="text-sm text-charcoal">
+                    Stripe couldn&rsquo;t charge your card on the last invoice. We&rsquo;ll keep
+                    sending until the smart-retry window closes — update your payment method to
+                    avoid losing access.
+                  </p>
+                </div>
+                <Button
+                  variant="primary"
+                  size="lg"
+                  onClick={() => void handleManageBilling()}
+                  disabled={busy}
+                >
+                  Update payment method
+                </Button>
+              </div>
+            </Card>
+          )}
+
           {/* ── Founder header ─────────────────────────────────────────────── */}
           <Card variant="paper" className="p-6 md:p-8">
             <div className="grid grid-cols-1 md:grid-cols-3 gap-8 md:gap-10 items-start">
@@ -225,25 +243,24 @@ export function Billing() {
               </div>
 
               {/* Actions */}
-              <div className="flex md:justify-end items-start gap-3">
+              <div className="flex md:justify-end items-start gap-3 flex-wrap">
                 {isTrial && (
                   <Button asChild variant="primary" size="lg">
                     <a href="/pricing">Upgrade plan</a>
                   </Button>
                 )}
+                {!isTrial && founder.hasStripeCustomer && (
+                  <Button
+                    variant="primary"
+                    size="lg"
+                    onClick={() => void handleManageBilling()}
+                    disabled={busy}
+                  >
+                    {busy ? 'Opening…' : 'Manage subscription'}
+                  </Button>
+                )}
                 {!isTrial && founder.cancelAtPeriodEnd && (
                   <Pill variant="pending">Cancellation scheduled</Pill>
-                )}
-                {!isTrial && !founder.cancelAtPeriodEnd && (
-                  <Button
-                    variant="outline"
-                    size="lg"
-                    onClick={() => void handleCancel()}
-                    disabled={busy}
-                    className="border-rust text-rust hover:bg-rust/5"
-                  >
-                    {busy ? 'Cancelling…' : 'Cancel subscription'}
-                  </Button>
                 )}
               </div>
             </div>

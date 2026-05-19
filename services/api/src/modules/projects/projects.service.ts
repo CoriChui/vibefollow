@@ -40,6 +40,15 @@ export interface BillingOverview {
     usagePercent: number | null;
     cancelAtPeriodEnd: boolean;
     currentPeriodEnd: string | null;
+    /**
+     * Stripe subscription status when the founder has one — `active`,
+     * `past_due`, `canceled`, etc. Null when the founder is on trial
+     * with no subscription row. Drives the "Update your payment method"
+     * banner on the billing page when `past_due`.
+     */
+    subscriptionStatus: string | null;
+    /** True when the founder has a Stripe customer + subscription — gates the portal button. */
+    hasStripeCustomer: boolean;
   };
   projects: BillingOverviewRow[];
 }
@@ -149,8 +158,9 @@ export class ProjectsService {
         plan: true,
         planExpiresAt: true,
         planAnniversary: true,
+        stripeCustomerId: true,
         subscription: {
-          select: { cancelAtPeriodEnd: true, currentPeriodEnd: true },
+          select: { cancelAtPeriodEnd: true, currentPeriodEnd: true, status: true },
         },
       },
     });
@@ -215,6 +225,8 @@ export class ProjectsService {
         usagePercent,
         cancelAtPeriodEnd: founder.subscription?.cancelAtPeriodEnd ?? false,
         currentPeriodEnd: founder.subscription?.currentPeriodEnd?.toISOString() ?? null,
+        subscriptionStatus: founder.subscription?.status ?? null,
+        hasStripeCustomer: Boolean(founder.stripeCustomerId && founder.subscription),
       },
       projects: projectRows,
     };

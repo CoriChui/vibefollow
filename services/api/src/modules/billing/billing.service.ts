@@ -225,6 +225,37 @@ export class BillingService {
   }
 
   /**
+   * Creates a Stripe-hosted Customer Portal session. The portal handles
+   * invoices, payment method updates, plan switching (with proration via
+   * the portal configuration's defaults — `create_prorations`), and
+   * cancel/reactivate — all on Stripe's UI. We keep our own cancel +
+   * reactivate API endpoints as a fallback, but founders should manage
+   * billing through the portal so card-change + invoice-download work
+   * without us building those screens.
+   */
+  async createPortalSession(input: {
+    stripeCustomerId: string;
+    returnUrl: string;
+  }): Promise<{ url: string }> {
+    const stripe = this.requireStripe();
+    const session = await stripe.billingPortal.sessions.create({
+      customer: input.stripeCustomerId,
+      return_url: input.returnUrl,
+    });
+    if (!session.url) {
+      throw new HttpException(
+        { errors: [{ code: 'portal_no_url', message: 'Stripe returned no portal URL.' }] },
+        HttpStatus.INTERNAL_SERVER_ERROR,
+      );
+    }
+    this.logger.log(
+      { customerId: input.stripeCustomerId, sessionId: session.id },
+      'Stripe Customer Portal session created',
+    );
+    return { url: session.url };
+  }
+
+  /**
    * Verifies the Stripe-Signature header against the raw request body using
    * the shared webhook signing secret. Returns the parsed event or throws
    * `signature_verification_failed`.

@@ -163,6 +163,8 @@ export interface BillingOverview {
     usagePercent: number | null;
     cancelAtPeriodEnd: boolean;
     currentPeriodEnd: string | null;
+    subscriptionStatus: string | null;
+    hasStripeCustomer: boolean;
   };
   projects: BillingOverviewRow[];
 }
@@ -210,6 +212,15 @@ export async function reactivateSubscription(): Promise<{ cancelAtPeriodEnd: fal
     headers: makeHeaders(),
   });
   return handleResponse<{ cancelAtPeriodEnd: false }>(res);
+}
+
+export async function getCustomerPortalUrl(): Promise<{ url: string }> {
+  const res = await fetch(`${API_URL}/billing/portal`, {
+    method: 'POST',
+    credentials: 'include',
+    headers: makeHeaders(),
+  });
+  return handleResponse<{ url: string }>(res);
 }
 
 // ── Agent actions API ─────────────────────────────────────────────────────────

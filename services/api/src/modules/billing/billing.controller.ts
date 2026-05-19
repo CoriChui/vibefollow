@@ -116,6 +116,38 @@ export class BillingController {
     return { data: { cancelAtPeriodEnd: false } };
   }
 
+  // ─── Customer portal ────────────────────────────────────────────────────
+
+  @Post('portal')
+  @HttpCode(HttpStatus.OK)
+  async portal(
+    @CurrentFounder() founder: FounderWithoutPassword,
+  ): Promise<{ data: { url: string } }> {
+    const row = await this.prisma.founder.findUnique({
+      where: { id: founder.id },
+      select: { stripeCustomerId: true },
+    });
+    if (!row?.stripeCustomerId) {
+      throw new HttpException(
+        {
+          errors: [
+            {
+              code: 'no_stripe_customer',
+              message: 'No Stripe customer on file — start a subscription first.',
+            },
+          ],
+        },
+        HttpStatus.NOT_FOUND,
+      );
+    }
+    const frontendUrl = this.config.get('FRONTEND_URL', { infer: true });
+    const { url } = await this.billing.createPortalSession({
+      stripeCustomerId: row.stripeCustomerId,
+      returnUrl: `${frontendUrl}/projects/billing`,
+    });
+    return { data: { url } };
+  }
+
   private async findOwnedSubscription(
     founderId: string,
   ): Promise<{ stripeSubscriptionId: string }> {
@@ -205,8 +237,10 @@ export class BillingController {
         await this.handleSubscriptionDeleted(event.data.object);
         break;
       case 'invoice.payment_failed':
-        // V2: log only. V3 will email + flip to past_due UX.
-        this.logger.warn({ eventId: event.id }, 'invoice.payment_failed (V2: log only)');
+        await this.handleInvoicePaymentFailed(event.data.object);
+        break;
+      case 'invoice.payment_succeeded':
+        await this.handleInvoicePaymentSucceeded(event.data.object);
         break;
       default:
         this.logger.log({ type: event.type }, 'webhook event ignored');
@@ -324,6 +358,66 @@ export class BillingController {
       { subscriptionId: subscription.id, founderId },
       'subscription.deleted processed — founder downgraded to trial',
     );
+  }
+
+  /**
+   * Flip the subscription to `past_due` when Stripe reports a failed
+   * renewal charge. Stripe will retry per the smart-retry schedule (3 by
+   * default, then `customer.subscription.deleted` if all fail). We don't
+   * change `founder.plan` here — the founder keeps access through the
+   * retry window so we don't immediately revoke service for a transient
+   * card issue. The UI shows a banner driven by `subscription.status`.
+   */
+  private async handleInvoicePaymentFailed(invoice: Stripe.Invoice): Promise<void> {
+    const subscriptionId = (invoice as { subscription?: string | { id: string } }).subscription;
+    const stripeSubscriptionId =
+      typeof subscriptionId === 'string' ? subscriptionId : (subscriptionId?.id ?? null);
+    if (!stripeSubscriptionId) {
+      this.logger.warn({ invoiceId: invoice.id }, 'invoice.payment_failed without subscription id');
+      return;
+    }
+    const founderId = await this.resolveFounderIdFromSubscriptionId(stripeSubscriptionId);
+    if (!founderId) return;
+
+    await this.prisma.subscription.update({
+      where: { stripeSubscriptionId },
+      data: { status: 'past_due' },
+    });
+    this.logger.warn(
+      { stripeSubscriptionId, founderId, invoiceId: invoice.id },
+      'invoice.payment_failed — subscription marked past_due',
+    );
+  }
+
+  /**
+   * Clear `past_due` once Stripe confirms a successful renewal charge —
+   * either from a smart-retry or after the founder updated their card via
+   * the customer portal. `customer.subscription.updated` would also bring
+   * status back in sync, but it sometimes arrives after invoice events,
+   * so we belt-and-suspender on the invoice event too.
+   */
+  private async handleInvoicePaymentSucceeded(invoice: Stripe.Invoice): Promise<void> {
+    const subscriptionId = (invoice as { subscription?: string | { id: string } }).subscription;
+    const stripeSubscriptionId =
+      typeof subscriptionId === 'string' ? subscriptionId : (subscriptionId?.id ?? null);
+    if (!stripeSubscriptionId) return;
+    const founderId = await this.resolveFounderIdFromSubscriptionId(stripeSubscriptionId);
+    if (!founderId) return;
+
+    const row = await this.prisma.subscription.findUnique({
+      where: { stripeSubscriptionId },
+      select: { status: true },
+    });
+    if (row?.status === 'past_due') {
+      await this.prisma.subscription.update({
+        where: { stripeSubscriptionId },
+        data: { status: 'active' },
+      });
+      this.logger.log(
+        { stripeSubscriptionId, founderId },
+        'invoice.payment_succeeded — past_due → active',
+      );
+    }
   }
 
   private async resolveFounderIdFromSubscriptionId(
