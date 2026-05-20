@@ -50,20 +50,42 @@ function validProposal(): VoiceCampaignProposal {
 function makeDeps(opts: {
   ownerFounderId?: string;
   audiences?: Array<{ id: string; name: string; predicateJson: unknown }>;
+  audienceForFire?: { id: string; name: string } | null;
   parserResult?: VoiceCampaignProposal;
+  createdSequenceId?: string;
 }) {
   const project = opts.ownerFounderId
     ? { id: 'proj-1', name: 'Acme', founderId: opts.ownerFounderId }
     : null;
   const findProject = jest.fn().mockResolvedValue(project);
   const findManyAudiences = jest.fn().mockResolvedValue(opts.audiences ?? []);
+  const findFirstAudience = jest.fn().mockResolvedValue(opts.audienceForFire ?? null);
+  const sequenceCreate = jest.fn().mockResolvedValue({ id: opts.createdSequenceId ?? 'seq-new-1' });
+  const sequenceStepCreateMany = jest.fn().mockResolvedValue({ count: 0 });
+  const $transaction = jest.fn().mockImplementation((cb: (tx: unknown) => unknown) =>
+    cb({
+      sequence: { create: sequenceCreate },
+      sequenceStep: { createMany: sequenceStepCreateMany },
+    }),
+  );
   const parse = jest.fn().mockResolvedValue(opts.parserResult ?? validProposal());
   const prisma = {
     project: { findUnique: findProject },
-    audience: { findMany: findManyAudiences },
+    audience: { findMany: findManyAudiences, findFirst: findFirstAudience },
+    $transaction,
   } as never;
   const parser = { parse } as never;
-  return { prisma, parser, findProject, findManyAudiences, parse };
+  return {
+    prisma,
+    parser,
+    findProject,
+    findManyAudiences,
+    findFirstAudience,
+    sequenceCreate,
+    sequenceStepCreateMany,
+    $transaction,
+    parse,
+  };
 }
 
 describe('VoiceCampaignController.parse', () => {
@@ -163,5 +185,180 @@ describe('VoiceCampaignController.parse', () => {
 
     const callArgs = parse.mock.calls[0] as [string, { existingAudiences: unknown[] }];
     expect(callArgs[1].existingAudiences).toEqual([]);
+  });
+});
+
+// ── fire endpoint ────────────────────────────────────────────────────────────
+
+import { BadRequestException, UnprocessableEntityException } from '@nestjs/common';
+import type { FireVoiceCampaignDto } from './voice-campaign.controller.js';
+
+const PROJECT_ID = '11111111-1111-1111-1111-111111111111';
+const AUDIENCE_ID = '22222222-2222-2222-2222-222222222222';
+
+function validFirePayload(overrides: Partial<FireVoiceCampaignDto> = {}): FireVoiceCampaignDto {
+  return {
+    sequenceName: 'Re-engagement (voice)',
+    audience: { audienceId: AUDIENCE_ID },
+    steps: [
+      { stepNumber: 1, delayHours: 0, subject: 'We miss you', body: 'Hey — come back?' },
+      { stepNumber: 2, delayHours: 72, subject: '50% off', body: 'A small nudge.' },
+    ],
+    oneShot: true,
+    transcript: 'Send a two-step re-engagement to dormant trial users.',
+    reasoning: 'Matched Dormant Trial Users; one-shot inferred from "send" verb.',
+    confidencePercent: 87,
+    ...overrides,
+  };
+}
+
+describe('VoiceCampaignController.fire', () => {
+  it('creates the Sequence + steps in a single transaction on the happy path', async () => {
+    const founder = makeFounder('owner');
+    const { prisma, parser, sequenceCreate, sequenceStepCreateMany, $transaction } = makeDeps({
+      ownerFounderId: 'owner',
+      audienceForFire: { id: AUDIENCE_ID, name: 'Dormant Trial Users' },
+      createdSequenceId: 'seq-99',
+    });
+    const controller = new VoiceCampaignController(prisma, parser);
+
+    const result = await controller.fire(founder, PROJECT_ID, validFirePayload());
+
+    expect(result.data.sequenceId).toBe('seq-99');
+    expect(result.data.audienceId).toBe(AUDIENCE_ID);
+    expect(result.data.status).toBe('created');
+    expect($transaction).toHaveBeenCalledTimes(1);
+
+    const seqArgs = sequenceCreate.mock.calls[0] as [{ data: Record<string, unknown> }];
+    expect(seqArgs[0].data.name).toBe('Re-engagement (voice)');
+    expect(seqArgs[0].data.oneShot).toBe(true);
+    expect(seqArgs[0].data.audienceId).toBe(AUDIENCE_ID);
+    expect(seqArgs[0].data.status).toBe('draft');
+    // voiceMetadata captures audit
+    const meta = seqArgs[0].data.voiceMetadata as {
+      transcript: string;
+      reasoning: string;
+      confidence: number;
+    };
+    expect(meta.transcript).toContain('Send a two-step re-engagement');
+    expect(meta.confidence).toBeCloseTo(0.87);
+
+    // Steps persisted contiguously with inline subject/body
+    const stepArgs = sequenceStepCreateMany.mock.calls[0] as [
+      { data: Array<{ position: number; subject: string; templateId: string | null }> },
+    ];
+    expect(stepArgs[0].data).toHaveLength(2);
+    expect(stepArgs[0].data[0].position).toBe(1);
+    expect(stepArgs[0].data[0].subject).toBe('We miss you');
+    expect(stepArgs[0].data[0].templateId).toBeNull();
+    expect(stepArgs[0].data[1].position).toBe(2);
+  });
+
+  it('rejects newCriteria with 422 — v1 only supports matchExisting', async () => {
+    const founder = makeFounder('owner');
+    const { prisma, parser } = makeDeps({
+      ownerFounderId: 'owner',
+      audienceForFire: { id: AUDIENCE_ID, name: 'Trials' },
+    });
+    const controller = new VoiceCampaignController(prisma, parser);
+
+    await expect(
+      controller.fire(founder, PROJECT_ID, validFirePayload({ audience: {} })),
+    ).rejects.toThrow(UnprocessableEntityException);
+  });
+
+  it('rejects audiences that do not belong to the project', async () => {
+    const founder = makeFounder('owner');
+    const { prisma, parser } = makeDeps({
+      ownerFounderId: 'owner',
+      audienceForFire: null, // findFirst returns null when audience id is not in this project
+    });
+    const controller = new VoiceCampaignController(prisma, parser);
+
+    await expect(controller.fire(founder, PROJECT_ID, validFirePayload())).rejects.toThrow(
+      BadRequestException,
+    );
+  });
+
+  it('rejects non-contiguous step numbers', async () => {
+    const founder = makeFounder('owner');
+    const { prisma, parser } = makeDeps({
+      ownerFounderId: 'owner',
+      audienceForFire: { id: AUDIENCE_ID, name: 'Trials' },
+    });
+    const controller = new VoiceCampaignController(prisma, parser);
+
+    await expect(
+      controller.fire(
+        founder,
+        PROJECT_ID,
+        validFirePayload({
+          steps: [
+            { stepNumber: 1, delayHours: 0, subject: 'A', body: 'a' },
+            { stepNumber: 3, delayHours: 48, subject: 'C', body: 'c' },
+          ],
+        }),
+      ),
+    ).rejects.toThrow(BadRequestException);
+  });
+
+  it('rejects when the first step has non-zero delay', async () => {
+    const founder = makeFounder('owner');
+    const { prisma, parser } = makeDeps({
+      ownerFounderId: 'owner',
+      audienceForFire: { id: AUDIENCE_ID, name: 'Trials' },
+    });
+    const controller = new VoiceCampaignController(prisma, parser);
+
+    await expect(
+      controller.fire(
+        founder,
+        PROJECT_ID,
+        validFirePayload({
+          steps: [{ stepNumber: 1, delayHours: 24, subject: 'late', body: 'late body' }],
+        }),
+      ),
+    ).rejects.toThrow(BadRequestException);
+  });
+
+  it('returns 403 when the founder does not own the project', async () => {
+    const founder = makeFounder('intruder');
+    const { prisma, parser } = makeDeps({ ownerFounderId: 'owner' });
+    const controller = new VoiceCampaignController(prisma, parser);
+
+    await expect(controller.fire(founder, PROJECT_ID, validFirePayload())).rejects.toThrow(
+      ForbiddenException,
+    );
+  });
+
+  it('wraps body text in a paragraph for the bodyHtml column', async () => {
+    const founder = makeFounder('owner');
+    const { prisma, parser, sequenceStepCreateMany } = makeDeps({
+      ownerFounderId: 'owner',
+      audienceForFire: { id: AUDIENCE_ID, name: 'Trials' },
+    });
+    const controller = new VoiceCampaignController(prisma, parser);
+
+    await controller.fire(
+      founder,
+      PROJECT_ID,
+      validFirePayload({
+        steps: [
+          {
+            stepNumber: 1,
+            delayHours: 0,
+            subject: 'Hi',
+            body: 'First paragraph.\n\nSecond paragraph.',
+          },
+        ],
+      }),
+    );
+
+    const stepArgs = sequenceStepCreateMany.mock.calls[0] as [
+      { data: Array<{ bodyHtml: string }> },
+    ];
+    expect(stepArgs[0].data[0].bodyHtml).toContain(
+      '<p>First paragraph.</p><p>Second paragraph.</p>',
+    );
   });
 });

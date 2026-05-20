@@ -1271,6 +1271,12 @@ model Sequence {
   /// founder's active automation isn't drowned by one-time blasts.
   /// The "Past campaigns" view surfaces them via the inverse filter.
   oneShot             Boolean        @default(false) @map("one_shot")
+  /// Audit trail captured at voice-campaign creation. Stores the raw
+  /// transcript, parser confidence, parser reasoning, and parser model
+  /// id. Used for hallucination-log purposes (REQ-101 spirit — the
+  /// evaluator copies this into per-send audit at send time). NULL for
+  /// sequences created through the standard /sequences endpoint.
+  voiceMetadata       Json?          @map("voice_metadata") @db.JsonB
   createdAt           DateTime       @default(now()) @map("created_at") @db.Timestamptz
   updatedAt           DateTime       @updatedAt @map("updated_at") @db.Timestamptz
 
@@ -1293,6 +1299,15 @@ model SequenceStep {
   templateId    String?  @map("template_id") @db.Uuid
   delayHours    Int      @map("delay_hours")
   exitCondition Json?    @map("exit_condition") @db.JsonB
+  /// Voice-driven inline copy. Populated by the voice-campaigns fire
+  /// endpoint when the step has no template; otherwise NULL. The draft
+  /// evaluator will use these as the renderable subject/body when
+  /// templateId IS NULL (wiring lands in m3.4.6). All three move
+  /// together: either all NULL (template-driven step) or all set
+  /// (voice-driven step).
+  subject       String?  @map("subject")
+  bodyText      String?  @map("body_text")
+  bodyHtml      String?  @map("body_html")
   createdAt     DateTime @default(now()) @map("created_at") @db.Timestamptz
   updatedAt     DateTime @updatedAt @map("updated_at") @db.Timestamptz
 
