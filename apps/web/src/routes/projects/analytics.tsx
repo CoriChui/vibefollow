@@ -3,7 +3,12 @@ import { useEffect, useState } from 'react';
 import { useChatContext } from '@/lib/chat-context';
 import { DateTime } from 'luxon';
 import { getMonthlyUsage, type MonthlyUsage } from '@/lib/usage-client';
-import { getCostSummary, type CostSummary } from '@/lib/benchmarks-client';
+import {
+  getCostSummary,
+  getSubjectAbSummary,
+  type CostSummary,
+  type SubjectAbSummary,
+} from '@/lib/benchmarks-client';
 import { formatInClientZone } from '@/lib/date-utils';
 import { Card } from '@/components/ui/card';
 import { SectionHead } from '@/components/ui/section-head';
@@ -199,6 +204,7 @@ export function Analytics() {
   const projectId = localStorage.getItem(ACTIVE_PROJECT_KEY);
   const [usage, setUsage] = useState<MonthlyUsage | null>(null);
   const [cost, setCost] = useState<CostSummary | null>(null);
+  const [subjectAb, setSubjectAb] = useState<SubjectAbSummary | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [, setChatContext] = useChatContext();
@@ -215,10 +221,15 @@ export function Analytics() {
       return;
     }
 
-    Promise.all([getMonthlyUsage(projectId), getCostSummary(projectId, 'mtd')])
-      .then(([usageData, costData]) => {
+    Promise.all([
+      getMonthlyUsage(projectId),
+      getCostSummary(projectId, 'mtd'),
+      getSubjectAbSummary(projectId, '30d').catch(() => null),
+    ])
+      .then(([usageData, costData, abData]) => {
         setUsage(usageData);
         setCost(costData);
+        setSubjectAb(abData);
         setError(null);
       })
       .catch((err) => {
@@ -408,6 +419,8 @@ export function Analytics() {
         </section>
       )}
 
+      <SubjectAbPanel data={subjectAb} />
+
       {usage?.recomputedAt && (
         <p className="text-xs text-charcoal-soft font-mono">
           Last updated:{' '}
@@ -415,5 +428,104 @@ export function Analytics() {
         </p>
       )}
     </div>
+  );
+}
+
+// ── Subject A/B panel ────────────────────────────────────────────────────────
+
+function SubjectAbPanel({ data }: { data: SubjectAbSummary | null }) {
+  // Hide entirely when feature isn't running (no A/B sends in window).
+  if (!data) return null;
+  const aHasData = data.variantA.total > 0;
+  const bHasData = data.variantB.total > 0;
+  if (!aHasData && !bHasData) return null;
+
+  function fmtRate(r: number | null): string {
+    return r === null ? '—' : `${r.toFixed(1)}%`;
+  }
+
+  function winnerLabel(): { text: string; tone: 'teal' | 'rust' | 'mustard' } {
+    if (data!.winner === 'A') return { text: 'Variant A winning', tone: 'teal' };
+    if (data!.winner === 'B') return { text: 'Variant B winning', tone: 'teal' };
+    if (data!.winner === 'tie') return { text: 'Statistical tie', tone: 'mustard' };
+    return { text: 'Gathering signal…', tone: 'mustard' };
+  }
+  const w = winnerLabel();
+
+  return (
+    <section className="space-y-4">
+      <div className="flex items-end justify-between gap-4 flex-wrap">
+        <div>
+          <Eyebrow tone="rust" prefix="none" className="mb-2">
+            Subject A/B (30d)
+          </Eyebrow>
+          <h3 className="font-serif font-bold text-[24px] leading-none tracking-[-0.02em]">
+            Which subject opens?
+          </h3>
+        </div>
+        <span
+          className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-pill text-[11px] font-medium uppercase tracking-wide border-[1.5px] ${
+            w.tone === 'teal'
+              ? 'text-teal-deep border-teal bg-teal/10'
+              : 'text-rust border-rust bg-orange/10'
+          }`}
+        >
+          {w.text}
+        </span>
+      </div>
+
+      <div className="grid gap-4 md:grid-cols-2">
+        {(['A', 'B'] as const).map((key) => {
+          const arm = key === 'A' ? data.variantA : data.variantB;
+          const isWinner = data.winner === key;
+          return (
+            <Card
+              key={key}
+              variant="paper"
+              className={`p-6 space-y-3 ${isWinner ? 'border-charcoal shadow-sm' : ''}`}
+            >
+              <div className="flex items-center justify-between gap-2">
+                <Eyebrow tone={isWinner ? 'teal' : 'rust'} prefix="none">
+                  Variant {key}
+                </Eyebrow>
+                {isWinner && (
+                  <span className="text-[10px] font-mono uppercase tracking-[0.18em] text-teal-deep">
+                    Winner
+                  </span>
+                )}
+              </div>
+              <div className="font-serif font-bold text-[40px] leading-none tracking-[-0.02em]">
+                {fmtRate(arm.openRate)}
+              </div>
+              <div className="grid grid-cols-3 gap-2 text-[12px] font-mono uppercase tracking-[0.12em] text-charcoal-soft pt-2 border-t-[1px] border-line">
+                <div>
+                  <div>Sent</div>
+                  <div className="text-charcoal font-sans text-[14px] mt-0.5">
+                    {arm.total.toLocaleString()}
+                  </div>
+                </div>
+                <div>
+                  <div>Opened</div>
+                  <div className="text-charcoal font-sans text-[14px] mt-0.5">
+                    {arm.opened.toLocaleString()}
+                  </div>
+                </div>
+                <div>
+                  <div>Bounced</div>
+                  <div className="text-charcoal font-sans text-[14px] mt-0.5">
+                    {arm.bounced.toLocaleString()}
+                  </div>
+                </div>
+              </div>
+            </Card>
+          );
+        })}
+      </div>
+
+      <p className="text-[11px] font-mono uppercase tracking-[0.18em] text-charcoal-soft">
+        Open rate = opens / (sent − bounced). Winner declared with &gt;2pp gap and ≥10 emails per
+        variant.
+      </p>
+    </section>
   );
 }

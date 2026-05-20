@@ -50,6 +50,9 @@ vi.mock('@/lib/benchmarks-client', () => ({
     totalOutputTokens: 0,
     modelsUsed: [],
   }),
+  // Returns null so the SubjectAbPanel is hidden by default in existing
+  // analytics tests. Tests that exercise the panel can override per-case.
+  getSubjectAbSummary: vi.fn().mockResolvedValue(null),
 }));
 
 // Mock date-utils — we need formatInClientZone to be predictable in tests

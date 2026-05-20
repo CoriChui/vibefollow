@@ -8,6 +8,7 @@ import {
   type BenchmarksByStrategyResult,
   type BenchmarksResult,
   type CostSummary,
+  type SubjectAbSummary,
 } from './benchmarks.service.js';
 import { GetBenchmarksQueryDto } from './dto/get-benchmarks.query.dto.js';
 
@@ -72,6 +73,25 @@ export class BenchmarksController {
     await this.projects.getOwned(founder.id, projectId);
     const range: BenchmarkRange = query.range ?? 'mtd';
     const result = await this.benchmarks.costForProject(projectId, range);
+    return { data: result };
+  }
+
+  /**
+   * GET /api/projects/:projectId/benchmarks/subject-ab?range=mtd|7d|30d|90d
+   *
+   * Per-variant open-rate summary for the A/B subject-line test feature
+   * (Growing+). NULL subject_variant rows are excluded — only true A/B
+   * sends count. Used by the Subject A/B panel on /projects/analytics.
+   */
+  @Get('subject-ab')
+  async subjectAbForProject(
+    @CurrentFounder() founder: FounderWithoutPassword,
+    @Param('projectId', ParseUUIDPipe) projectId: string,
+    @Query() query: GetBenchmarksQueryDto,
+  ): Promise<{ data: SubjectAbSummary }> {
+    await this.projects.getOwned(founder.id, projectId);
+    const range: BenchmarkRange = query.range ?? '30d';
+    const result = await this.benchmarks.subjectAbSummary(projectId, range);
     return { data: result };
   }
 }

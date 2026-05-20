@@ -158,3 +158,47 @@ export async function getCostSummary(
   const wrapped = (await res.json()) as { data: CostSummary };
   return wrapped.data;
 }
+
+// ── A/B subject-line summary ─────────────────────────────────────────────
+
+export interface SubjectAbArm {
+  sent: number;
+  opened: number;
+  bounced: number;
+  total: number;
+  /** 0–100 with 0.1 resolution, or null when sample is too thin. */
+  openRate: number | null;
+}
+
+export interface SubjectAbSummary {
+  range: BenchmarkRange;
+  from: string;
+  to: string;
+  variantA: SubjectAbArm;
+  variantB: SubjectAbArm;
+  winner: 'A' | 'B' | 'tie' | null;
+}
+
+export async function getSubjectAbSummary(
+  projectId: string,
+  range: BenchmarkRange = '30d',
+): Promise<SubjectAbSummary> {
+  const res = await fetch(`${API_URL}/projects/${projectId}/benchmarks/subject-ab?range=${range}`, {
+    method: 'GET',
+    credentials: 'include',
+    headers: { 'Content-Type': 'application/json' },
+  });
+  if (!res.ok) {
+    let body: unknown;
+    try {
+      body = await res.json();
+    } catch {
+      throw new Error(`HTTP ${res.status}`);
+    }
+    const errBody = body as ApiErrors;
+    if (errBody?.errors?.length) throw new Error(errBody.errors[0].message);
+    throw new Error(`HTTP ${res.status}`);
+  }
+  const wrapped = (await res.json()) as { data: SubjectAbSummary };
+  return wrapped.data;
+}

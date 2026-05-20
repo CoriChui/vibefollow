@@ -52,6 +52,29 @@ export const DRAFT_GENERATION_STRATEGIES: readonly DraftGenerationStrategy[] = [
   'cohort_with_opener',
 ];
 
+export interface SubjectAbArm {
+  /** Email statuses excluding opened/clicked/bounced/complained — the "stayed sent" bucket. */
+  sent: number;
+  /** Sum of opened + clicked statuses. */
+  opened: number;
+  /** Bounced + complained — excluded from open-rate denominator. */
+  bounced: number;
+  /** Total rows in this arm across all statuses (sent + opened + bounced). */
+  total: number;
+  /** opened / (total - bounced) × 100, rounded to 0.1. null when sample size < 10. */
+  openRate: number | null;
+}
+
+export interface SubjectAbSummary {
+  range: BenchmarkRange;
+  from: string;
+  to: string;
+  variantA: SubjectAbArm;
+  variantB: SubjectAbArm;
+  /** 'A' | 'B' = winner with >2pp gap; 'tie' = ≤2pp; null = insufficient sample. */
+  winner: 'A' | 'B' | 'tie' | null;
+}
+
 export interface BenchmarksByStrategyResult {
   range: BenchmarkRange;
   from: string;
@@ -273,6 +296,87 @@ export class BenchmarksService {
    * the UI uses sample-size sufficiency to decide what to render. (A zero
    * row is more informative than a missing key.)
    */
+  /**
+   * Per-variant aggregation of EmailSendLog rows for the A/B subject-line
+   * feature (Phase 4 #2). Rows whose subject_variant is NULL (no A/B test
+   * was running for that draft — trial/startup founders) are excluded so
+   * the open rate isn't diluted by non-experiment sends.
+   *
+   * "Open rate" denominator: sent + delivered + opened + clicked (i.e. the
+   * total emails that left the door, minus bounces/complaints). This matches
+   * the convention used by `forProject` above. "Opened" includes the
+   * `clicked` status since a click is a stricter signal than an open.
+   */
+  async subjectAbSummary(projectId: string, range: BenchmarkRange): Promise<SubjectAbSummary> {
+    const project = await this.prisma.project.findUniqueOrThrow({
+      where: { id: projectId },
+      select: { timezone: true },
+    });
+    const { from, to } = this.resolveRange(range, project.timezone);
+
+    const rows = await this.prisma.emailSendLog.groupBy({
+      by: ['subjectVariant', 'status'],
+      where: {
+        projectId,
+        sentAt: { gte: from, lt: to },
+        subjectVariant: { not: null },
+      },
+      _count: true,
+    });
+
+    const buildArm = (): SubjectAbArm => ({
+      sent: 0,
+      opened: 0,
+      bounced: 0,
+      total: 0,
+      openRate: null,
+    });
+    const a = buildArm();
+    const b = buildArm();
+
+    for (const row of rows) {
+      const arm = row.subjectVariant === 'B' ? b : a;
+      const n = row._count ?? 0;
+      arm.total += n;
+      if (row.status === 'bounced' || row.status === 'complained') {
+        arm.bounced += n;
+      } else if (row.status === 'opened' || row.status === 'clicked') {
+        arm.opened += n;
+      } else {
+        arm.sent += n;
+      }
+    }
+
+    // Open-rate denominator = arm.total - bounced (only count emails that
+    // actually had a chance to be opened). Render as null when sample is
+    // too thin to be meaningful — UI hides the rate until there's signal.
+    const computeRate = (arm: SubjectAbArm): number | null => {
+      const denom = arm.total - arm.bounced;
+      if (denom < 10) return null;
+      return Math.round((arm.opened / denom) * 1000) / 10; // 0.0–100.0
+    };
+    a.openRate = computeRate(a);
+    b.openRate = computeRate(b);
+
+    // Winner only declared when BOTH arms have rates and the gap is
+    // > 2 percentage points (rough sanity check; not a chi-square test).
+    let winner: 'A' | 'B' | 'tie' | null = null;
+    if (a.openRate !== null && b.openRate !== null) {
+      const gap = b.openRate - a.openRate;
+      if (Math.abs(gap) < 2) winner = 'tie';
+      else winner = gap > 0 ? 'B' : 'A';
+    }
+
+    return {
+      range,
+      from: from.toISOString(),
+      to: to.toISOString(),
+      variantA: a,
+      variantB: b,
+      winner,
+    };
+  }
+
   async forProjectByStrategy(
     projectId: string,
     range: BenchmarkRange,
