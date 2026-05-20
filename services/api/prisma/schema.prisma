@@ -981,6 +981,16 @@ model BrandProfile {
   capturedFromUrl String?   @map("captured_from_url")
   capturedAt      DateTime? @map("captured_at") @db.Timestamptz
   triggeredBy     String    @default("auto") @map("triggered_by")
+  /// Voice fine-tuning (Scale tier). Structured analysis of the founder's
+  /// past sent emails — sentence length, register, openers, signoffs,
+  /// idioms — injected into the draft generation prompt so autopilot drafts
+  /// read in the founder's voice rather than generic AI. NULL until the
+  /// founder uploads a corpus via /projects/:id/voice/upload.
+  voiceFineTune   Json?     @map("voice_fine_tune") @db.JsonB
+  /// Number of emails analyzed in the most recent voice fine-tune pass.
+  voiceSampleCount Int?     @map("voice_sample_count")
+  /// When the voice fine-tune was last computed.
+  voiceAnalyzedAt DateTime? @map("voice_analyzed_at") @db.Timestamptz
   createdAt       DateTime  @default(now()) @map("created_at") @db.Timestamptz
   updatedAt       DateTime  @updatedAt @map("updated_at") @db.Timestamptz
 

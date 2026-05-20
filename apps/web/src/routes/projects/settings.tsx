@@ -45,6 +45,7 @@ import { DevelopersSection } from '@/components/settings/developers-section';
 import { Tabs, type TabDef } from '@/components/ui/tabs';
 import { McpActivityTimeline } from '@/components/mcp-activity-timeline';
 import { BrandProfileSection } from '@/components/brand-profile/brand-profile-section';
+import { VoiceFineTuneSection } from '@/components/settings/voice-fine-tune-section';
 import { TemplatesGrid } from '@/components/templates/TemplatesGrid';
 import { TriggerRulesSection } from '@/components/trigger-rules-section';
 import { Skeleton } from '@/components/ui/skeleton';
@@ -1477,6 +1478,11 @@ export function Settings() {
                     </SettingsSection>
                   )}
                   {projectId && <KnowledgeBaseSection projectId={projectId} />}
+                  {projectId && (
+                    <section id="voice-fine-tune">
+                      <VoiceFineTuneSection projectId={projectId} />
+                    </section>
+                  )}
                 </div>
               )}
 

@@ -18,6 +18,10 @@ import { PrismaService } from '../../database/prisma.service.js';
 import { IngestService } from '../ingest/ingest.service.js';
 import { ClaudeDraftService } from './claude-draft.service.js';
 import { SubjectVariantService } from './subject-variant.service.js';
+import {
+  VoiceFineTuneService,
+  type VoiceFineTuneProfile,
+} from '../brand-profile/voice-fine-tune.service.js';
 import { DraftGenerationError } from './claude-draft.errors.js';
 import { computeCostMicroUsd } from './cost-calculator.js';
 import { validateDraftContent, tagEscalation } from './validators/index.js';
@@ -118,6 +122,15 @@ export class DraftOrchestrator implements DraftOrchestratorContract {
           productFacts: true,
           // Founder plan gates the A/B subject-variant feature (Growing+).
           founder: { select: { plan: true } },
+          // Voice fine-tune profile (Scale tier) — most-recent brand profile
+          // row carries the trained voice. NULL when the founder hasn't
+          // uploaded a corpus yet; renderForPrompt returns "" so the prompt
+          // stays byte-stable for non-fine-tuned projects.
+          brandProfiles: {
+            select: { voiceFineTune: true },
+            orderBy: { createdAt: 'desc' },
+            take: 1,
+          },
         },
       }),
     ]);
@@ -188,6 +201,11 @@ export class DraftOrchestrator implements DraftOrchestratorContract {
 
     let claudeResult: Awaited<ReturnType<ClaudeDraftService['generateDraft']>>;
     try {
+      const voiceFineTune =
+        (project.brandProfiles[0]?.voiceFineTune as VoiceFineTuneProfile | null | undefined) ??
+        null;
+      const voiceFineTuneBlock = VoiceFineTuneService.renderForPrompt(voiceFineTune);
+
       claudeResult = await this.claude.generateDraft({
         projectId,
         project: {
@@ -195,6 +213,7 @@ export class DraftOrchestrator implements DraftOrchestratorContract {
           productFactsBlob,
           timezone: project.timezone,
           voiceInstructions: setting?.voiceInstructions ?? null,
+          voiceFineTuneBlock: voiceFineTuneBlock.length > 0 ? voiceFineTuneBlock : null,
         },
         trackedUser: {
           lifecycle: trackedUser.lifecycleStage,

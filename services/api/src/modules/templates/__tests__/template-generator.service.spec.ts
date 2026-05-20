@@ -37,6 +37,9 @@ function makeBrandProfile(
     capturedFromUrl: 'https://example.com',
     capturedAt: new Date(),
     triggeredBy: 'auto',
+    voiceFineTune: null,
+    voiceSampleCount: null,
+    voiceAnalyzedAt: null,
     createdAt: new Date(),
     updatedAt: new Date(),
   };

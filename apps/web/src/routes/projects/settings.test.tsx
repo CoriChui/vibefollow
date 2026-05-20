@@ -79,6 +79,17 @@ vi.mock('@/lib/brand-profile-client', () => ({
   updateBrandProfile: vi.fn(),
 }));
 
+vi.mock('@/lib/voice-fine-tune-client', () => ({
+  getVoiceFineTune: vi.fn().mockResolvedValue({
+    profile: null,
+    sampleCount: null,
+    analyzedAt: null,
+  }),
+  uploadVoiceCorpus: vi.fn(),
+  clearVoiceFineTune: vi.fn(),
+  parseCsv: vi.fn().mockReturnValue([]),
+}));
+
 vi.mock('@/lib/api/templates', () => ({
   listTemplates: vi.fn().mockResolvedValue({ data: [] }),
   setDefaultTemplate: vi.fn(),

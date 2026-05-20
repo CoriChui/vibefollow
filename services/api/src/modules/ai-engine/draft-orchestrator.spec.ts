@@ -106,6 +106,9 @@ function makeProject(settingOverrides: Record<string, unknown> = {}) {
     // orchestrator skips variant generation in these specs; tests that
     // exercise the variant path can override per-case.
     founder: { plan: 'trial' as const },
+    // Voice fine-tune (Scale tier) — empty array means no BrandProfile yet,
+    // orchestrator's renderForPrompt returns "" → no voice block injected.
+    brandProfiles: [] as Array<{ voiceFineTune: unknown }>,
   };
 }
 

@@ -20,13 +20,17 @@
 export function composeSystemInstructionWithVoice(
   baseInstruction: string,
   voiceInstructions: string | null | undefined,
+  voiceFineTuneBlock?: string | null,
 ): string {
-  if (voiceInstructions === null || voiceInstructions === undefined) {
-    return baseInstruction;
+  let out = baseInstruction;
+  if (voiceInstructions !== null && voiceInstructions !== undefined) {
+    const trimmed = voiceInstructions.trim();
+    if (trimmed.length > 0) {
+      out = `${out}\n\n## Voice & tone instructions from the founder\n\n${trimmed}`;
+    }
   }
-  const trimmed = voiceInstructions.trim();
-  if (trimmed.length === 0) {
-    return baseInstruction;
+  if (voiceFineTuneBlock && voiceFineTuneBlock.trim().length > 0) {
+    out = `${out}\n\n${voiceFineTuneBlock}`;
   }
-  return `${baseInstruction}\n\n## Voice & tone instructions from the founder\n\n${trimmed}`;
+  return out;
 }

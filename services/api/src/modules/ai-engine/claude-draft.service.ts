@@ -36,6 +36,13 @@ export interface DraftGenInput {
     timezone?: string;
     /** Founder's free-text voice & tone instructions from `Setting.voiceInstructions`. */
     voiceInstructions?: string | null;
+    /**
+     * Rendered voice-fine-tune block from `BrandProfile.voiceFineTune`,
+     * already converted to the compact prompt format by
+     * `VoiceFineTuneService.renderForPrompt`. NULL/empty for projects on
+     * lower plans or that haven't uploaded a corpus yet.
+     */
+    voiceFineTuneBlock?: string | null;
   };
   trackedUser: {
     lifecycle: LifecycleStage;
@@ -122,6 +129,7 @@ export class ClaudeDraftService {
       systemInstruction: composeSystemInstructionWithVoice(
         SYSTEM_INSTRUCTION,
         input.project.voiceInstructions,
+        input.project.voiceFineTuneBlock,
       ),
       projectName: input.project.name,
       productFacts,
