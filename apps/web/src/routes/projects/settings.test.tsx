@@ -90,6 +90,12 @@ vi.mock('@/lib/voice-fine-tune-client', () => ({
   parseCsv: vi.fn().mockReturnValue([]),
 }));
 
+vi.mock('@/lib/memory-client', () => ({
+  listMemoryNotes: vi.fn().mockResolvedValue([]),
+  addMemoryNote: vi.fn(),
+  deleteMemoryNote: vi.fn(),
+}));
+
 vi.mock('@/lib/api/templates', () => ({
   listTemplates: vi.fn().mockResolvedValue({ data: [] }),
   setDefaultTemplate: vi.fn(),
