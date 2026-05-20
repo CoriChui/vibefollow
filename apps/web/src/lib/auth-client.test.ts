@@ -95,14 +95,20 @@ describe('auth-client', () => {
   describe('me()', () => {
     it('sends GET to /auth/me with credentials:include', async () => {
       fetchMock.mockResolvedValueOnce(
-        makeOkResponse({ founder: { id: '1', email: 'a@b.com', name: null, status: 'active' } }),
+        makeOkResponse({
+          founder: { id: '1', email: 'a@b.com', name: null, status: 'active' },
+          isAdmin: false,
+        }),
       );
-      const founder = await me();
+      const result = await me();
       expect(fetchMock).toHaveBeenCalledOnce();
       const [url, init] = fetchMock.mock.calls[0] as [string, RequestInit];
       expect(url).toBe(`${API}/auth/me`);
       expect(init.credentials).toBe('include');
-      expect(founder).toEqual({ id: '1', email: 'a@b.com', name: null, status: 'active' });
+      expect(result).toEqual({
+        founder: { id: '1', email: 'a@b.com', name: null, status: 'active' },
+        isAdmin: false,
+      });
     });
 
     it('returns null on 401', async () => {

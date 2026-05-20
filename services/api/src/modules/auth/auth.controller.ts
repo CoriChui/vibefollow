@@ -146,6 +146,14 @@ export class AuthController {
 
   @Get('me')
   getMe(@CurrentFounder() founder: FounderWithoutPassword) {
-    return { data: { founder } };
+    // Compute isAdmin from ADMIN_EMAILS env var. Same logic as AdminGuard
+    // so the UI and the server-side gate agree on who's an admin.
+    const adminEmailsRaw = process.env.ADMIN_EMAILS ?? '';
+    const adminEmails = adminEmailsRaw
+      .split(',')
+      .map((s) => s.trim().toLowerCase())
+      .filter(Boolean);
+    const isAdmin = adminEmails.includes(founder.email.toLowerCase());
+    return { data: { founder, isAdmin } };
   }
 }

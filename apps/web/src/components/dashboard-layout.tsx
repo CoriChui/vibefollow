@@ -77,7 +77,7 @@ function navClass({ isActive }: { isActive: boolean }): string {
 }
 
 export function DashboardLayout() {
-  const { logout, founder } = useAuth();
+  const { logout, founder, isAdmin } = useAuth();
   const navigate = useNavigate();
   const location = useLocation();
   const isFounderScopedRoute = FOUNDER_SCOPED_ROUTE_PREFIXES.some((prefix) =>
@@ -207,6 +207,12 @@ export function DashboardLayout() {
             Settings
           </NavLink>
 
+          {isAdmin && (
+            <NavLink to="/admin/cogs" className={navClass}>
+              <span>Admin · COGS</span>
+            </NavLink>
+          )}
+
           <DropdownMenu>
             <DropdownMenuTrigger asChild>
               <button
@@ -296,6 +302,11 @@ export function DashboardLayout() {
             >
               Settings
             </NavLink>
+            {isAdmin && (
+              <NavLink to="/admin/cogs" className={navClass} onClick={() => setDrawerOpen(false)}>
+                <span>Admin · COGS</span>
+              </NavLink>
+            )}
             <button
               type="button"
               onClick={() => void handleLogout()}

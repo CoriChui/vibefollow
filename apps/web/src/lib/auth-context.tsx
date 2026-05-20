@@ -8,6 +8,7 @@ export type AuthStatus = 'loading' | 'guest' | 'authed';
 
 interface AuthContextValue {
   founder: Founder | null;
+  isAdmin: boolean;
   status: AuthStatus;
   login: (params: { email: string; password: string }) => Promise<void>;
   register: (params: { email: string; password: string; name?: string }) => Promise<void>;
@@ -20,21 +21,25 @@ const AuthContext = createContext<AuthContextValue | null>(null);
 
 export function AuthProvider({ children }: { children: React.ReactNode }) {
   const [founder, setFounder] = useState<Founder | null>(null);
+  const [isAdmin, setIsAdmin] = useState<boolean>(false);
   const [status, setStatus] = useState<AuthStatus>('loading');
   const [error, setError] = useState<string | null>(null);
 
   const refresh = useCallback(async () => {
     try {
-      const f = await authClient.me();
-      if (f) {
-        setFounder(f);
+      const me = await authClient.me();
+      if (me) {
+        setFounder(me.founder);
+        setIsAdmin(me.isAdmin);
         setStatus('authed');
       } else {
         setFounder(null);
+        setIsAdmin(false);
         setStatus('guest');
       }
     } catch (err) {
       setFounder(null);
+      setIsAdmin(false);
       setStatus('guest');
       setError(err instanceof Error ? err.message : String(err));
     }
@@ -78,11 +83,14 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     setError(null);
     authClient.logout();
     setFounder(null);
+    setIsAdmin(false);
     setStatus('guest');
   }, []);
 
   return (
-    <AuthContext.Provider value={{ founder, status, login, register, logout, refresh, error }}>
+    <AuthContext.Provider
+      value={{ founder, isAdmin, status, login, register, logout, refresh, error }}
+    >
       {children}
     </AuthContext.Provider>
   );

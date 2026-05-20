@@ -53,10 +53,13 @@ describe('AuthProvider', () => {
 
   it('transitions loading → authed when me() returns a founder', async () => {
     vi.mocked(authClientMock.me).mockResolvedValueOnce({
-      id: '1',
-      email: 'a@b.com',
-      name: 'Alice',
-      status: 'active',
+      founder: {
+        id: '1',
+        email: 'a@b.com',
+        name: 'Alice',
+        status: 'active',
+      },
+      isAdmin: false,
     });
 
     render(
@@ -91,10 +94,8 @@ describe('AuthProvider', () => {
 
   it('logout sets status back to guest', async () => {
     vi.mocked(authClientMock.me).mockResolvedValueOnce({
-      id: '1',
-      email: 'a@b.com',
-      name: null,
-      status: 'active',
+      founder: { id: '1', email: 'a@b.com', name: null, status: 'active' },
+      isAdmin: false,
     });
     vi.mocked(authClientMock.logout).mockReturnValueOnce(undefined);
 

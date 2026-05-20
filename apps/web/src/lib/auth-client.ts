@@ -99,10 +99,14 @@ export function loginWithGoogle(): void {
   window.location.assign(`${API_URL}/auth/google`);
 }
 
-export async function me(): Promise<Founder | null> {
+export interface MeResponse {
+  founder: Founder;
+  isAdmin: boolean;
+}
+
+export async function me(): Promise<MeResponse | null> {
   try {
-    const data = await request<{ founder: Founder }>('/auth/me');
-    return data.founder;
+    return await request<MeResponse>('/auth/me');
   } catch (err) {
     if (err instanceof UnauthorizedError) {
       return null;
