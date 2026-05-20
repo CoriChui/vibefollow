@@ -137,6 +137,15 @@ export function Billing() {
     }
   }
 
+  const [pickerPulse, setPickerPulse] = useState(false);
+  function scrollToPicker() {
+    const el = document.getElementById('upgrade');
+    if (!el) return;
+    el.scrollIntoView({ behavior: 'smooth', block: 'start' });
+    setPickerPulse(true);
+    setTimeout(() => setPickerPulse(false), 1200);
+  }
+
   const founder = overview?.founder;
   const isTrial = founder?.plan === 'trial';
   const usagePercent = founder?.usagePercent ?? null;
@@ -266,8 +275,8 @@ export function Billing() {
               {/* Actions */}
               <div className="flex md:justify-end items-start gap-3 flex-wrap">
                 {isTrial && (
-                  <Button asChild variant="primary" size="lg">
-                    <a href="#upgrade">Upgrade plan</a>
+                  <Button variant="primary" size="lg" onClick={scrollToPicker}>
+                    Upgrade plan
                   </Button>
                 )}
                 {!isTrial && founder.hasStripeCustomer && (
@@ -347,7 +356,12 @@ export function Billing() {
 
           {/* ── Upgrade tier picker (trial founders only) ──────────────────── */}
           {isTrial && (
-            <section id="upgrade" className="space-y-5 scroll-mt-6">
+            <section
+              id="upgrade"
+              className={`space-y-5 scroll-mt-6 transition-all duration-300 rounded-card ${
+                pickerPulse ? 'ring-4 ring-orange/40 ring-offset-2 ring-offset-cream' : ''
+              }`}
+            >
               <div className="flex items-end justify-between gap-4 flex-wrap">
                 <div>
                   <Eyebrow tone="rust" prefix="none" className="mb-2">
