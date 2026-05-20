@@ -38,6 +38,22 @@ const TIMEZONES: string[] = (() => {
  * Founders who don't have a crawlable public site can skip the import — we'll
  * still create the project; the AI suggester later falls back to KB-only context.
  */
+/**
+ * Reads the browser's resolved IANA timezone (e.g. 'Asia/Tashkent',
+ * 'America/Los_Angeles'). The combobox accepts arbitrary IANA zone names,
+ * so the value flows through even if it's not in the suggested list.
+ * Falls back to 'UTC' on the rare browsers / contexts that don't expose
+ * the resolved options. Pure helper; no side effects.
+ */
+function resolveBrowserTimezone(): string {
+  try {
+    const tz = Intl.DateTimeFormat().resolvedOptions().timeZone;
+    return typeof tz === 'string' && tz.length > 0 ? tz : 'UTC';
+  } catch {
+    return 'UTC';
+  }
+}
+
 export function Step1Project() {
   const navigate = useNavigate();
   const [searchParams] = useSearchParams();
@@ -67,8 +83,15 @@ export function Step1Project() {
   const { state, patchScratch, setStep } = useWizardState(scratchKey);
 
   const [name, setName] = useState(isCreatingNew ? '' : (state.scratch.projectName ?? ''));
+  // Seed the timezone from the browser instead of bare 'UTC'. The browser's
+  // resolved zone is correct ~99% of the time; founders previously had to
+  // hunt-and-peck through the combobox before they could continue, which
+  // looked like the form was incomplete. Falls back to UTC if the browser
+  // refuses to expose its zone (private-mode + some embedded contexts).
   const [timezone, setTimezone] = useState(
-    isCreatingNew ? 'UTC' : (state.scratch.projectTimezone ?? 'UTC'),
+    isCreatingNew
+      ? resolveBrowserTimezone()
+      : (state.scratch.projectTimezone ?? resolveBrowserTimezone()),
   );
   const [url, setUrl] = useState(isCreatingNew ? '' : (state.scratch.homepageUrl ?? ''));
   const [submitting, setSubmitting] = useState(false);
@@ -164,6 +187,35 @@ export function Step1Project() {
     return project.id;
   }
 
+  /**
+   * Writes a partial scratch update directly to the new project's
+   * localStorage key. Needed because after `ensureProjectId()` the bound
+   * `patchScratch` still writes to TEMP_PROJECT_ID (closure captured the
+   * old scratchKey). Step 3 reads from the new project's key — without
+   * this, `homepageUrl` is lost across the project-create boundary and
+   * the DNS step shows an empty domain field.
+   *
+   * Reads + writes the same shape `useWizardState` uses so the in-memory
+   * state hydrated on next mount stays consistent.
+   */
+  function patchScratchForProject(projectId: string, partial: Record<string, unknown>): void {
+    const key = `arm.onboarding.${projectId}`;
+    try {
+      const raw = localStorage.getItem(key);
+      const parsed = raw
+        ? (JSON.parse(raw) as { highestStep?: number; scratch?: Record<string, unknown> })
+        : null;
+      const next = {
+        highestStep: Math.max(1, parsed?.highestStep ?? 1),
+        scratch: { ...(parsed?.scratch ?? {}), ...partial },
+      };
+      localStorage.setItem(key, JSON.stringify(next));
+    } catch {
+      // Storage failure is non-fatal — the founder can re-enter the
+      // domain on step 3 if it doesn't pre-fill.
+    }
+  }
+
   async function handleSubmit(e: React.FormEvent) {
     e.preventDefault();
     if (!name.trim()) return;
@@ -182,10 +234,12 @@ export function Step1Project() {
       try {
         const facts = await autoImportProductFacts(projectId, normalized);
         patchScratch({ homepageUrl: normalized, productFacts: facts });
+        patchScratchForProject(projectId, { homepageUrl: normalized, productFacts: facts });
       } catch (err) {
         // Non-fatal — record the URL anyway and let the founder continue.
         // Surface a soft warning rather than blocking the flow.
         patchScratch({ homepageUrl: normalized });
+        patchScratchForProject(projectId, { homepageUrl: normalized });
         setError(
           err instanceof Error
             ? `Couldn't read the homepage — you can add knowledge base docs on the next step. (${err.message})`
@@ -212,8 +266,10 @@ export function Step1Project() {
     setError(null);
     setSubmitting(true);
     try {
-      await ensureProjectId();
-      patchScratch({ homepageUrl: normalizeUrl(url) });
+      const projectId = await ensureProjectId();
+      const normalized = normalizeUrl(url);
+      patchScratch({ homepageUrl: normalized });
+      patchScratchForProject(projectId, { homepageUrl: normalized });
       setStep(1);
       await navigate('/onboarding/kb');
     } catch (err) {

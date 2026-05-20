@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
-import { get } from '@/lib/email-domain-client';
+import { get, recheck } from '@/lib/email-domain-client';
 import type { EmailDomain } from '@/lib/email-domain-client';
 import { sendTestEmail } from '@/lib/settings-client';
 import { Eyebrow } from '@/components/ui/eyebrow';
@@ -110,7 +110,30 @@ export function ScreenDns({ projectId, domain: initialDomain, onVerified, onLate
   const isMobile = useIsBelow('md');
   const [domain, setDomain] = useState<EmailDomain>(initialDomain);
   const [showDmarc, setShowDmarc] = useState(false);
+  const [rechecking, setRechecking] = useState(false);
+  const [recheckError, setRecheckError] = useState<string | null>(null);
   const intervalRef = useRef<ReturnType<typeof setInterval> | null>(null);
+
+  // Manual "verify now" — useful when DNS has propagated faster than the
+  // 30s poll cycle, or when the founder is impatient. Triggers an
+  // immediate Postmark verify probe via /email-domain/recheck and refreshes
+  // local state with the result.
+  async function handleRecheckNow(): Promise<void> {
+    setRecheckError(null);
+    setRechecking(true);
+    try {
+      await recheck(projectId);
+      const updated = await get(projectId);
+      if (updated) {
+        setDomain(updated);
+        if (updated.dkimVerified) onVerified();
+      }
+    } catch (err) {
+      setRecheckError(err instanceof Error ? err.message : 'Re-check failed');
+    } finally {
+      setRechecking(false);
+    }
+  }
 
   useEffect(() => {
     if (domain.dkimVerified) {
@@ -148,8 +171,8 @@ export function ScreenDns({ projectId, domain: initialDomain, onVerified, onLate
       <div className="flex items-start justify-between gap-4">
         <div className="flex-1">
           <h2 className="font-serif font-black text-[32px] sm:text-[42px] leading-none tracking-tight mt-3 mb-3 font-fraunces-display">
-            Mail from <em className="font-fraunces-display-soft italic text-orange">your</em> own
-            letterhead.
+            Send from <em className="font-fraunces-display-soft italic text-orange">your</em> own
+            domain.
           </h2>
           <p className="text-charcoal-soft text-base mb-6 max-w-[540px]">
             For <span className="font-mono font-medium">{domain.name}</span>. We&apos;ll check
@@ -159,7 +182,26 @@ export function ScreenDns({ projectId, domain: initialDomain, onVerified, onLate
         {showTestSend && <TestSendButton projectId={projectId} />}
       </div>
 
-      <StatusBanner status={domain.status} />
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <StatusBanner status={domain.status} />
+        {!domain.dkimVerified && (
+          <Button
+            type="button"
+            variant="outline"
+            size="sm"
+            onClick={() => void handleRecheckNow()}
+            disabled={rechecking}
+            aria-label="Re-check DNS verification now"
+          >
+            {rechecking ? 'Checking…' : '↻ Re-check now'}
+          </Button>
+        )}
+      </div>
+      {recheckError && (
+        <p className="text-sm text-rust" role="alert">
+          {recheckError}
+        </p>
+      )}
 
       {/* DNS records.
           `parentDomain` strips the project's zone from the displayed

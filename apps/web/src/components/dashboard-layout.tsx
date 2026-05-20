@@ -28,6 +28,13 @@ const ACTIVE_PROJECT_KEY = 'arm.activeProjectId';
  */
 const FOUNDER_SCOPED_ROUTE_PREFIXES: readonly string[] = ['/projects/billing', '/admin'];
 
+/**
+ * External documentation site (Mintlify). Surfaced in the sidebar's
+ * Account zone so founders can find SDK / webhook docs without leaving
+ * the app to search. Opens in a new tab.
+ */
+const DOCS_URL = 'https://docs.vibefollow.com';
+
 interface NavItem {
   to: string;
   label: string;
@@ -207,6 +214,18 @@ export function DashboardLayout() {
             Settings
           </NavLink>
 
+          <a
+            href={DOCS_URL}
+            target="_blank"
+            rel="noopener"
+            className="relative flex items-center justify-between px-3 py-2 rounded-pill text-sm font-medium no-underline text-charcoal-soft hover:bg-cream-warm hover:text-charcoal transition-colors"
+          >
+            <span>Documentation</span>
+            <span className="text-[10px] opacity-60" aria-hidden="true">
+              ↗
+            </span>
+          </a>
+
           {isAdmin && (
             <NavLink to="/admin/cogs" className={navClass}>
               <span>Admin · COGS</span>
@@ -302,6 +321,18 @@ export function DashboardLayout() {
             >
               Settings
             </NavLink>
+            <a
+              href={DOCS_URL}
+              target="_blank"
+              rel="noopener"
+              onClick={() => setDrawerOpen(false)}
+              className="relative flex items-center justify-between px-3 py-2 rounded-pill text-sm font-medium no-underline text-charcoal-soft hover:bg-cream-warm hover:text-charcoal transition-colors"
+            >
+              <span>Documentation</span>
+              <span className="text-[10px] opacity-60" aria-hidden="true">
+                ↗
+              </span>
+            </a>
             {isAdmin && (
               <NavLink to="/admin/cogs" className={navClass} onClick={() => setDrawerOpen(false)}>
                 <span>Admin · COGS</span>

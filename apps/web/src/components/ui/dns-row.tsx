@@ -27,12 +27,28 @@ function splitHostname(name: string, parentDomain?: string): { prefix: string; s
   return { prefix: name.slice(0, -suffix.length), suffix };
 }
 
+/**
+ * DnsRow — one DNS record (TXT / CNAME / MX / A) with explicit copy
+ * affordances for both the hostname and the value.
+ *
+ * UX history: a previous iteration only labeled the host copy button
+ * explicitly; the value was a click-on-text button that founders kept
+ * missing. The last row's value also intermittently failed to copy due
+ * to event bubbling. This version surfaces TWO equivalent copy buttons
+ * on the right (Copy host / Copy value) and stops event propagation on
+ * each so any wrapping table-row click handler can't swallow the click.
+ */
 const DnsRow = React.forwardRef<HTMLDivElement, DnsRowProps>(
   ({ className, type, name, parentDomain, value, status, onCopy, ...props }, ref) => {
     const [copiedField, setCopiedField] = useState<'host' | 'value' | null>(null);
     const { prefix, suffix } = splitHostname(name, parentDomain);
 
-    function copy(text: string, field: 'host' | 'value') {
+    function copy(e: React.MouseEvent, text: string, field: 'host' | 'value') {
+      // Prevent any wrapping handler (table row click, sticky-bar tap, etc.)
+      // from intercepting the copy click. This fixes the historical
+      // "last row's value doesn't copy" report.
+      e.preventDefault();
+      e.stopPropagation();
       void navigator.clipboard.writeText(text).then(() => {
         setCopiedField(field);
         onCopy?.();
@@ -44,10 +60,10 @@ const DnsRow = React.forwardRef<HTMLDivElement, DnsRowProps>(
       <div
         ref={ref}
         className={cn(
-          'grid gap-4 px-5 py-4 items-center border-b-[1.5px] border-line last:border-b-0',
+          'grid gap-3 md:gap-4 px-5 py-4 items-center border-b-[1.5px] border-line last:border-b-0',
           className,
         )}
-        style={{ gridTemplateColumns: '80px 1fr 130px 110px' }}
+        style={{ gridTemplateColumns: '70px minmax(0,1fr) 110px auto' }}
         {...props}
       >
         {/* Type */}
@@ -55,37 +71,25 @@ const DnsRow = React.forwardRef<HTMLDivElement, DnsRowProps>(
           {type}
         </span>
 
-        {/* Name (with faded parent domain) + value */}
-        <div className="min-w-0">
-          <button
-            type="button"
-            onClick={() => copy(prefix, 'host')}
-            className="font-mono text-[12px] text-left truncate w-full hover:opacity-70 transition-opacity cursor-pointer"
-            title={`Click to copy hostname: ${prefix}`}
-            aria-label={`Copy hostname ${prefix}`}
-          >
-            <span className="text-teal-deep">{prefix}</span>
-            {suffix && <span className="text-charcoal-soft opacity-60">{suffix}</span>}
-            {copiedField === 'host' && (
-              <span className="ml-2 text-[10px] uppercase tracking-[0.1em] text-mustard">
-                ✓ host copied
-              </span>
-            )}
-          </button>
-          <button
-            type="button"
-            onClick={() => copy(value, 'value')}
-            className="font-mono text-[12px] text-charcoal text-left truncate w-full mt-0.5 hover:opacity-70 transition-opacity cursor-pointer"
-            title="Click to copy value"
-            aria-label="Copy value"
-          >
-            {value}
-            {copiedField === 'value' && (
-              <span className="ml-2 text-[10px] uppercase tracking-[0.1em] text-mustard">
-                ✓ value copied
-              </span>
-            )}
-          </button>
+        {/* Name + value, each with a clear inline label */}
+        <div className="min-w-0 space-y-1">
+          <div className="flex items-baseline gap-2">
+            <span className="font-mono text-[9px] uppercase tracking-[0.18em] text-charcoal-soft flex-none w-12">
+              Host
+            </span>
+            <span className="font-mono text-[12px] truncate min-w-0 flex-1">
+              <span className="text-teal-deep">{prefix}</span>
+              {suffix && <span className="text-charcoal-soft opacity-60">{suffix}</span>}
+            </span>
+          </div>
+          <div className="flex items-baseline gap-2">
+            <span className="font-mono text-[9px] uppercase tracking-[0.18em] text-charcoal-soft flex-none w-12">
+              Value
+            </span>
+            <span className="font-mono text-[12px] text-charcoal truncate min-w-0 flex-1">
+              {value}
+            </span>
+          </div>
         </div>
 
         {/* Status pill */}
@@ -93,15 +97,28 @@ const DnsRow = React.forwardRef<HTMLDivElement, DnsRowProps>(
           {status === 'verified' ? 'Verified' : 'Pending'}
         </Pill>
 
-        {/* Copy button — copies the host (the most error-prone field) */}
-        <button
-          type="button"
-          onClick={() => copy(prefix, 'host')}
-          className="inline-flex items-center gap-1 px-2.5 py-[5px] border-[1.5px] border-charcoal bg-cream rounded-pill font-mono text-[10px] uppercase tracking-[0.1em] cursor-pointer hover:bg-mustard hover:border-mustard transition-colors"
-          aria-label="Copy hostname"
-        >
-          {copiedField === 'host' ? '✓ Copied' : '⧉ Copy host'}
-        </button>
+        {/* Two explicit copy buttons stacked vertically so the value gets
+            equal affordance with the host. The previous design surfaced
+            only "Copy host" — founders missed that the value text itself
+            was clickable. */}
+        <div className="flex flex-col gap-1.5">
+          <button
+            type="button"
+            onClick={(e) => copy(e, prefix, 'host')}
+            className="inline-flex items-center justify-center gap-1 px-2.5 py-[5px] border-[1.5px] border-charcoal bg-cream rounded-pill font-mono text-[10px] uppercase tracking-[0.1em] cursor-pointer hover:bg-mustard hover:border-mustard transition-colors whitespace-nowrap"
+            aria-label="Copy hostname"
+          >
+            {copiedField === 'host' ? '✓ Copied' : '⧉ Host'}
+          </button>
+          <button
+            type="button"
+            onClick={(e) => copy(e, value, 'value')}
+            className="inline-flex items-center justify-center gap-1 px-2.5 py-[5px] border-[1.5px] border-charcoal bg-cream rounded-pill font-mono text-[10px] uppercase tracking-[0.1em] cursor-pointer hover:bg-mustard hover:border-mustard transition-colors whitespace-nowrap"
+            aria-label="Copy value"
+          >
+            {copiedField === 'value' ? '✓ Copied' : '⧉ Value'}
+          </button>
+        </div>
       </div>
     );
   },

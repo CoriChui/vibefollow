@@ -111,8 +111,8 @@ export function ScreenTrial({ projectId, projectName, domainName, onComplete }: 
         Step 03 / 05 — Sending domain
       </Eyebrow>
       <h2 className="font-serif font-black text-[32px] sm:text-[42px] leading-none tracking-tight mt-3 mb-3 font-fraunces-display">
-        Mail from <em className="font-fraunces-display-soft italic text-orange">your</em> own
-        letterhead.
+        Send from <em className="font-fraunces-display-soft italic text-orange">your</em> own
+        domain.
       </h2>
       <p className="text-charcoal-soft text-base mb-8 max-w-[540px]">
         DNS records propagated and Postmark confirmed DKIM. Emails now send from{' '}

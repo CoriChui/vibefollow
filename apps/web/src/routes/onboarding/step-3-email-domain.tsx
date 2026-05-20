@@ -145,8 +145,8 @@ export function Step3EmailDomain() {
           Step 03 / 05 — Sending domain
         </Eyebrow>
         <h2 className="font-serif font-black text-[32px] sm:text-[42px] leading-none tracking-tight mt-3 mb-3 font-fraunces-display">
-          Mail from <em className="font-fraunces-display-soft italic text-orange">your</em> own
-          letterhead.
+          Send from <em className="font-fraunces-display-soft italic text-orange">your</em> own
+          domain.
         </h2>
         {/* Caption — matches the real paragraph dimensions
             (text-base ≈ 16px line-height 1.5 → ~18px; max-w-[540px]). */}
