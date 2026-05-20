@@ -14,6 +14,7 @@ import { MobileDrawer } from './mobile/mobile-drawer';
 import { MobileTopBar } from './mobile/mobile-top-bar';
 import { MobileChatDock } from './chat/mobile-chat-dock';
 import { useIsBelow } from '../lib/viewport';
+import { IconRail } from './icon-rail';
 
 const ACTIVE_PROJECT_KEY = 'arm.activeProjectId';
 
@@ -84,7 +85,7 @@ function navClass({ isActive }: { isActive: boolean }): string {
 }
 
 export function DashboardLayout() {
-  const { logout, founder, isAdmin } = useAuth();
+  const { logout, founder, isAdmin, setChatFirstUiMode } = useAuth();
   const navigate = useNavigate();
   const location = useLocation();
   const isFounderScopedRoute = FOUNDER_SCOPED_ROUTE_PREFIXES.some((prefix) =>
@@ -127,11 +128,33 @@ export function DashboardLayout() {
     void navigate('/auth/login', { replace: true });
   }
 
+  // Per-founder UI mode. Defaults to chat-first for new founders; founders
+  // can flip back to the labeled sidebar via the IconRail's `←` toggle or
+  // forward to chat-first via the labeled sidebar's `→` toggle below.
+  // While the founder context is still loading, fall back to the labeled
+  // sidebar so we never render a blank rail.
+  const useChatFirstLayout = founder?.chatFirstUiMode === true;
+
+  async function handleSwitchToChatFirst(): Promise<void> {
+    try {
+      await setChatFirstUiMode(true);
+    } catch {
+      // Error surface lives in AuthContext.error; nothing to do locally.
+    }
+  }
+
   return (
     <div className="min-h-[100dvh] md:flex bg-cream">
-      {/* — Desktop sidebar — visible at md+, hidden at <md. CSS-driven so
-            the DOM is always present (tests target it via aria-labels). */}
-      <aside className="hidden md:flex w-[240px] flex-none border-r-[1.5px] border-charcoal bg-cream h-[100dvh] sticky top-0 flex-col">
+      {useChatFirstLayout && <IconRail projectInitial={projectInitial} isAdmin={isAdmin} />}
+      {/* — Desktop sidebar — visible at md+, hidden at <md, AND only when the
+            founder hasn't opted into chat-first mode. CSS-driven so the DOM
+            is always present in comfort mode (tests target it via aria-labels). */}
+      <aside
+        className={cn(
+          'md:flex w-[240px] flex-none border-r-[1.5px] border-charcoal bg-cream h-[100dvh] sticky top-0 flex-col',
+          useChatFirstLayout ? 'hidden' : 'hidden md:flex',
+        )}
+      >
         {/* — Top zone: workspace context — */}
         <div className="px-5 pt-6 pb-5 border-b-[1.5px] border-charcoal">
           <Link to="/" className="flex items-center gap-2 no-underline text-charcoal">
@@ -231,6 +254,21 @@ export function DashboardLayout() {
               <span>Admin · COGS</span>
             </NavLink>
           )}
+
+          {/* Switch to chat-first mode (icon-only rail + chat surface as
+              the primary canvas). Symmetric to the IconRail's `←` toggle.
+              Hidden in chat-first mode because the rail owns the switch. */}
+          <button
+            type="button"
+            onClick={() => void handleSwitchToChatFirst()}
+            aria-label="Switch to chat-first layout"
+            className="mt-2 w-full flex items-center justify-between px-3 py-2 rounded-pill text-sm font-medium text-charcoal-soft hover:bg-cream-warm hover:text-charcoal transition-colors"
+          >
+            <span>Chat-first layout</span>
+            <span className="text-[10px] opacity-60" aria-hidden="true">
+              →
+            </span>
+          </button>
 
           <DropdownMenu>
             <DropdownMenuTrigger asChild>
