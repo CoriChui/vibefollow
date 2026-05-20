@@ -15,6 +15,7 @@ import { MobileTopBar } from './mobile/mobile-top-bar';
 import { MobileChatDock } from './chat/mobile-chat-dock';
 import { useIsBelow } from '../lib/viewport';
 import { IconRail } from './icon-rail';
+import { CommandPalette } from './command-palette';
 
 const ACTIVE_PROJECT_KEY = 'arm.activeProjectId';
 
@@ -408,6 +409,11 @@ export function DashboardLayout() {
             breakpoints; the `isMobile` guard avoids the React tree churn
             of a no-op render on desktop. */}
       {isMobile && <MobileChatDock />}
+
+      {/* — Global ⌘K palette — always mounted; opens itself on the
+            keyboard shortcut and stays hidden otherwise. Available to
+            founders in both chat-first and comfort modes. */}
+      <CommandPalette />
     </div>
   );
 }
