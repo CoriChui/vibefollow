@@ -28,6 +28,7 @@ import { Skeleton } from '@/components/ui/skeleton';
 import { MetricCard, MetricCardSkeleton } from './analytics';
 import { DraftCard } from './queue';
 import { InsightsSection } from '@/components/dashboard/insights-section';
+import { ConciergeBanner } from '@/components/dashboard/concierge-banner';
 import { HeroVoiceCard } from '@/components/dashboard/hero-voice-card';
 import { InlineChatCallout } from '@/components/dashboard/inline-chat-callout';
 import { PinnedCardsColumn } from '@/components/dashboard/pinned-cards-column';
@@ -322,12 +323,18 @@ function RepliesSnippet({ loading, error, replies }: RepliesSnippetProps) {
 export function Dashboard() {
   const projectId = localStorage.getItem(ACTIVE_PROJECT_KEY);
   const [, setChatContext] = useChatContext();
-  const { founder } = useAuth();
+  const { founder, concierge } = useAuth();
   // Founders with chatFirstUiMode = true get the new chat-first canvas:
   // hero voice card + existing dashboard sections in the main column +
   // pinned cards on the right. Founders in comfort mode get the
   // original layout untouched.
   const useChatFirstLayout = founder?.chatFirstUiMode === true;
+  // Concierge state for the active project drives the banner. We look
+  // up by projectId (the chat-first dashboard always has one — the
+  // founder is dropped here from the project picker).
+  const conciergeForProject = projectId
+    ? (concierge.find((c) => c.projectId === projectId) ?? null)
+    : null;
 
   // Per-section state — three independent fetches. We deliberately do NOT
   // bundle them under a single loading/error so that one failure does not
@@ -413,6 +420,9 @@ export function Dashboard() {
     return (
       <div className="py-6 px-4 md:py-10 md:px-8 lg:px-10 flex flex-col lg:flex-row gap-6 lg:gap-8">
         <div className="flex-1 min-w-0 space-y-6 md:space-y-8">
+          {projectId && (
+            <ConciergeBanner projectId={projectId} conciergeState={conciergeForProject} />
+          )}
           <HeroVoiceCard />
           <InlineChatCallout />
           <MetricStrip loading={usageLoading} error={usageError} usage={usage} />

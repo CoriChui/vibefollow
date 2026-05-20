@@ -1,8 +1,8 @@
 import { createContext, useCallback, useContext, useEffect, useState } from 'react';
 import * as authClient from './auth-client';
-import type { Founder } from './auth-client';
+import type { ConciergeProjectState, Founder } from './auth-client';
 
-export type { Founder };
+export type { ConciergeProjectState, Founder };
 
 export type AuthStatus = 'loading' | 'guest' | 'authed';
 
@@ -10,6 +10,13 @@ interface AuthContextValue {
   founder: Founder | null;
   isAdmin: boolean;
   status: AuthStatus;
+  /**
+   * Per-project concierge state hydrated from /api/auth/me. Used by
+   * ConciergeBanner + in-chat greeting to choose the right copy and
+   * CTA per project. Always a (possibly empty) array — consumers can
+   * key by `projectId` to look up the active project.
+   */
+  concierge: ConciergeProjectState[];
   login: (params: { email: string; password: string }) => Promise<void>;
   register: (params: { email: string; password: string; name?: string }) => Promise<void>;
   logout: () => Promise<void>;
@@ -29,6 +36,7 @@ const AuthContext = createContext<AuthContextValue | null>(null);
 export function AuthProvider({ children }: { children: React.ReactNode }) {
   const [founder, setFounder] = useState<Founder | null>(null);
   const [isAdmin, setIsAdmin] = useState<boolean>(false);
+  const [concierge, setConcierge] = useState<ConciergeProjectState[]>([]);
   const [status, setStatus] = useState<AuthStatus>('loading');
   const [error, setError] = useState<string | null>(null);
 
@@ -38,15 +46,18 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       if (me) {
         setFounder(me.founder);
         setIsAdmin(me.isAdmin);
+        setConcierge(me.concierge ?? []);
         setStatus('authed');
       } else {
         setFounder(null);
         setIsAdmin(false);
+        setConcierge([]);
         setStatus('guest');
       }
     } catch (err) {
       setFounder(null);
       setIsAdmin(false);
+      setConcierge([]);
       setStatus('guest');
       setError(err instanceof Error ? err.message : String(err));
     }
@@ -91,6 +102,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     authClient.logout();
     setFounder(null);
     setIsAdmin(false);
+    setConcierge([]);
     setStatus('guest');
   }, []);
 
@@ -122,6 +134,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       value={{
         founder,
         isAdmin,
+        concierge,
         status,
         login,
         register,

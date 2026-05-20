@@ -58,6 +58,7 @@ const mockUseAuth = vi.fn().mockReturnValue({
     chatFirstUiMode: false,
   },
   isAdmin: false,
+  concierge: [],
   status: 'authed',
   login: vi.fn(),
   register: vi.fn(),
@@ -438,9 +439,12 @@ describe('Dashboard route (R16)', () => {
 
   describe('chat-first branch', () => {
     it('renders the HeroVoiceCard when founder.chatFirstUiMode is true', async () => {
-      // Restore default auth mock after this test runs
+      // Persist the chat-first override for the duration of this test —
+      // useAuth() is called on every re-render and Dashboard triggers
+      // several useEffect-driven re-renders, so mockReturnValueOnce
+      // gets consumed before the layout settles. Restore on teardown.
       const previous = mockUseAuth.getMockImplementation();
-      mockUseAuth.mockReturnValueOnce({
+      mockUseAuth.mockReturnValue({
         founder: {
           id: 'f-1',
           email: 't@example.com',
@@ -450,6 +454,7 @@ describe('Dashboard route (R16)', () => {
           chatFirstUiMode: true,
         },
         isAdmin: false,
+        concierge: [],
         status: 'authed',
         login: vi.fn(),
         register: vi.fn(),
@@ -460,19 +465,61 @@ describe('Dashboard route (R16)', () => {
       });
       localStorage.setItem('arm.activeProjectId', 'p-1');
 
-      const { Dashboard } = await import('./dashboard');
-      render(
-        <MemoryRouter>
-          <Dashboard />
-        </MemoryRouter>,
-      );
+      try {
+        const { Dashboard } = await import('./dashboard');
+        render(
+          <MemoryRouter>
+            <Dashboard />
+          </MemoryRouter>,
+        );
 
-      await waitFor(() => {
-        // HeroVoiceCard's serif headline anchors the chat-first dashboard.
-        expect(screen.getByText('Voice me a campaign.')).toBeTruthy();
+        await waitFor(() => {
+          // HeroVoiceCard's serif headline anchors the chat-first dashboard.
+          expect(screen.getByText('Voice me a campaign.')).toBeTruthy();
+        });
+      } finally {
+        if (previous) mockUseAuth.mockImplementation(previous);
+      }
+    });
+
+    it('renders the ConciergeBanner in pre_event state when concierge state matches', async () => {
+      const previous = mockUseAuth.getMockImplementation();
+      mockUseAuth.mockReturnValue({
+        founder: {
+          id: 'f-1',
+          email: 't@example.com',
+          name: 'Tester',
+          status: 'active',
+          plan: 'trial',
+          chatFirstUiMode: true,
+        },
+        isAdmin: false,
+        concierge: [{ projectId: 'p-1', state: 'pre_event', firstEventReceivedAt: null }],
+        status: 'authed',
+        login: vi.fn(),
+        register: vi.fn(),
+        logout: vi.fn(),
+        refresh: vi.fn(),
+        setChatFirstUiMode: vi.fn(),
+        error: null,
       });
+      localStorage.setItem('arm.activeProjectId', 'p-1');
+      localStorage.removeItem('arm.concierge.banner.dismissed.p-1');
 
-      if (previous) mockUseAuth.mockImplementation(previous);
+      try {
+        const { Dashboard } = await import('./dashboard');
+        render(
+          <MemoryRouter>
+            <Dashboard />
+          </MemoryRouter>,
+        );
+
+        await waitFor(() => {
+          expect(screen.getByText('Get your first event in.')).toBeTruthy();
+        });
+      } finally {
+        if (previous) mockUseAuth.mockImplementation(previous);
+      }
     });
   });
 });
