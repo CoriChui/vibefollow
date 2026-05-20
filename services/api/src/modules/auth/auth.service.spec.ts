@@ -18,6 +18,7 @@ const FAKE_FOUNDER = {
   planExpiresAt: null as Date | null,
   planAnniversary: null as Date | null,
   stripeCustomerId: null as string | null,
+  chatFirstUiMode: true,
   createdAt: new Date('2024-01-01T00:00:00Z'),
   updatedAt: new Date('2024-01-01T00:00:00Z'),
 };
@@ -221,6 +222,31 @@ describe('AuthService', () => {
         prisma.founder.update.mock.calls[0] as [{ data: Record<string, unknown> }]
       )[0];
       expect(loginUpdateArg.data.lastLoginAt).toBeInstanceOf(Date);
+    });
+  });
+
+  describe('updateUiMode', () => {
+    it('writes chatFirstUiMode and returns the founder without passwordHash', async () => {
+      const founderRow = makeFounder({ passwordHash: 'hash', chatFirstUiMode: true });
+      prisma.founder.update.mockResolvedValue({ ...founderRow, chatFirstUiMode: false });
+
+      const result = await service.updateUiMode(founderRow.id, false);
+
+      expect(prisma.founder.update).toHaveBeenCalledWith({
+        where: { id: founderRow.id },
+        data: { chatFirstUiMode: false },
+      });
+      expect(result.chatFirstUiMode).toBe(false);
+      expect(result).not.toHaveProperty('passwordHash');
+    });
+
+    it('round-trips a true value', async () => {
+      const founderRow = makeFounder({ chatFirstUiMode: false });
+      prisma.founder.update.mockResolvedValue({ ...founderRow, chatFirstUiMode: true });
+
+      const result = await service.updateUiMode(founderRow.id, true);
+
+      expect(result.chatFirstUiMode).toBe(true);
     });
   });
 });

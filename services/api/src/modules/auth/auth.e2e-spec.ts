@@ -47,6 +47,7 @@ interface FounderRow {
   avatarUrl: string | null;
   status: 'active' | 'disabled';
   lastLoginAt: Date | null;
+  chatFirstUiMode: boolean;
   createdAt: Date;
   updatedAt: Date;
 }
@@ -130,6 +131,7 @@ function createFounder(data: Partial<FounderRow>): Promise<FounderRow> {
     avatarUrl: data.avatarUrl ?? null,
     status: data.status ?? 'active',
     lastLoginAt: null,
+    chatFirstUiMode: data.chatFirstUiMode ?? true,
     createdAt: new Date(),
     updatedAt: new Date(),
   };
@@ -313,6 +315,58 @@ describe('Auth (e2e)', () => {
       expect(meBody.data).toHaveProperty('founder');
       const founder = meBody.data.founder as Record<string, unknown>;
       expect(founder).toHaveProperty('email', 'me@test.com');
+      expect(founder).toHaveProperty('chatFirstUiMode', true);
+    });
+  });
+
+  describe('PATCH /api/auth/me/ui-mode', () => {
+    it('returns 401 without Bearer token', async () => {
+      const server = app.getHttpServer() as Server;
+      await request(server)
+        .patch('/api/auth/me/ui-mode')
+        .send({ chatFirstUiMode: false })
+        .expect(401);
+    });
+
+    it('flips chatFirstUiMode and the change is visible on a subsequent GET /me', async () => {
+      const server = app.getHttpServer() as Server;
+      const regRes = await request(server)
+        .post('/api/auth/register')
+        .send({ email: 'ui-mode@test.com', password: 'password123' })
+        .expect(201);
+      const { accessToken } = (regRes.body as AuthBody).data;
+
+      const res = await request(server)
+        .patch('/api/auth/me/ui-mode')
+        .set('Authorization', `Bearer ${accessToken}`)
+        .send({ chatFirstUiMode: false })
+        .expect(200);
+
+      const body = res.body as { data: { chatFirstUiMode: boolean } };
+      expect(body.data.chatFirstUiMode).toBe(false);
+
+      const meRes = await request(server)
+        .get('/api/auth/me')
+        .set('Authorization', `Bearer ${accessToken}`)
+        .expect(200);
+      const meBody = meRes.body as MeBody;
+      const founder = meBody.data.founder as Record<string, unknown>;
+      expect(founder.chatFirstUiMode).toBe(false);
+    });
+
+    it('rejects non-boolean payload with 400', async () => {
+      const server = app.getHttpServer() as Server;
+      const regRes = await request(server)
+        .post('/api/auth/register')
+        .send({ email: 'ui-mode-bad@test.com', password: 'password123' })
+        .expect(201);
+      const { accessToken } = (regRes.body as AuthBody).data;
+
+      await request(server)
+        .patch('/api/auth/me/ui-mode')
+        .set('Authorization', `Bearer ${accessToken}`)
+        .send({ chatFirstUiMode: 'yes' })
+        .expect(400);
     });
   });
 

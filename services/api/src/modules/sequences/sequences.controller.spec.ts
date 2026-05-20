@@ -35,6 +35,7 @@ const fakeFounder: FounderWithoutPassword = {
   planExpiresAt: null,
   planAnniversary: null,
   stripeCustomerId: null,
+  chatFirstUiMode: true,
   createdAt: new Date(),
   updatedAt: new Date(),
 };

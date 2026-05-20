@@ -122,6 +122,12 @@ model Founder {
   /// successful checkout. Reused on every subsequent Checkout so cards on
   /// file persist when upgrading / downgrading.
   stripeCustomerId  String?   @map("stripe_customer_id")
+  /// UI layout preference. `true` shows the chat-first dashboard
+  /// (inline chat surface + icon-only left rail); `false` reverts to
+  /// the original labeled-sidebar layout. New founders default to
+  /// `true`; existing founders pre-migration default to `false` and
+  /// can opt in via the rail toggle.
+  chatFirstUiMode   Boolean   @default(true) @map("chat_first_ui_mode")
   createdAt    DateTime      @default(now()) @map("created_at") @db.Timestamptz
   updatedAt    DateTime      @updatedAt @map("updated_at") @db.Timestamptz
 

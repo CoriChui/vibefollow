@@ -19,6 +19,13 @@ export interface Founder {
   status: 'active' | 'disabled';
   /** Plan governs the per-tier project cap (PLAN_LIMITS.projects). */
   plan: 'trial' | 'startup' | 'growing' | 'scale' | 'enterprise';
+  /**
+   * `true` renders the chat-first dashboard (inline chat surface +
+   * icon-only left rail + hero voice card). `false` renders the
+   * original labeled-sidebar layout. Toggleable from the rail bottom
+   * and Settings → Preferences. Defaults to `true` for new founders.
+   */
+  chatFirstUiMode: boolean;
 }
 
 interface ApiEnvelope<T> {
@@ -126,6 +133,18 @@ export async function me(): Promise<MeResponse | null> {
  */
 export function logout(): void {
   document.cookie = 'arm_session=; Max-Age=0; Path=/; SameSite=Lax';
+}
+
+/**
+ * Flip the founder's chat-first UI mode. Returns the updated founder
+ * row so callers can rehydrate context atomically. Persists across
+ * sessions because the boolean lives on the Founder row.
+ */
+export async function setChatFirstUiMode(chatFirstUiMode: boolean): Promise<Founder> {
+  return request<Founder>('/auth/me/ui-mode', {
+    method: 'PATCH',
+    body: JSON.stringify({ chatFirstUiMode }),
+  });
 }
 
 export interface Project {

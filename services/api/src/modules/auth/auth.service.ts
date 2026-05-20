@@ -117,4 +117,12 @@ export class AuthService {
     const accessToken = this.jwtService.sign({ sub: founder.id });
     return { accessToken, founder: omitPasswordHash(founder) };
   }
+
+  async updateUiMode(founderId: string, chatFirstUiMode: boolean): Promise<FounderWithoutPassword> {
+    const founder = await this.prisma.founder.update({
+      where: { id: founderId },
+      data: { chatFirstUiMode },
+    });
+    return omitPasswordHash(founder);
+  }
 }

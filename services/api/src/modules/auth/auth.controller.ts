@@ -7,6 +7,7 @@ import {
   HttpStatus,
   Logger,
   Next,
+  Patch,
   Post,
   Req,
   Res,
@@ -19,6 +20,7 @@ import { parseEnv } from '@ai-revenue-manager/shared';
 import { AuthService } from './auth.service.js';
 import { RegisterDto } from './dto/register.dto.js';
 import { LoginDto } from './dto/login.dto.js';
+import { UpdateUiModeDto } from './dto/update-ui-mode.dto.js';
 import { Public } from './decorators/public.decorator.js';
 import { CurrentFounder } from './decorators/current-founder.decorator.js';
 import { GoogleProfile } from './strategies/google.strategy.js';
@@ -155,5 +157,14 @@ export class AuthController {
       .filter(Boolean);
     const isAdmin = adminEmails.includes(founder.email.toLowerCase());
     return { data: { founder, isAdmin } };
+  }
+
+  @Patch('me/ui-mode')
+  async updateUiMode(
+    @CurrentFounder() founder: FounderWithoutPassword,
+    @Body() dto: UpdateUiModeDto,
+  ) {
+    const updated = await this.authService.updateUiMode(founder.id, dto.chatFirstUiMode);
+    return { data: updated };
   }
 }

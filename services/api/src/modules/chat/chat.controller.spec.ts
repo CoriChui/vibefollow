@@ -31,6 +31,7 @@ const mockFounder: FounderWithoutPassword = {
   planExpiresAt: null,
   planAnniversary: null,
   stripeCustomerId: null,
+  chatFirstUiMode: true,
   createdAt: new Date('2025-01-01T00:00:00Z'),
   updatedAt: new Date('2025-01-01T00:00:00Z'),
 };
