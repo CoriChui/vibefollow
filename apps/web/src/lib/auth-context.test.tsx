@@ -11,6 +11,7 @@ vi.mock('./auth-client', () => ({
   loginWithGoogle: vi.fn(),
   getProjects: vi.fn(),
   createProject: vi.fn(),
+  setChatFirstUiMode: vi.fn(),
 }));
 
 const authClientMock = await import('./auth-client');
@@ -122,6 +123,98 @@ describe('AuthProvider', () => {
 
     await waitFor(() => {
       expect(screen.getByTestId('status').textContent).toBe('guest');
+    });
+  });
+
+  describe('setChatFirstUiMode', () => {
+    function UiModeConsumer() {
+      const { founder, setChatFirstUiMode } = useAuth();
+      return (
+        <div>
+          <span data-testid="mode">{String(founder?.chatFirstUiMode ?? 'none')}</span>
+          <button
+            type="button"
+            onClick={() => {
+              // Swallow rejection in the test — the auth-context handles
+              // the revert internally; production callers should await this.
+              setChatFirstUiMode(false).catch(() => undefined);
+            }}
+          >
+            Flip
+          </button>
+        </div>
+      );
+    }
+
+    it('optimistically updates founder.chatFirstUiMode then persists', async () => {
+      vi.mocked(authClientMock.me).mockResolvedValueOnce({
+        founder: {
+          id: '1',
+          email: 'a@b.com',
+          name: null,
+          status: 'active',
+          plan: 'trial',
+          chatFirstUiMode: true,
+        },
+        isAdmin: false,
+      });
+      vi.mocked(authClientMock.setChatFirstUiMode).mockResolvedValueOnce({
+        id: '1',
+        email: 'a@b.com',
+        name: null,
+        status: 'active',
+        plan: 'trial',
+        chatFirstUiMode: false,
+      });
+
+      const { getByRole } = render(
+        <AuthProvider>
+          <UiModeConsumer />
+        </AuthProvider>,
+      );
+
+      await waitFor(() => {
+        expect(screen.getByTestId('mode').textContent).toBe('true');
+      });
+
+      getByRole('button', { name: 'Flip' }).click();
+
+      await waitFor(() => {
+        expect(screen.getByTestId('mode').textContent).toBe('false');
+      });
+      expect(authClientMock.setChatFirstUiMode).toHaveBeenCalledWith(false);
+    });
+
+    it('reverts the optimistic update when the API call fails', async () => {
+      vi.mocked(authClientMock.me).mockResolvedValueOnce({
+        founder: {
+          id: '1',
+          email: 'a@b.com',
+          name: null,
+          status: 'active',
+          plan: 'trial',
+          chatFirstUiMode: true,
+        },
+        isAdmin: false,
+      });
+      vi.mocked(authClientMock.setChatFirstUiMode).mockRejectedValueOnce(new Error('boom'));
+
+      const { getByRole } = render(
+        <AuthProvider>
+          <UiModeConsumer />
+        </AuthProvider>,
+      );
+
+      await waitFor(() => {
+        expect(screen.getByTestId('mode').textContent).toBe('true');
+      });
+
+      getByRole('button', { name: 'Flip' }).click();
+
+      // After failure, mode should return to the original value (true).
+      await waitFor(() => {
+        expect(screen.getByTestId('mode').textContent).toBe('true');
+      });
     });
   });
 });

@@ -14,6 +14,13 @@ interface AuthContextValue {
   register: (params: { email: string; password: string; name?: string }) => Promise<void>;
   logout: () => Promise<void>;
   refresh: () => Promise<void>;
+  /**
+   * Flip the founder's `chatFirstUiMode` preference. Optimistically
+   * updates local state, persists to the backend, and reverts the
+   * local state on failure. Returns the persisted boolean so callers
+   * can confirm.
+   */
+  setChatFirstUiMode: (value: boolean) => Promise<boolean>;
   error: string | null;
 }
 
@@ -87,9 +94,42 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     setStatus('guest');
   }, []);
 
+  const setChatFirstUiMode = useCallback(
+    async (value: boolean): Promise<boolean> => {
+      // Optimistic update — flip local state immediately so the UI
+      // responds without waiting for the network round-trip.
+      const previous = founder;
+      if (previous) {
+        setFounder({ ...previous, chatFirstUiMode: value });
+      }
+      try {
+        const updated = await authClient.setChatFirstUiMode(value);
+        setFounder(updated);
+        return updated.chatFirstUiMode;
+      } catch (err) {
+        // Revert on failure so the toggle stays consistent with the
+        // server. Surface the error via context state.
+        if (previous) setFounder(previous);
+        setError(err instanceof Error ? err.message : String(err));
+        throw err;
+      }
+    },
+    [founder],
+  );
+
   return (
     <AuthContext.Provider
-      value={{ founder, isAdmin, status, login, register, logout, refresh, error }}
+      value={{
+        founder,
+        isAdmin,
+        status,
+        login,
+        register,
+        logout,
+        refresh,
+        setChatFirstUiMode,
+        error,
+      }}
     >
       {children}
     </AuthContext.Provider>
