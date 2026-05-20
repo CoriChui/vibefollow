@@ -14,6 +14,8 @@ export enum QueueName {
   WebhookEmission = 'webhook-emission',
   /** Phase 3b: daily 80/100/110% usage-threshold email cron. */
   UsageThreshold = 'usage-threshold',
+  /** Phase 4: daily scan that drops subs in past_due for 7d+ to trial. */
+  PastDueSweep = 'past-due-sweep',
 }
 
 export const ALL_QUEUES = Object.values(QueueName);

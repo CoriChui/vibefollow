@@ -410,9 +410,16 @@ export class BillingController {
     const founderId = await this.resolveFounderIdFromSubscriptionId(stripeSubscriptionId);
     if (!founderId) return;
 
+    // Keep the FIRST failure timestamp so the 7-day downgrade clock runs
+    // from the original failure, not the latest retry. updateMany with a
+    // pastDueSince=null filter is a no-op when already set.
     await this.prisma.subscription.update({
       where: { stripeSubscriptionId },
       data: { status: 'past_due' },
+    });
+    await this.prisma.subscription.updateMany({
+      where: { stripeSubscriptionId, pastDueSince: null },
+      data: { pastDueSince: new Date() },
     });
     this.logger.warn(
       { stripeSubscriptionId, founderId, invoiceId: invoice.id },
@@ -442,7 +449,7 @@ export class BillingController {
     if (row?.status === 'past_due') {
       await this.prisma.subscription.update({
         where: { stripeSubscriptionId },
-        data: { status: 'active' },
+        data: { status: 'active', pastDueSince: null },
       });
       this.logger.log(
         { stripeSubscriptionId, founderId },

@@ -1368,6 +1368,11 @@ model Subscription {
   currentPeriodEnd     DateTime? @map("current_period_end") @db.Timestamptz
   cancelAtPeriodEnd    Boolean   @default(false) @map("cancel_at_period_end")
   stripePriceId        String    @map("stripe_price_id")
+  /// Timestamp when status first transitioned to past_due. Set in the
+  /// invoice.payment_failed handler, cleared on invoice.payment_succeeded.
+  /// The past-due-downgrade cron uses this to drop founders to trial after
+  /// 7 days instead of waiting ~3 weeks for Stripe's smart-retry to exhaust.
+  pastDueSince         DateTime? @map("past_due_since") @db.Timestamptz
   createdAt            DateTime  @default(now()) @map("created_at") @db.Timestamptz
   updatedAt            DateTime  @updatedAt @map("updated_at") @db.Timestamptz
 

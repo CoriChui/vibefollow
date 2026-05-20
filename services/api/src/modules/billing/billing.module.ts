@@ -9,12 +9,15 @@ import { BillingService } from './billing.service.js';
 import { UsageThresholdNotifierService } from './usage-threshold-notifier.service.js';
 import { UsageThresholdScheduler } from './usage-threshold.scheduler.js';
 import { UsageThresholdProcessor } from './usage-threshold.processor.js';
+import { PastDueSweepScheduler } from './past-due-sweep.scheduler.js';
+import { PastDueSweepProcessor } from './past-due-sweep.processor.js';
 
 @Module({
   imports: [
     ConfigModule,
     PrismaModule,
     BullModule.registerQueue({ name: QueueName.UsageThreshold }),
+    BullModule.registerQueue({ name: QueueName.PastDueSweep }),
   ],
   controllers: [BillingController],
   providers: [
@@ -26,6 +29,8 @@ import { UsageThresholdProcessor } from './usage-threshold.processor.js';
     UsageThresholdNotifierService,
     UsageThresholdScheduler,
     UsageThresholdProcessor,
+    PastDueSweepScheduler,
+    PastDueSweepProcessor,
   ],
   exports: [BillingService],
 })
