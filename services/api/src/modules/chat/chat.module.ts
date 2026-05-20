@@ -52,6 +52,7 @@ import { ChatModelRouterService } from './model-router/chat-model-router.service
 import { AgentActionWriter } from './agent-action-writer.service.js';
 import { VoiceCampaignParserService } from './voice-campaign-parser.service.js';
 import { ChatTranscribeController } from './transcribe.controller.js';
+import { VoiceCampaignController } from './voice-campaign.controller.js';
 import { ChatTranscribeService } from './transcribe.service.js';
 import { MetricsCatalogueService } from './metrics-catalogue.service.js';
 
@@ -75,7 +76,7 @@ import { MetricsCatalogueService } from './metrics-catalogue.service.js';
     ChatSummarizerModule,
     ConfirmationModule,
   ],
-  controllers: [ChatController, ChatTranscribeController],
+  controllers: [ChatController, ChatTranscribeController, VoiceCampaignController],
   providers: [
     ChatOrchestrator,
     ChatSessionService,
