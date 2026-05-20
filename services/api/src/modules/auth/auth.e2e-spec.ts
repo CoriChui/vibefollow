@@ -35,7 +35,7 @@ import { HttpErrorFilter } from '../../common/http-error.filter.js';
 
 type FounderDto = { id: string; email: string; name: string | null; status: 'active' | 'disabled' };
 type AuthBody = { data: { accessToken: string; founder: FounderDto } };
-type MeBody = { data: { founder: FounderDto } };
+type MeBody = { data: { founder: FounderDto; concierge?: unknown[] } };
 type ErrorBody = { errors: Array<{ code: string; message: string; field?: string }> };
 
 interface FounderRow {
@@ -158,6 +158,13 @@ function makeMockPrisma() {
       update: jest.fn(({ where, data }: { where: { id: string }; data: Partial<FounderRow> }) =>
         updateFounder(where.id, data),
       ),
+    },
+    // The /auth/me handler now reads ConciergeStateHelper.listForFounder
+    // which calls project.findMany. Stub it to [] — these e2e tests
+    // verify auth flow shape, not concierge state. Concierge unit tests
+    // live in modules/concierge/concierge-state.helper.spec.ts.
+    project: {
+      findMany: jest.fn().mockResolvedValue([]),
     },
     onModuleInit: jest.fn().mockResolvedValue(undefined),
     onModuleDestroy: jest.fn().mockResolvedValue(undefined),
@@ -316,6 +323,10 @@ describe('Auth (e2e)', () => {
       const founder = meBody.data.founder as Record<string, unknown>;
       expect(founder).toHaveProperty('email', 'me@test.com');
       expect(founder).toHaveProperty('chatFirstUiMode', true);
+      // M2: concierge state for each owned project. New founders have
+      // no projects yet so the array is empty.
+      expect(meBody.data).toHaveProperty('concierge');
+      expect(meBody.data.concierge).toEqual([]);
     });
   });
 

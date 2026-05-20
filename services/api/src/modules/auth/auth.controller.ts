@@ -25,6 +25,7 @@ import { Public } from './decorators/public.decorator.js';
 import { CurrentFounder } from './decorators/current-founder.decorator.js';
 import { GoogleProfile } from './strategies/google.strategy.js';
 import { FounderWithoutPassword } from './strategies/jwt.strategy.js';
+import { ConciergeStateHelper } from '../concierge/concierge-state.helper.js';
 
 function errMsg(err: unknown): string {
   if (err instanceof Error) return err.message;
@@ -36,7 +37,10 @@ function errMsg(err: unknown): string {
 export class AuthController {
   private readonly logger = new Logger(AuthController.name);
 
-  constructor(private readonly authService: AuthService) {}
+  constructor(
+    private readonly authService: AuthService,
+    private readonly conciergeState: ConciergeStateHelper,
+  ) {}
 
   @Public()
   @Post('register')
@@ -147,7 +151,7 @@ export class AuthController {
   }
 
   @Get('me')
-  getMe(@CurrentFounder() founder: FounderWithoutPassword) {
+  async getMe(@CurrentFounder() founder: FounderWithoutPassword) {
     // Compute isAdmin from ADMIN_EMAILS env var. Same logic as AdminGuard
     // so the UI and the server-side gate agree on who's an admin.
     const adminEmailsRaw = process.env.ADMIN_EMAILS ?? '';
@@ -156,7 +160,12 @@ export class AuthController {
       .map((s) => s.trim().toLowerCase())
       .filter(Boolean);
     const isAdmin = adminEmails.includes(founder.email.toLowerCase());
-    return { data: { founder, isAdmin } };
+
+    // Per-project concierge state — drives the chat-first banner and
+    // celebration UX. Empty array for founders with no projects.
+    const concierge = await this.conciergeState.listForFounder(founder.id);
+
+    return { data: { founder, isAdmin, concierge } };
   }
 
   @Patch('me/ui-mode')

@@ -47,11 +47,19 @@ function makePrismaMock() {
   const event = {
     create: jest.fn(),
   };
+  // M2 of chat-first onboarding — the processor flips
+  // Project.firstEventReceivedAt on first ever event ingestion. The
+  // mock returns `count: 0` by default so the call is observable but
+  // doesn't influence the surrounding flow.
+  const project = {
+    updateMany: jest.fn().mockResolvedValue({ count: 0 }),
+  };
 
   // $transaction calls the callback with the same mock object as `tx`
   const prisma = {
     trackedUser,
     event,
+    project,
     $transaction: jest
       .fn()
       .mockImplementation((cb: (tx: typeof prisma) => Promise<unknown>) => cb(prisma)),
@@ -363,6 +371,41 @@ describe('IngestProcessor', () => {
       ).resolves.toBeUndefined();
 
       expect(prisma.event.create).toHaveBeenCalledTimes(1);
+    });
+
+    it('flips Project.firstEventReceivedAt on first-ever event (M2 concierge hook)', async () => {
+      prisma.trackedUser.findUnique.mockResolvedValue(makeTrackedUser());
+      prisma.event.create.mockResolvedValue({});
+      const dto: EventCreateDto = {
+        external_user_id: 'ext-user-1',
+        name: 'page_viewed',
+      };
+
+      await processor.process(
+        makeJob('event.create', {
+          projectId: 'proj-uuid-1',
+          ip: null,
+          dto,
+          occurredAtIso: NOW.toISOString(),
+        }),
+      );
+
+      expect(prisma.project.updateMany).toHaveBeenCalledTimes(1);
+      const callArg = (
+        prisma.project.updateMany.mock.calls[0] as [
+          {
+            where: { id: string; firstEventReceivedAt: null };
+            data: { firstEventReceivedAt: Date };
+          },
+        ]
+      )[0];
+      // The idempotent WHERE clause means this is a no-op for projects
+      // already past their first event — that's the invariant we want.
+      expect(callArg.where).toEqual({
+        id: 'proj-uuid-1',
+        firstEventReceivedAt: null,
+      });
+      expect(callArg.data.firstEventReceivedAt).toBeInstanceOf(Date);
     });
   });
 });

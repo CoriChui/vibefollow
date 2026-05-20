@@ -151,8 +151,15 @@ model Project {
   name      String
   timezone  String
   status    ProjectStatus @default(active)
-  createdAt DateTime      @default(now()) @map("created_at") @db.Timestamptz
-  updatedAt DateTime      @updatedAt @map("updated_at") @db.Timestamptz
+  /// First event ever ingested for this project — set once by the
+  /// events service hook on first ingestion, never overwritten. Drives
+  /// the concierge state machine (M2 of chat-first onboarding):
+  ///   - NULL          → `pre_event`        (banner + greeting offer help)
+  ///   - within 7 days → `first_event_seen` (celebration banner + voice CTA)
+  ///   - older         → `active`           (no banner)
+  firstEventReceivedAt DateTime? @map("first_event_received_at") @db.Timestamptz
+  createdAt            DateTime  @default(now()) @map("created_at") @db.Timestamptz
+  updatedAt            DateTime  @updatedAt @map("updated_at") @db.Timestamptz
 
   founder Founder @relation(fields: [founderId], references: [id], onDelete: Cascade)
 

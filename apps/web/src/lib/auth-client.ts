@@ -108,9 +108,22 @@ export function loginWithGoogle(): void {
   window.location.assign(`${API_URL}/auth/google`);
 }
 
+/**
+ * Per-project concierge state returned by /api/auth/me. Drives the
+ * chat-first onboarding banner + celebration UX (M2). Empty array for
+ * founders with no projects. Dismissal flags live in localStorage —
+ * the server only reports the truth about `firstEventReceivedAt`.
+ */
+export interface ConciergeProjectState {
+  projectId: string;
+  state: 'pre_event' | 'first_event_seen' | 'active';
+  firstEventReceivedAt: string | null;
+}
+
 export interface MeResponse {
   founder: Founder;
   isAdmin: boolean;
+  concierge: ConciergeProjectState[];
 }
 
 export async function me(): Promise<MeResponse | null> {

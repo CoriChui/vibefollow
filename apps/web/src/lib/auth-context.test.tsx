@@ -63,6 +63,7 @@ describe('AuthProvider', () => {
         chatFirstUiMode: true,
       },
       isAdmin: false,
+      concierge: [],
     });
 
     render(
@@ -106,6 +107,7 @@ describe('AuthProvider', () => {
         chatFirstUiMode: true,
       },
       isAdmin: false,
+      concierge: [],
     });
     vi.mocked(authClientMock.logout).mockReturnValueOnce(undefined);
 
@@ -157,6 +159,7 @@ describe('AuthProvider', () => {
           chatFirstUiMode: true,
         },
         isAdmin: false,
+        concierge: [],
       });
       vi.mocked(authClientMock.setChatFirstUiMode).mockResolvedValueOnce({
         id: '1',
@@ -196,6 +199,7 @@ describe('AuthProvider', () => {
           chatFirstUiMode: true,
         },
         isAdmin: false,
+        concierge: [],
       });
       vi.mocked(authClientMock.setChatFirstUiMode).mockRejectedValueOnce(new Error('boom'));
 

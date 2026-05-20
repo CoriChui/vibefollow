@@ -113,6 +113,16 @@ export class IngestProcessor extends WorkerHost {
             occurredAt,
           },
         });
+        // First-event-ever hook for the concierge state machine (M2 of
+        // chat-first onboarding). The WHERE clause makes this idempotent:
+        // once the column is set, subsequent ingestions for the same
+        // project no-op without locking. The Prisma docs are explicit
+        // that `update` with a non-matching `where` returns count = 0
+        // rather than throwing.
+        await tx.project.updateMany({
+          where: { id: projectId, firstEventReceivedAt: null },
+          data: { firstEventReceivedAt: new Date() },
+        });
       } catch (err) {
         // events_dedupe_unique on (project_id, tracked_user_id, name, occurred_at)
         // is the durable dedupe authority — the Redis TTL hash in
