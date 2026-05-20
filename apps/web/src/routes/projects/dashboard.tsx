@@ -423,7 +423,7 @@ export function Dashboard() {
           {projectId && (
             <ConciergeBanner projectId={projectId} conciergeState={conciergeForProject} />
           )}
-          <HeroVoiceCard />
+          <HeroVoiceCard projectId={projectId ?? undefined} />
           <InlineChatCallout />
           <MetricStrip loading={usageLoading} error={usageError} usage={usage} />
           <DraftsSnippet

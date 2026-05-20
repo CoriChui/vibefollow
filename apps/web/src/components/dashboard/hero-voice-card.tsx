@@ -21,6 +21,7 @@ import { useEffect, useState } from 'react';
 import { useChatLauncher } from '@/lib/chat-launcher';
 import { Card } from '@/components/ui/card';
 import { Eyebrow } from '@/components/ui/eyebrow';
+import { VoiceCampaignModal } from '@/components/voice/voice-campaign-modal';
 
 /**
  * Suggested prompts rotate every 6 seconds. Static list — no LLM call
@@ -36,10 +37,18 @@ const SUGGESTED_PROMPTS: readonly string[] = [
 
 const ROTATION_INTERVAL_MS = 6000;
 
-export function HeroVoiceCard() {
+interface Props {
+  /** When set, clicking the mic opens the voice-campaign modal (M3
+   *  flow). Without it the mic falls back to opening the chat slide-
+   *  over — useful when the hero card renders outside a project context. */
+  projectId?: string;
+}
+
+export function HeroVoiceCard({ projectId }: Props = {}) {
   const { openChat, submit } = useChatLauncher();
   const [activeIndex, setActiveIndex] = useState(0);
   const [paused, setPaused] = useState(false);
+  const [voiceOpen, setVoiceOpen] = useState(false);
 
   useEffect(() => {
     if (paused) return;
@@ -50,9 +59,13 @@ export function HeroVoiceCard() {
   }, [paused]);
 
   function handleMicClick(): void {
-    // M1: opens the chat slide-over. M3 will replace this with the
-    // voice-capture flow (getUserMedia → MediaRecorder → transcribe).
-    openChat();
+    if (projectId) {
+      setVoiceOpen(true);
+    } else {
+      // No project context — fall back to opening the chat slide-over
+      // so the founder still has somewhere to land.
+      openChat();
+    }
   }
 
   function handlePromptClick(prompt: string): void {
@@ -124,6 +137,9 @@ export function HeroVoiceCard() {
           <span className="font-serif italic text-charcoal">“{activePrompt}”</span>
         </button>
       </div>
+      {projectId && (
+        <VoiceCampaignModal projectId={projectId} open={voiceOpen} onOpenChange={setVoiceOpen} />
+      )}
     </Card>
   );
 }
