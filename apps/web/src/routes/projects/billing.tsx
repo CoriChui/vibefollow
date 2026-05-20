@@ -31,12 +31,6 @@ function planLabel(plan: FounderPlan): string {
   return plan === 'trial' ? 'Free trial' : plan[0].toUpperCase() + plan.slice(1);
 }
 
-function planPillVariant(plan: FounderPlan): BadgeProps['variant'] {
-  if (plan === 'trial') return 'pending';
-  if (plan === 'enterprise') return 'sent';
-  return 'approved';
-}
-
 function projectStatusVariant(status: string): BadgeProps['variant'] {
   if (status === 'active') return 'approved';
   if (status === 'paused_manual') return 'pending';
@@ -211,11 +205,18 @@ export function Billing() {
                 <Eyebrow tone="rust" prefix="none">
                   Plan
                 </Eyebrow>
-                <div className="flex items-baseline gap-3 flex-wrap">
+                <div className="flex items-center gap-3 flex-wrap">
                   <h3 className="font-serif font-bold text-[36px] leading-none tracking-[-0.02em]">
                     {planLabel(founder.plan)}
                   </h3>
-                  <Pill variant={planPillVariant(founder.plan)}>{founder.plan}</Pill>
+                  {/* Show a status pill only when it carries signal beyond the
+                      plan name itself — trial founders (rust dot = urgency)
+                      or non-active subscriptions (past_due, canceled). */}
+                  {isTrial && <Pill variant="pending">Trial</Pill>}
+                  {!isTrial && isPastDue && <Pill variant="pending">Past due</Pill>}
+                  {!isTrial && founder.subscriptionStatus === 'canceled' && (
+                    <Pill variant="skipped">Canceled</Pill>
+                  )}
                 </div>
                 {isTrial && founder.trialDaysLeft !== null && (
                   <p className="text-sm text-charcoal-soft">
