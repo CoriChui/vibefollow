@@ -1265,6 +1265,12 @@ model Sequence {
   triggerRuleConfigId String?        @map("trigger_rule_config_id") @db.Uuid
   exitOnReply         Boolean        @default(true) @map("exit_on_reply")
   goalKeyActionId     String?        @map("goal_key_action_id")
+  /// `true` for voice-driven ad-hoc campaigns (M3 of chat-first
+  /// onboarding) — these fire once, then archive themselves. Default
+  /// Sequences list filters these out via partial index so the
+  /// founder's active automation isn't drowned by one-time blasts.
+  /// The "Past campaigns" view surfaces them via the inverse filter.
+  oneShot             Boolean        @default(false) @map("one_shot")
   createdAt           DateTime       @default(now()) @map("created_at") @db.Timestamptz
   updatedAt           DateTime       @updatedAt @map("updated_at") @db.Timestamptz
 
