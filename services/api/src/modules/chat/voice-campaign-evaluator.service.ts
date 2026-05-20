@@ -85,18 +85,18 @@ export class VoiceCampaignEvaluator {
       };
     }
 
-    // Compile the audience predicate to a Prisma where filter.
-    const audienceWhere = compilePredicate(sequence.audience.predicateJson);
+    // compilePredicate returns { where, indexedFields, warnings }; we
+    // only need .where for the Prisma query. The compiled where already
+    // includes the manuallyDisabled=false + negativelyRepliedAt IS NULL
+    // guards via the DSL compiler, so we don't double-filter.
+    const compiled = compilePredicate(sequence.audience.predicateJson) as {
+      where: Prisma.TrackedUserWhereInput;
+    };
 
     const matchingUsers = await this.prisma.trackedUser.findMany({
       where: {
         projectId: sequence.projectId,
-        // Defensive: skip users the founder has manually disabled.
-        // Suppression rows (bounce / complaint) are checked at send time
-        // by the existing send pipeline, not here, so we don't
-        // double-filter.
-        manuallyDisabled: false,
-        ...(audienceWhere as Prisma.TrackedUserWhereInput),
+        ...compiled.where,
       },
       take: MAX_USERS_PER_FIRE,
       select: { id: true },
