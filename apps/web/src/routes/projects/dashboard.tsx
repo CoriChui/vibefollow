@@ -16,6 +16,7 @@
 import { useEffect, useState } from 'react';
 import { Link } from 'react-router';
 import { useChatContext } from '@/lib/chat-context';
+import { useAuth } from '@/lib/auth-context';
 import { listDrafts, type Draft } from '@/lib/drafts-client';
 import { listReplies, type Reply } from '@/lib/replies-client';
 import { getMonthlyUsage, type MonthlyUsage } from '@/lib/usage-client';
@@ -27,6 +28,8 @@ import { Skeleton } from '@/components/ui/skeleton';
 import { MetricCard, MetricCardSkeleton } from './analytics';
 import { DraftCard } from './queue';
 import { InsightsSection } from '@/components/dashboard/insights-section';
+import { HeroVoiceCard } from '@/components/dashboard/hero-voice-card';
+import { PinnedCardsColumn } from '@/components/dashboard/pinned-cards-column';
 import { ReplyRow } from './replies';
 
 const ACTIVE_PROJECT_KEY = 'arm.activeProjectId';
@@ -318,6 +321,12 @@ function RepliesSnippet({ loading, error, replies }: RepliesSnippetProps) {
 export function Dashboard() {
   const projectId = localStorage.getItem(ACTIVE_PROJECT_KEY);
   const [, setChatContext] = useChatContext();
+  const { founder } = useAuth();
+  // Founders with chatFirstUiMode = true get the new chat-first canvas:
+  // hero voice card + existing dashboard sections in the main column +
+  // pinned cards on the right. Founders in comfort mode get the
+  // original layout untouched.
+  const useChatFirstLayout = founder?.chatFirstUiMode === true;
 
   // Per-section state — three independent fetches. We deliberately do NOT
   // bundle them under a single loading/error so that one failure does not
@@ -397,6 +406,26 @@ export function Dashboard() {
 
   function handleDraftUpdate(updated: Draft) {
     setDrafts((prev) => prev.map((d) => (d.id === updated.id ? updated : d)));
+  }
+
+  if (useChatFirstLayout) {
+    return (
+      <div className="py-6 px-4 md:py-10 md:px-8 lg:px-10 flex flex-col lg:flex-row gap-6 lg:gap-8">
+        <div className="flex-1 min-w-0 space-y-6 md:space-y-8">
+          <HeroVoiceCard />
+          <MetricStrip loading={usageLoading} error={usageError} usage={usage} />
+          <DraftsSnippet
+            loading={draftsLoading}
+            error={draftsError}
+            drafts={drafts}
+            onUpdate={handleDraftUpdate}
+          />
+          <RepliesSnippet loading={repliesLoading} error={repliesError} replies={replies} />
+          {projectId && <InsightsSection projectId={projectId} />}
+        </div>
+        {projectId && <PinnedCardsColumn projectId={projectId} />}
+      </div>
+    );
   }
 
   return (

@@ -127,6 +127,18 @@ const config: Config = {
           '0%, 80%, 100%': { opacity: '0.25', transform: 'scale(0.85)' },
           '40%': { opacity: '1', transform: 'scale(1)' },
         },
+        // Idle breathing for the voice mic — gentle scale + a halo ring
+        // that swells then fades. Matches the spec's "subtle ambient
+        // pulse (1.5s breathing)" so the mic feels alive without
+        // distracting from text content elsewhere on the dashboard.
+        'mic-breathe': {
+          '0%, 100%': { transform: 'scale(1)' },
+          '50%': { transform: 'scale(1.04)' },
+        },
+        'mic-halo': {
+          '0%': { transform: 'scale(0.95)', opacity: '0.55' },
+          '100%': { transform: 'scale(1.6)', opacity: '0' },
+        },
       },
       animation: {
         orbit: 'orbit 4s linear infinite',
@@ -137,6 +149,8 @@ const config: Config = {
         drift: 'drift 6s ease-in-out infinite',
         'starburst-pulse': 'starburst-pulse 1.6s ease-in-out infinite',
         'dot-fade': 'dot-fade 1.4s ease-in-out infinite',
+        'mic-breathe': 'mic-breathe 1.5s ease-in-out infinite',
+        'mic-halo': 'mic-halo 1.8s ease-out infinite',
       },
     },
   },

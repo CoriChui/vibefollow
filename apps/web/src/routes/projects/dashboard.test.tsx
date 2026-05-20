@@ -43,6 +43,38 @@ vi.mock('@/lib/chat-context', () => ({
   useChatContext: () => [{ kind: 'none' }, vi.fn()],
 }));
 
+// Mock auth-context. The default founder is comfort-mode
+// (chatFirstUiMode = false) so the original composition assertions
+// continue to find the SectionHead + MetricStrip layout. Override
+// via vi.mocked(useAuth).mockReturnValueOnce(...) for the chat-first
+// branch test below.
+const mockUseAuth = vi.fn().mockReturnValue({
+  founder: {
+    id: 'f-1',
+    email: 't@example.com',
+    name: 'Tester',
+    status: 'active',
+    plan: 'trial',
+    chatFirstUiMode: false,
+  },
+  isAdmin: false,
+  status: 'authed',
+  login: vi.fn(),
+  register: vi.fn(),
+  logout: vi.fn(),
+  refresh: vi.fn(),
+  setChatFirstUiMode: vi.fn(),
+  error: null,
+});
+vi.mock('@/lib/auth-context', () => ({
+  useAuth: () => mockUseAuth(),
+}));
+
+// Mock chat-launcher (used by HeroVoiceCard in the chat-first branch)
+vi.mock('@/lib/chat-launcher', () => ({
+  useChatLauncher: () => ({ openChat: vi.fn(), submit: vi.fn() }),
+}));
+
 // Mock the three section-level fetch functions. Each section calls one of
 // these on mount; we drive the per-section assertions by resolving / rejecting
 // them independently.
@@ -401,6 +433,46 @@ describe('Dashboard route (R16)', () => {
           expect(alert).toHaveTextContent(/no active project selected/i);
         }
       });
+    });
+  });
+
+  describe('chat-first branch', () => {
+    it('renders the HeroVoiceCard when founder.chatFirstUiMode is true', async () => {
+      // Restore default auth mock after this test runs
+      const previous = mockUseAuth.getMockImplementation();
+      mockUseAuth.mockReturnValueOnce({
+        founder: {
+          id: 'f-1',
+          email: 't@example.com',
+          name: 'Tester',
+          status: 'active',
+          plan: 'trial',
+          chatFirstUiMode: true,
+        },
+        isAdmin: false,
+        status: 'authed',
+        login: vi.fn(),
+        register: vi.fn(),
+        logout: vi.fn(),
+        refresh: vi.fn(),
+        setChatFirstUiMode: vi.fn(),
+        error: null,
+      });
+      localStorage.setItem('arm.activeProjectId', 'p-1');
+
+      const { Dashboard } = await import('./dashboard');
+      render(
+        <MemoryRouter>
+          <Dashboard />
+        </MemoryRouter>,
+      );
+
+      await waitFor(() => {
+        // HeroVoiceCard's serif headline anchors the chat-first dashboard.
+        expect(screen.getByText('Voice me a campaign.')).toBeTruthy();
+      });
+
+      if (previous) mockUseAuth.mockImplementation(previous);
     });
   });
 });
