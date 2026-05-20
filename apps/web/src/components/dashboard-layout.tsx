@@ -17,6 +17,17 @@ import { useIsBelow } from '../lib/viewport';
 
 const ACTIVE_PROJECT_KEY = 'arm.activeProjectId';
 
+/**
+ * Routes that DashboardLayout should render without requiring an active
+ * project in localStorage. These surfaces apply across the founder's whole
+ * workspace (founder-scoped, not project-scoped):
+ *   - /projects/billing    — one subscription per founder (Phase 2.5)
+ *   - /admin/*             — server-gated by ADMIN_EMAILS, no project ctx
+ * Add new prefixes here; the DashboardLayout will stop redirecting to the
+ * project picker when the current path matches one of them.
+ */
+const FOUNDER_SCOPED_ROUTE_PREFIXES: readonly string[] = ['/projects/billing', '/admin'];
+
 interface NavItem {
   to: string;
   label: string;
@@ -69,12 +80,9 @@ export function DashboardLayout() {
   const { logout, founder } = useAuth();
   const navigate = useNavigate();
   const location = useLocation();
-  // Founder-scoped routes don't require an active project — they apply
-  // across the founder's whole workspace. Billing is one subscription per
-  // founder (Phase 2.5); /admin/* is gated server-side by ADMIN_EMAILS and
-  // doesn't need a project context either.
-  const isFounderScopedRoute =
-    location.pathname.startsWith('/projects/billing') || location.pathname.startsWith('/admin');
+  const isFounderScopedRoute = FOUNDER_SCOPED_ROUTE_PREFIXES.some((prefix) =>
+    location.pathname.startsWith(prefix),
+  );
   const { openChat } = useChatLauncher();
   const isMobile = useIsBelow('md');
   const [projectName, setProjectName] = useState<string | null>(null);
