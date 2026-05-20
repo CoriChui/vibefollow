@@ -51,6 +51,7 @@ import { ConfirmationModule } from './confirmation/confirmation.module.js';
 import { ChatModelRouterService } from './model-router/chat-model-router.service.js';
 import { AgentActionWriter } from './agent-action-writer.service.js';
 import { VoiceCampaignParserService } from './voice-campaign-parser.service.js';
+import { VoiceCampaignEvaluator } from './voice-campaign-evaluator.service.js';
 import { ChatTranscribeController } from './transcribe.controller.js';
 import { VoiceCampaignController } from './voice-campaign.controller.js';
 import { ChatTranscribeService } from './transcribe.service.js';
@@ -87,7 +88,13 @@ import { MetricsCatalogueService } from './metrics-catalogue.service.js';
     ChatTranscribeService,
     MetricsCatalogueService,
     VoiceCampaignParserService,
+    VoiceCampaignEvaluator,
   ],
-  exports: [ChatOrchestrator, ChatSessionService, VoiceCampaignParserService],
+  exports: [
+    ChatOrchestrator,
+    ChatSessionService,
+    VoiceCampaignParserService,
+    VoiceCampaignEvaluator,
+  ],
 })
 export class ChatModule {}

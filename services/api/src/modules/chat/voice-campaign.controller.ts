@@ -59,6 +59,7 @@ import {
   type VoiceCampaignProposal,
   type ParseContext,
 } from './voice-campaign-parser.service.js';
+import { VoiceCampaignEvaluator } from './voice-campaign-evaluator.service.js';
 
 export class ParseVoiceCampaignDto {
   @IsString()
@@ -151,6 +152,7 @@ export class VoiceCampaignController {
   constructor(
     private readonly prisma: PrismaService,
     private readonly parser: VoiceCampaignParserService,
+    private readonly evaluator: VoiceCampaignEvaluator,
   ) {}
 
   @Post('parse')
@@ -231,7 +233,9 @@ export class VoiceCampaignController {
     data: {
       sequenceId: string;
       audienceId: string;
-      status: 'created';
+      status: 'created' | 'fired';
+      draftsCreated: number;
+      firstSendEarliest: string | null;
       note: string;
     };
   }> {
@@ -345,12 +349,56 @@ export class VoiceCampaignController {
       'voice campaign created',
     );
 
+    // For one_shot sequences, immediately evaluate the audience and
+    // queue drafts. The founder sees the campaign turn into pending
+    // drafts within seconds rather than waiting for the hourly cron
+    // tick. For recurring (oneShot=false) sequences, the standard
+    // enrolment pipeline picks it up at the next tick.
+    if (dto.oneShot) {
+      try {
+        const fireResult = await this.evaluator.fireNow(created.id);
+        return {
+          data: {
+            sequenceId: created.id,
+            audienceId: audience.id,
+            status: 'fired',
+            draftsCreated: fireResult.draftsCreated,
+            firstSendEarliest: fireResult.firstSendEarliest.toISOString(),
+            note:
+              fireResult.draftsCreated === 0
+                ? 'Sequence fired but no users matched the audience right now.'
+                : `${fireResult.draftsCreated} drafts queued. First send at ${fireResult.firstSendEarliest.toISOString()} (3h review window — approve early to skip the wait).`,
+          },
+        };
+      } catch (err) {
+        // The sequence row exists but evaluation failed. Return a
+        // useful response so the founder can retry from the Sequences
+        // page rather than re-recording.
+        this.logger.error(
+          { err, sequenceId: created.id },
+          'voice campaign evaluation failed; sequence persisted as draft',
+        );
+        return {
+          data: {
+            sequenceId: created.id,
+            audienceId: audience.id,
+            status: 'created',
+            draftsCreated: 0,
+            firstSendEarliest: null,
+            note: 'Sequence saved as draft. Initial fire failed — retry from /sequences.',
+          },
+        };
+      }
+    }
+
     return {
       data: {
         sequenceId: created.id,
         audienceId: audience.id,
         status: 'created',
-        note: 'Sequence saved as draft. Draft queueing for one_shot sequences ships in m3.4.6; the founder will see the sequence row in /sequences until then.',
+        draftsCreated: 0,
+        firstSendEarliest: null,
+        note: 'Recurring sequence saved as draft. The hourly trigger engine will start enrolling matching users on its next tick.',
       },
     };
   }

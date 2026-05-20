@@ -53,6 +53,14 @@ function makeDeps(opts: {
   audienceForFire?: { id: string; name: string } | null;
   parserResult?: VoiceCampaignProposal;
   createdSequenceId?: string;
+  /** Result returned by VoiceCampaignEvaluator.fireNow. */
+  fireResult?: {
+    draftsCreated: number;
+    firstSendEarliest: Date;
+    sequenceStatus: 'archived' | 'errored';
+  };
+  /** When set, fireNow throws — exercises the controller's error branch. */
+  fireThrows?: boolean;
 }) {
   const project = opts.ownerFounderId
     ? { id: 'proj-1', name: 'Acme', founderId: opts.ownerFounderId }
@@ -69,15 +77,29 @@ function makeDeps(opts: {
     }),
   );
   const parse = jest.fn().mockResolvedValue(opts.parserResult ?? validProposal());
+  const fireNow = jest.fn();
+  if (opts.fireThrows) {
+    fireNow.mockRejectedValue(new Error('eval-fail'));
+  } else {
+    fireNow.mockResolvedValue(
+      opts.fireResult ?? {
+        draftsCreated: 3,
+        firstSendEarliest: new Date('2026-05-22T00:00:00Z'),
+        sequenceStatus: 'archived',
+      },
+    );
+  }
   const prisma = {
     project: { findUnique: findProject },
     audience: { findMany: findManyAudiences, findFirst: findFirstAudience },
     $transaction,
   } as never;
   const parser = { parse } as never;
+  const evaluator = { fireNow } as never;
   return {
     prisma,
     parser,
+    evaluator,
     findProject,
     findManyAudiences,
     findFirstAudience,
@@ -85,6 +107,7 @@ function makeDeps(opts: {
     sequenceStepCreateMany,
     $transaction,
     parse,
+    fireNow,
   };
 }
 
@@ -93,13 +116,13 @@ describe('VoiceCampaignController.parse', () => {
 
   it('returns the parser proposal on the happy path', async () => {
     const founder = makeFounder('owner');
-    const { prisma, parser, parse } = makeDeps({
+    const { prisma, parser, evaluator, parse } = makeDeps({
       ownerFounderId: 'owner',
       audiences: [
         { id: 'aud-1', name: 'Dormant Trial Users', predicateJson: { event: 'trial_signup' } },
       ],
     });
-    const controller = new VoiceCampaignController(prisma, parser);
+    const controller = new VoiceCampaignController(prisma, parser, evaluator);
 
     const result = await controller.parse(founder, PROJECT_ID, {
       transcript: 'Send a re-engagement to dormant trial users.',
@@ -117,8 +140,8 @@ describe('VoiceCampaignController.parse', () => {
 
   it('forwards the project name to the parser so the system prompt is project-scoped', async () => {
     const founder = makeFounder('owner');
-    const { prisma, parser, parse } = makeDeps({ ownerFounderId: 'owner' });
-    const controller = new VoiceCampaignController(prisma, parser);
+    const { prisma, parser, evaluator, parse } = makeDeps({ ownerFounderId: 'owner' });
+    const controller = new VoiceCampaignController(prisma, parser, evaluator);
 
     await controller.parse(founder, PROJECT_ID, { transcript: 'Hello there assistant.' });
 
@@ -130,11 +153,11 @@ describe('VoiceCampaignController.parse', () => {
   it('serialises predicateJson into a compact string for the parser', async () => {
     const founder = makeFounder('owner');
     const predicate = { and: [{ field: 'event', op: 'eq', value: 'trial_signup' }] };
-    const { prisma, parser, parse } = makeDeps({
+    const { prisma, parser, evaluator, parse } = makeDeps({
       ownerFounderId: 'owner',
       audiences: [{ id: 'aud-1', name: 'Trials', predicateJson: predicate }],
     });
-    const controller = new VoiceCampaignController(prisma, parser);
+    const controller = new VoiceCampaignController(prisma, parser, evaluator);
 
     await controller.parse(founder, PROJECT_ID, { transcript: 'Re-engage trials' });
 
@@ -147,8 +170,8 @@ describe('VoiceCampaignController.parse', () => {
 
   it('throws ForbiddenException when the project does not exist', async () => {
     const founder = makeFounder('owner');
-    const { prisma, parser } = makeDeps({});
-    const controller = new VoiceCampaignController(prisma, parser);
+    const { prisma, parser, evaluator } = makeDeps({});
+    const controller = new VoiceCampaignController(prisma, parser, evaluator);
 
     await expect(controller.parse(founder, PROJECT_ID, { transcript: 'whatever' })).rejects.toThrow(
       ForbiddenException,
@@ -157,8 +180,8 @@ describe('VoiceCampaignController.parse', () => {
 
   it('throws ForbiddenException when the founder does not own the project', async () => {
     const founder = makeFounder('intruder');
-    const { prisma, parser } = makeDeps({ ownerFounderId: 'someone-else' });
-    const controller = new VoiceCampaignController(prisma, parser);
+    const { prisma, parser, evaluator } = makeDeps({ ownerFounderId: 'someone-else' });
+    const controller = new VoiceCampaignController(prisma, parser, evaluator);
 
     await expect(controller.parse(founder, PROJECT_ID, { transcript: 'whatever' })).rejects.toThrow(
       ForbiddenException,
@@ -167,8 +190,8 @@ describe('VoiceCampaignController.parse', () => {
 
   it('does not invoke the parser when ownership check fails', async () => {
     const founder = makeFounder('intruder');
-    const { prisma, parser, parse } = makeDeps({ ownerFounderId: 'someone-else' });
-    const controller = new VoiceCampaignController(prisma, parser);
+    const { prisma, parser, evaluator, parse } = makeDeps({ ownerFounderId: 'someone-else' });
+    const controller = new VoiceCampaignController(prisma, parser, evaluator);
 
     await expect(controller.parse(founder, PROJECT_ID, { transcript: 'whatever' })).rejects.toThrow(
       ForbiddenException,
@@ -178,8 +201,11 @@ describe('VoiceCampaignController.parse', () => {
 
   it('handles a project with zero audiences (existingAudiences = [])', async () => {
     const founder = makeFounder('owner');
-    const { prisma, parser, parse } = makeDeps({ ownerFounderId: 'owner', audiences: [] });
-    const controller = new VoiceCampaignController(prisma, parser);
+    const { prisma, parser, evaluator, parse } = makeDeps({
+      ownerFounderId: 'owner',
+      audiences: [],
+    });
+    const controller = new VoiceCampaignController(prisma, parser, evaluator);
 
     await controller.parse(founder, PROJECT_ID, { transcript: 'Send to trial users.' });
 
@@ -215,18 +241,21 @@ function validFirePayload(overrides: Partial<FireVoiceCampaignDto> = {}): FireVo
 describe('VoiceCampaignController.fire', () => {
   it('creates the Sequence + steps in a single transaction on the happy path', async () => {
     const founder = makeFounder('owner');
-    const { prisma, parser, sequenceCreate, sequenceStepCreateMany, $transaction } = makeDeps({
-      ownerFounderId: 'owner',
-      audienceForFire: { id: AUDIENCE_ID, name: 'Dormant Trial Users' },
-      createdSequenceId: 'seq-99',
-    });
-    const controller = new VoiceCampaignController(prisma, parser);
+    const { prisma, parser, evaluator, sequenceCreate, sequenceStepCreateMany, $transaction } =
+      makeDeps({
+        ownerFounderId: 'owner',
+        audienceForFire: { id: AUDIENCE_ID, name: 'Dormant Trial Users' },
+        createdSequenceId: 'seq-99',
+      });
+    const controller = new VoiceCampaignController(prisma, parser, evaluator);
 
     const result = await controller.fire(founder, PROJECT_ID, validFirePayload());
 
     expect(result.data.sequenceId).toBe('seq-99');
     expect(result.data.audienceId).toBe(AUDIENCE_ID);
-    expect(result.data.status).toBe('created');
+    // oneShot=true → evaluator fires inline → status='fired'
+    expect(result.data.status).toBe('fired');
+    expect(result.data.draftsCreated).toBe(3);
     expect($transaction).toHaveBeenCalledTimes(1);
 
     const seqArgs = sequenceCreate.mock.calls[0] as [{ data: Record<string, unknown> }];
@@ -256,11 +285,11 @@ describe('VoiceCampaignController.fire', () => {
 
   it('rejects newCriteria with 422 — v1 only supports matchExisting', async () => {
     const founder = makeFounder('owner');
-    const { prisma, parser } = makeDeps({
+    const { prisma, parser, evaluator } = makeDeps({
       ownerFounderId: 'owner',
       audienceForFire: { id: AUDIENCE_ID, name: 'Trials' },
     });
-    const controller = new VoiceCampaignController(prisma, parser);
+    const controller = new VoiceCampaignController(prisma, parser, evaluator);
 
     await expect(
       controller.fire(founder, PROJECT_ID, validFirePayload({ audience: {} })),
@@ -269,11 +298,11 @@ describe('VoiceCampaignController.fire', () => {
 
   it('rejects audiences that do not belong to the project', async () => {
     const founder = makeFounder('owner');
-    const { prisma, parser } = makeDeps({
+    const { prisma, parser, evaluator } = makeDeps({
       ownerFounderId: 'owner',
       audienceForFire: null, // findFirst returns null when audience id is not in this project
     });
-    const controller = new VoiceCampaignController(prisma, parser);
+    const controller = new VoiceCampaignController(prisma, parser, evaluator);
 
     await expect(controller.fire(founder, PROJECT_ID, validFirePayload())).rejects.toThrow(
       BadRequestException,
@@ -282,11 +311,11 @@ describe('VoiceCampaignController.fire', () => {
 
   it('rejects non-contiguous step numbers', async () => {
     const founder = makeFounder('owner');
-    const { prisma, parser } = makeDeps({
+    const { prisma, parser, evaluator } = makeDeps({
       ownerFounderId: 'owner',
       audienceForFire: { id: AUDIENCE_ID, name: 'Trials' },
     });
-    const controller = new VoiceCampaignController(prisma, parser);
+    const controller = new VoiceCampaignController(prisma, parser, evaluator);
 
     await expect(
       controller.fire(
@@ -304,11 +333,11 @@ describe('VoiceCampaignController.fire', () => {
 
   it('rejects when the first step has non-zero delay', async () => {
     const founder = makeFounder('owner');
-    const { prisma, parser } = makeDeps({
+    const { prisma, parser, evaluator } = makeDeps({
       ownerFounderId: 'owner',
       audienceForFire: { id: AUDIENCE_ID, name: 'Trials' },
     });
-    const controller = new VoiceCampaignController(prisma, parser);
+    const controller = new VoiceCampaignController(prisma, parser, evaluator);
 
     await expect(
       controller.fire(
@@ -323,8 +352,8 @@ describe('VoiceCampaignController.fire', () => {
 
   it('returns 403 when the founder does not own the project', async () => {
     const founder = makeFounder('intruder');
-    const { prisma, parser } = makeDeps({ ownerFounderId: 'owner' });
-    const controller = new VoiceCampaignController(prisma, parser);
+    const { prisma, parser, evaluator } = makeDeps({ ownerFounderId: 'owner' });
+    const controller = new VoiceCampaignController(prisma, parser, evaluator);
 
     await expect(controller.fire(founder, PROJECT_ID, validFirePayload())).rejects.toThrow(
       ForbiddenException,
@@ -333,11 +362,11 @@ describe('VoiceCampaignController.fire', () => {
 
   it('wraps body text in a paragraph for the bodyHtml column', async () => {
     const founder = makeFounder('owner');
-    const { prisma, parser, sequenceStepCreateMany } = makeDeps({
+    const { prisma, parser, evaluator, sequenceStepCreateMany } = makeDeps({
       ownerFounderId: 'owner',
       audienceForFire: { id: AUDIENCE_ID, name: 'Trials' },
     });
-    const controller = new VoiceCampaignController(prisma, parser);
+    const controller = new VoiceCampaignController(prisma, parser, evaluator);
 
     await controller.fire(
       founder,
@@ -360,5 +389,80 @@ describe('VoiceCampaignController.fire', () => {
     expect(stepArgs[0].data[0].bodyHtml).toContain(
       '<p>First paragraph.</p><p>Second paragraph.</p>',
     );
+  });
+
+  it('does not fire the evaluator when oneShot=false', async () => {
+    const founder = makeFounder('owner');
+    const { prisma, parser, evaluator, fireNow } = makeDeps({
+      ownerFounderId: 'owner',
+      audienceForFire: { id: AUDIENCE_ID, name: 'Trials' },
+    });
+    const controller = new VoiceCampaignController(prisma, parser, evaluator);
+
+    const result = await controller.fire(founder, PROJECT_ID, validFirePayload({ oneShot: false }));
+
+    expect(fireNow).not.toHaveBeenCalled();
+    expect(result.data.status).toBe('created');
+    expect(result.data.draftsCreated).toBe(0);
+    expect(result.data.firstSendEarliest).toBeNull();
+    expect(result.data.note.toLowerCase()).toContain('recurring sequence');
+  });
+
+  it('fires the evaluator when oneShot=true and returns a fired response', async () => {
+    const founder = makeFounder('owner');
+    const fired = {
+      draftsCreated: 47,
+      firstSendEarliest: new Date('2026-05-22T15:00:00Z'),
+      sequenceStatus: 'archived' as const,
+    };
+    const { prisma, parser, evaluator, fireNow } = makeDeps({
+      ownerFounderId: 'owner',
+      audienceForFire: { id: AUDIENCE_ID, name: 'Trials' },
+      fireResult: fired,
+    });
+    const controller = new VoiceCampaignController(prisma, parser, evaluator);
+
+    const result = await controller.fire(founder, PROJECT_ID, validFirePayload({ oneShot: true }));
+
+    expect(fireNow).toHaveBeenCalledTimes(1);
+    expect(result.data.status).toBe('fired');
+    expect(result.data.draftsCreated).toBe(47);
+    expect(result.data.firstSendEarliest).toBe('2026-05-22T15:00:00.000Z');
+  });
+
+  it('falls back to status=created when the evaluator throws', async () => {
+    const founder = makeFounder('owner');
+    const { prisma, parser, evaluator } = makeDeps({
+      ownerFounderId: 'owner',
+      audienceForFire: { id: AUDIENCE_ID, name: 'Trials' },
+      fireThrows: true,
+    });
+    const controller = new VoiceCampaignController(prisma, parser, evaluator);
+
+    const result = await controller.fire(founder, PROJECT_ID, validFirePayload({ oneShot: true }));
+
+    expect(result.data.status).toBe('created');
+    expect(result.data.draftsCreated).toBe(0);
+    expect(result.data.note.toLowerCase()).toContain('initial fire failed');
+  });
+
+  it('returns note when oneShot=true but no users matched the audience', async () => {
+    const founder = makeFounder('owner');
+    const { prisma, parser, evaluator } = makeDeps({
+      ownerFounderId: 'owner',
+      audienceForFire: { id: AUDIENCE_ID, name: 'Trials' },
+      fireResult: {
+        draftsCreated: 0,
+        firstSendEarliest: new Date(),
+        sequenceStatus: 'archived',
+      },
+    });
+    const controller = new VoiceCampaignController(prisma, parser, evaluator);
+
+    const result = await controller.fire(founder, PROJECT_ID, validFirePayload({ oneShot: true }));
+
+    expect(result.data.status).toBe('fired');
+    expect(result.data.draftsCreated).toBe(0);
+    expect(result.data.note.toLowerCase()).toContain('no users matched');
   });
 });
