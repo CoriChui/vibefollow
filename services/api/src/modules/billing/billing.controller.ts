@@ -69,10 +69,41 @@ export class BillingController {
   ): Promise<{ data: { url: string } }> {
     const founderRow = await this.prisma.founder.findUnique({
       where: { id: founder.id },
-      select: { stripeCustomerId: true },
+      select: {
+        stripeCustomerId: true,
+        subscription: { select: { stripeSubscriptionId: true, status: true } },
+      },
     });
 
     const frontendUrl = this.config.get('FRONTEND_URL', { infer: true });
+
+    // If the founder already has a live Stripe subscription, a fresh Checkout
+    // would create a SECOND subscription on Stripe's side without cancelling
+    // the first — they'd be billed twice on the next cycle. Route plan
+    // changes through the Customer Portal instead: it handles tier switches
+    // with proper proration (via the portal config defaults) and replaces
+    // the existing subscription atomically.
+    const existingSub = founderRow?.subscription;
+    const isLiveSub =
+      existingSub &&
+      existingSub.status !== 'canceled' &&
+      existingSub.status !== 'incomplete_expired';
+    if (isLiveSub && founderRow?.stripeCustomerId) {
+      this.logger.log(
+        {
+          founderId: founder.id,
+          currentSub: existingSub.stripeSubscriptionId,
+          requestedPlan: dto.plan,
+        },
+        'checkout: founder has live sub — routing through Customer Portal for plan change',
+      );
+      const { url } = await this.billing.createPortalSession({
+        stripeCustomerId: founderRow.stripeCustomerId,
+        returnUrl: `${frontendUrl}/projects/billing`,
+      });
+      return { data: { url } };
+    }
+
     const { url } = await this.billing.createCheckoutSession({
       founderId: founder.id,
       plan: dto.plan,
