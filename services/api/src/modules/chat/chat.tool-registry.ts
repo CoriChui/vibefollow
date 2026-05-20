@@ -25,6 +25,7 @@ import { afListAgentActionsTool } from './tools/af-list-agent-actions.tool.js';
 import { afListApiKeysTool } from './tools/af-list-api-keys.tool.js';
 import { afListDraftsTool } from './tools/af-list-drafts.tool.js';
 import { afListEventsTool } from './tools/af-list-events.tool.js';
+import { afGenerateEventCurlTool } from './tools/af-generate-event-curl.tool.js';
 import { afListInsightsTool } from './tools/af-list-insights.tool.js';
 import { afListKeyActionsTool } from './tools/af-list-key-actions.tool.js';
 import { afListMetricsTool } from './tools/af-list-metrics.tool.js';
@@ -85,6 +86,7 @@ export class ChatToolRegistry implements OnModuleInit {
     this.registry.register(afListComponentsTool);
     this.registry.register(afListDraftsTool);
     this.registry.register(afListEventsTool);
+    this.registry.register(afGenerateEventCurlTool);
     this.registry.register(afListInsightsTool);
     this.registry.register(afListKeyActionsTool);
     this.registry.register(afListMetricsTool);
