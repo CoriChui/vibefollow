@@ -1,5 +1,5 @@
 import { Test, TestingModule } from '@nestjs/testing';
-import { NotFoundException } from '@nestjs/common';
+import { HttpException, NotFoundException } from '@nestjs/common';
 import { ProjectsService } from './projects.service.js';
 import { PrismaService } from '../../database/prisma.service.js';
 
@@ -31,6 +31,9 @@ describe('ProjectsService', () => {
       findFirst: jest.Mock;
       create: jest.Mock;
     };
+    founder: {
+      findUniqueOrThrow: jest.Mock;
+    };
   };
 
   beforeEach(async () => {
@@ -55,6 +58,10 @@ describe('ProjectsService', () => {
         findFirst: jest.fn().mockResolvedValue(null),
         create: jest.fn().mockResolvedValue({ id: 'sequence-stub' }),
       },
+      founder: {
+        // Default: trial plan (cap = 1). Tests can override per-case.
+        findUniqueOrThrow: jest.fn().mockResolvedValue({ plan: 'trial' }),
+      },
     };
 
     const module: TestingModule = await Test.createTestingModule({
@@ -65,8 +72,10 @@ describe('ProjectsService', () => {
   });
 
   describe('create', () => {
-    it('creates a project with founderId, name, and timezone', async () => {
+    it('creates a project with founderId, name, and timezone when under cap', async () => {
       prisma.project.create.mockResolvedValue(FAKE_PROJECT);
+      // Trial cap = 1, current count = 0 → allowed
+      prisma.project.count.mockResolvedValueOnce(0);
 
       const result = await service.create('founder-uuid-1', {
         name: 'Test Project',
@@ -81,6 +90,52 @@ describe('ProjectsService', () => {
         },
       });
       expect(result).toEqual(FAKE_PROJECT);
+    });
+
+    it('throws 402 project_limit_reached when at trial cap (1)', async () => {
+      prisma.project.count.mockResolvedValueOnce(1); // already 1 → cap hit
+
+      await expect(
+        service.create('founder-uuid-1', { name: 'Second', timezone: 'UTC' }),
+      ).rejects.toThrow(HttpException);
+      expect(prisma.project.create).not.toHaveBeenCalled();
+    });
+
+    it('allows multiple projects on growing (cap 3)', async () => {
+      prisma.founder.findUniqueOrThrow.mockResolvedValueOnce({ plan: 'growing' });
+      prisma.project.count.mockResolvedValueOnce(2); // 2 existing, cap is 3
+      prisma.project.create.mockResolvedValue(FAKE_PROJECT);
+
+      await expect(
+        service.create('founder-uuid-1', { name: 'Third', timezone: 'UTC' }),
+      ).resolves.toEqual(FAKE_PROJECT);
+    });
+
+    it('blocks growing founder at 3 projects', async () => {
+      prisma.founder.findUniqueOrThrow.mockResolvedValueOnce({ plan: 'growing' });
+      prisma.project.count.mockResolvedValueOnce(3);
+
+      try {
+        await service.create('founder-uuid-1', { name: 'Fourth', timezone: 'UTC' });
+        fail('expected throw');
+      } catch (err) {
+        expect(err).toBeInstanceOf(HttpException);
+        const body = (err as HttpException).getResponse() as {
+          errors: Array<{ code: string; message: string }>;
+        };
+        expect(body.errors[0].code).toBe('project_limit_reached');
+        expect(body.errors[0].message).toMatch(/up to 3 projects/);
+      }
+    });
+
+    it('never blocks enterprise (unlimited)', async () => {
+      prisma.founder.findUniqueOrThrow.mockResolvedValueOnce({ plan: 'enterprise' });
+      // count is not even checked for enterprise — skip mocking it
+      prisma.project.create.mockResolvedValue(FAKE_PROJECT);
+
+      await expect(
+        service.create('founder-uuid-1', { name: 'Big', timezone: 'UTC' }),
+      ).resolves.toEqual(FAKE_PROJECT);
     });
   });
 

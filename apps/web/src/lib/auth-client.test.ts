@@ -42,7 +42,7 @@ describe('auth-client', () => {
       fetchMock.mockResolvedValueOnce(
         makeOkResponse({
           accessToken: 'tok',
-          founder: { id: '1', email: 'a@b.com', name: null, status: 'active' },
+          founder: { id: '1', email: 'a@b.com', name: null, status: 'active', plan: 'trial' },
         }),
       );
       await register({ email: 'a@b.com', password: 'pass', name: 'Alice' });
@@ -71,7 +71,7 @@ describe('auth-client', () => {
       fetchMock.mockResolvedValueOnce(
         makeOkResponse({
           accessToken: 'tok',
-          founder: { id: '1', email: 'a@b.com', name: null, status: 'active' },
+          founder: { id: '1', email: 'a@b.com', name: null, status: 'active', plan: 'trial' },
         }),
       );
       await login({ email: 'a@b.com', password: 'pass' });
@@ -96,7 +96,7 @@ describe('auth-client', () => {
     it('sends GET to /auth/me with credentials:include', async () => {
       fetchMock.mockResolvedValueOnce(
         makeOkResponse({
-          founder: { id: '1', email: 'a@b.com', name: null, status: 'active' },
+          founder: { id: '1', email: 'a@b.com', name: null, status: 'active', plan: 'trial' },
           isAdmin: false,
         }),
       );
@@ -106,7 +106,7 @@ describe('auth-client', () => {
       expect(url).toBe(`${API}/auth/me`);
       expect(init.credentials).toBe('include');
       expect(result).toEqual({
-        founder: { id: '1', email: 'a@b.com', name: null, status: 'active' },
+        founder: { id: '1', email: 'a@b.com', name: null, status: 'active', plan: 'trial' },
         isAdmin: false,
       });
     });

@@ -1,7 +1,8 @@
 // Projects — portfolio card grid with operational health stats.
-import { useEffect, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { Link, useNavigate } from 'react-router';
 import { DateTime } from 'luxon';
+import { PLAN_LIMITS } from '@ai-revenue-manager/shared';
 import { getProjects } from '../../lib/auth-client';
 import type { Project } from '../../lib/auth-client';
 import { useAuth } from '@/lib/auth-context';
@@ -211,6 +212,14 @@ export function ProjectsPicker() {
     return (b.updatedAt ?? b.createdAt).localeCompare(a.updatedAt ?? a.createdAt);
   });
 
+  // Per-plan project cap. Enterprise (Infinity) → null → never at-cap.
+  const projectsLimit = useMemo(() => {
+    if (!founder) return null;
+    const cap = PLAN_LIMITS[founder.plan].projects;
+    return Number.isFinite(cap) ? cap : null;
+  }, [founder]);
+  const atProjectCap = projectsLimit !== null && sortedProjects.length >= projectsLimit;
+
   return (
     <div className="min-h-[100dvh]">
       {/* Account pill — pinned top-right so the founder can switch accounts
@@ -305,8 +314,21 @@ export function ProjectsPicker() {
               ))}
               {/* Final CTA card — routes to onboarding step 1 with ?new=1 so
                   the wizard knows this is an additional-project creation and
-                  ignores the dashboard's currently-active project. */}
-              <CreateProjectCard onClick={() => void navigate('/onboarding/project?new=1')} />
+                  ignores the dashboard's currently-active project.
+
+                  When the founder is at their per-plan project cap, replace
+                  the create CTA with an Upgrade CTA that points to billing.
+                  Server-side ProjectsService.create also enforces this with
+                  402 'project_limit_reached' — this is a UX nicety so the
+                  founder doesn't get an error after clicking Create. */}
+              {atProjectCap ? (
+                <CreateProjectCard
+                  label={`Upgrade for more projects (${sortedProjects.length}/${projectsLimit})`}
+                  onClick={() => void navigate('/projects/billing')}
+                />
+              ) : (
+                <CreateProjectCard onClick={() => void navigate('/onboarding/project?new=1')} />
+              )}
             </div>
           )}
         </div>

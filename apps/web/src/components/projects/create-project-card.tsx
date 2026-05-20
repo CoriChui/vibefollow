@@ -3,14 +3,23 @@ import { cn } from '@/lib/utils';
 export interface CreateProjectCardProps {
   oversized?: boolean;
   onClick: () => void;
+  /** Override the default "Create project" label — used at-cap to point to billing. */
+  label?: string;
+  /** Aria label override; defaults to label. */
+  ariaLabel?: string;
 }
 
-export function CreateProjectCard({ oversized, onClick }: CreateProjectCardProps) {
+export function CreateProjectCard({
+  oversized,
+  onClick,
+  label = 'Create project',
+  ariaLabel,
+}: CreateProjectCardProps) {
   return (
     <button
       type="button"
       onClick={onClick}
-      aria-label="Create project"
+      aria-label={ariaLabel ?? label}
       className={cn(
         'flex flex-col items-center justify-center gap-3 border-dashed border-[1.5px] border-line-strong rounded-card',
         'cursor-pointer transition-colors hover:border-charcoal hover:bg-cream-warm',
@@ -23,8 +32,8 @@ export function CreateProjectCard({ oversized, onClick }: CreateProjectCardProps
           +
         </span>
       </div>
-      <span className="font-serif font-bold text-[24px] text-charcoal [font-variation-settings:'opsz'_24,'SOFT'_50]">
-        Create project
+      <span className="font-serif font-bold text-[24px] text-charcoal text-center px-4 [font-variation-settings:'opsz'_24,'SOFT'_50]">
+        {label}
       </span>
     </button>
   );

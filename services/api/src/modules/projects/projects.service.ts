@@ -1,4 +1,4 @@
-import { Injectable, Logger, NotFoundException } from '@nestjs/common';
+import { HttpException, HttpStatus, Injectable, Logger, NotFoundException } from '@nestjs/common';
 import { Project, ProjectStatus, Prisma, Plan } from '@prisma/client';
 import { DateTime } from 'luxon';
 import { PrismaService } from '../../database/prisma.service.js';
@@ -60,6 +60,34 @@ export class ProjectsService {
   constructor(private readonly prisma: PrismaService) {}
 
   async create(founderId: string, dto: CreateProjectDto): Promise<Project> {
+    // Enforce the project cap per plan tier. Trial/Startup are capped at 1,
+    // Growing at 3, Scale at 10, Enterprise unlimited. Throwing 402 here
+    // gives the frontend a clean signal to surface an "Upgrade to add more
+    // projects" CTA instead of a generic 500.
+    const founder = await this.prisma.founder.findUniqueOrThrow({
+      where: { id: founderId },
+      select: { plan: true },
+    });
+    const limits = PLAN_LIMITS[founder.plan];
+    if (Number.isFinite(limits.projects)) {
+      const existingCount = await this.prisma.project.count({ where: { founderId } });
+      if (existingCount >= limits.projects) {
+        throw new HttpException(
+          {
+            errors: [
+              {
+                code: 'project_limit_reached',
+                message: `Your ${founder.plan} plan allows up to ${limits.projects} project${
+                  limits.projects === 1 ? '' : 's'
+                }. Upgrade to add more.`,
+              },
+            ],
+          },
+          HttpStatus.PAYMENT_REQUIRED,
+        );
+      }
+    }
+
     const project = await this.prisma.project.create({
       data: {
         founderId,

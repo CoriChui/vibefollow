@@ -17,6 +17,8 @@ export interface Founder {
   email: string;
   name: string | null;
   status: 'active' | 'disabled';
+  /** Plan governs the per-tier project cap (PLAN_LIMITS.projects). */
+  plan: 'trial' | 'startup' | 'growing' | 'scale' | 'enterprise';
 }
 
 interface ApiEnvelope<T> {

@@ -57,6 +57,7 @@ describe('AuthProvider', () => {
         id: '1',
         email: 'a@b.com',
         name: 'Alice',
+        plan: 'trial',
         status: 'active',
       },
       isAdmin: false,
@@ -94,7 +95,7 @@ describe('AuthProvider', () => {
 
   it('logout sets status back to guest', async () => {
     vi.mocked(authClientMock.me).mockResolvedValueOnce({
-      founder: { id: '1', email: 'a@b.com', name: null, status: 'active' },
+      founder: { id: '1', email: 'a@b.com', name: null, status: 'active', plan: 'trial' },
       isAdmin: false,
     });
     vi.mocked(authClientMock.logout).mockReturnValueOnce(undefined);
