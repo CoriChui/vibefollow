@@ -91,6 +91,11 @@ function build(domainOnLoad: Domain | null): { service: EmailDomainService; mock
     >[2],
     // Queue is unused on this path.
     { add: jest.fn() } as unknown as ConstructorParameters<typeof EmailDomainService>[3],
+    // DomainVerifiedNotifier — stub. notify() is no-op; spec doesn't
+    // exercise the post-flip email path.
+    { notify: jest.fn().mockResolvedValue(true) } as unknown as ConstructorParameters<
+      typeof EmailDomainService
+    >[4],
   );
   return { service, mocks };
 }
@@ -260,6 +265,9 @@ function buildForRegister(): { service: EmailDomainService; mocks: RegisterMocks
       typeof EmailDomainService
     >[2],
     mocks.queue as unknown as ConstructorParameters<typeof EmailDomainService>[3],
+    { notify: jest.fn().mockResolvedValue(true) } as unknown as ConstructorParameters<
+      typeof EmailDomainService
+    >[4],
   );
   return { service, mocks };
 }

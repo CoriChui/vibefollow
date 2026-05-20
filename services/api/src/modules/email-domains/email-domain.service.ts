@@ -24,6 +24,7 @@ import type { Env } from '@ai-revenue-manager/shared';
 import { PrismaService } from '../../database/prisma.service.js';
 import { PostmarkDomainsClient, type DomainRecord } from './clients/postmark-domains.client.js';
 import { DKIM_POLL_QUEUE_NAME, DKIM_POLL_JOB_NAME } from './dkim-poll.constants.js';
+import { DomainVerifiedNotifierService } from './domain-verified-notifier.service.js';
 
 // rua mailbox should be a domain the operator actually controls.
 // `aifollowups.kaonstudio.uk` is the dev tunnel parent; production should override
@@ -52,6 +53,7 @@ export class EmailDomainService implements OnModuleInit {
     private readonly postmarkDomains: PostmarkDomainsClient,
     private readonly config: ConfigService<Env, true>,
     @InjectQueue(DKIM_POLL_QUEUE_NAME) private readonly dkimPollQueue: Queue,
+    private readonly domainVerifiedNotifier: DomainVerifiedNotifierService,
   ) {}
 
   /**
@@ -201,6 +203,23 @@ export class EmailDomainService implements OnModuleInit {
   async flipToVerified(domainId: string): Promise<Domain> {
     const now = new Date();
 
+    // Read the pre-flip state so we can detect FIRST verification. The
+    // confirmation email only fires when dkimVerifiedAt was previously
+    // null — re-verifications after a revalidate cycle don't spam.
+    const priorRow = await this.prisma.domain.findUnique({
+      where: { id: domainId },
+      select: {
+        dkimVerifiedAt: true,
+        project: {
+          select: {
+            name: true,
+            founder: { select: { email: true, name: true } },
+          },
+        },
+      },
+    });
+    const isFirstVerification = priorRow?.dkimVerifiedAt == null;
+
     const updated = await this.prisma.domain.update({
       where: { id: domainId },
       data: {
@@ -212,6 +231,20 @@ export class EmailDomainService implements OnModuleInit {
     });
 
     this.logger.log({ domainId, name: updated.name }, 'Domain DKIM-verified and flipped to active');
+
+    if (isFirstVerification && priorRow?.project) {
+      // Fire-and-forget — notifier swallows its own errors, but we still
+      // wait for the call so the log line shows in test runs that
+      // assert on notifier invocation. The flipToVerified caller doesn't
+      // care about the email send result.
+      await this.domainVerifiedNotifier.notify({
+        founderEmail: priorRow.project.founder.email,
+        founderName: priorRow.project.founder.name,
+        domainName: updated.name,
+        projectName: priorRow.project.name,
+      });
+    }
+
     return updated;
   }
 
