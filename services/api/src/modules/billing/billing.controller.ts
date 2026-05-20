@@ -80,7 +80,7 @@ export class BillingController {
       founderEmail: founder.email,
       stripeCustomerId: founderRow?.stripeCustomerId ?? null,
       successUrl: `${frontendUrl}/projects/billing?upgraded=1`,
-      cancelUrl: `${frontendUrl}/pricing?cancelled=1`,
+      cancelUrl: `${frontendUrl}/projects/billing?cancelled=1`,
     });
 
     return { data: { url } };

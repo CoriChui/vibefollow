@@ -10,7 +10,12 @@
  */
 
 import { useEffect, useState } from 'react';
-import { getBillingOverview, getCustomerPortalUrl, type BillingOverview } from '../../lib/api';
+import {
+  createCheckoutSession,
+  getBillingOverview,
+  getCustomerPortalUrl,
+  type BillingOverview,
+} from '../../lib/api';
 import { Button } from '@/components/ui/button';
 import { Card } from '@/components/ui/card';
 import { Eyebrow } from '@/components/ui/eyebrow';
@@ -18,6 +23,7 @@ import { Pill, type BadgeProps } from '@/components/ui/badge';
 import { SectionHead } from '@/components/ui/section-head';
 import { Skeleton } from '@/components/ui/skeleton';
 import { DateTime } from 'luxon';
+import { PLAN_CARDS, MONEY_BACK_GUARANTEE_DAYS, TRIAL_DAYS } from '@ai-revenue-manager/shared';
 
 type FounderPlan = BillingOverview['founder']['plan'];
 
@@ -113,6 +119,21 @@ export function Billing() {
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Failed to open billing portal');
       setBusy(false);
+    }
+  }
+
+  const [checkoutPlan, setCheckoutPlan] = useState<string | null>(null);
+  const [billingInterval, setBillingInterval] = useState<'monthly' | 'annual'>('monthly');
+
+  async function handleUpgrade(plan: 'startup' | 'growing' | 'scale') {
+    setCheckoutPlan(plan);
+    setError(null);
+    try {
+      const { url } = await createCheckoutSession({ plan, interval: billingInterval });
+      window.location.href = url;
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Could not start Checkout');
+      setCheckoutPlan(null);
     }
   }
 
@@ -246,7 +267,7 @@ export function Billing() {
               <div className="flex md:justify-end items-start gap-3 flex-wrap">
                 {isTrial && (
                   <Button asChild variant="primary" size="lg">
-                    <a href="/pricing">Upgrade plan</a>
+                    <a href="#upgrade">Upgrade plan</a>
                   </Button>
                 )}
                 {!isTrial && founder.hasStripeCustomer && (
@@ -324,13 +345,114 @@ export function Billing() {
             </Card>
           )}
 
+          {/* ── Upgrade tier picker (trial founders only) ──────────────────── */}
+          {isTrial && (
+            <section id="upgrade" className="space-y-5 scroll-mt-6">
+              <div className="flex items-end justify-between gap-4 flex-wrap">
+                <div>
+                  <Eyebrow tone="rust" prefix="none" className="mb-2">
+                    Upgrade
+                  </Eyebrow>
+                  <h3 className="font-serif font-bold text-[28px] leading-none tracking-[-0.02em]">
+                    Pick a tier
+                  </h3>
+                  <p className="text-sm text-charcoal-soft mt-2 max-w-[560px]">
+                    Pay for what we nurture — not for emails sent or contacts stored. {TRIAL_DAYS}
+                    -day free trial. {MONEY_BACK_GUARANTEE_DAYS}-day money-back on every paid plan.
+                  </p>
+                </div>
+                {/* Monthly / annual toggle */}
+                <div className="inline-flex border-[1.5px] border-charcoal rounded-pill bg-paper overflow-hidden">
+                  {(['monthly', 'annual'] as const).map((opt) => (
+                    <button
+                      key={opt}
+                      type="button"
+                      onClick={() => setBillingInterval(opt)}
+                      className={`px-4 py-1.5 text-sm font-medium transition-colors ${
+                        billingInterval === opt
+                          ? 'bg-charcoal text-cream'
+                          : 'text-charcoal-soft hover:text-charcoal'
+                      }`}
+                    >
+                      {opt === 'monthly' ? 'Monthly' : 'Annual · save 25%'}
+                    </button>
+                  ))}
+                </div>
+              </div>
+
+              <div className="grid gap-4 md:grid-cols-3">
+                {PLAN_CARDS.map((card) => {
+                  if (card.monthlyPrice === null) return null;
+                  const displayPrice =
+                    billingInterval === 'annual' ? card.annualPriceMonthly : card.monthlyPrice;
+                  return (
+                    <Card
+                      key={card.plan}
+                      variant="paper"
+                      className={`p-5 md:p-6 flex flex-col ${
+                        card.highlighted ? 'border-charcoal shadow-sm' : ''
+                      }`}
+                    >
+                      <div className="flex items-baseline justify-between gap-2 mb-1">
+                        <h4 className="font-serif font-bold text-[22px] leading-none tracking-[-0.02em]">
+                          {card.name}
+                        </h4>
+                        {card.highlighted && (
+                          <Pill variant="approved" className="text-[10px]">
+                            Most popular
+                          </Pill>
+                        )}
+                      </div>
+                      <p className="text-sm text-charcoal-soft mb-4">{card.tagline}</p>
+
+                      <div className="mb-4">
+                        <div className="flex items-baseline gap-1">
+                          <span className="font-serif font-bold text-[32px] leading-none tracking-[-0.02em]">
+                            ${displayPrice}
+                          </span>
+                          <span className="text-sm text-charcoal-soft">/mo</span>
+                        </div>
+                        {billingInterval === 'monthly' && (
+                          <p className="mt-1 text-[11px] font-mono uppercase tracking-[0.18em] text-charcoal-soft">
+                            or ${card.annualPriceMonthly}/mo billed annually
+                          </p>
+                        )}
+                      </div>
+
+                      <ul className="mb-5 space-y-1.5 text-sm text-charcoal-soft flex-1">
+                        <li className="font-medium text-charcoal">{card.limit}</li>
+                        <li className="text-[12px]">{card.estimatedEmails}</li>
+                        {card.features.map((feature) => (
+                          <li key={feature}>{feature}</li>
+                        ))}
+                      </ul>
+
+                      <Button
+                        variant={card.highlighted ? 'primary' : 'outline'}
+                        size="lg"
+                        onClick={() =>
+                          void handleUpgrade(card.plan as 'startup' | 'growing' | 'scale')
+                        }
+                        disabled={checkoutPlan !== null}
+                        className="w-full"
+                      >
+                        {checkoutPlan === card.plan ? 'Loading…' : `Upgrade to ${card.name}`}
+                      </Button>
+                    </Card>
+                  );
+                })}
+              </div>
+            </section>
+          )}
+
           {/* ── Refund note ────────────────────────────────────────────────── */}
           <p className="text-xs font-mono uppercase tracking-[0.18em] text-charcoal-soft pt-2">
             Need a refund? Email{' '}
             <a className="underline hover:text-charcoal" href="mailto:support@vibefollow.com">
               support@vibefollow.com
             </a>{' '}
-            within 30 days of your first invoice — we&rsquo;ll process it the same day.
+            within {MONEY_BACK_GUARANTEE_DAYS} days of your first invoice — we&rsquo;ll process it
+            the same day.
           </p>
         </>
       )}
