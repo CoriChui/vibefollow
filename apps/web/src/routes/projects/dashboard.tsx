@@ -29,6 +29,7 @@ import { MetricCard, MetricCardSkeleton } from './analytics';
 import { DraftCard } from './queue';
 import { InsightsSection } from '@/components/dashboard/insights-section';
 import { HeroVoiceCard } from '@/components/dashboard/hero-voice-card';
+import { InlineChatCallout } from '@/components/dashboard/inline-chat-callout';
 import { PinnedCardsColumn } from '@/components/dashboard/pinned-cards-column';
 import { ReplyRow } from './replies';
 
@@ -413,6 +414,7 @@ export function Dashboard() {
       <div className="py-6 px-4 md:py-10 md:px-8 lg:px-10 flex flex-col lg:flex-row gap-6 lg:gap-8">
         <div className="flex-1 min-w-0 space-y-6 md:space-y-8">
           <HeroVoiceCard />
+          <InlineChatCallout />
           <MetricStrip loading={usageLoading} error={usageError} usage={usage} />
           <DraftsSnippet
             loading={draftsLoading}
