@@ -25,6 +25,7 @@ import { QueueName } from '../../queues/queue-names.js';
 import { AnthropicProvider } from './anthropic.provider.js';
 import { ClaudeDraftService } from './claude-draft.service.js';
 import { EmbeddingAdapter } from './embedding.adapter.js';
+import { SubjectVariantService } from './subject-variant.service.js';
 
 // Trigger-engine layer
 import { TriggerRulesScheduler } from './trigger-engine/trigger-rules.scheduler.js';
@@ -69,6 +70,7 @@ import { SequenceEnrollmentModule } from '../sequences/sequence-enrollment.modul
     AnthropicProvider,
     ClaudeDraftService,
     EmbeddingAdapter,
+    SubjectVariantService,
 
     // Trigger-engine
     TriggerRulesScheduler,

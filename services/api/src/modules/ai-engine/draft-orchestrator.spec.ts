@@ -41,6 +41,7 @@ import type {
   DraftRejectedResult,
 } from './draft-orchestrator.service.js';
 import { ClaudeDraftService } from './claude-draft.service.js';
+import { SubjectVariantService } from './subject-variant.service.js';
 import { PrismaService } from '../../database/prisma.service.js';
 import { IngestService } from '../ingest/ingest.service.js';
 import { DraftGenerationError } from './claude-draft.errors.js';
@@ -101,6 +102,10 @@ function makeProject(settingOverrides: Record<string, unknown> = {}) {
       ...settingOverrides,
     },
     productFacts: { facts: { product: 'My SaaS description' } },
+    // A/B subject variant feature is plan-gated. Default to trial so the
+    // orchestrator skips variant generation in these specs; tests that
+    // exercise the variant path can override per-case.
+    founder: { plan: 'trial' as const },
   };
 }
 
@@ -164,6 +169,12 @@ describe('DraftOrchestrator._run()', () => {
         { provide: PrismaService, useValue: prisma },
         { provide: ClaudeDraftService, useValue: claudeMock },
         { provide: IngestService, useValue: ingestMock },
+        {
+          provide: SubjectVariantService,
+          // Default: returns null (no alt), matches trial/startup plan path.
+          // Tests that need a variant can override per-case.
+          useValue: { generateAlternative: jest.fn().mockResolvedValue(null) },
+        },
       ],
     }).compile();
 
@@ -268,6 +279,10 @@ describe('DraftOrchestrator._run()', () => {
         { provide: PrismaService, useValue: prisma },
         { provide: ClaudeDraftService, useValue: claudeMock },
         { provide: IngestService, useValue: makeIngestServiceMock() },
+        {
+          provide: SubjectVariantService,
+          useValue: { generateAlternative: jest.fn().mockResolvedValue(null) },
+        },
       ],
     }).compile();
 

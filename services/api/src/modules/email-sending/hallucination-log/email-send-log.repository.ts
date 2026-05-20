@@ -41,6 +41,13 @@ export interface CreateEmailSendLogInput {
    * legacy rows pre-2026-05-18.
    */
   mergeTagContext?: Record<string, unknown> | null;
+  /**
+   * A/B subject-line variant that was sent: 'A' = primary (Draft.subject),
+   * 'B' = alternative (Draft.subjectAlt). NULL when the draft had no
+   * alternative — analytics filters NULLs out so the no-test path doesn't
+   * skew the open-rate aggregation.
+   */
+  subjectVariant?: 'A' | 'B' | null;
 }
 
 @Injectable()
@@ -78,6 +85,7 @@ export class EmailSendLogRepository {
           input.mergeTagContext != null
             ? (input.mergeTagContext as Prisma.InputJsonValue)
             : Prisma.JsonNull,
+        subjectVariant: input.subjectVariant ?? null,
       },
     });
   }

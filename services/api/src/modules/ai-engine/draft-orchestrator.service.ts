@@ -17,6 +17,7 @@ import type { Prisma } from '@prisma/client';
 import { PrismaService } from '../../database/prisma.service.js';
 import { IngestService } from '../ingest/ingest.service.js';
 import { ClaudeDraftService } from './claude-draft.service.js';
+import { SubjectVariantService } from './subject-variant.service.js';
 import { DraftGenerationError } from './claude-draft.errors.js';
 import { computeCostMicroUsd } from './cost-calculator.js';
 import { validateDraftContent, tagEscalation } from './validators/index.js';
@@ -73,6 +74,7 @@ export class DraftOrchestrator implements DraftOrchestratorContract {
     private readonly prisma: PrismaService,
     private readonly claude: ClaudeDraftService,
     private readonly ingestService: IngestService,
+    private readonly subjectVariant: SubjectVariantService,
   ) {}
 
   async run(
@@ -114,6 +116,8 @@ export class DraftOrchestrator implements DraftOrchestratorContract {
           timezone: true,
           setting: true,
           productFacts: true,
+          // Founder plan gates the A/B subject-variant feature (Growing+).
+          founder: { select: { plan: true } },
         },
       }),
     ]);
@@ -306,6 +310,22 @@ export class DraftOrchestrator implements DraftOrchestratorContract {
     };
     const retrievedChunksForLog: Prisma.InputJsonValue = retrievedChunks;
 
+    // A/B subject variant — Growing+ plans get a second subject candidate.
+    // Failure of the variant call is non-fatal: subjectAlt stays null and
+    // the send orchestrator uses the primary subject for 100% of recipients.
+    const planAllowsAbTest =
+      project.founder.plan === 'growing' ||
+      project.founder.plan === 'scale' ||
+      project.founder.plan === 'enterprise';
+    let subjectAlt: string | null = null;
+    if (planAllowsAbTest && parsed.subject) {
+      subjectAlt = await this.subjectVariant.generateAlternative({
+        primarySubject: parsed.subject,
+        bodyText: parsed.body_text,
+        triggerRule,
+      });
+    }
+
     const draft = await this.prisma.$transaction(async (tx) => {
       return tx.draft.create({
         data: {
@@ -314,6 +334,7 @@ export class DraftOrchestrator implements DraftOrchestratorContract {
           triggerRule: triggerRule as TriggerRule,
           status: draftStatus,
           subject: parsed.subject,
+          subjectAlt,
           bodyHtml: parsed.body_html,
           bodyText: parsed.body_text,
           ctaText: parsed.cta_text,

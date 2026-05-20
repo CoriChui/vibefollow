@@ -90,6 +90,13 @@ export interface RenderInput {
    * body is provided — for the appended legacy footer.
    */
   unsubscribeUrl: string;
+  /**
+   * A/B subject-line variant override. When set, replaces `draft.subject`
+   * for the rendered message — used by SendOrchestrator to pick between
+   * draft.subject (variant A) and draft.subjectAlt (variant B). The draft
+   * row itself is not mutated; only the outbound message uses the override.
+   */
+  subjectOverride?: string;
 }
 
 // ---------------------------------------------------------------------------
@@ -146,10 +153,12 @@ export class EmailRendererService {
       compiledHtml,
       compiledText,
       unsubscribeUrl,
+      subjectOverride,
     } = input;
 
-    // ── subject ────────────────────────────────────────────────────────────
-    if (!draft.subject) {
+    // ── subject (A/B variant override wins over draft.subject when set) ────
+    const subject = subjectOverride ?? draft.subject;
+    if (!subject) {
       throw new EmailRendererError(
         `EmailRendererService: draft ${draft.id} has no subject — cannot render email`,
       );
@@ -212,7 +221,7 @@ export class EmailRendererService {
       to: trackedUser.email?.toLowerCase() ?? '',
       from,
       replyTo: resolveReplyToAlias(this.config, project.id, setting?.replyTo),
-      subject: draft.subject,
+      subject,
       html,
       text,
       headers,

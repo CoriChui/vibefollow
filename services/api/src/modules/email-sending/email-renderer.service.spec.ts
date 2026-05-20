@@ -27,6 +27,7 @@ function makeDraft(): Draft {
     triggerRule: 'welcome',
     status: 'pending',
     subject: 'Welcome to the app',
+    subjectAlt: null,
     bodyHtml: '<p>Hello, welcome!</p>',
     bodyText: 'Hello, welcome!',
     ctaText: null,

@@ -571,6 +571,11 @@ model Domain {
 }
 
 /// AI-generated email draft awaiting founder approval or auto-send.
+/// A/B subject-line testing (Growing+ plans). When a founder is on a
+/// tier that includes the feature, the draft orchestrator generates a
+/// second subject candidate alongside the primary; the send orchestrator
+/// picks one deterministically per draft. EmailSendLog records which
+/// variant went out so we can compute open rate per variant.
 model Draft {
   id               String      @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
   projectId        String      @map("project_id") @db.Uuid
@@ -578,6 +583,11 @@ model Draft {
   triggerRule      TriggerRule @map("trigger_rule")
   status           DraftStatus @default(pending) @map("status")
   subject          String?
+  /// Alternative subject candidate for A/B testing (Growing+ plans).
+  /// Generated alongside the primary subject by a follow-up Haiku call
+  /// when founder.plan permits. NULL on trial/startup or when generation
+  /// declined to produce a distinct alternative.
+  subjectAlt       String?     @map("subject_alt")
   bodyHtml         String?     @map("body_html")
   bodyText         String?     @map("body_text")
   ctaText          String?     @map("cta_text")
@@ -775,6 +785,13 @@ model EmailSendLog {
   /// JSON of merge-tag values used at compile time — already exposed
   /// elsewhere but not previously denormalised here. JSONB.
   mergeTagContext  Json?    @map("merge_tag_context") @db.JsonB
+
+  /// A/B subject-line variant that was actually sent: 'A' = primary
+  /// (draft.subject) or 'B' = alternative (draft.subjectAlt). NULL when
+  /// the draft had no alternative (trial/startup plan, or the generator
+  /// returned no distinct alt). Used by analytics to compute open rate
+  /// per variant.
+  subjectVariant   String?  @map("subject_variant") @db.VarChar(1)
 
   draft       Draft?       @relation(fields: [draftId], references: [id], onDelete: SetNull)
   replyDraft  ReplyDraft?  @relation(fields: [replyDraftId], references: [id], onDelete: SetNull)

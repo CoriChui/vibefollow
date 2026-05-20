@@ -98,6 +98,38 @@ function escapeHtmlInline(s: string): string {
 }
 
 // ---------------------------------------------------------------------------
+// A/B subject-line variant picker (Phase 4 #2)
+// ---------------------------------------------------------------------------
+
+/**
+ * Deterministic per-draft A/B subject variant pick. When the draft has
+ * a `subjectAlt` (Growing+ founder), hash the draft id and split 50/50
+ * between primary (variant 'A') and alternative (variant 'B'). NULL
+ * subjectAlt → always 'A' (returned variant is `null` so analytics
+ * doesn't attribute open rate to a non-existent test).
+ *
+ * Determinism is critical: a draft may be sent, retried, etc — the
+ * variant picked must remain stable so the EmailSendLog.subjectVariant
+ * matches the subject that actually went out.
+ */
+function pickSubjectVariant(draft: {
+  id: string;
+  subject: string | null;
+  subjectAlt: string | null;
+}): { effectiveSubject: string | null; subjectVariant: 'A' | 'B' | null } {
+  if (!draft.subjectAlt) {
+    return { effectiveSubject: draft.subject, subjectVariant: null };
+  }
+  // Hash UUID by summing the byte values — cheap, sufficient for 50/50.
+  let h = 0;
+  for (let i = 0; i < draft.id.length; i++) h = (h + draft.id.charCodeAt(i)) >>> 0;
+  const isB = h % 2 === 1;
+  return isB
+    ? { effectiveSubject: draft.subjectAlt, subjectVariant: 'B' }
+    : { effectiveSubject: draft.subject, subjectVariant: 'A' };
+}
+
+// ---------------------------------------------------------------------------
 // Opener audit extraction (REQ-101 cohort plan §3.8)
 // ---------------------------------------------------------------------------
 
@@ -374,6 +406,14 @@ export class SendOrchestrator {
     // Resolve From: address from the Domain row before rendering.
     const fromAddress = await this.resolveFromAddress(project.id);
 
+    // ── A/B subject-line variant pick ────────────────────────────────────
+    // When draft.subjectAlt is set (Growing+ founder), pick A or B
+    // deterministically per draft so the split is even across the cohort
+    // even though each draft is sent independently. Hash the draft.id and
+    // mod 2: even → A (primary), odd → B (alt). NULL subjectAlt → always
+    // A with no variant tracking.
+    const { effectiveSubject, subjectVariant } = pickSubjectVariant(draft);
+
     const { message } = this.renderer.render({
       draft,
       trackedUser,
@@ -384,6 +424,10 @@ export class SendOrchestrator {
       compiledHtml,
       compiledText,
       unsubscribeUrl,
+      subjectOverride:
+        effectiveSubject != null && effectiveSubject !== draft.subject
+          ? effectiveSubject
+          : undefined,
     });
 
     // ── 6. Always use global PostmarkEmailSender ──────────────────────────
@@ -422,6 +466,7 @@ export class SendOrchestrator {
         openerCompletion: openerAuditFields.openerCompletion,
         openerConfidence: openerAuditFields.openerConfidence,
         mergeTagContext: openerAuditFields.mergeTagContext,
+        subjectVariant,
       });
       logId = log.id;
 

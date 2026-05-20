@@ -30,6 +30,7 @@ function makeDraft(overrides: Partial<Draft> = {}): Draft {
     triggerRule: 'welcome',
     status: 'pending',
     subject: 'Welcome to the app',
+    subjectAlt: null,
     bodyHtml: '<p>Hello!</p>',
     bodyText: 'Hello!',
     ctaText: null,
