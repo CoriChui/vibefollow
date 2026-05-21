@@ -21,6 +21,7 @@ import {
 import { Dialog, DialogContent, DialogTitle, DialogDescription } from '@/components/ui/dialog';
 import { Card } from '@/components/ui/card';
 import { Eyebrow } from '@/components/ui/eyebrow';
+import { useChatLauncher } from '@/lib/chat-launcher';
 
 type Stage =
   | { kind: 'capture' }
@@ -37,6 +38,7 @@ interface Props {
 
 export function VoiceCampaignModal({ projectId, open, onOpenChange }: Props) {
   const [stage, setStage] = useState<Stage>({ kind: 'capture' });
+  const { submit, openChat } = useChatLauncher();
 
   const reset = useCallback(() => setStage({ kind: 'capture' }), []);
 
@@ -121,13 +123,14 @@ export function VoiceCampaignModal({ projectId, open, onOpenChange }: Props) {
         {stage.kind === 'parse_error' && (
           <Card variant="paper" className="p-6 space-y-4 border-rust/40 bg-rust/[0.04]">
             <Eyebrow tone="rust" prefix="arrow">
-              Couldn’t parse
+              Not a campaign brief
             </Eyebrow>
             <p className="text-sm text-charcoal" role="alert">
-              {stage.message}
+              That sounded more like a question than a campaign. Send it to the assistant chat
+              instead, or try again with a who-to-email + what-to-say prompt.
             </p>
             <p className="text-[13px] text-charcoal-soft italic">“{stage.transcript}”</p>
-            <div className="flex justify-end gap-3">
+            <div className="flex flex-col sm:flex-row gap-3 sm:justify-end">
               <button
                 type="button"
                 onClick={handleClose}
@@ -138,9 +141,25 @@ export function VoiceCampaignModal({ projectId, open, onOpenChange }: Props) {
               <button
                 type="button"
                 onClick={reset}
-                className="px-4 py-2 border-[1.5px] border-charcoal bg-charcoal text-cream rounded-pill text-sm font-mono uppercase tracking-[0.12em] hover:bg-charcoal/90 transition-colors"
+                className="px-4 py-2 border-[1.5px] border-charcoal bg-paper text-charcoal rounded-pill text-sm font-mono uppercase tracking-[0.12em] hover:bg-cream-warm transition-colors"
               >
                 Try again
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  const text = stage.kind === 'parse_error' ? stage.transcript : '';
+                  handleClose();
+                  // Defer the submit so the modal-close animation gets to
+                  // dismount before the chat dock expands.
+                  setTimeout(() => {
+                    openChat();
+                    void submit(text);
+                  }, 220);
+                }}
+                className="px-4 py-2 border-[1.5px] border-charcoal bg-charcoal text-cream rounded-pill text-sm font-mono uppercase tracking-[0.12em] hover:bg-charcoal/90 transition-colors"
+              >
+                Send to assistant →
               </button>
             </div>
           </Card>

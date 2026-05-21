@@ -22,6 +22,7 @@ import { useChatLauncher } from '@/lib/chat-launcher';
 import { Card } from '@/components/ui/card';
 import { Eyebrow } from '@/components/ui/eyebrow';
 import { VoiceCampaignModal } from '@/components/voice/voice-campaign-modal';
+import { MicIcon } from '@/components/ui/mic-icon';
 
 /**
  * Suggested prompts rotate every 6 seconds. Static list — no LLM call
@@ -114,9 +115,7 @@ export function HeroVoiceCard({ projectId }: Props = {}) {
               paused ? '' : 'animate-mic-breathe'
             }`}
           >
-            <span aria-hidden="true" className="text-3xl md:text-4xl">
-              🎙
-            </span>
+            <MicIcon className="w-8 h-8 md:w-10 md:h-10" />
           </button>
         </div>
 

@@ -17,6 +17,7 @@
 
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { parseWebEnv } from '@/lib/env';
+import { MicIcon } from '@/components/ui/mic-icon';
 
 const TRANSCRIBE_PATH = '/chat/transcribe';
 const DEFAULT_MAX_MS = 60_000;
@@ -241,9 +242,7 @@ export function VoiceCapture({ onTranscript, onCancel, maxDurationMs = DEFAULT_M
           aria-label="Start recording"
           className="relative w-20 h-20 md:w-24 md:h-24 rounded-full border-[1.5px] border-charcoal bg-rust text-cream grid place-items-center hover:scale-105 transition-transform animate-mic-breathe"
         >
-          <span aria-hidden="true" className="text-3xl md:text-4xl">
-            🎙
-          </span>
+          <MicIcon className="w-8 h-8 md:w-10 md:h-10" />
         </button>
       )}
 

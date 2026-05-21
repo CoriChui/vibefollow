@@ -29,6 +29,7 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { MessageList } from './MessageList';
 import { MessageInput } from './MessageInput';
 import { ConfirmationBanner } from './ConfirmationBanner';
+import { MicIcon } from '@/components/ui/mic-icon';
 import { createSession, getActiveSession, getSession, postConfirmation } from '@/lib/chat-client';
 import { persistedToChatMessages } from '@/lib/chat-hydrate';
 import { useChatLauncher } from '@/lib/chat-launcher';
@@ -216,7 +217,16 @@ export function ExpandingChatDock() {
         ref={containerRef}
         data-testid="expanding-chat-dock"
         data-state={state}
-        className="hidden md:flex fixed bottom-0 left-12 right-0 z-30 flex-col border-t-[1.5px] border-charcoal bg-cream/95 backdrop-blur supports-[backdrop-filter]:bg-cream/85 transition-[height] duration-200 ease-out overflow-hidden"
+        className={
+          state === 'collapsed'
+            ? // Collapsed: floats above the bottom edge so the macOS / Windows
+              //   dock doesn't occlude the input bar. Lateral margins +
+              //   rounded-card + shadow make it visually distinct from the
+              //   page edge.
+              'hidden md:flex fixed bottom-3 left-14 right-3 z-30 flex-col border-[1.5px] border-charcoal bg-cream rounded-card shadow-[0_8px_24px_-12px_rgba(20,20,20,0.18)] transition-[height,bottom,left,right] duration-200 ease-out overflow-hidden'
+            : // Expanded / full: docks flush so the height math is predictable.
+              'hidden md:flex fixed bottom-0 left-12 right-0 z-30 flex-col border-t-[1.5px] border-charcoal bg-cream/95 backdrop-blur supports-[backdrop-filter]:bg-cream/85 transition-[height,bottom,left,right] duration-200 ease-out overflow-hidden'
+        }
         style={{ height: STATE_HEIGHTS[state] }}
       >
         {/* Header (only visible when expanded) */}
@@ -318,11 +328,9 @@ export function ExpandingChatDock() {
               if (state === 'collapsed') setLauncherOpen(true);
             }}
             aria-label="Open assistant"
-            className="w-9 h-9 flex-none rounded-full border-[1.5px] border-charcoal bg-rust text-cream grid place-items-center transition-transform hover:scale-105 animate-mic-breathe"
+            className="w-9 h-9 flex-none rounded-full bg-charcoal text-cream grid place-items-center transition-transform hover:scale-105"
           >
-            <span aria-hidden="true" className="text-base">
-              🎙
-            </span>
+            <MicIcon className="w-4 h-4" />
           </button>
           <div
             className="flex-1 min-w-0"

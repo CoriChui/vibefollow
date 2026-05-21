@@ -21,6 +21,7 @@
 
 import { useCallback, useMemo, useState } from 'react';
 import { useChatLauncher } from '@/lib/chat-launcher';
+import { MicIcon } from '@/components/ui/mic-icon';
 import type { ConciergeProjectState } from '@/lib/auth-client';
 import { Card } from '@/components/ui/card';
 import { Eyebrow } from '@/components/ui/eyebrow';
@@ -176,9 +177,10 @@ export function ConciergeBanner({ projectId, conciergeState, recentEventName }: 
               openChat();
               handleDismiss();
             }}
-            className="w-full md:w-auto px-5 py-3 border-[1.5px] border-charcoal bg-rust text-cream rounded-pill text-sm font-mono uppercase tracking-[0.12em] hover:bg-rust/90 transition-colors"
+            className="w-full md:w-auto inline-flex items-center gap-2 px-5 py-3 border-[1.5px] border-charcoal bg-rust text-cream rounded-pill text-sm font-mono uppercase tracking-[0.12em] hover:bg-rust/90 transition-colors"
           >
-            🎙 Voice your first campaign →
+            <MicIcon className="w-4 h-4" />
+            <span>Voice your first campaign →</span>
           </button>
         </div>
       </div>
