@@ -23,8 +23,11 @@ import { Injectable } from '@nestjs/common';
 import { DateTime } from 'luxon';
 import { PrismaService } from '../../database/prisma.service.js';
 
-export type InsightKind = 'drafts_bouncing' | 'dkim_blocking' | 'rules_no_matches';
-export type InsightSeverity = 'urgent' | 'recommendation';
+/** Built-in deterministic insight kinds — the LLM may propose
+ *  additional free-form kebab-case slugs that flow through unchanged
+ *  alongside these. */
+export type InsightKind = 'drafts_bouncing' | 'dkim_blocking' | 'rules_no_matches' | (string & {});
+export type InsightSeverity = 'urgent' | 'recommendation' | 'observation';
 
 export interface Insight {
   /** Stable per (project, kind) — used by the frontend localStorage dismiss/snooze. */
@@ -47,23 +50,75 @@ export type InsightAction =
 export class InsightsService {
   constructor(private readonly prisma: PrismaService) {}
 
-  /** Computes all currently-applicable insights for a project. */
+  /**
+   * Returns all currently-applicable insights for a project.
+   *
+   * Two layers:
+   *   1. Deterministic signals (DKIM, bouncing drafts, dead rules)
+   *      — computed on read, always fresh.
+   *   2. AI-narrated insights — persisted by the hourly narration
+   *      job (`InsightsNarrationService`), read here, filtered by
+   *      `expires_at > now()`. The LLM is forbidden from proposing
+   *      duplicates of the deterministic kinds (system prompt
+   *      enforced), but we de-dupe by kind as a belt-and-braces
+   *      guarantee.
+   *
+   * Order: urgent first, then by severity weight, then deterministic
+   * before LLM-narrated within the same severity so operational
+   * alerts stay anchored at the top.
+   */
   async forProject(projectId: string): Promise<Insight[]> {
     const generatedAt = DateTime.utc().toISO();
     const insights: Insight[] = [];
 
-    // Run the three signal queries in parallel — small, indexed reads.
-    const [bouncing, dkimBlocking, silentRules] = await Promise.all([
+    const [bouncing, dkimBlocking, silentRules, narrated] = await Promise.all([
       this.checkDraftsBouncing(projectId),
       this.checkDkimBlocking(projectId),
       this.checkRulesWithNoMatches(projectId),
+      this.fetchNarratedInsights(projectId),
     ]);
 
     if (bouncing) insights.push({ ...bouncing, generatedAt });
     if (dkimBlocking) insights.push({ ...dkimBlocking, generatedAt });
     if (silentRules) insights.push({ ...silentRules, generatedAt });
 
-    return insights;
+    const deterministicKinds = new Set(insights.map((i) => i.kind));
+    for (const ai of narrated) {
+      if (deterministicKinds.has(ai.kind)) continue;
+      insights.push(ai);
+    }
+
+    return insights.sort(compareInsightSeverity);
+  }
+
+  private async fetchNarratedInsights(projectId: string): Promise<Insight[]> {
+    const now = new Date();
+    const rows = await this.prisma.generatedInsight.findMany({
+      where: { projectId, expiresAt: { gt: now } },
+      orderBy: { generatedAt: 'desc' },
+    });
+    return rows.map((row) => ({
+      id: row.id,
+      kind: row.kind,
+      severity: row.severity as InsightSeverity,
+      title: row.title,
+      body: row.body,
+      action: this.parseAction(row.actionJson),
+      generatedAt: row.generatedAt.toISOString(),
+    }));
+  }
+
+  private parseAction(raw: unknown): InsightAction | null {
+    if (!raw || typeof raw !== 'object') return null;
+    const obj = raw as Record<string, unknown>;
+    if (typeof obj.label !== 'string') return null;
+    if (typeof obj.route === 'string') {
+      return { kind: 'route', label: obj.label, route: obj.route };
+    }
+    if (typeof obj.prompt === 'string') {
+      return { kind: 'chat', label: obj.label, prompt: obj.prompt };
+    }
+    return null;
   }
 
   /** Signal: drafts the orchestrator can't deliver because the provider
@@ -117,7 +172,11 @@ export class InsightsService {
       severity: 'urgent',
       title: `DKIM still verifying — ${deferred} draft${deferred === 1 ? '' : 's'} waiting`,
       body: 'Autopilot is gated until your domain DKIM-verifies. Polling runs every 30 seconds. DNS propagation can take a few hours.',
-      action: { kind: 'route', label: 'Check DNS', route: '/onboarding/dns' },
+      // Step 3 of the onboarding wizard hosts the Domain → DNS →
+      // Trial sub-router; there is no standalone /onboarding/dns
+      // route. The DNS verification screen is reached via the
+      // email-domain step.
+      action: { kind: 'route', label: 'Check DNS', route: '/onboarding/email-domain' },
     };
   }
 
@@ -153,4 +212,14 @@ export class InsightsService {
       action: { kind: 'route', label: 'Open rules', route: '/projects/settings#trigger-rules' },
     };
   }
+}
+
+const SEVERITY_WEIGHT: Record<InsightSeverity, number> = {
+  urgent: 0,
+  recommendation: 1,
+  observation: 2,
+};
+
+function compareInsightSeverity(a: Insight, b: Insight): number {
+  return (SEVERITY_WEIGHT[a.severity] ?? 99) - (SEVERITY_WEIGHT[b.severity] ?? 99);
 }

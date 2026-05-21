@@ -12,8 +12,12 @@ function getApiUrl(): string {
 const API_URL = getApiUrl();
 const TOKEN_KEY = 'arm.token';
 
-export type InsightKind = 'drafts_bouncing' | 'dkim_blocking' | 'rules_no_matches';
-export type InsightSeverity = 'urgent' | 'recommendation';
+// `kind` is a free-form string in the API response — the AI
+// narration layer proposes its own kebab-case slugs alongside the
+// three deterministic ones. We keep the union for documentation but
+// widen it to `string` so unknown slugs round-trip cleanly.
+export type InsightKind = 'drafts_bouncing' | 'dkim_blocking' | 'rules_no_matches' | (string & {});
+export type InsightSeverity = 'urgent' | 'recommendation' | 'observation';
 
 export type InsightAction =
   | { kind: 'route'; label: string; route: string }

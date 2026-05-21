@@ -16,6 +16,8 @@ export enum QueueName {
   UsageThreshold = 'usage-threshold',
   /** Phase 4: daily scan that drops subs in past_due for 7d+ to trial. */
   PastDueSweep = 'past-due-sweep',
+  /** Hourly fan-out that refreshes AI-narrated insights per project. */
+  InsightsNarration = 'insights-narration',
 }
 
 export const ALL_QUEUES = Object.values(QueueName);

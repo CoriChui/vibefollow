@@ -21,6 +21,10 @@ function makePrismaMock() {
     draft: { count: jest.fn() },
     domain: { findUnique: jest.fn() },
     triggerRuleConfig: { count: jest.fn() },
+    // AI-narrated layer — these tests focus on the deterministic
+    // checks, so the narrated table always returns an empty array.
+    // The narration layer has its own dedicated tests.
+    generatedInsight: { findMany: jest.fn().mockResolvedValue([]) },
   };
 }
 
