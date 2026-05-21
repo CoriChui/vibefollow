@@ -1,21 +1,23 @@
 /**
- * HeroVoiceCard — single-card voice campaign flow on the chat-first
- * dashboard. Replaces the multi-modal flow (hero → modal → mic-in-modal
- * → parse → confirmation) with a single in-place state machine driven
- * by hold-to-talk on the mic:
+ * HeroVoiceCard — single-card voice campaign flow.
  *
- *   hero         — default state; prompt cycles every 6s
- *   recording    — press-and-hold the mic; live timer + interim transcript
- *   transcribing — release; SSE stream returns the final transcript
- *   parsing      — Claude parses; spinner state
- *   confirm      — VoiceCampaignConfirmationCard renders inline
- *   success      — confirmation card morphs to "X drafts queued"
+ *   hero          — default state; prompt cycles every 6s
+ *   recording     — press-and-hold the mic; live timer + interim transcript
+ *   transcribing  — release; SSE returns the final transcript
+ *   parsing       — Claude parses the brief
+ *   confirm       — confirmation form rendered INSIDE the same card
+ *   success       — confirmation morphs to "X drafts queued"
  *
- * Low-confidence (< 0.4) inputs auto-route to the chat dock with the
- * transcript pre-submitted — no error screen, no extra click. The
- * founder either gets a campaign confirmation (correctly recognised
- * as a brief) or sees the AI answer their question in the chat (the
- * transcript was a question, not a brief).
+ * Critical constraint (UX feedback 2026-05-21): every stage renders
+ * *inside* the same `<Card>` frame — no swapping to a separate
+ * confirmation card or parsing card. The founder presses and holds
+ * the mic; everything that follows stays on this surface so the flow
+ * feels like one continuous interaction.
+ *
+ * Low-confidence (< 0.4) transcripts auto-route to the chat dock with
+ * the transcript pre-submitted. The founder either gets a campaign
+ * confirmation (correctly recognised) or sees the AI answer their
+ * question in the chat (it was a question, not a brief).
  *
  * No modal. No focus-ring battle. Press, speak, release.
  */
@@ -23,10 +25,13 @@
 import { useCallback, useEffect, useState } from 'react';
 import { Link } from 'react-router';
 import { useChatLauncher } from '@/lib/chat-launcher';
+import { cn } from '@/lib/utils';
 import { Card } from '@/components/ui/card';
 import { Eyebrow } from '@/components/ui/eyebrow';
 import { MicIcon } from '@/components/ui/mic-icon';
+import { useStreamingText } from '@/hooks/useStreamingText';
 import { useVoiceRecording } from '@/hooks/useVoiceRecording';
+import { VoiceCandles } from './voice-candles';
 import {
   fireVoiceCampaign,
   parseVoiceCampaign,
@@ -35,7 +40,7 @@ import {
   type VoiceCampaignStep,
 } from '@/lib/voice-campaign-client';
 
-const SUGGESTED_PROMPTS: readonly string[] = [
+const DEFAULT_PROMPTS: readonly string[] = [
   'Send a re-engagement to dormant trial users',
   'Notify users who haven’t activated in 7 days',
   'Re-onboard users who churned this week',
@@ -43,6 +48,7 @@ const SUGGESTED_PROMPTS: readonly string[] = [
 ];
 
 const ROTATION_INTERVAL_MS = 6000;
+const NARRATION_DURATION_MS = 5000;
 const LOW_CONFIDENCE_THRESHOLD = 0.4;
 
 interface Props {
@@ -50,28 +56,63 @@ interface Props {
    *  Without it (e.g. on a non-project route) the mic falls back to
    *  opening the chat dock. */
   projectId?: string;
+  /** Override the rotating TRY-pill prompts with data-aware ones the
+   *  parent has derived (e.g. "I see 47 dormant trial users — voice a
+   *  re-engagement?"). Falls back to DEFAULT_PROMPTS when empty/omitted. */
+  prompts?: readonly string[];
+  /** Optional narration event. When set, the headline animates to
+   *  `message` for ~5s before fading back to "Voice me a campaign."
+   *  Each new `key` re-triggers the narration (so identical messages
+   *  can repeat). */
+  narration?: { message: string; key: string | number } | null;
+  /** Optional content rendered as a thin bottom-edge ribbon inside the
+   *  hero card. Used by the dashboard to attach the 7-day sparkline
+   *  strip to the bottom of the hero (mission-control band — UX
+   *  proposal B, 2026-05-21). The ribbon sits below the main content
+   *  area with a top border separator and reduced padding. */
+  ribbon?: React.ReactNode;
 }
 
 type Stage =
   | { kind: 'hero' }
-  | { kind: 'transcribing' | 'parsing'; transcript?: string }
+  | { kind: 'parsing'; transcript: string }
   | { kind: 'confirm'; transcript: string; proposal: VoiceCampaignProposal }
   | { kind: 'success'; result: VoiceCampaignFireResult }
   | { kind: 'error'; message: string; transcript?: string };
 
-export function HeroVoiceCard({ projectId }: Props = {}) {
+export function HeroVoiceCard({ projectId, prompts, narration, ribbon }: Props = {}) {
   const { openChat, submit } = useChatLauncher();
   const [activeIndex, setActiveIndex] = useState(0);
   const [paused, setPaused] = useState(false);
   const [stage, setStage] = useState<Stage>({ kind: 'hero' });
+  const [activeNarration, setActiveNarration] = useState<string | null>(null);
+
+  const promptList = prompts && prompts.length > 0 ? prompts : DEFAULT_PROMPTS;
 
   useEffect(() => {
     if (paused || stage.kind !== 'hero') return;
     const interval = setInterval(() => {
-      setActiveIndex((i) => (i + 1) % SUGGESTED_PROMPTS.length);
+      setActiveIndex((i) => (i + 1) % promptList.length);
     }, ROTATION_INTERVAL_MS);
     return () => clearInterval(interval);
-  }, [paused, stage.kind]);
+  }, [paused, stage.kind, promptList.length]);
+
+  // Reset the rotation pointer when the prompt list changes (e.g.
+  // data-aware prompts arrived after the dashboard's audience fetch
+  // resolved) so we don't read off the end of a shorter list.
+  useEffect(() => {
+    setActiveIndex(0);
+  }, [promptList]);
+
+  // Narration controller — when the parent pushes a new event, show
+  // it in the headline for NARRATION_DURATION_MS before fading back
+  // to the default title. Re-keying the prop forces a fresh display.
+  useEffect(() => {
+    if (!narration) return;
+    setActiveNarration(narration.message);
+    const t = setTimeout(() => setActiveNarration(null), NARRATION_DURATION_MS);
+    return () => clearTimeout(t);
+  }, [narration?.key, narration?.message]);
 
   const handleTranscript = useCallback(
     async (text: string) => {
@@ -86,9 +127,7 @@ export function HeroVoiceCard({ projectId }: Props = {}) {
       try {
         const proposal = await parseVoiceCampaign(projectId, text);
         if (proposal.confidence < LOW_CONFIDENCE_THRESHOLD) {
-          // Auto-route low-confidence transcripts to the chat. The founder
-          // either gets their question answered or — if they meant a
-          // campaign — re-presses the mic and rephrases. No error UI.
+          // Auto-route low-confidence transcripts to the chat. No error UI.
           openChat();
           void submit(text);
           setStage({ kind: 'hero' });
@@ -108,212 +147,364 @@ export function HeroVoiceCard({ projectId }: Props = {}) {
 
   const rec = useVoiceRecording({
     onTranscript: (text) => void handleTranscript(text),
-    onPhaseChange: (phase) => {
-      if (phase === 'recording') setStage({ kind: 'hero' });
-      if (phase === 'transcribing') setStage({ kind: 'transcribing' });
-    },
   });
 
-  const activePrompt = SUGGESTED_PROMPTS[activeIndex];
-  const remainingSec = Math.max(0, Math.ceil((60_000 - rec.elapsedMs) / 1000));
+  const activePrompt = promptList[activeIndex % promptList.length] ?? DEFAULT_PROMPTS[0];
+  const showRecording = rec.phase === 'recording';
+  const showTranscribing = rec.phase === 'transcribing';
 
-  // Hero / recording — single shared card surface
-  if (stage.kind === 'hero' || stage.kind === 'transcribing') {
-    const showRecording = rec.phase === 'recording';
-    const showTranscribing = rec.phase === 'transcribing' || stage.kind === 'transcribing';
-    return (
-      <Card
-        variant="paper"
-        className="p-6 md:p-8 lg:p-10 relative overflow-hidden"
-        onMouseEnter={() => setPaused(true)}
-        onMouseLeave={() => setPaused(false)}
-      >
-        <div className="flex flex-col items-center text-center gap-5">
-          <Eyebrow tone="rust" prefix="arrow">
-            {showRecording
-              ? `Listening · ${remainingSec}s left`
-              : showTranscribing
-                ? 'Transcribing…'
-                : 'Try it live'}
+  // Single card surface. Eyebrow + title change per stage; the body
+  // beneath them swaps content without ever swapping the card. Within
+  // the hero stage, the title stays put even during recording — the
+  // mic's own pulse is the recording indicator.
+  const { eyebrow, title } = stageHeader(stage);
+
+  return (
+    <Card
+      variant="paper"
+      className={cn(
+        'relative overflow-hidden flex flex-col',
+        // Mission-control band — the hero takes ~64vh on desktop. Tall
+        // enough to dominate first-paint, short enough that the
+        // headline/mic/pill cluster does not float in dead space (UX
+        // polish 2026-05-21).
+        'min-h-[64vh] md:min-h-[62vh] lg:min-h-[64vh]',
+      )}
+      onMouseEnter={() => setPaused(true)}
+      onMouseLeave={() => setPaused(false)}
+    >
+      {/* Main content area — vertically centered inside the tall card.
+          Outer gap-8 lays out the three discrete groups (header cluster,
+          mic, prompt). The header cluster (eyebrow + headline + copy)
+          uses a tighter inner gap so it reads as one unit. */}
+      <div className="flex-1 flex flex-col items-center justify-center text-center gap-8 px-6 py-8 md:px-8 md:py-10 lg:px-10">
+        <div className="flex flex-col items-center gap-3">
+          <Eyebrow tone={stage.kind === 'success' ? 'teal' : 'rust'} prefix="arrow">
+            {eyebrow}
           </Eyebrow>
-          <h2 className="font-serif font-black text-[36px] md:text-[44px] leading-[1.05] tracking-[-0.02em] text-charcoal">
-            {showRecording
-              ? 'Keep holding. Release to send.'
-              : showTranscribing
-                ? 'Got it. One sec…'
-                : 'Voice me a campaign.'}
+          {/* Headline. While `activeNarration` is set (parent pushed a
+              "the AI just did X" event), it replaces the default title
+              and fades back after NARRATION_DURATION_MS. Keyed swap
+              triggers a fresh fade-in via tailwindcss-animate. */}
+          <h2
+            key={activeNarration ?? title}
+            className="font-serif font-black text-[36px] md:text-[44px] leading-[1.05] tracking-[-0.02em] text-charcoal animate-in fade-in-0 duration-300"
+          >
+            {activeNarration ?? title}
           </h2>
-          {!showRecording && !showTranscribing && (
+
+          {/* Hero copy — visible whenever the hero shell is on screen.
+              That includes recording, transcribing, AND parsing — the
+              screen must not shape-shift between idle and any of those
+              sub-states (UX feedback 2026-05-21). */}
+          {(stage.kind === 'hero' || stage.kind === 'parsing') && (
             <p className="text-sm md:text-base text-charcoal-soft max-w-[520px]">
               Press and hold the mic. Tell the AI who to email and what to say. Release to send —
               the AI picks the audience, drafts the steps, and waits for approval.
             </p>
           )}
 
-          {showRecording && rec.interim && (
-            <p className="text-sm text-charcoal-soft italic max-w-[640px]">“{rec.interim}”</p>
-          )}
-
-          {rec.error && (
+          {/* Hook-level errors (mic permission, transcription failure). */}
+          {rec.error && stage.kind === 'hero' && (
             <p className="text-sm text-rust" role="alert">
               {rec.error}
             </p>
           )}
 
-          {/* The mic — press-and-hold. Halo ring is the breathing animation
-              in idle, switches to a steady rust glow while recording. */}
-          <div className="relative mt-2 mb-1">
+          {/* Focal hairline — sits just below the description and acts
+              as a visual anchor between the header cluster and the mic.
+              Hidden during confirm/success/error stages where the mic
+              isn't on screen. */}
+          {(stage.kind === 'hero' || stage.kind === 'parsing') && (
+            <span aria-hidden="true" className="mt-1 block w-12 h-[1.5px] bg-rust/40" />
+          )}
+        </div>
+
+        {stage.kind === 'confirm' && projectId && (
+          <ConfirmBody
+            projectId={projectId}
+            transcript={stage.transcript}
+            proposal={stage.proposal}
+            onSuccess={(result) => setStage({ kind: 'success', result })}
+            onRetry={() => setStage({ kind: 'hero' })}
+            onCancel={() => setStage({ kind: 'hero' })}
+          />
+        )}
+
+        {stage.kind === 'success' && (
+          <SuccessBody result={stage.result} onDone={() => setStage({ kind: 'hero' })} />
+        )}
+
+        {stage.kind === 'error' && (
+          <ErrorBody
+            message={stage.message}
+            transcript={stage.transcript}
+            onRetry={() => {
+              rec.resetError();
+              setStage({ kind: 'hero' });
+            }}
+          />
+        )}
+
+        {/* The mic is visible during hero AND parsing — parsing reuses
+            the same button surface with a spinner ring on top of the
+            mic glyph (UX feedback 2026-05-21: no separate "Picking the
+            audience…" screen). The button is non-interactive while
+            transcribing/parsing. */}
+        {(stage.kind === 'hero' || stage.kind === 'parsing') && (
+          <div className="relative">
+            {/* Halo ring expands + fades during recording. Hidden when
+                idle so the surface is calm until the founder presses. */}
             <span
               aria-hidden="true"
-              className={`absolute inset-0 rounded-full border-[1.5px] border-rust ${
-                showRecording ? 'opacity-100' : paused ? 'opacity-50' : 'animate-mic-halo'
+              className={`absolute inset-0 rounded-full border-[1.5px] border-rust transition-opacity ${
+                showRecording ? 'opacity-100 animate-mic-halo' : 'opacity-0'
               }`}
             />
             <button
               type="button"
               {...rec.bind}
+              disabled={showTranscribing || stage.kind === 'parsing'}
               aria-label="Press and hold to record a campaign"
               aria-pressed={showRecording}
-              className={`relative w-20 h-20 md:w-24 md:h-24 rounded-full border-[1.5px] border-charcoal grid place-items-center select-none touch-none transition-transform ${
+              // Tactility — gradient surface (lighter top → deeper
+              // bottom) gives the disc a sense of mass, the inset
+              // highlight pseudo via `before:` overlay reads as a soft
+              // gloss. Hover lifts the button via shadow + scale.
+              className={cn(
+                'relative w-24 h-24 md:w-28 md:h-28 lg:w-32 lg:h-32 rounded-full grid place-items-center select-none touch-none transition-all',
+                'border-[1.5px] border-charcoal/80',
+                'bg-gradient-to-b from-[#d2735a] to-[#a85133] text-cream',
+                'shadow-[0_10px_22px_-8px_rgba(168,81,51,0.55),inset_0_1px_0_rgba(255,255,255,0.18)]',
+                'before:absolute before:inset-x-4 before:top-2 before:h-1/3 before:rounded-full before:bg-cream/15 before:blur-md before:pointer-events-none',
                 showRecording
-                  ? 'bg-rust text-cream scale-105'
-                  : 'bg-rust text-cream hover:scale-105 animate-mic-breathe'
-              }`}
+                  ? 'scale-105 animate-mic-breathe'
+                  : 'hover:scale-105 hover:shadow-[0_14px_28px_-10px_rgba(168,81,51,0.55),inset_0_1px_0_rgba(255,255,255,0.22)]',
+                'disabled:opacity-90 disabled:cursor-wait',
+              )}
             >
-              <MicIcon className="w-8 h-8 md:w-10 md:h-10" />
+              <MicIcon className="relative w-10 h-10 md:w-12 md:h-12 lg:w-14 lg:h-14 drop-shadow-[0_1px_0_rgba(0,0,0,0.15)]" />
+              {/* Parsing spinner — a thin ring spinning around the mic
+                  glyph. Sits on top of the button surface so the
+                  identity of "this is the mic" stays anchored. */}
+              {stage.kind === 'parsing' && (
+                <span
+                  aria-hidden="true"
+                  className="absolute inset-1 rounded-full border-[2px] border-cream/30 border-t-cream animate-spin"
+                />
+              )}
             </button>
           </div>
-
-          {!showRecording && !showTranscribing && (
-            <button
-              type="button"
-              onClick={() => {
-                if (!projectId) {
-                  openChat();
-                  void submit(activePrompt);
-                } else {
-                  // Fallback for keyboard users — clicking a suggestion
-                  // pre-fills the chat dock.
-                  openChat();
-                  void submit(activePrompt);
-                }
-              }}
-              aria-label={`Use prompt: ${activePrompt}`}
-              className="mt-2 inline-flex items-center gap-2 px-4 py-2 rounded-pill border-[1.5px] border-line bg-cream-warm/60 text-sm text-charcoal-soft hover:bg-cream-warm hover:text-charcoal transition-colors max-w-[640px]"
-            >
-              <span aria-hidden="true" className="text-[10px] opacity-60">
-                ▸
-              </span>
-              <span className="font-mono text-[11px] uppercase tracking-[0.18em] text-charcoal-soft">
-                Try
-              </span>
-              <span className="font-serif italic text-charcoal">“{activePrompt}”</span>
-            </button>
-          )}
-        </div>
-      </Card>
-    );
-  }
-
-  // Parsing — quick spinner state
-  if (stage.kind === 'parsing') {
-    return (
-      <Card variant="paper" className="p-6 md:p-8 lg:p-10 text-center space-y-4">
-        <Eyebrow tone="rust" prefix="arrow">
-          Understanding your request…
-        </Eyebrow>
-        <p className="text-sm text-charcoal italic max-w-[640px] mx-auto">“{stage.transcript}”</p>
-        <div className="w-10 h-10 mx-auto rounded-full border-[1.5px] border-charcoal animate-mic-breathe" />
-      </Card>
-    );
-  }
-
-  // Confirm — inline confirmation card
-  if (stage.kind === 'confirm' && projectId) {
-    return (
-      <InlineConfirm
-        projectId={projectId}
-        transcript={stage.transcript}
-        proposal={stage.proposal}
-        onSuccess={(result) => setStage({ kind: 'success', result })}
-        onRetry={() => setStage({ kind: 'hero' })}
-        onCancel={() => setStage({ kind: 'hero' })}
-      />
-    );
-  }
-
-  // Error — rare; only triggered by parser exceptions. Surfaces a one-line
-  // alert with a 'Try again' fallback.
-  if (stage.kind === 'error') {
-    return (
-      <Card variant="paper" className="p-6 md:p-8 border-rust/40 bg-rust/[0.04] space-y-3">
-        <Eyebrow tone="rust" prefix="arrow">
-          Couldn’t reach the assistant
-        </Eyebrow>
-        <p className="text-sm text-charcoal" role="alert">
-          {stage.message}
-        </p>
-        {stage.transcript && (
-          <p className="text-[13px] text-charcoal-soft italic">“{stage.transcript}”</p>
         )}
-        <div className="flex justify-end gap-3 pt-2">
-          <button
-            type="button"
-            onClick={() => setStage({ kind: 'hero' })}
-            className="px-4 py-2 border-[1.5px] border-charcoal bg-charcoal text-cream rounded-pill text-sm font-mono uppercase tracking-[0.12em] hover:bg-charcoal/90 transition-colors"
-          >
-            Try again
-          </button>
-        </div>
-      </Card>
-    );
-  }
 
-  // Success — drafts queued
-  if (stage.kind === 'success') {
-    const { result } = stage;
-    return (
-      <Card variant="paper" className="p-6 md:p-8 border-teal-deep/40 bg-teal/[0.06] space-y-4">
-        <Eyebrow tone="teal" prefix="rule">
-          You’re live
-        </Eyebrow>
-        <h3 className="font-serif font-black text-[26px] tracking-[-0.02em] text-charcoal">
-          <span aria-hidden="true" className="text-teal-deep mr-2">
-            ✓
-          </span>
-          {result.status === 'fired' ? `${result.draftsCreated} drafts queued.` : 'Sequence saved.'}
-        </h3>
-        <p className="text-[13px] text-charcoal-soft">{result.note}</p>
-        <div className="flex flex-col sm:flex-row gap-3 sm:items-center sm:justify-end pt-3 border-t-[1px] border-line">
-          <button
-            type="button"
-            onClick={() => setStage({ kind: 'hero' })}
-            className="px-4 py-2 rounded-pill text-sm font-mono uppercase tracking-[0.12em] text-charcoal-soft hover:text-charcoal transition-colors"
-          >
-            Done
-          </button>
-          <Link
-            to="/projects/queue?status=pending"
-            onClick={() => setStage({ kind: 'hero' })}
-            className="px-5 py-3 border-[1.5px] border-charcoal bg-charcoal text-cream rounded-pill text-sm font-mono uppercase tracking-[0.12em] hover:bg-charcoal/90 transition-colors text-center no-underline"
-          >
-            View pending drafts →
-          </Link>
-        </div>
-      </Card>
-    );
-  }
+        {/* Bottom slot — single position that swaps content based on
+            sub-state. Default: rotating "TRY …" prompt suggestion.
+            During recording / transcribing / parsing: the transcript
+            in the SAME pill, typed in via useStreamingText so the
+            text reveals progressively even when the underlying value
+            arrives in one shot (e.g. parsing stage, where the full
+            transcript is known up front). */}
+        {(stage.kind === 'hero' || stage.kind === 'parsing') && (
+          <BottomSlot
+            stage={stage}
+            interim={rec.interim}
+            stream={rec.stream}
+            showRecording={showRecording}
+            showTranscribing={showTranscribing}
+            activePrompt={activePrompt}
+            onUsePrompt={() => {
+              openChat();
+              void submit(activePrompt);
+            }}
+          />
+        )}
+      </div>
 
-  return null;
+      {/* Bottom ribbon — slim strip pinned to the card's lower edge.
+          Renders only when the parent supplies content (e.g. the
+          7-day sparkline strip). Visually a continuation of the card,
+          separated by a hairline top border + the cream-warm tint so
+          it reads as a "dashboard band" inside the hero. */}
+      {ribbon && (
+        <div className="flex-none border-t-[1.5px] border-line bg-cream-warm/40 px-6 py-3 md:px-8 lg:px-10">
+          {ribbon}
+        </div>
+      )}
+    </Card>
+  );
+}
+
+interface BottomSlotProps {
+  stage: Stage;
+  interim: string;
+  stream: MediaStream | null;
+  showRecording: boolean;
+  showTranscribing: boolean;
+  activePrompt: string;
+  onUsePrompt: () => void;
 }
 
 /**
- * Inline confirmation card — mirrors VoiceCampaignConfirmationCard but
- * embedded directly in the hero (no modal). Kept inline-local rather
- * than importing the modal version to avoid the dialog chrome that
- * forced the focus-ring artefact.
+ * Bottom slot of the hero card. Three states share the same pill
+ * footprint so the layout never shifts:
+ *
+ *   idle         → rotating "TRY …" suggestion button
+ *   recording    → ChatGPT-style audio-reactive candle bars (the
+ *                  microphone amplitude live-feed)
+ *   transcribing → typed-out transcript (SSE delta-driven)
+ *   parsing      → typed-out transcript (full text known up front)
+ *
+ * The streaming text hook is mounted only in the text states so the
+ * timer doesn't fight the audio waveform's RAF loop.
  */
-interface InlineConfirmProps {
+function BottomSlot({
+  stage,
+  interim,
+  stream,
+  showRecording,
+  showTranscribing,
+  activePrompt,
+  onUsePrompt,
+}: BottomSlotProps) {
+  // Recording → live waveform pill (no text yet).
+  if (showRecording) {
+    return (
+      <div
+        className="mt-2 inline-flex items-center gap-3 px-5 py-3 rounded-pill border-[1.5px] border-rust/40 bg-cream-warm/60 max-w-[720px]"
+        role="status"
+        aria-live="off"
+      >
+        <span className="font-mono text-[12px] uppercase tracking-[0.18em] text-rust">Live</span>
+        <VoiceCandles stream={stream} className="text-rust" />
+      </div>
+    );
+  }
+  // Transcribing or parsing → typed-out transcript pill.
+  if (showTranscribing || stage.kind === 'parsing') {
+    return (
+      <StreamedTranscriptPill
+        target={stage.kind === 'parsing' ? stage.transcript : interim}
+        label={stage.kind === 'parsing' ? 'Heard' : 'Hearing'}
+      />
+    );
+  }
+  // Idle hero → rotating TRY suggestion.
+  return (
+    <button
+      type="button"
+      onClick={onUsePrompt}
+      aria-label={`Use prompt: ${activePrompt}`}
+      className="mt-2 inline-flex items-center gap-2 px-5 py-3 rounded-pill border-[1.5px] border-line bg-cream-warm/60 text-[15px] text-charcoal-soft hover:bg-cream-warm hover:text-charcoal transition-colors max-w-[720px]"
+    >
+      <span aria-hidden="true" className="text-[10px] opacity-60">
+        ▸
+      </span>
+      <span className="font-mono text-[12px] uppercase tracking-[0.18em] text-charcoal-soft">
+        Try
+      </span>
+      <span className="font-serif italic text-[15px] text-charcoal">“{activePrompt}”</span>
+    </button>
+  );
+}
+
+function StreamedTranscriptPill({ target, label }: { target: string; label: string }) {
+  const streamed = useStreamingText(target);
+  return (
+    <div
+      className="mt-2 inline-flex items-center gap-3 px-5 py-3 rounded-pill border-[1.5px] border-rust/40 bg-cream-warm/60 max-w-[720px]"
+      role="status"
+      aria-live="polite"
+    >
+      <span className="font-mono text-[12px] uppercase tracking-[0.18em] text-rust">{label}</span>
+      <span className="font-serif italic text-[16px] md:text-[17px] text-charcoal leading-snug">
+        “{streamed || '…'}
+        {streamed.length < target.length && (
+          <span
+            aria-hidden="true"
+            className="ml-[2px] inline-block w-[2px] h-[1em] align-middle bg-rust animate-pulse"
+          />
+        )}
+        ”
+      </span>
+    </div>
+  );
+}
+
+function stageHeader(stage: Stage): { eyebrow: string; title: string } {
+  // Hero + parsing share the same eyebrow + title (UX feedback
+  // 2026-05-21: parsing must NOT swap to a "Picking the audience…"
+  // screen — the mic spinner + in-place transcript carry the state).
+  if (stage.kind === 'hero' || stage.kind === 'parsing') {
+    return { eyebrow: 'Try it live', title: 'Voice me a campaign.' };
+  }
+  if (stage.kind === 'confirm') {
+    return { eyebrow: 'Confirm your campaign', title: 'Here’s what the AI heard.' };
+  }
+  if (stage.kind === 'success') {
+    return {
+      eyebrow: 'You’re live',
+      title:
+        stage.result.status === 'fired'
+          ? `${stage.result.draftsCreated} drafts queued.`
+          : 'Sequence saved.',
+    };
+  }
+  return { eyebrow: 'Couldn’t reach the assistant', title: 'Try again.' };
+}
+
+function SuccessBody({ result, onDone }: { result: VoiceCampaignFireResult; onDone: () => void }) {
+  return (
+    <div className="w-full max-w-[640px] space-y-4">
+      <p className="text-[13px] text-charcoal-soft">{result.note}</p>
+      <div className="flex flex-col sm:flex-row gap-3 sm:items-center sm:justify-center pt-3 border-t-[1px] border-line">
+        <button
+          type="button"
+          onClick={onDone}
+          className="px-4 py-2 rounded-pill text-sm font-mono uppercase tracking-[0.12em] text-charcoal-soft hover:text-charcoal transition-colors"
+        >
+          Done
+        </button>
+        <Link
+          to="/projects/queue?status=pending"
+          onClick={onDone}
+          className="px-5 py-3 border-[1.5px] border-charcoal bg-charcoal text-cream rounded-pill text-sm font-mono uppercase tracking-[0.12em] hover:bg-charcoal/90 transition-colors text-center no-underline"
+        >
+          View pending drafts →
+        </Link>
+      </div>
+    </div>
+  );
+}
+
+function ErrorBody({
+  message,
+  transcript,
+  onRetry,
+}: {
+  message: string;
+  transcript?: string;
+  onRetry: () => void;
+}) {
+  return (
+    <div className="w-full max-w-[520px] space-y-3">
+      <p className="text-sm text-charcoal" role="alert">
+        {message}
+      </p>
+      {transcript && <p className="text-[13px] text-charcoal-soft italic">“{transcript}”</p>}
+      <div className="flex justify-center pt-2">
+        <button
+          type="button"
+          onClick={onRetry}
+          className="px-4 py-2 border-[1.5px] border-charcoal bg-charcoal text-cream rounded-pill text-sm font-mono uppercase tracking-[0.12em] hover:bg-charcoal/90 transition-colors"
+        >
+          Try again
+        </button>
+      </div>
+    </div>
+  );
+}
+
+interface ConfirmBodyProps {
   projectId: string;
   transcript: string;
   proposal: VoiceCampaignProposal;
@@ -322,14 +513,19 @@ interface InlineConfirmProps {
   onCancel: () => void;
 }
 
-function InlineConfirm({
+/**
+ * In-card confirmation body. Mirrors what the old InlineConfirm card
+ * showed but without its own `<Card>` wrapper — the parent already
+ * owns the card frame.
+ */
+function ConfirmBody({
   projectId,
   transcript,
   proposal,
   onSuccess,
   onRetry,
   onCancel,
-}: InlineConfirmProps) {
+}: ConfirmBodyProps) {
   const [sequenceName, setSequenceName] = useState(proposal.sequence.name);
   const [steps, setSteps] = useState<VoiceCampaignStep[]>(() =>
     proposal.sequence.steps.map((s) => ({ ...s })),
@@ -377,16 +573,7 @@ function InlineConfirm({
   }
 
   return (
-    <Card variant="paper" className="p-5 md:p-7 space-y-5">
-      <header className="space-y-2">
-        <Eyebrow tone="rust" prefix="arrow">
-          Confirm your campaign
-        </Eyebrow>
-        <h3 className="font-serif font-black text-[26px] tracking-[-0.02em] text-charcoal">
-          Here’s what the AI heard.
-        </h3>
-      </header>
-
+    <div className="w-full max-w-[720px] text-left space-y-5">
       <section className="border-l-[2px] border-rust pl-4">
         <div className="font-mono text-[10px] uppercase tracking-[0.18em] text-charcoal-soft mb-1">
           Transcript
@@ -548,6 +735,6 @@ function InlineConfirm({
           {submitting ? 'Firing…' : 'Confirm & queue drafts'}
         </button>
       </div>
-    </Card>
+    </div>
   );
 }

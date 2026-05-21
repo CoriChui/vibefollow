@@ -50,7 +50,10 @@ describe('HeroVoiceCard', () => {
 
   it('renders headline, hold-to-talk mic, and a suggested prompt', () => {
     render(<HeroVoiceCard />);
-    expect(screen.getByText('Voice me a campaign.')).toBeTruthy();
+    // The headline's trailing period is rendered in a separate <span>
+    // (brand-spark colour) — accessible-name calc inserts whitespace
+    // between inline siblings, so we match by regex.
+    expect(screen.getByRole('heading', { name: /Voice me a campaign\s*\.?/ })).toBeTruthy();
     expect(screen.getByLabelText(/Press and hold to record a campaign/)).toBeTruthy();
     expect(screen.getByText(/Send a re-engagement to dormant trial users/)).toBeTruthy();
   });
@@ -91,7 +94,7 @@ describe('HeroVoiceCard', () => {
   it('pauses rotation on hover', () => {
     vi.useFakeTimers();
     render(<HeroVoiceCard />);
-    const card = screen.getByText('Voice me a campaign.').closest('div');
+    const card = screen.getByRole('heading', { name: /Voice me a campaign\s*\.?/ }).closest('div');
     expect(card).not.toBeNull();
     fireEvent.mouseEnter(card!);
     act(() => {

@@ -1,23 +1,23 @@
 /**
- * useVoiceRecording — hold-to-talk voice recording hook.
+ * useVoiceRecording — press-and-hold dictation hook.
  *
- * Caller wires the returned event handlers to a button:
+ *   mousedown / touchstart → arm the recording. We DON'T flip the
+ *     phase to 'recording' yet — that only happens once getUserMedia
+ *     resolves and MediaRecorder.start() runs. Otherwise a quick
+ *     click would flash 'recording' and snap back to 'idle' (the
+ *     "ui flicker, nothing happens" bug).
+ *   mouseup / touchend / mouseleave (while held) → stop + transcribe.
  *
- *   const rec = useVoiceRecording({ onTranscript: (t) => …, maxDurationMs: 60_000 });
+ * If the press is released before the stream is ready, the pending
+ * start is cancelled silently — no phase change, no flicker. The
+ * button's CSS :active state still gives the press its tactile
+ * feedback during the brief getUserMedia wait. Once cached permission
+ * is granted, the wait is <50ms.
+ *
+ * Caller wires `bind` to the mic button:
+ *
+ *   const rec = useVoiceRecording({ onTranscript: (t) => … });
  *   <button {...rec.bind} aria-pressed={rec.phase === 'recording'}>🎙</button>
- *
- * On `mousedown`/`touchstart` recording begins. On `mouseup`/`touchend`
- * (or release outside the button via `mouseleave`/`touchcancel`)
- * recording stops and the audio is sent to /api/chat/transcribe. The
- * final transcript is delivered via `onTranscript`.
- *
- * Press releases shorter than `minHoldMs` (default 300ms) are treated
- * as accidental taps and discarded — no transcription request, no
- * empty-transcript error.
- *
- * The MediaRecorder + SSE transcription wire-up is the same as the
- * chat-input dictation flow; lifted here so the hero card + chat dock
- * + future surfaces can share one implementation.
  */
 
 import { useCallback, useEffect, useRef, useState } from 'react';
@@ -25,39 +25,37 @@ import { parseWebEnv } from '@/lib/env';
 
 const TRANSCRIBE_PATH = '/chat/transcribe';
 const DEFAULT_MAX_MS = 60_000;
-const DEFAULT_MIN_HOLD_MS = 300;
 
 export type RecordingPhase = 'idle' | 'recording' | 'transcribing' | 'error';
 
 interface Options {
   onTranscript: (text: string) => void;
-  /** Max recording duration in ms. Default 60_000. */
   maxDurationMs?: number;
-  /** Releases shorter than this discard the recording. Default 300ms. */
-  minHoldMs?: number;
-  /** Called whenever the phase changes (idle/recording/transcribing/error). */
   onPhaseChange?: (phase: RecordingPhase) => void;
+}
+
+interface BindHandlers {
+  onMouseDown: (e: React.MouseEvent) => void;
+  onMouseUp: (e: React.MouseEvent) => void;
+  onMouseLeave: (e: React.MouseEvent) => void;
+  onTouchStart: (e: React.TouchEvent) => void;
+  onTouchEnd: (e: React.TouchEvent) => void;
+  onTouchCancel: (e: React.TouchEvent) => void;
+  onContextMenu: (e: React.MouseEvent) => void;
 }
 
 export interface VoiceRecordingState {
   phase: RecordingPhase;
-  /** Live partial transcript while transcribing (SSE deltas). */
   interim: string;
-  /** Milliseconds since `mousedown` while recording. */
   elapsedMs: number;
-  /** Human-readable error when phase === 'error'. */
   error: string | null;
-  /** Event-handler bag — spread onto the mic button. */
-  bind: {
-    onMouseDown: (e: React.MouseEvent) => void;
-    onMouseUp: (e: React.MouseEvent) => void;
-    onMouseLeave: (e: React.MouseEvent) => void;
-    onTouchStart: (e: React.TouchEvent) => void;
-    onTouchEnd: (e: React.TouchEvent) => void;
-    onTouchCancel: (e: React.TouchEvent) => void;
-  };
-  /** Clear an error state so the next press starts fresh. */
+  /** The live MediaStream while recording — consumers (e.g. the
+   *  VoiceCandles waveform) tap into this via Web Audio's
+   *  AnalyserNode. `null` outside of the recording phase. */
+  stream: MediaStream | null;
+  bind: BindHandlers;
   resetError: () => void;
+  cancel: () => void;
 }
 
 function getApiUrl(): string {
@@ -97,25 +95,32 @@ function parseSseEvent(raw: string): { event: string; data: Record<string, unkno
 export function useVoiceRecording({
   onTranscript,
   maxDurationMs = DEFAULT_MAX_MS,
-  minHoldMs = DEFAULT_MIN_HOLD_MS,
   onPhaseChange,
 }: Options): VoiceRecordingState {
   const [phase, setPhaseState] = useState<RecordingPhase>('idle');
   const [interim, setInterim] = useState('');
   const [elapsedMs, setElapsedMs] = useState(0);
   const [error, setError] = useState<string | null>(null);
+  const [stream, setStream] = useState<MediaStream | null>(null);
   const recorderRef = useRef<MediaRecorder | null>(null);
   const streamRef = useRef<MediaStream | null>(null);
   const chunksRef = useRef<Blob[]>([]);
   const startedAtRef = useRef(0);
   const autoStopRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const tickRef = useRef<ReturnType<typeof setInterval> | null>(null);
+  // Set when the user releases the press before getUserMedia
+  // resolved. The async path checks this and bails — no phase
+  // change, no flicker.
+  const cancelledRef = useRef(false);
   const onTranscriptRef = useRef(onTranscript);
   onTranscriptRef.current = onTranscript;
   const onPhaseChangeRef = useRef(onPhaseChange);
   onPhaseChangeRef.current = onPhaseChange;
+  const phaseRef = useRef<RecordingPhase>('idle');
+  const isArmedRef = useRef(false);
 
   const setPhase = useCallback((next: RecordingPhase) => {
+    phaseRef.current = next;
     setPhaseState(next);
     onPhaseChangeRef.current?.(next);
   }, []);
@@ -194,7 +199,7 @@ export function useVoiceRecording({
       }
       const text = (finalText ?? aggregate).trim();
       if (!text) {
-        setError('No speech detected — try again.');
+        setError('No speech detected — hold a bit longer.');
         setPhase('error');
         return;
       }
@@ -205,52 +210,66 @@ export function useVoiceRecording({
     [setPhase],
   );
 
-  const stop = useCallback(
-    (opts: { discard?: boolean } = {}) => {
-      clearTimers();
-      const recorder = recorderRef.current;
-      if (!recorder) {
+  const stop = useCallback(() => {
+    clearTimers();
+    const recorder = recorderRef.current;
+    if (!recorder) {
+      // Press released before MediaRecorder ever attached. Just
+      // mark the pending start as cancelled.
+      cancelledRef.current = true;
+      isArmedRef.current = false;
+      return;
+    }
+    const mimeType = recorder.mimeType || 'audio/webm';
+    recorder.onstop = () => {
+      streamRef.current?.getTracks().forEach((t) => t.stop());
+      streamRef.current = null;
+      setStream(null);
+      const blob = new Blob(chunksRef.current, { type: mimeType });
+      chunksRef.current = [];
+      recorderRef.current = null;
+      if (blob.size === 0) {
         setPhase('idle');
+        setInterim('');
         return;
       }
-      const heldMs = Date.now() - startedAtRef.current;
-      const tooShort = heldMs < minHoldMs;
-      const mimeType = recorder.mimeType || 'audio/webm';
-      recorder.onstop = () => {
-        streamRef.current?.getTracks().forEach((t) => t.stop());
-        streamRef.current = null;
-        const blob = new Blob(chunksRef.current, { type: mimeType });
-        chunksRef.current = [];
-        recorderRef.current = null;
-        if (opts.discard || tooShort || blob.size === 0) {
-          setPhase('idle');
-          setInterim('');
-          return;
-        }
-        void transcribeBlob(blob, mimeType);
-      };
-      try {
-        recorder.stop();
-      } catch {
-        setPhase('idle');
-      }
-    },
-    [clearTimers, minHoldMs, setPhase, transcribeBlob],
-  );
+      void transcribeBlob(blob, mimeType);
+    };
+    try {
+      recorder.stop();
+    } catch {
+      setPhase('idle');
+    }
+  }, [clearTimers, setPhase, transcribeBlob]);
 
   const start = useCallback(async () => {
+    if (isArmedRef.current || phaseRef.current === 'recording') return;
     setError(null);
     setInterim('');
     setElapsedMs(0);
+    cancelledRef.current = false;
+    isArmedRef.current = true;
+
     let stream: MediaStream;
     try {
       stream = await navigator.mediaDevices.getUserMedia({ audio: true });
     } catch {
+      isArmedRef.current = false;
       setError('Microphone permission denied.');
       setPhase('error');
       return;
     }
+    // Press was released before the stream became available. Drop it
+    // silently and stay idle — the button never flashed 'recording',
+    // so there's no flicker.
+    if (cancelledRef.current) {
+      stream.getTracks().forEach((t) => t.stop());
+      cancelledRef.current = false;
+      isArmedRef.current = false;
+      return;
+    }
     streamRef.current = stream;
+    setStream(stream);
     const mimeType = pickMimeType();
     const recorder = new MediaRecorder(stream, mimeType ? { mimeType } : undefined);
     chunksRef.current = [];
@@ -259,7 +278,10 @@ export function useVoiceRecording({
     };
     recorder.start();
     recorderRef.current = recorder;
+    isArmedRef.current = false;
     startedAtRef.current = Date.now();
+    // NOW flip the phase. The button only enters its "recording"
+    // visual once the recorder is actually running.
     setPhase('recording');
     tickRef.current = setInterval(() => {
       setElapsedMs(Date.now() - startedAtRef.current);
@@ -267,72 +289,94 @@ export function useVoiceRecording({
     autoStopRef.current = setTimeout(() => stop(), maxDurationMs);
   }, [maxDurationMs, setPhase, stop]);
 
+  const startPress = useCallback(() => {
+    if (phaseRef.current === 'transcribing') return;
+    void start();
+  }, [start]);
+
+  const endPress = useCallback(() => {
+    if (isArmedRef.current && phaseRef.current !== 'recording') {
+      // Still waiting on getUserMedia — cancel the pending start.
+      cancelledRef.current = true;
+      return;
+    }
+    if (phaseRef.current === 'recording') stop();
+  }, [stop]);
+
   const onMouseDown = useCallback(
     (e: React.MouseEvent) => {
-      // Only left mouse button. Don't react to a press while a previous
-      // recording is still transcribing — would spawn overlapping fetches.
-      if (e.button !== 0 || phase !== 'idle') return;
+      if (e.button !== 0) return;
       e.preventDefault();
-      void start();
+      startPress();
     },
-    [phase, start],
+    [startPress],
   );
-
   const onMouseUp = useCallback(
     (e: React.MouseEvent) => {
-      if (phase !== 'recording') return;
       e.preventDefault();
-      stop();
+      endPress();
     },
-    [phase, stop],
+    [endPress],
   );
-
-  const onMouseLeave = useCallback(
-    (_e: React.MouseEvent) => {
-      // Dragging off the button mid-press = release with discard. Mirrors
-      // WhatsApp / Telegram voice notes — slide off to cancel.
-      if (phase !== 'recording') return;
-      stop({ discard: true });
-    },
-    [phase, stop],
-  );
-
+  const onMouseLeave = useCallback(() => {
+    endPress();
+  }, [endPress]);
   const onTouchStart = useCallback(
     (e: React.TouchEvent) => {
-      if (phase !== 'idle') return;
       e.preventDefault();
-      void start();
+      startPress();
     },
-    [phase, start],
+    [startPress],
   );
-
   const onTouchEnd = useCallback(
     (e: React.TouchEvent) => {
-      if (phase !== 'recording') return;
       e.preventDefault();
-      stop();
+      endPress();
     },
-    [phase, stop],
+    [endPress],
   );
-
-  const onTouchCancel = useCallback(
-    (_e: React.TouchEvent) => {
-      if (phase !== 'recording') return;
-      stop({ discard: true });
-    },
-    [phase, stop],
-  );
+  const onTouchCancel = useCallback(() => {
+    endPress();
+  }, [endPress]);
+  const onContextMenu = useCallback((e: React.MouseEvent) => {
+    e.preventDefault();
+  }, []);
 
   const resetError = useCallback(() => {
     setError(null);
     setPhase('idle');
   }, [setPhase]);
 
+  const cancel = useCallback(() => {
+    cancelledRef.current = true;
+    clearTimers();
+    const recorder = recorderRef.current;
+    if (recorder) {
+      recorder.onstop = () => {
+        streamRef.current?.getTracks().forEach((t) => t.stop());
+        streamRef.current = null;
+        setStream(null);
+        recorderRef.current = null;
+        chunksRef.current = [];
+        setPhase('idle');
+        setInterim('');
+      };
+      try {
+        recorder.stop();
+      } catch {
+        setPhase('idle');
+      }
+    } else {
+      setPhase('idle');
+    }
+  }, [clearTimers, setPhase]);
+
   return {
     phase,
     interim,
     elapsedMs,
     error,
+    stream,
     bind: {
       onMouseDown,
       onMouseUp,
@@ -340,7 +384,9 @@ export function useVoiceRecording({
       onTouchStart,
       onTouchEnd,
       onTouchCancel,
+      onContextMenu,
     },
     resetError,
+    cancel,
   };
 }
