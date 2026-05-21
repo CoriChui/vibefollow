@@ -42,9 +42,12 @@ const ACTIVE_PROJECT_KEY = 'arm.activeProjectId';
 type DockState = 'collapsed' | 'expanded' | 'full';
 
 const STATE_HEIGHTS: Record<DockState, string> = {
-  collapsed: '56px',
+  // Collapsed = just the input bar, same shape as in the expanded
+  // state. Height accommodates the bar's 56px Textarea + 12+12px
+  // dock padding + the 3px rust top accent.
+  collapsed: '88px',
   expanded: '60vh',
-  full: '95vh',
+  full: 'calc(100vh - 24px)',
 };
 
 export function ExpandingChatDock() {
@@ -96,8 +99,29 @@ export function ExpandingChatDock() {
   }, [sessionId]);
 
   // On first expand, restore the persisted history into the chat stream.
+  //
+  // CRITICAL: HYDRATE replaces the entire messages array. If the
+  // founder sent a message from the COLLAPSED input, the chain is
+  // `send()` → SSE stream starts → `setLauncherOpen(true)` → dock
+  // expands → this effect fires → hydration fetches the session
+  // (which now contains the persisted user message but not the
+  // still-streaming assistant message) → HYDRATE clobbers the
+  // in-flight assistant placeholder → subsequent SSE deltas target
+  // an id that no longer exists and drop on the floor → the founder
+  // sees their own message but no answer.
+  //
+  // We guard against the race two ways:
+  //   1. Skip hydration if there is already local state (we trust
+  //      whatever the founder has been seeing this session).
+  //   2. Skip hydration while a stream is in flight (defensive — a
+  //      `send` started in the same tick will set isStreaming=true).
+  // Either condition flips `hydrated` so we don't keep retrying.
   useEffect(() => {
     if (!isExpanded || hydrated) return;
+    if (messages.length > 0 || isStreaming) {
+      setHydrated(true);
+      return;
+    }
     let cancelled = false;
     const projectId = localStorage.getItem(ACTIVE_PROJECT_KEY);
     if (!projectId) return;
@@ -113,6 +137,12 @@ export function ExpandingChatDock() {
         }
         const session = await getSession(existing.id);
         if (cancelled) return;
+        // Re-check the guard once we have the fetched session — the
+        // stream may have started while we were awaiting the fetch.
+        if (messages.length > 0 || isStreaming) {
+          setHydrated(true);
+          return;
+        }
         hydrate(persistedToChatMessages(session.messages));
         setHydrated(true);
       } catch {
@@ -122,12 +152,19 @@ export function ExpandingChatDock() {
     return () => {
       cancelled = true;
     };
-  }, [isExpanded, hydrated, hydrate]);
+  }, [isExpanded, hydrated, hydrate, messages.length, isStreaming]);
 
   const handleSend = useCallback(
     async (text: string): Promise<void> => {
       const id = await ensureSession();
       if (!id) return;
+      // Mark hydration done BEFORE expanding so the hydration effect
+      // (which fires on isExpanded → true) bails at its top guard
+      // and can't race against the in-flight send. Without this the
+      // late hydrate() can wipe the user message + assistant
+      // placeholder; the dock then shows the "Hearing" pill, the
+      // pill clears, and nothing arrives.
+      setHydrated(true);
       // Expand the dock when a message is submitted from the collapsed
       // input. The launcher.setOpen drives the useEffect above.
       if (state === 'collapsed') setLauncherOpen(true);
@@ -150,14 +187,25 @@ export function ExpandingChatDock() {
 
   // Hold-to-talk on the dock mic: press-and-hold records, release sends
   // the transcript as a chat message via the same path as typing + Enter.
-  // Expand the dock on press so the founder sees the message + response
-  // stream as soon as they release.
+  //
+  // Press-time: dock STAYS COLLAPSED. The mic animates, the halo
+  //   pulses, that's enough feedback.
+  // Release (phase → 'transcribing'): the "Hearing" pill needs more
+  //   room than the 88px collapsed chrome allows, AND the user is
+  //   about to see their message + AI response. So we eagerly:
+  //     1. set `hydrated=true` so the hydration effect bails when
+  //        isExpanded flips true (avoiding the race that wipes the
+  //        in-flight user message + assistant placeholder), and
+  //     2. expand the dock so the pill + the impending bubble fit.
   const dockRec = useVoiceRecording({
     onTranscript: (text) => {
       void handleSendRef.current(text);
     },
     onPhaseChange: (phase) => {
-      if (phase === 'recording' && state === 'collapsed') setLauncherOpen(true);
+      if (phase === 'transcribing') {
+        setHydrated(true);
+        if (state === 'collapsed') setLauncherOpen(true);
+      }
     },
   });
 
@@ -231,16 +279,16 @@ export function ExpandingChatDock() {
         ref={containerRef}
         data-testid="expanding-chat-dock"
         data-state={state}
-        className={
-          state === 'collapsed'
-            ? // Collapsed: floats above the bottom edge so the macOS / Windows
-              //   dock doesn't occlude the input bar. Lateral margins +
-              //   rounded-card + shadow make it visually distinct from the
-              //   page edge.
-              'hidden md:flex fixed bottom-3 left-14 right-3 z-30 flex-col border-[1.5px] border-charcoal bg-cream rounded-card shadow-[0_8px_24px_-12px_rgba(20,20,20,0.18)] transition-[height,bottom,left,right] duration-200 ease-out overflow-hidden'
-            : // Expanded / full: docks flush so the height math is predictable.
-              'hidden md:flex fixed bottom-0 left-12 right-0 z-30 flex-col border-t-[1.5px] border-charcoal bg-cream/95 backdrop-blur supports-[backdrop-filter]:bg-cream/85 transition-[height,bottom,left,right] duration-200 ease-out overflow-hidden'
-        }
+        // Anchored to the bottom of the viewport (bottom-2 = 8px). The
+        // rust top-stripe is the prominent chat-affordance signature —
+        // it's the only place we use rust at this scale, so the
+        // founder reads "this is the AI chat" at a glance.
+        // Centered horizontally, capped at 1280px so the dock doesn't
+        // stretch across ultrawide displays. The `w-[calc(100vw-7rem)]`
+        // leaves room for the 56px icon rail on the left (plus some
+        // breathing room on the right) when the viewport is narrow
+        // enough to compete; on wider viewports the max-w clamps in.
+        className="hidden md:flex fixed bottom-2 left-1/2 -translate-x-1/2 w-[calc(100vw-7rem)] max-w-[1280px] z-30 flex-col border-[1.5px] border-charcoal border-t-[3px] border-t-rust bg-cream rounded-card shadow-[0_8px_24px_-12px_rgba(20,20,20,0.18)] transition-[height] duration-[120ms] ease-out overflow-hidden"
         style={{ height: STATE_HEIGHTS[state] }}
       >
         {/* Header (only visible when expanded) */}
@@ -334,24 +382,82 @@ export function ExpandingChatDock() {
           />
         )}
 
-        {/* Input bar — always visible. Click to expand from collapsed. */}
-        <div className="flex-none border-t-[1.5px] border-charcoal/40 px-4 lg:px-6 py-3 flex items-center gap-3">
-          <button
-            type="button"
-            {...dockRec.bind}
-            aria-label="Press and hold to dictate a message"
-            aria-pressed={dockRec.phase === 'recording'}
-            className={`w-9 h-9 flex-none rounded-full grid place-items-center transition-transform select-none touch-none ${
-              dockRec.phase === 'recording'
-                ? 'bg-rust text-cream scale-105'
-                : 'bg-charcoal text-cream hover:scale-105'
-            }`}
-          >
-            <MicIcon className="w-4 h-4" />
-          </button>
+        {/* Input bar — unified layout for BOTH collapsed and expanded
+            states (UX feedback 2026-05-21). Same row of mic +
+            Textarea + Send is always rendered; the only thing that
+            differs between states is the dock's overall height (the
+            chat history appears above this bar when expanded).
+            Unifying the layout fixes the "input section jumps to top
+            then collapses" bug that the prior conditional swap
+            produced — there is no longer a swap, only a height
+            transition.
+            Focusing the Textarea expands the dock if it was
+            collapsed; the focus-capture on the wrapper picks up
+            keyboard focus from the Textarea without firing for the
+            dock mic button on its left. */}
+        {/* Transcribing preview — bridges the gap between mic release
+            and the user message appearing in the chat. While the SSE
+            transcript is in flight, the live interim text streams
+            into this pill so the founder sees their words being
+            heard rather than dead silence (UX feedback 2026-05-21). */}
+        {dockRec.phase === 'transcribing' && (
+          <div className="flex-none px-4 lg:px-6 pb-1" role="status" aria-live="polite">
+            <div className="inline-flex items-center gap-2 max-w-full px-3 py-1.5 rounded-pill border-[1.5px] border-rust/40 bg-cream-warm/60">
+              <span
+                aria-hidden="true"
+                className="flex-none w-3 h-3 rounded-full border-[1.5px] border-rust/30 border-t-rust animate-spin"
+              />
+              <span className="flex-none font-mono text-[10px] uppercase tracking-[0.18em] text-rust">
+                Hearing
+              </span>
+              <span className="font-serif italic text-[13px] text-charcoal truncate min-w-0">
+                {dockRec.interim || '…'}
+              </span>
+            </div>
+          </div>
+        )}
+
+        <div className="flex-none mt-auto px-4 lg:px-6 py-3 flex items-center gap-3">
+          {/* Dock mic — press-and-hold dictation. Visual feedback
+              mirrors the hero card: when recording, a rust halo ring
+              expands + fades around the button (`animate-mic-halo`)
+              and the button itself breathes (`animate-mic-breathe`).
+              During transcribing (mic released, SSE streaming back),
+              a cream spinner ring sits over the mic glyph so the
+              founder knows work is still in flight. */}
+          <div className="relative flex-none w-11 h-11">
+            <span
+              aria-hidden="true"
+              className={`absolute inset-0 rounded-full border-[1.5px] border-rust transition-opacity ${
+                dockRec.phase === 'recording' ? 'opacity-100 animate-mic-halo' : 'opacity-0'
+              }`}
+            />
+            <button
+              type="button"
+              {...dockRec.bind}
+              aria-label="Press and hold to dictate a message"
+              aria-pressed={dockRec.phase === 'recording'}
+              disabled={dockRec.phase === 'transcribing'}
+              // Matches MessageInput's Send button at 44×44 so mic +
+              // input + Send share the same vertical centre line.
+              className={`relative w-11 h-11 rounded-full grid place-items-center transition-transform select-none touch-none bg-rust text-cream disabled:opacity-90 disabled:cursor-wait ${
+                dockRec.phase === 'recording'
+                  ? 'scale-105 animate-mic-breathe'
+                  : 'hover:scale-105 active:scale-95'
+              }`}
+            >
+              <MicIcon className="w-5 h-5" />
+              {dockRec.phase === 'transcribing' && (
+                <span
+                  aria-hidden="true"
+                  className="absolute inset-1 rounded-full border-[2px] border-cream/30 border-t-cream animate-spin"
+                />
+              )}
+            </button>
+          </div>
           <div
             className="flex-1 min-w-0"
-            onFocus={() => {
+            onFocusCapture={() => {
               if (state === 'collapsed') setLauncherOpen(true);
             }}
           >
@@ -363,6 +469,17 @@ export function ExpandingChatDock() {
               disabledPlaceholder={
                 isCapExceeded ? 'Monthly chat budget reached' : 'Waiting for response…'
               }
+              // Dock owns its own larger hold-to-talk mic to the left
+              // of the input — suppress MessageInput's internal
+              // dictation button.
+              hideDictation
+              // Drop the footer hint so the composer collapses to a
+              // single row.
+              hideFooter
+              // Drop MessageInput's own border-t + padding + bg AND
+              // switch its inner flex to `items-center` so Send
+              // aligns with the dock mic on the same vertical centre.
+              bare
             />
           </div>
         </div>

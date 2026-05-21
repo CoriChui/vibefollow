@@ -19,6 +19,31 @@ interface MessageInputProps {
    * of the right-anchored slide-over and this flag stays `false`.
    */
   dodgeKeyboard?: boolean;
+  /**
+   * When `true`, the internal dictation mic button (and its hint
+   * suffix in the footer) is suppressed. Used by the ExpandingChatDock
+   * which owns its own larger hold-to-talk mic to the left of the
+   * input — rendering both creates two adjacent mic affordances for
+   * the same action.
+   */
+  hideDictation?: boolean;
+  /**
+   * When `true`, the footer hint ("Enter to send · Shift+Enter for
+   * newline · 🎙 to dictate") is suppressed entirely. Used by the
+   * ExpandingChatDock so the mic + input + Send sit on one row
+   * without the footer pushing the composer taller. The dock surfaces
+   * the same affordances via its own chrome.
+   */
+  hideFooter?: boolean;
+  /**
+   * When `true`, MessageInput drops its own outer chrome (border-t,
+   * padding, background) and the inner row uses `items-center`
+   * instead of `items-end`. Used when the composer is embedded inside
+   * another container that already provides padding + bg (the
+   * ExpandingChatDock) so the dock's mic, the Textarea, and the Send
+   * button share a single horizontal centre line.
+   */
+  bare?: boolean;
 }
 
 // ── Server-side STT via gpt-4o-transcribe ────────────────────────────────────
@@ -140,6 +165,9 @@ export function MessageInput({
   disabled,
   disabledPlaceholder = 'Waiting for response…',
   dodgeKeyboard = false,
+  hideDictation = false,
+  hideFooter = false,
+  bare = false,
 }: MessageInputProps) {
   const ref = useRef<HTMLTextAreaElement>(null);
   const recorderRef = useRef<MediaRecorder | null>(null);
@@ -386,12 +414,18 @@ export function MessageInput({
       // animation is GPU-accelerated and never re-layouts the messages
       // list above. The transform is only set when `dodgeKeyboard` is on
       // AND a virtual keyboard is actually present (keyboardInset > 0).
-      className="px-4 py-3 border-t border-charcoal shrink-0 bg-cream transition-transform duration-150 will-change-transform"
+      // `bare` mode (used inside the dock) drops the chrome — the
+      // parent provides padding + border + background.
+      className={
+        bare
+          ? 'shrink-0 transition-transform duration-150 will-change-transform'
+          : 'px-4 py-3 border-t border-charcoal shrink-0 bg-cream transition-transform duration-150 will-change-transform'
+      }
       style={composerStyle}
       data-testid="chat-composer"
       data-keyboard-inset={keyboardInset > 0 ? keyboardInset : undefined}
     >
-      <div className="flex items-end gap-2">
+      <div className={bare ? 'flex items-center gap-2' : 'flex items-end gap-2'}>
         <Textarea
           ref={ref}
           rows={2}
@@ -401,7 +435,7 @@ export function MessageInput({
           className="flex-1 min-h-[56px] resize-none text-[13px]"
           aria-label="Chat message input"
         />
-        {dictationSupported && (
+        {dictationSupported && !hideDictation && (
           <button
             type="button"
             onClick={toggleDictation}
@@ -461,17 +495,19 @@ export function MessageInput({
         </p>
       )}
 
-      <p className="mt-1 text-[10px] font-mono text-charcoal-soft">
-        Enter to send · Shift+Enter for newline
-        {dictationSupported && (
-          <>
-            {' · '}
-            <span aria-hidden="true">🎙</span> to dictate
-            {recording && <span className="text-rust"> · Recording</span>}
-            {transcribing && <span className="text-charcoal-soft"> · Transcribing…</span>}
-          </>
-        )}
-      </p>
+      {!hideFooter && (
+        <p className="mt-1 text-[10px] font-mono text-charcoal-soft">
+          Enter to send · Shift+Enter for newline
+          {dictationSupported && !hideDictation && (
+            <>
+              {' · '}
+              <span aria-hidden="true">🎙</span> to dictate
+              {recording && <span className="text-rust"> · Recording</span>}
+              {transcribing && <span className="text-charcoal-soft"> · Transcribing…</span>}
+            </>
+          )}
+        </p>
+      )}
 
       {dictationError && (
         <p className="mt-1 text-[11px] text-rust" role="alert">
