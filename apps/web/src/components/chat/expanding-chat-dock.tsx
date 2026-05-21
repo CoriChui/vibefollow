@@ -30,6 +30,7 @@ import { MessageList } from './MessageList';
 import { MessageInput } from './MessageInput';
 import { ConfirmationBanner } from './ConfirmationBanner';
 import { MicIcon } from '@/components/ui/mic-icon';
+import { useVoiceRecording } from '@/hooks/useVoiceRecording';
 import { createSession, getActiveSession, getSession, postConfirmation } from '@/lib/chat-client';
 import { persistedToChatMessages } from '@/lib/chat-hydrate';
 import { useChatLauncher } from '@/lib/chat-launcher';
@@ -146,6 +147,19 @@ export function ExpandingChatDock() {
     registerSubmit(handler);
     return () => registerSubmit(null);
   }, [registerSubmit]);
+
+  // Hold-to-talk on the dock mic: press-and-hold records, release sends
+  // the transcript as a chat message via the same path as typing + Enter.
+  // Expand the dock on press so the founder sees the message + response
+  // stream as soon as they release.
+  const dockRec = useVoiceRecording({
+    onTranscript: (text) => {
+      void handleSendRef.current(text);
+    },
+    onPhaseChange: (phase) => {
+      if (phase === 'recording' && state === 'collapsed') setLauncherOpen(true);
+    },
+  });
 
   async function handleConfirm(): Promise<void> {
     if (!pendingConfirmation) return;
@@ -324,11 +338,14 @@ export function ExpandingChatDock() {
         <div className="flex-none border-t-[1.5px] border-charcoal/40 px-4 lg:px-6 py-3 flex items-center gap-3">
           <button
             type="button"
-            onClick={() => {
-              if (state === 'collapsed') setLauncherOpen(true);
-            }}
-            aria-label="Open assistant"
-            className="w-9 h-9 flex-none rounded-full bg-charcoal text-cream grid place-items-center transition-transform hover:scale-105"
+            {...dockRec.bind}
+            aria-label="Press and hold to dictate a message"
+            aria-pressed={dockRec.phase === 'recording'}
+            className={`w-9 h-9 flex-none rounded-full grid place-items-center transition-transform select-none touch-none ${
+              dockRec.phase === 'recording'
+                ? 'bg-rust text-cream scale-105'
+                : 'bg-charcoal text-cream hover:scale-105'
+            }`}
           >
             <MicIcon className="w-4 h-4" />
           </button>

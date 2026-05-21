@@ -62,6 +62,25 @@ const setOpen = vi.fn((next: boolean) => {
   launcherState.open = next;
 });
 const registerSubmit = vi.fn();
+// Mock the voice-recording hook — MediaRecorder + SSE aren't in jsdom.
+vi.mock('@/hooks/useVoiceRecording', () => ({
+  useVoiceRecording: () => ({
+    phase: 'idle',
+    interim: '',
+    elapsedMs: 0,
+    error: null,
+    bind: {
+      onMouseDown: vi.fn(),
+      onMouseUp: vi.fn(),
+      onMouseLeave: vi.fn(),
+      onTouchStart: vi.fn(),
+      onTouchEnd: vi.fn(),
+      onTouchCancel: vi.fn(),
+    },
+    resetError: vi.fn(),
+  }),
+}));
+
 vi.mock('@/lib/chat-launcher', () => ({
   useChatLauncher: () => ({
     open: launcherState.open,
@@ -123,10 +142,15 @@ describe('ExpandingChatDock', () => {
     expect(typeof registerSubmit.mock.calls[0]?.[0]).toBe('function');
   });
 
-  it('clicking the mic on collapsed dock opens the launcher', () => {
+  it('mic is press-and-hold (no plain click handler in post-2026-05-21 flow)', () => {
     render(<ExpandingChatDock />);
-    const mic = screen.getByLabelText('Open assistant');
+    // Hold-to-talk: clicking the mic shouldn't fire setOpen — the hook's
+    // onPhaseChange does that when recording actually starts. The
+    // useVoiceRecording hook is mocked elsewhere; here we just confirm
+    // the button is labeled for press-and-hold.
+    const mic = screen.getByLabelText('Press and hold to dictate a message');
+    expect(mic).toBeTruthy();
     fireEvent.click(mic);
-    expect(setOpen).toHaveBeenCalledWith(true);
+    expect(setOpen).not.toHaveBeenCalled();
   });
 });

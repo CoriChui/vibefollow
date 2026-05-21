@@ -1,6 +1,17 @@
+/**
+ * HeroVoiceCard tests — post-2026-05-21 hold-to-talk refactor.
+ *
+ * The mic button now uses press-and-hold (mousedown/mouseup). The
+ * VoiceCampaignModal was retired — the card itself owns the
+ * recording → transcribing → confirm state machine inline.
+ *
+ * useVoiceRecording is mocked here because MediaRecorder + SSE
+ * transcription aren't available in jsdom; the hook's behaviour is
+ * covered by its own unit tests once we add them.
+ */
+
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { render, screen, fireEvent, act } from '@testing-library/react';
-import { HeroVoiceCard } from './hero-voice-card';
 
 const openChat = vi.fn();
 const submit = vi.fn();
@@ -9,6 +20,27 @@ vi.mock('@/lib/chat-launcher', () => ({
   useChatLauncher: () => ({ openChat, submit }),
 }));
 
+// Mock the recording hook — return an inert idle state.
+vi.mock('@/hooks/useVoiceRecording', () => ({
+  useVoiceRecording: () => ({
+    phase: 'idle',
+    interim: '',
+    elapsedMs: 0,
+    error: null,
+    bind: {
+      onMouseDown: vi.fn(),
+      onMouseUp: vi.fn(),
+      onMouseLeave: vi.fn(),
+      onTouchStart: vi.fn(),
+      onTouchEnd: vi.fn(),
+      onTouchCancel: vi.fn(),
+    },
+    resetError: vi.fn(),
+  }),
+}));
+
+const { HeroVoiceCard } = await import('./hero-voice-card');
+
 describe('HeroVoiceCard', () => {
   beforeEach(() => {
     openChat.mockReset();
@@ -16,19 +48,21 @@ describe('HeroVoiceCard', () => {
     vi.useRealTimers();
   });
 
-  it('renders headline, mic, and a suggested prompt', () => {
+  it('renders headline, hold-to-talk mic, and a suggested prompt', () => {
     render(<HeroVoiceCard />);
     expect(screen.getByText('Voice me a campaign.')).toBeTruthy();
-    expect(screen.getByLabelText(/Start a voice campaign/)).toBeTruthy();
-    // The first suggestion is visible
+    expect(screen.getByLabelText(/Press and hold to record a campaign/)).toBeTruthy();
     expect(screen.getByText(/Send a re-engagement to dormant trial users/)).toBeTruthy();
   });
 
-  it('clicking the mic opens the chat slide-over', () => {
+  it('mic is press-and-hold, not click (no plain onClick handler)', () => {
     render(<HeroVoiceCard />);
-    const mic = screen.getByLabelText(/Start a voice campaign/);
+    const mic = screen.getByLabelText(/Press and hold to record a campaign/);
+    // Clicking does nothing — the hook owns mousedown/mouseup. Confirm
+    // openChat was NOT called by a click (it would have been in the
+    // pre-2026-05-21 modal flow).
     fireEvent.click(mic);
-    expect(openChat).toHaveBeenCalledTimes(1);
+    expect(openChat).not.toHaveBeenCalled();
   });
 
   it('clicking the suggested prompt forwards it to the chat orchestrator', () => {
@@ -47,7 +81,6 @@ describe('HeroVoiceCard', () => {
     act(() => {
       vi.advanceTimersByTime(6000);
     });
-    // Second prompt in the list
     expect(screen.getByText(/Notify users who haven’t activated in 7 days/)).toBeTruthy();
     act(() => {
       vi.advanceTimersByTime(6000);
@@ -64,7 +97,6 @@ describe('HeroVoiceCard', () => {
     act(() => {
       vi.advanceTimersByTime(12000);
     });
-    // Still showing the first prompt — rotation paused.
     expect(screen.getByText(/Send a re-engagement to dormant trial users/)).toBeTruthy();
   });
 });
