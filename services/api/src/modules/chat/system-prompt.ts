@@ -49,7 +49,8 @@ You have access to the following legacy + general read tools:
 - af_list_users: List and search tracked users with optional filtering by lifecycle stage.
 - af_get_user_profile: Get detailed profile and recent events for a specific user.
 - af_get_metrics: Legacy aggregate metrics over a date range. NEW PREFERENCE: use af_query_metric instead — it's more flexible and the catalogue (af_list_metrics) documents what's available. Do NOT use af_get_metrics for live-state questions like "how many pending drafts" — use af_list_drafts.
-- af_search_kb: Search the project knowledge base for relevant content.
+- af_search_kb: Search the FOUNDER'S OWN product knowledge base (their docs ingested for grounding email drafts). USE for "what does our product do" / "summarise our pricing" questions about the founder's company.
+- af_search_docs: Search Vibefollow's PUBLIC PRODUCT DOCUMENTATION (docs.vibefollow.com). ALWAYS USE THIS FIRST for any "how does Vibefollow work" question — SDK installation, webhook endpoint, event schema, integrations (Segment, RudderStack, Postmark), trigger rules, autopilot, audiences, sequences, billing, deliverability, anything about the Vibefollow product itself. Do NOT answer Vibefollow-product questions from prior knowledge without calling this tool first. If af_search_docs returns 0 hits, say so honestly and link the founder to docs.vibefollow.com rather than guessing.
 
 You have access to the following template tools (v2 component pipeline):
 - af_list_templates: List all email templates for the project. Returns id, name, isDefault, status, vibe, palette. Read-only.

@@ -1,7 +1,8 @@
 /**
- * ChatToolRegistry — registers all 31 chat tools (7 read + 24 write) at module init.
- * Read tools: af_get_metrics, af_get_user_profile, af_list_users, af_search_kb,
- *             af_propose_template_patch (non-destructive preview),
+ * ChatToolRegistry — registers all chat tools at module init.
+ * Read tools include: af_get_metrics, af_get_user_profile, af_list_users,
+ *             af_search_kb (founder's product KB),
+ *             af_search_docs (Vibefollow's public docs.vibefollow.com),
  *             af_summarize_replies (read-only reply analytics),
  *             af_list_audiences (read-only audience list).
  * Write tools: 24 destructive tools requiring confirmation.
@@ -47,6 +48,7 @@ import { afPreviewSetComponentStyleTool } from './tools/af-preview-set-component
 import { afResumeProjectTool } from './tools/af-resume-project.tool.js';
 import { afResumeUserTool } from './tools/af-resume-user.tool.js';
 import { afRevokeApiKeyTool } from './tools/af-revoke-api-key.tool.js';
+import { afSearchDocsTool } from './tools/af-search-docs.tool.js';
 import { afSearchKbTool } from './tools/af-search-kb.tool.js';
 import { afSendTestEmailTool } from './tools/af-send-test-email.tool.js';
 import { afSkipDraftTool } from './tools/af-skip-draft.tool.js';
@@ -102,6 +104,7 @@ export class ChatToolRegistry implements OnModuleInit {
     this.registry.register(afPreviewSetComponentSlotTool);
     this.registry.register(afPreviewSetComponentStyleTool);
     this.registry.register(afSearchKbTool);
+    this.registry.register(afSearchDocsTool);
     // Destructive tools (require confirmation).
     this.registry.register(afApplyComponentChangeTool);
     this.registry.register(afApproveDraftTool);
