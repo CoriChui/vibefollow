@@ -13,7 +13,19 @@
 
 import { parseWebEnv } from './env';
 
-const API_URL = parseWebEnv(import.meta.env).VITE_API_URL;
+// Lazy + try/catch so importing this module doesn't throw a ZodError
+// in test environments without VITE_API_URL. Matches every other
+// client in this directory (users-client, settings-client, etc.).
+function getApiUrl(): string {
+  try {
+    return parseWebEnv(import.meta.env).VITE_API_URL;
+  } catch {
+    const raw = (import.meta.env as Record<string, string | undefined>).VITE_API_URL;
+    return raw ?? '';
+  }
+}
+
+const API_URL = getApiUrl();
 
 export interface KnowledgeSource {
   id: string;
