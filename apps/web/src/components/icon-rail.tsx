@@ -1,23 +1,22 @@
 /**
- * IconRail — the 48px icon-only left rail that ships when
- * `founder.chatFirstUiMode === true`. Replaces the 240px labeled
- * sidebar so the chat surface owns the primary canvas. All operational
- * and account routes remain reachable; only the visual treatment
- * changes (icons + native browser tooltips via `title=` instead of
- * labels).
- *
- * The `←` toggle at the bottom flips the founder back to comfort mode
- * (labeled sidebar), which calls AuthContext.setChatFirstUiMode(false)
- * and persists to the backend.
+ * IconRail — the 48px icon-only left rail used by every authed founder
+ * on desktop. Single-mode UI: there's no labeled comfort sidebar to
+ * toggle to anymore (UX feedback 2026-05-21 — toggling created
+ * needless friction). The `Founder.chatFirstUiMode` flag stays in the
+ * DB as a future feature-flag, but the runtime UI no longer reads it.
  *
  * Mobile (<md) is unchanged — the existing MobileTopBar + MobileDrawer
- * own the small-viewport surface in chat-first mode the same way they
- * do in comfort mode.
+ * own the small-viewport surface.
  */
 
 import { Link, NavLink } from 'react-router';
-import { useAuth } from '../lib/auth-context';
 import { cn } from '../lib/utils';
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuTrigger,
+} from './ui/dropdown-menu';
 
 const DOCS_URL = 'https://docs.vibefollow.com';
 
@@ -31,7 +30,7 @@ interface RailItem {
 }
 
 const OPERATIONAL_RAIL: RailItem[] = [
-  { to: '/projects/dashboard', label: 'Dashboard', glyph: '◧' },
+  { to: '/projects/dashboard', label: 'Home', glyph: '◧' },
   { to: '/projects/queue', label: 'Queue', glyph: '☰' },
   { to: '/projects/replies', label: 'Inbox', glyph: '✉' },
   { to: '/projects/users', label: 'Users', glyph: '◉' },
@@ -56,19 +55,14 @@ function railClass({ isActive }: { isActive: boolean }): string {
 interface Props {
   projectInitial: string;
   isAdmin: boolean;
+  /** Two-letter initials for the founder avatar at the bottom. */
+  userInitials: string;
+  /** Tooltipped display name on the avatar (e.g. "Konstantin Tsoy" or email). */
+  userName: string | null;
+  onLogout: () => void;
 }
 
-export function IconRail({ projectInitial, isAdmin }: Props) {
-  const { setChatFirstUiMode } = useAuth();
-
-  async function handleSwitchToComfortMode(): Promise<void> {
-    try {
-      await setChatFirstUiMode(false);
-    } catch {
-      // Error surface lives in AuthContext.error; nothing to do locally.
-    }
-  }
-
+export function IconRail({ projectInitial, isAdmin, userInitials, userName, onLogout }: Props) {
   return (
     <aside
       aria-label="Primary navigation"
@@ -104,7 +98,7 @@ export function IconRail({ projectInitial, isAdmin }: Props) {
         ))}
       </nav>
 
-      {/* Bottom zone — account + admin + toggle */}
+      {/* Bottom zone — account + admin */}
       <div className="flex-none border-t-[1.5px] border-charcoal w-full py-3 flex flex-col items-center gap-2">
         {ACCOUNT_RAIL.map((item) =>
           item.href ? (
@@ -143,16 +137,26 @@ export function IconRail({ projectInitial, isAdmin }: Props) {
           </NavLink>
         )}
 
-        {/* Sidebar mode toggle — flips back to the labeled comfort sidebar. */}
-        <button
-          type="button"
-          onClick={() => void handleSwitchToComfortMode()}
-          title="Switch to labeled sidebar"
-          aria-label="Switch to labeled sidebar"
-          className="w-9 h-9 grid place-items-center rounded-pill text-charcoal-soft hover:bg-cream-warm hover:text-charcoal transition-colors"
-        >
-          <span aria-hidden="true">←</span>
-        </button>
+        {/* Founder avatar + account dropdown. Lives in the icon rail
+            now that the labeled sidebar is gone — desktop founders
+            still need a logout affordance, but we keep it minimal
+            (initials in a teal circle, dropdown for the single
+            'Sign out' action). */}
+        <DropdownMenu>
+          <DropdownMenuTrigger asChild>
+            <button
+              type="button"
+              title={userName ?? 'Account'}
+              aria-label="Account menu"
+              className="w-8 h-8 mt-1 rounded-full border-[1.5px] border-charcoal bg-teal grid place-items-center font-serif text-cream font-bold text-[12px] hover:opacity-90 transition-opacity"
+            >
+              {userInitials}
+            </button>
+          </DropdownMenuTrigger>
+          <DropdownMenuContent align="end" side="right">
+            <DropdownMenuItem onSelect={onLogout}>Sign out</DropdownMenuItem>
+          </DropdownMenuContent>
+        </DropdownMenu>
       </div>
     </aside>
   );

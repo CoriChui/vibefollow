@@ -20,7 +20,6 @@ import { useAuth } from '@/lib/auth-context';
 import { listDrafts, type Draft } from '@/lib/drafts-client';
 import { listReplies, type Reply } from '@/lib/replies-client';
 import { getMonthlyUsage, type MonthlyUsage } from '@/lib/usage-client';
-import { SectionHead } from '@/components/ui/section-head';
 import { Eyebrow } from '@/components/ui/eyebrow';
 import { EmptyCard } from '@/components/ui/empty-card';
 import { Card } from '@/components/ui/card';
@@ -30,7 +29,6 @@ import { DraftCard } from './queue';
 import { InsightsSection } from '@/components/dashboard/insights-section';
 import { ConciergeBanner } from '@/components/dashboard/concierge-banner';
 import { HeroVoiceCard } from '@/components/dashboard/hero-voice-card';
-import { InlineChatCallout } from '@/components/dashboard/inline-chat-callout';
 import { PinnedCardsColumn } from '@/components/dashboard/pinned-cards-column';
 import { ReplyRow } from './replies';
 
@@ -323,15 +321,10 @@ function RepliesSnippet({ loading, error, replies }: RepliesSnippetProps) {
 export function Dashboard() {
   const projectId = localStorage.getItem(ACTIVE_PROJECT_KEY);
   const [, setChatContext] = useChatContext();
-  const { founder, concierge } = useAuth();
-  // Founders with chatFirstUiMode = true get the new chat-first canvas:
-  // hero voice card + existing dashboard sections in the main column +
-  // pinned cards on the right. Founders in comfort mode get the
-  // original layout untouched.
-  const useChatFirstLayout = founder?.chatFirstUiMode === true;
-  // Concierge state for the active project drives the banner. We look
-  // up by projectId (the chat-first dashboard always has one — the
-  // founder is dropped here from the project picker).
+  const { concierge } = useAuth();
+  // Single layout post-2026-05-21 (comfort-mode retired). Look up the
+  // concierge state for the active project so the banner renders the
+  // right copy (pre_event / first_event_seen / active).
   const conciergeForProject = projectId
     ? (concierge.find((c) => c.projectId === projectId) ?? null)
     : null;
@@ -416,59 +409,32 @@ export function Dashboard() {
     setDrafts((prev) => prev.map((d) => (d.id === updated.id ? updated : d)));
   }
 
-  if (useChatFirstLayout) {
-    return (
-      <div className="py-6 px-4 md:py-10 md:px-8 lg:px-10 flex flex-col lg:flex-row gap-6 lg:gap-8">
-        <div className="flex-1 min-w-0 space-y-6 md:space-y-8">
-          {projectId && (
-            <ConciergeBanner projectId={projectId} conciergeState={conciergeForProject} />
-          )}
-          <HeroVoiceCard projectId={projectId ?? undefined} />
-          <InlineChatCallout />
-          <MetricStrip loading={usageLoading} error={usageError} usage={usage} />
-          <DraftsSnippet
-            loading={draftsLoading}
-            error={draftsError}
-            drafts={drafts}
-            onUpdate={handleDraftUpdate}
-          />
-          <RepliesSnippet loading={repliesLoading} error={repliesError} replies={replies} />
-          {projectId && <InsightsSection projectId={projectId} />}
-        </div>
-        {projectId && <PinnedCardsColumn projectId={projectId} />}
-      </div>
-    );
-  }
-
+  // Single layout — comfort mode was retired 2026-05-21 along with the
+  // labeled-sidebar toggle. Every founder lands on the chat-first canvas:
+  // concierge banner → hero voice card → operational signal → pinned
+  // cards. The global chat dock at the viewport bottom (mounted by
+  // DashboardLayout) is the persistent assistant entry point.
   return (
-    <div className="py-6 px-4 md:py-12 md:px-8 lg:px-12 space-y-8 md:space-y-10">
-      <SectionHead
-        eyebrow="Dashboard"
-        heading={
-          <>
-            Your <em>workspace</em>
-          </>
-        }
-        sub="One page, every signal. Drafts, replies, and headline numbers without the tab-hop."
-      />
-
-      <MetricStrip loading={usageLoading} error={usageError} usage={usage} />
-
-      {/* Mobile-only chart shortcut — collapses what would be inline charts
-          on a richer dashboard to a single "View detailed analytics" link
-          per M2 §5.2. Hidden at md+ where the strip + snippets already fit. */}
-      <AnalyticsShortcut />
-
-      <DraftsSnippet
-        loading={draftsLoading}
-        error={draftsError}
-        drafts={drafts}
-        onUpdate={handleDraftUpdate}
-      />
-
-      <RepliesSnippet loading={repliesLoading} error={repliesError} replies={replies} />
-
-      {projectId && <InsightsSection projectId={projectId} />}
+    <div className="py-6 px-4 md:py-10 md:px-8 lg:px-10 flex flex-col lg:flex-row gap-6 lg:gap-8">
+      <div className="flex-1 min-w-0 space-y-6 md:space-y-8">
+        {projectId && (
+          <ConciergeBanner projectId={projectId} conciergeState={conciergeForProject} />
+        )}
+        <HeroVoiceCard projectId={projectId ?? undefined} />
+        <MetricStrip loading={usageLoading} error={usageError} usage={usage} />
+        {/* Mobile-only chart shortcut — collapses what would be inline charts
+            to a single "View detailed analytics" link. Hidden at md+. */}
+        <AnalyticsShortcut />
+        <DraftsSnippet
+          loading={draftsLoading}
+          error={draftsError}
+          drafts={drafts}
+          onUpdate={handleDraftUpdate}
+        />
+        <RepliesSnippet loading={repliesLoading} error={repliesError} replies={replies} />
+        {projectId && <InsightsSection projectId={projectId} />}
+      </div>
+      {projectId && <PinnedCardsColumn projectId={projectId} />}
     </div>
   );
 }

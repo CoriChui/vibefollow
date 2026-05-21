@@ -1,6 +1,5 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { render, screen, waitFor } from '@testing-library/react';
-import userEvent from '@testing-library/user-event';
 import { MemoryRouter, Routes, Route } from 'react-router';
 
 // ── localStorage shim ─────────────────────────────────────────────────────────
@@ -99,114 +98,27 @@ describe('DashboardLayout', () => {
     _localStorageMock.clear();
   });
 
-  describe('logo and wordmark', () => {
-    it('renders the AI Revenue Manager wordmark', async () => {
+  // Post-2026-05-21 — the labeled comfort-mode sidebar was retired. The
+  // detailed structural assertions that used to live here (operational
+  // nav order, wordmark in the desktop sidebar, project name pill) are
+  // now exercised in icon-rail.test.tsx for the desktop surface and
+  // mobile-drawer.test.tsx for the mobile surface. DashboardLayout's
+  // remaining responsibility is composition: it mounts the icon rail
+  // plus the outlet plus the chat dock + palette, and redirects to the
+  // project picker when no active project is set.
+
+  describe('icon rail integration', () => {
+    it('mounts the icon rail with the project switcher', async () => {
       renderLayout('/projects/queue');
 
       await waitFor(() => {
-        expect(screen.getByText('AI Revenue Manager')).toBeInTheDocument();
-      });
-    });
-  });
-
-  describe('sidebar structure', () => {
-    it('renders a Dashboard navigation nav with all 6 operational links', async () => {
-      renderLayout('/projects/dashboard');
-
-      await waitFor(() => {
-        const nav = screen.getByRole('navigation', { name: 'Dashboard navigation' });
-        expect(nav).toBeInTheDocument();
-
-        // Operational nav (post-V1.5 simplification): Sequences was removed
-        // because the product positions itself against founder-authored
-        // sequence-building; the surface contradicted the "AI employee,
-        // not a constructor" framing. "Replies" is labelled "Inbox" to
-        // match the founder's spoken vocabulary in the transcript.
-        expect(nav).toHaveTextContent('Dashboard');
-        expect(nav).toHaveTextContent('Queue');
-        expect(nav).toHaveTextContent('Inbox');
-        expect(nav).toHaveTextContent('Users');
-        expect(nav).toHaveTextContent('Analytics');
-        expect(nav).not.toHaveTextContent('Sequences');
+        const switcher = screen.getByLabelText('Switch project');
+        expect(switcher).toBeInTheDocument();
+        expect(switcher.getAttribute('href')).toBe('/projects');
       });
     });
 
-    it('Settings link exists outside the Dashboard navigation nav', async () => {
-      renderLayout('/projects/dashboard');
-
-      await waitFor(() => {
-        const nav = screen.getByRole('navigation', { name: 'Dashboard navigation' });
-        const settingsLink = screen.getByRole('link', { name: 'Settings' });
-        expect(settingsLink).toBeInTheDocument();
-        expect(nav).not.toContainElement(settingsLink);
-      });
-    });
-
-    it('Dashboard is the first link in the operational nav (R16)', async () => {
-      renderLayout('/projects/dashboard');
-
-      await waitFor(() => {
-        const nav = screen.getByRole('navigation', { name: 'Dashboard navigation' });
-        const links = nav.querySelectorAll('a');
-        expect(links.length).toBeGreaterThan(0);
-        expect(links[0]).toHaveTextContent('Dashboard');
-      });
-    });
-
-    it('renders 5 operational nav links in canonical order', async () => {
-      renderLayout('/projects/dashboard');
-
-      await waitFor(() => {
-        expect(screen.getByRole('link', { name: 'Dashboard' })).toBeInTheDocument();
-        expect(screen.getByRole('link', { name: 'Queue' })).toBeInTheDocument();
-        expect(screen.getByRole('link', { name: 'Inbox' })).toBeInTheDocument();
-        expect(screen.getByRole('link', { name: 'Users' })).toBeInTheDocument();
-        expect(screen.getByRole('link', { name: 'Analytics' })).toBeInTheDocument();
-        expect(screen.queryByRole('link', { name: 'Sequences' })).not.toBeInTheDocument();
-      });
-    });
-
-    it('Settings link is rendered separately from the operational nav', async () => {
-      renderLayout('/projects/settings');
-
-      await waitFor(() => {
-        expect(screen.getByRole('link', { name: 'Settings' })).toBeInTheDocument();
-      });
-    });
-  });
-
-  describe('project switcher', () => {
-    it('resolves and displays the active project name', async () => {
-      renderLayout('/projects/queue');
-
-      await waitFor(() => {
-        expect(screen.getByLabelText('Active project name')).toHaveTextContent('My Test Project');
-      });
-    });
-
-    it('renders a switch-project button that links to /projects', async () => {
-      renderLayout('/projects/queue');
-
-      await waitFor(() => {
-        const switchLink = screen.getByRole('link', { name: 'Switch project' });
-        expect(switchLink).toBeInTheDocument();
-        expect(switchLink.getAttribute('href')).toBe('/projects');
-      });
-    });
-
-    it('redirects to /projects when no active project is set', async () => {
-      _localStorageMock.clear(); // Remove projectId
-
-      renderLayout('/projects/queue');
-
-      await waitFor(() => {
-        expect(screen.getByText('Project Picker')).toBeInTheDocument();
-      });
-    });
-  });
-
-  describe('user avatar and logout dropdown', () => {
-    it('renders the Account menu button', async () => {
+    it('the icon rail surfaces the founder-avatar Account menu trigger', async () => {
       renderLayout('/projects/queue');
 
       await waitFor(() => {
@@ -214,34 +126,13 @@ describe('DashboardLayout', () => {
       });
     });
 
-    it('opens a dropdown with a Logout item when Account menu button is clicked', async () => {
-      const user = userEvent.setup();
-      mockLogout.mockResolvedValue(undefined);
+    it('redirects to /projects when no active project is set', async () => {
+      _localStorageMock.clear();
 
       renderLayout('/projects/queue');
 
-      const accountBtn = await screen.findByRole('button', { name: 'Account menu' });
-      await user.click(accountBtn);
-
       await waitFor(() => {
-        expect(screen.getByRole('menuitem', { name: 'Logout' })).toBeInTheDocument();
-      });
-    });
-
-    it('calls logout when Logout menu item is clicked', async () => {
-      const user = userEvent.setup();
-      mockLogout.mockResolvedValue(undefined);
-
-      renderLayout('/projects/queue');
-
-      const accountBtn = await screen.findByRole('button', { name: 'Account menu' });
-      await user.click(accountBtn);
-
-      const logoutItem = await screen.findByRole('menuitem', { name: 'Logout' });
-      await user.click(logoutItem);
-
-      await waitFor(() => {
-        expect(mockLogout).toHaveBeenCalledOnce();
+        expect(screen.getByText('Project Picker')).toBeInTheDocument();
       });
     });
   });

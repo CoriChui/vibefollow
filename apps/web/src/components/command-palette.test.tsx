@@ -48,7 +48,7 @@ describe('CommandPalette', () => {
 
     await waitFor(() => {
       expect(screen.getByLabelText('Command palette input')).toBeTruthy();
-      expect(screen.getByText('Dashboard')).toBeTruthy();
+      expect(screen.getByText('Home')).toBeTruthy();
       expect(screen.getByText('Queue')).toBeTruthy();
     });
   });

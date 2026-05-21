@@ -76,6 +76,15 @@ vi.mock('@/lib/chat-launcher', () => ({
   useChatLauncher: () => ({ openChat: vi.fn(), submit: vi.fn() }),
 }));
 
+// Stub out PinnedCardsColumn — the post-2026-05-21 dashboard always
+// renders it alongside the main column, which doubles up text the
+// composition tests are looking for ("r1@example.com", etc.). The
+// pinned column has its own dedicated test file; here we just need
+// the main column's data flow to be testable without dupes.
+vi.mock('@/components/dashboard/pinned-cards-column', () => ({
+  PinnedCardsColumn: () => null,
+}));
+
 // Mock the three section-level fetch functions. Each section calls one of
 // these on mount; we drive the per-section assertions by resolving / rejecting
 // them independently.

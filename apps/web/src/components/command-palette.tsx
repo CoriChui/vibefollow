@@ -36,8 +36,8 @@ interface PageEntry {
 const PAGES: readonly PageEntry[] = [
   {
     id: 'dashboard',
-    label: 'Dashboard',
-    alias: 'home overview',
+    label: 'Home',
+    alias: 'dashboard overview',
     glyph: '◧',
     to: '/projects/dashboard',
   },
