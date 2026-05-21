@@ -35,6 +35,8 @@ import { AICopilotPane } from '@/components/dashboard/ai-copilot-pane';
 import { SparklineStrip } from '@/components/dashboard/sparkline-strip';
 import { ActivityFeed } from '@/components/dashboard/activity-feed';
 import { AnalyticsOverlay } from '@/components/dashboard/analytics-overlay';
+import { FirstMomentBanner } from '@/components/dashboard/first-moment-banner';
+import { useFirstMomentCelebration } from '@/hooks/useFirstMomentCelebration';
 
 const ACTIVE_PROJECT_KEY = 'arm.activeProjectId';
 // Fetch caps for the sparkline/feed/copilot composition. Large enough
@@ -177,6 +179,17 @@ export function Dashboard() {
   // approved-and-sent). Cheaper than another fetch.
   const sends = useMemo(() => drafts.filter((d) => d.sentAt), [drafts]);
 
+  // First-time milestones — derived from already-fetched data. The
+  // hook tracks per-project dismissal in localStorage so each
+  // founder sees each milestone exactly once.
+  const celebration = useFirstMomentCelebration({
+    projectId,
+    hasDraft: drafts.length > 0,
+    hasSend: sends.length > 0,
+    hasReply: replies.length > 0,
+    hasPositiveReply: replies.some((r) => r.tone === 'positive'),
+  });
+
   // Greeting — small founder-aware touch at the top.
   const greeting = useMemo(() => {
     const hour = DateTime.local().hour;
@@ -191,6 +204,12 @@ export function Dashboard() {
         {projectId && (
           <ConciergeBanner projectId={projectId} conciergeState={conciergeForProject} />
         )}
+
+        {/* First-time celebration banner — surfaces once per
+            founder per milestone (draft / send / reply / positive
+            reply). The hook returns null after the founder dismisses
+            so this slot is empty in steady state. */}
+        <FirstMomentBanner celebration={celebration.active} onDismiss={celebration.dismiss} />
 
         {/* Greeting strip — quiet, just above the hero. The
             analytics affordance lives on the hero's sparkline ribbon
