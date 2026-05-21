@@ -3,6 +3,8 @@ import { AuthProvider, useAuth } from './lib/auth-context';
 import { ChatContextProvider } from './lib/chat-context';
 import { ChatLauncherProvider, useChatLauncher } from './lib/chat-launcher';
 import { ChatSlideOver } from './components/chat/ChatSlideOver';
+import { ExpandingChatDock } from './components/chat/expanding-chat-dock';
+import { useIsBelow } from './lib/viewport';
 import { useCmdK } from './hooks/useCmdK';
 import { Login } from './routes/auth/login';
 import { Register } from './routes/auth/register';
@@ -157,11 +159,16 @@ const router = createBrowserRouter([
 function ChatShell({ children }: { children: React.ReactNode }) {
   const { open, setOpen, toggle } = useChatLauncher();
   useCmdK(toggle);
+  // Desktop (md+) uses ExpandingChatDock — one chat surface, no
+  // right-side slide-over. Mobile (<md) keeps ChatSlideOver +
+  // MobileChatDock since the bottom-sheet pattern there is already
+  // proven. The two never mount together.
+  const isMobile = useIsBelow('md');
 
   return (
     <>
       {children}
-      <ChatSlideOver open={open} onOpenChange={setOpen} />
+      {isMobile ? <ChatSlideOver open={open} onOpenChange={setOpen} /> : <ExpandingChatDock />}
     </>
   );
 }

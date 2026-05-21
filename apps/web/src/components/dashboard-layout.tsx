@@ -9,7 +9,6 @@ import { MobileChatDock } from './chat/mobile-chat-dock';
 import { useIsBelow } from '../lib/viewport';
 import { IconRail } from './icon-rail';
 import { CommandPalette } from './command-palette';
-import { GlobalChatDock } from './chat/global-chat-dock';
 
 const ACTIVE_PROJECT_KEY = 'arm.activeProjectId';
 
@@ -245,9 +244,9 @@ export function DashboardLayout() {
         <Outlet />
       </main>
 
-      {/* — Persistent chat dock at both breakpoints — */}
+      {/* Mobile-only persistent composer; desktop equivalent
+          (ExpandingChatDock) lives in ChatShell. */}
       {isMobile && <MobileChatDock />}
-      {!isMobile && <GlobalChatDock />}
 
       {/* — Global ⌘K palette — always mounted; opens itself on the
             keyboard shortcut and stays hidden otherwise. */}
