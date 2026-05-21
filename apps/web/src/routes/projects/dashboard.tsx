@@ -1,440 +1,233 @@
-// Dashboard route (R16) — single landing page that composes the four surfaces
-// the founder previously had to tab-hop between:
-//   (a) headline metric strip   — month-to-date sends / replies / drafts queued
-//   (b) draft queue snippet     — top 6 pending drafts + "View all" → /queue
-//   (c) inbox snippet           — most recent 6 replies + "View all" → /replies
-//   (d) insights block          — placeholder for R19 (hot-case banner)
+// Dashboard route — chat-first, AI-as-operator layout (rewrite 2026-05-21).
 //
-// Each section fetches independently. A failure in one section does NOT block
-// the others: per-section error state is rendered inline so the rest of the
-// canvas still loads. No new backend endpoints — composition only.
+// The page is now a *conversation*, not a CRUD report:
+//   • The hero voice card stays large — voice is the product, the
+//     positioning is AI-first, so the hero deserves the space.
+//   • The right rail (AICopilotPane) is the AI's voice — one primary
+//     advisory line + secondary nudges + a glance at the last reply.
+//     It replaces the prior triplet of duplicate stat tiles.
+//   • The hero headline TALKS BACK — when a new activity moment
+//     lands (a draft created, a reply tone-classified), the hero h2
+//     swaps from "Voice me a campaign." to a one-line narration of
+//     that event for ~5s before fading back.
+//   • Below the fold: a slim 7-day sparkline strip + a single
+//     chronological ActivityFeed that folds the prior three sections
+//     (Pending drafts / Recent replies / What the AI flagged) into
+//     one "what the AI is doing" narrative.
+//   • The TRY pill rotates through audience-aware prompts when we
+//     know the founder has populated audiences ("I see N users in
+//     '<name>' — voice a campaign?"), falling back to static prompts.
 //
-// Explicitly out of scope (deferred):
-//   • R17 — period-comparison deltas on the metric strip
-//   • R18 — day / week / month time-window switch
-//   • R19 — real insights endpoint (today: placeholder copy only)
-import { useEffect, useState } from 'react';
-import { Link } from 'react-router';
+// All composition is client-side — no new endpoints. Independent
+// fetches still gate per-section so one failure does not blank the
+// rest of the page.
+import { useEffect, useMemo, useRef, useState } from 'react';
+import { DateTime } from 'luxon';
 import { useChatContext } from '@/lib/chat-context';
 import { useAuth } from '@/lib/auth-context';
 import { listDrafts, type Draft } from '@/lib/drafts-client';
 import { listReplies, type Reply } from '@/lib/replies-client';
-import { getMonthlyUsage, type MonthlyUsage } from '@/lib/usage-client';
-import { Eyebrow } from '@/components/ui/eyebrow';
-import { EmptyCard } from '@/components/ui/empty-card';
-import { Card } from '@/components/ui/card';
-import { Skeleton } from '@/components/ui/skeleton';
-import { MetricCard, MetricCardSkeleton } from './analytics';
-import { DraftCard } from './queue';
-import { InsightsSection } from '@/components/dashboard/insights-section';
+import { listInsights, type Insight } from '@/lib/insights-client';
+import { listAudiences, type Audience } from '@/lib/api/audiences';
 import { ConciergeBanner } from '@/components/dashboard/concierge-banner';
 import { HeroVoiceCard } from '@/components/dashboard/hero-voice-card';
-import { PinnedCardsColumn } from '@/components/dashboard/pinned-cards-column';
-import { ReplyRow } from './replies';
+import { AICopilotPane } from '@/components/dashboard/ai-copilot-pane';
+import { SparklineStrip } from '@/components/dashboard/sparkline-strip';
+import { ActivityFeed } from '@/components/dashboard/activity-feed';
+import { AnalyticsOverlay } from '@/components/dashboard/analytics-overlay';
 
 const ACTIVE_PROJECT_KEY = 'arm.activeProjectId';
-const DRAFTS_SNIPPET_LIMIT = 6;
-const REPLIES_SNIPPET_LIMIT = 6;
+// Fetch caps for the sparkline/feed/copilot composition. Large enough
+// to cover an active week without paging; not so large that a long-
+// running account melts the dashboard request.
+const DRAFTS_LIMIT = 60;
+const REPLIES_LIMIT = 60;
 
-// ─── Helpers ──────────────────────────────────────────────────────────────────
-
-const safeNum = (n: number | undefined | null) =>
-  typeof n === 'number' && Number.isFinite(n) ? n : 0;
-
-// ─── Section: Metric strip ────────────────────────────────────────────────────
-// Headline numbers only — NO delta vs prior period (that's R17, deferred).
-// The underlying data is month-to-date because the existing usage endpoint
-// returns MTD only; labels are explicit about that so the founder is not
-// misled into reading them as "today".
-
-interface MetricStripProps {
-  loading: boolean;
-  error: string | null;
-  usage: MonthlyUsage | null;
+function buildPromptList(audiences: Audience[]): readonly string[] {
+  // Pick up to 3 populated audiences (largest first) and frame each
+  // as a voice-campaign suggestion. Anything below 1 user is noise
+  // (and would read awkwardly: "I see 0 users …").
+  const populated = audiences
+    .filter((a) => typeof a.cachedCount === 'number' && (a.cachedCount ?? 0) > 0)
+    .sort((a, b) => (b.cachedCount ?? 0) - (a.cachedCount ?? 0))
+    .slice(0, 3);
+  if (populated.length === 0) return [];
+  return populated.map(
+    (a) => `I see ${a.cachedCount} users in "${a.name}". Voice a campaign for them?`,
+  );
 }
 
-function MetricStrip({ loading, error, usage }: MetricStripProps) {
-  // At <md the grid stacks vertically (single column). At sm: and up it
-  // returns to the existing 3-column layout. The plan's M2 §5.2 line item
-  // "metric strip stacks vertically (currently a 4-col grid at desktop)"
-  // refers to the original design; the strip is already 3-col at sm: in
-  // production code — we keep the desktop layout intact and only force a
-  // single column below the sm breakpoint so the cards stack at 360px.
-  if (loading) {
-    return (
-      <div
-        className="grid grid-cols-1 sm:grid-cols-3 gap-4"
-        aria-busy="true"
-        aria-label="Loading metrics"
-      >
-        {Array.from({ length: 3 }).map((_, i) => (
-          <MetricCardSkeleton key={i} />
-        ))}
-      </div>
-    );
-  }
-  if (error) {
-    return (
-      <Card variant="paper" className="p-6">
-        <p className="text-sm text-rust" role="alert">
-          {error}
-        </p>
-      </Card>
-    );
-  }
-  if (!usage) {
+function narrationFromItem(item: NarrationCandidate): string | null {
+  if (item.kind === 'draft') {
+    if (item.draft.status === 'pending') {
+      return item.draft.subject
+        ? `Just drafted "${item.draft.subject}". Awaiting your review.`
+        : 'Just drafted a new email. Awaiting your review.';
+    }
+    if (item.draft.status === 'auto_sent') {
+      return item.draft.subject
+        ? `Sent "${item.draft.subject}" on autopilot.`
+        : 'Auto-sent a draft.';
+    }
     return null;
   }
-  return (
-    <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
-      <MetricCard
-        label="Sends · MTD"
-        value={safeNum(usage.emailsSent).toLocaleString()}
-        sub="Emails sent this month"
-      />
-      <MetricCard
-        label="Replies · MTD"
-        value={safeNum(usage.repliesReceived).toLocaleString()}
-        sub="Customer replies received"
-      />
-      <MetricCard
-        label="Drafts queued · MTD"
-        value={safeNum(usage.draftsQueued).toLocaleString()}
-        sub="Drafts generated this month"
-      />
-    </div>
-  );
+  if (item.kind === 'reply') {
+    const r = item.reply;
+    const tone = r.tone === 'positive' ? 'positive' : r.tone === 'negative' ? 'negative' : null;
+    return tone ? `Reply from ${r.fromEmail} — ${tone}.` : `Reply from ${r.fromEmail}.`;
+  }
+  return null;
 }
 
-// ─── Section: Analytics shortcut (mobile-only) ───────────────────────────────
-// The plan's M2 DoD calls for "chart snippets collapse to a single summary
-// number + a 'View detail' link to /analytics" on the dashboard. The current
-// dashboard has no inline charts (those live on /analytics in full), so on
-// mobile we surface a single compact "View detailed analytics" affordance
-// below the metric strip. At md+ the link is hidden — the metric strip and
-// snippets are already sufficiently scannable on desktop.
-
-function AnalyticsShortcut() {
-  return (
-    <Link
-      to="/projects/analytics"
-      className="md:hidden inline-flex items-center justify-between w-full px-4 py-3 rounded-card border-[1.5px] border-line bg-paper hover:bg-cream-warm transition-colors no-underline min-h-11"
-      aria-label="View detailed analytics"
-    >
-      <span className="font-mono text-[11px] uppercase tracking-[0.18em] text-charcoal-soft">
-        View detailed analytics
-      </span>
-      <span aria-hidden="true" className="font-mono text-[14px] text-charcoal">
-        →
-      </span>
-    </Link>
-  );
-}
-
-// ─── Section: Draft queue snippet ─────────────────────────────────────────────
-
-interface DraftsSnippetProps {
-  loading: boolean;
-  error: string | null;
-  drafts: Draft[];
-  onUpdate: (draft: Draft) => void;
-}
-
-function DraftsSnippetSkeleton() {
-  return (
-    <div
-      className="border-[1.5px] border-charcoal rounded-card overflow-hidden"
-      aria-busy="true"
-      aria-label="Loading drafts"
-    >
-      {Array.from({ length: 4 }).map((_, i) => (
-        <div
-          key={i}
-          className="border-b-[1.5px] border-line last:border-b-0 bg-paper px-5 py-4 space-y-1.5"
-        >
-          <div className="flex items-start justify-between gap-4">
-            <Skeleton className="h-[18px] w-3/5" />
-            <Skeleton className="h-[22px] w-16 rounded-pill" />
-          </div>
-          <Skeleton className="h-[14px] w-full" />
-          <Skeleton className="h-[14px] w-4/5" />
-        </div>
-      ))}
-    </div>
-  );
-}
-
-function DraftsSnippet({ loading, error, drafts, onUpdate }: DraftsSnippetProps) {
-  return (
-    <section className="space-y-4">
-      <div className="flex items-end justify-between gap-4">
-        <div>
-          <Eyebrow tone="teal" prefix="none" className="mb-2">
-            Draft queue
-          </Eyebrow>
-          <h3 className="font-serif font-bold text-[28px] leading-none tracking-[-0.02em]">
-            Pending drafts
-          </h3>
-        </div>
-        <Link
-          to="/projects/queue"
-          className="font-mono text-[11px] uppercase tracking-[0.18em] text-charcoal-soft hover:text-charcoal no-underline"
-          aria-label="View all drafts"
-        >
-          View all →
-        </Link>
-      </div>
-
-      {loading && <DraftsSnippetSkeleton />}
-
-      {!loading && error && (
-        <Card variant="paper" className="p-6">
-          <p className="text-sm text-rust" role="alert">
-            {error}
-          </p>
-        </Card>
-      )}
-
-      {!loading && !error && drafts.length === 0 && (
-        <EmptyCard
-          heading={<>No pending drafts.</>}
-          description="When the AI generates new drafts they appear here for review."
-        />
-      )}
-
-      {!loading && !error && drafts.length > 0 && (
-        <div className="border-[1.5px] border-charcoal rounded-card overflow-hidden">
-          {drafts.map((draft) => (
-            <DraftCard key={draft.id} draft={draft} onUpdate={onUpdate} />
-          ))}
-        </div>
-      )}
-    </section>
-  );
-}
-
-// ─── Section: Inbox snippet ──────────────────────────────────────────────────
-
-interface RepliesSnippetProps {
-  loading: boolean;
-  error: string | null;
-  replies: Reply[];
-}
-
-function RepliesSnippetSkeleton() {
-  // Skeleton mirrors the live <ReplyRow> grid at md+ (5 cols). The actual
-  // <ReplyRow> handles its own responsive collapse at <md inside the row
-  // component itself (M2 change), so the skeleton here matches the desktop
-  // layout — at narrow widths the row's own padding governs.
-  return (
-    <div
-      className="border-[1.5px] border-charcoal rounded-card overflow-hidden"
-      aria-busy="true"
-      aria-label="Loading replies"
-    >
-      {Array.from({ length: 4 }).map((_, i) => (
-        <div
-          key={i}
-          className="hidden md:grid gap-4 px-5 py-4 items-center border-b-[1.5px] border-line last:border-b-0 bg-paper"
-          style={{ gridTemplateColumns: '44px 1fr 96px 140px 110px' }}
-        >
-          <Skeleton className="w-11 h-11 rounded-full" />
-          <div className="space-y-1.5 min-w-0">
-            <Skeleton className="h-[14px] w-2/3" />
-            <Skeleton className="h-[15px] w-4/5" />
-          </div>
-          <Skeleton className="h-[22px] w-16 rounded-pill" />
-          <Skeleton className="h-[22px] w-24 rounded-pill" />
-          <Skeleton className="h-[12px] w-20" />
-        </div>
-      ))}
-      {/* Mobile-only skeleton rows — stacked subject + meta */}
-      {Array.from({ length: 4 }).map((_, i) => (
-        <div
-          key={`m-${i}`}
-          className="md:hidden flex items-center gap-3 px-4 py-3 border-b-[1.5px] border-line last:border-b-0 bg-paper"
-        >
-          <Skeleton className="w-10 h-10 rounded-full shrink-0" />
-          <div className="space-y-1.5 min-w-0 flex-1">
-            <Skeleton className="h-[14px] w-2/3" />
-            <Skeleton className="h-[12px] w-4/5" />
-          </div>
-        </div>
-      ))}
-    </div>
-  );
-}
-
-function RepliesSnippet({ loading, error, replies }: RepliesSnippetProps) {
-  return (
-    <section className="space-y-4">
-      <div className="flex items-end justify-between gap-4">
-        <div>
-          <Eyebrow tone="teal" prefix="none" className="mb-2">
-            Inbox
-          </Eyebrow>
-          <h3 className="font-serif font-bold text-[28px] leading-none tracking-[-0.02em]">
-            Recent replies
-          </h3>
-        </div>
-        <Link
-          to="/projects/replies"
-          className="font-mono text-[11px] uppercase tracking-[0.18em] text-charcoal-soft hover:text-charcoal no-underline"
-          aria-label="View all replies"
-        >
-          View all →
-        </Link>
-      </div>
-
-      {loading && <RepliesSnippetSkeleton />}
-
-      {!loading && error && (
-        <Card variant="paper" className="p-6">
-          <p className="text-sm text-rust" role="alert">
-            {error}
-          </p>
-        </Card>
-      )}
-
-      {!loading && !error && replies.length === 0 && (
-        <EmptyCard
-          heading={<>No replies yet.</>}
-          description="Inbound replies are tone-classified the moment they arrive and surface here."
-        />
-      )}
-
-      {!loading && !error && replies.length > 0 && (
-        <div className="border-[1.5px] border-charcoal rounded-card overflow-hidden">
-          <ul className="list-none m-0 p-0">
-            {replies.map((reply) => (
-              <ReplyRow key={reply.id} reply={reply} />
-            ))}
-          </ul>
-        </div>
-      )}
-    </section>
-  );
-}
-
-// ─── Main component ───────────────────────────────────────────────────────────
+type NarrationCandidate =
+  | { kind: 'draft'; draft: Draft; at: number }
+  | { kind: 'reply'; reply: Reply; at: number };
 
 export function Dashboard() {
   const projectId = localStorage.getItem(ACTIVE_PROJECT_KEY);
   const [, setChatContext] = useChatContext();
   const { concierge } = useAuth();
-  // Single layout post-2026-05-21 (comfort-mode retired). Look up the
-  // concierge state for the active project so the banner renders the
-  // right copy (pre_event / first_event_seen / active).
   const conciergeForProject = projectId
     ? (concierge.find((c) => c.projectId === projectId) ?? null)
     : null;
 
-  // Per-section state — three independent fetches. We deliberately do NOT
-  // bundle them under a single loading/error so that one failure does not
-  // hide the other sections. Each section renders its own skeleton + error.
-  const [usage, setUsage] = useState<MonthlyUsage | null>(null);
-  const [usageLoading, setUsageLoading] = useState(true);
-  const [usageError, setUsageError] = useState<string | null>(null);
-
   const [drafts, setDrafts] = useState<Draft[]>([]);
-  const [draftsLoading, setDraftsLoading] = useState(true);
-  const [draftsError, setDraftsError] = useState<string | null>(null);
-
   const [replies, setReplies] = useState<Reply[]>([]);
-  const [repliesLoading, setRepliesLoading] = useState(true);
-  const [repliesError, setRepliesError] = useState<string | null>(null);
+  const [insights, setInsights] = useState<Insight[]>([]);
+  const [audiences, setAudiences] = useState<Audience[]>([]);
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState<string | null>(null);
+  const [analyticsOpen, setAnalyticsOpen] = useState(false);
+
+  // Narration state — the latest "the AI just did X" moment pushed
+  // into the hero headline. Re-keyed each time so identical narrations
+  // can repeat without React optimising out the prop change.
+  const [narration, setNarration] = useState<{ message: string; key: number } | null>(null);
+  // Track which event IDs we've already narrated so a refetch doesn't
+  // re-trigger the headline for stale data.
+  const narratedRef = useRef<Set<string>>(new Set());
 
   useEffect(() => {
-    // Reuse the existing "queue" chat context — the dashboard is conceptually
-    // the queue + more, and there isn't a dedicated `dashboard` kind in the
-    // ChatPageContext union yet. Adding a new kind is a follow-up.
     setChatContext({ kind: 'queue' });
     return () => setChatContext({ kind: 'none' });
   }, [setChatContext]);
 
   useEffect(() => {
     if (!projectId) {
-      const msg = 'No active project selected. Go to Projects and select one.';
-      setUsageError(msg);
-      setDraftsError(msg);
-      setRepliesError(msg);
-      setUsageLoading(false);
-      setDraftsLoading(false);
-      setRepliesLoading(false);
+      setError('No active project selected. Go to Projects and select one.');
+      setLoading(false);
       return;
     }
+    let cancelled = false;
+    setLoading(true);
+    setError(null);
 
-    // Three independent fetches — explicit per-promise catches so a single
-    // failure does not blow up the other sections. Compare with analytics.tsx
-    // which uses Promise.all + a single error string; here we want partial
-    // success rendering.
-    void getMonthlyUsage(projectId)
-      .then((data) => {
-        setUsage(data);
-        setUsageError(null);
-      })
-      .catch((err: unknown) => {
-        setUsageError(err instanceof Error ? err.message : 'Failed to load metrics');
-      })
-      .finally(() => {
-        setUsageLoading(false);
-      });
+    void Promise.allSettled([
+      listDrafts(projectId, { limit: DRAFTS_LIMIT }),
+      listReplies(projectId, { limit: REPLIES_LIMIT }),
+      listInsights(projectId),
+      listAudiences(projectId),
+    ]).then(([draftsRes, repliesRes, insightsRes, audiencesRes]) => {
+      if (cancelled) return;
+      if (draftsRes.status === 'fulfilled') setDrafts(draftsRes.value.data);
+      if (repliesRes.status === 'fulfilled') setReplies(repliesRes.value.data);
+      if (insightsRes.status === 'fulfilled') setInsights(insightsRes.value);
+      if (audiencesRes.status === 'fulfilled') setAudiences(audiencesRes.value);
+      setLoading(false);
+    });
 
-    void listDrafts(projectId, { status: 'pending', limit: DRAFTS_SNIPPET_LIMIT })
-      .then((result) => {
-        setDrafts(result.data);
-        setDraftsError(null);
-      })
-      .catch((err: unknown) => {
-        setDraftsError(err instanceof Error ? err.message : 'Failed to load drafts');
-      })
-      .finally(() => {
-        setDraftsLoading(false);
-      });
-
-    void listReplies(projectId, { limit: REPLIES_SNIPPET_LIMIT })
-      .then((result) => {
-        setReplies(result.data);
-        setRepliesError(null);
-      })
-      .catch((err: unknown) => {
-        setRepliesError(err instanceof Error ? err.message : 'Failed to load replies');
-      })
-      .finally(() => {
-        setRepliesLoading(false);
-      });
+    return () => {
+      cancelled = true;
+    };
   }, [projectId]);
 
-  function handleDraftUpdate(updated: Draft) {
-    setDrafts((prev) => prev.map((d) => (d.id === updated.id ? updated : d)));
-  }
+  // ── Narration: watch the most recent draft/reply and announce it ──
+  useEffect(() => {
+    const candidates: NarrationCandidate[] = [
+      ...drafts.map((d) => ({
+        kind: 'draft' as const,
+        draft: d,
+        at: new Date(d.sentAt ?? d.createdAt).getTime(),
+      })),
+      ...replies.map((r) => ({
+        kind: 'reply' as const,
+        reply: r,
+        at: new Date(r.receivedAt).getTime(),
+      })),
+    ].sort((a, b) => b.at - a.at);
+    if (candidates.length === 0) return;
+    const top = candidates[0];
+    const id = top.kind === 'draft' ? top.draft.id : top.reply.id;
+    if (narratedRef.current.has(id)) return;
+    const message = narrationFromItem(top);
+    if (!message) return;
+    // Only narrate items from the last hour so a stale top item doesn't
+    // greet the founder on every page load.
+    if (Date.now() - top.at > 60 * 60 * 1000) {
+      narratedRef.current.add(id);
+      return;
+    }
+    narratedRef.current.add(id);
+    setNarration({ message, key: top.at });
+  }, [drafts, replies]);
 
-  // Single layout — comfort mode was retired 2026-05-21 along with the
-  // labeled-sidebar toggle. Every founder lands on the chat-first canvas:
-  // concierge banner → hero voice card → operational signal → pinned
-  // cards. The global chat dock at the viewport bottom (mounted by
-  // DashboardLayout) is the persistent assistant entry point.
+  const dataAwarePrompts = useMemo(() => buildPromptList(audiences), [audiences]);
+
+  // Sends series = drafts that have a non-null sentAt (auto_sent or
+  // approved-and-sent). Cheaper than another fetch.
+  const sends = useMemo(() => drafts.filter((d) => d.sentAt), [drafts]);
+
+  // Greeting — small founder-aware touch at the top.
+  const greeting = useMemo(() => {
+    const hour = DateTime.local().hour;
+    if (hour < 12) return 'Good morning.';
+    if (hour < 18) return 'Good afternoon.';
+    return 'Good evening.';
+  }, []);
+
   return (
     <div className="py-6 px-4 md:py-10 md:px-8 lg:px-10 flex flex-col lg:flex-row gap-6 lg:gap-8">
       <div className="flex-1 min-w-0 space-y-6 md:space-y-8">
         {projectId && (
           <ConciergeBanner projectId={projectId} conciergeState={conciergeForProject} />
         )}
-        <HeroVoiceCard projectId={projectId ?? undefined} />
-        <MetricStrip loading={usageLoading} error={usageError} usage={usage} />
-        {/* Mobile-only chart shortcut — collapses what would be inline charts
-            to a single "View detailed analytics" link. Hidden at md+. */}
-        <AnalyticsShortcut />
-        <DraftsSnippet
-          loading={draftsLoading}
-          error={draftsError}
-          drafts={drafts}
-          onUpdate={handleDraftUpdate}
+
+        {/* Greeting strip — quiet, just above the hero. The
+            analytics affordance lives on the hero's sparkline ribbon
+            (below); no separate chip row anymore. */}
+        <div className="font-mono text-[11px] uppercase tracking-[0.22em] text-charcoal-soft">
+          {greeting}
+        </div>
+
+        <HeroVoiceCard
+          projectId={projectId ?? undefined}
+          prompts={dataAwarePrompts}
+          narration={narration}
+          ribbon={
+            <SparklineStrip
+              drafts={drafts}
+              sends={sends}
+              replies={replies}
+              bare
+              onOpen={() => setAnalyticsOpen(true)}
+            />
+          }
         />
-        <RepliesSnippet loading={repliesLoading} error={repliesError} replies={replies} />
-        {projectId && <InsightsSection projectId={projectId} />}
+
+        {error && (
+          <p className="text-sm text-rust" role="alert">
+            {error}
+          </p>
+        )}
+
+        <ActivityFeed drafts={drafts} replies={replies} insights={insights} loading={loading} />
       </div>
-      {projectId && <PinnedCardsColumn projectId={projectId} />}
+
+      {projectId && <AICopilotPane projectId={projectId} />}
+
+      {/* Analytics overlay — portal'd by Radix; mounted unconditionally
+          so the open/close transition runs both ways. */}
+      <AnalyticsOverlay open={analyticsOpen} onOpenChange={setAnalyticsOpen} />
     </div>
   );
 }

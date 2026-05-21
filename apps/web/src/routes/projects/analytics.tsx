@@ -25,9 +25,16 @@ const CLIENT_TZ = 'UTC';
 export interface MetricCardProps {
   label: string;
   value: React.ReactNode;
-  sub?: string;
+  /** Optional dim sub-line under the value. Accepts ReactNode so the
+   *  caller can pass either descriptive copy ("0 hard bounces · …")
+   *  or a `<Skeleton>` placeholder while data is loading. */
+  sub?: React.ReactNode;
   /** When set, switches the headline color from teal to a status tone. */
   tone?: 'teal' | 'mustard' | 'rust';
+  /** When true, renders the card with reduced padding + a smaller
+   *  headline number so it fits inside a modal/overlay without
+   *  blowing out the layout (used by AnalyticsOverlay). */
+  compact?: boolean;
 }
 
 const TONE_TEXT_CLASS: Record<NonNullable<MetricCardProps['tone']>, string> = {
@@ -36,9 +43,9 @@ const TONE_TEXT_CLASS: Record<NonNullable<MetricCardProps['tone']>, string> = {
   rust: 'text-rust',
 };
 
-export function MetricCard({ label, value, sub, tone = 'teal' }: MetricCardProps) {
+export function MetricCard({ label, value, sub, tone = 'teal', compact = false }: MetricCardProps) {
   return (
-    <Card variant="paper" className="p-6 space-y-2 h-full">
+    <Card variant="paper" className={compact ? 'p-4 space-y-1.5 h-full' : 'p-6 space-y-2 h-full'}>
       <Eyebrow tone="teal" prefix="none" className="text-[11px] md:text-[10px]">
         {label}
       </Eyebrow>
@@ -47,13 +54,45 @@ export function MetricCard({ label, value, sub, tone = 'teal' }: MetricCardProps
         // Larger axis-style number on mobile, matching the M3 plan's
         // "increase Recharts axis + tooltip font sizes at <md for
         // readability" guidance applied to our single-canvas metric.
-        style={{ fontSize: '56px' }}
+        // Inside the modal (compact) we drop to 28px so three cards
+        // fit comfortably on a row without the number running off.
+        style={{ fontSize: compact ? '28px' : '56px' }}
         aria-label={`${label}: ${typeof value === 'string' ? value : ''}`}
       >
         {value}
       </div>
-      {sub && <p className="text-[13px] md:text-[12px] text-charcoal-soft">{sub}</p>}
+      {sub && (
+        <p
+          className={
+            compact
+              ? 'text-[11px] text-charcoal-soft'
+              : 'text-[13px] md:text-[12px] text-charcoal-soft'
+          }
+        >
+          {sub}
+        </p>
+      )}
     </Card>
+  );
+}
+
+/**
+ * SlimHead — the inline-mode replacement for SectionHead. The full
+ * SectionHead is a page-level header with a serif h1-class heading
+ * that overwhelms the modal; SlimHead drops to eyebrow + small h3 +
+ * one-line sub, so each section sits cleanly inside the overlay.
+ */
+function SlimHead({ eyebrow, title, sub }: { eyebrow: string; title: string; sub?: string }) {
+  return (
+    <div>
+      <Eyebrow tone="teal" prefix="none" className="mb-1.5">
+        {eyebrow}
+      </Eyebrow>
+      <h3 className="font-serif font-bold text-[18px] leading-tight tracking-[-0.02em] text-charcoal">
+        {title}
+      </h3>
+      {sub && <p className="mt-1 text-[12px] text-charcoal-soft leading-snug">{sub}</p>}
+    </div>
   );
 }
 
@@ -123,96 +162,64 @@ function formatMicroUsd(micro: number): string {
 // Mirrors the loaded analytics layout: SectionHead, hero StatBlock row, MTD
 // MetricCard grid (3 columns), sender quality (3 columns), AI cost (4 columns).
 
-export function MetricCardSkeleton() {
+/**
+ * Skeleton for `<MetricCard>` — pixel-identical to the rendered card.
+ *
+ * Each placeholder bar lives inside a container whose classes mirror
+ * the real element's font-size + line-height. With `h-[1em]` on the
+ * bar, the bar always equals the rendered text's line-box, so swapping
+ * skeleton → loaded never shifts vertical layout.
+ *
+ * Props:
+ *   compact   — pass when used inside the analytics modal
+ *               (mirrors `<MetricCard compact>`)
+ *   hasSub    — false for MTD cards (no sub-line on the rendered
+ *               variant). Defaults to true.
+ */
+export function MetricCardSkeleton({
+  compact = false,
+  hasSub = true,
+}: { compact?: boolean; hasSub?: boolean } = {}) {
   return (
-    <Card variant="paper" className="p-6 space-y-2">
-      <Skeleton className="h-[10px] w-24" />
-      <Skeleton className="h-[48px] w-3/4" />
-      <Skeleton className="h-[12px] w-2/3" />
+    <Card variant="paper" className={compact ? 'p-4 space-y-1.5 h-full' : 'p-6 space-y-2 h-full'}>
+      <div className="inline-flex items-center font-mono text-[11px] md:text-[10px] uppercase tracking-[0.22em]">
+        <Skeleton className={compact ? 'h-[1em] w-16' : 'h-[1em] w-24'} />
+      </div>
+      <div
+        className="font-serif font-bold leading-none"
+        style={{ fontSize: compact ? '28px' : '56px' }}
+      >
+        <Skeleton className={compact ? 'h-[1em] w-1/2' : 'h-[1em] w-3/4'} />
+      </div>
+      {hasSub && (
+        <div className={compact ? 'text-[11px]' : 'text-[13px] md:text-[12px]'}>
+          <Skeleton className="h-[1em] w-2/3" />
+        </div>
+      )}
     </Card>
   );
 }
 
-function AnalyticsSkeleton() {
-  return (
-    <div
-      className="py-6 px-4 md:py-12 md:px-8 lg:px-12 space-y-8 md:space-y-10"
-      aria-busy="true"
-      aria-label="Loading analytics"
-    >
-      {/* SectionHead */}
-      <div className="flex items-end justify-between gap-8 mb-12">
-        <div className="space-y-3">
-          <Skeleton className="h-[12px] w-36" />
-          <Skeleton className="h-[44px] w-[420px] max-w-full" />
-        </div>
-        <div className="space-y-1.5 max-w-[380px] w-full">
-          <Skeleton className="h-[15px] w-3/4 ml-auto" />
-        </div>
-      </div>
+// (The standalone `AnalyticsSkeleton` was removed on 2026-05-21 once
+// `AnalyticsBody` started rendering the full chrome unconditionally
+// and slotting `<Skeleton>` bars into the individual value/sub
+// containers. The page never renders a separate skeleton tree any
+// more — the chrome IS the skeleton.)
 
-      {/* MTD metric cards — 3 across (the duplicate hero StatBlock row above
-          this in the loaded layout was removed; skeleton matches). */}
-      <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
-        {Array.from({ length: 3 }).map((_, i) => (
-          <MetricCardSkeleton key={i} />
-        ))}
-      </div>
-
-      {/* Sender quality */}
-      <section className="space-y-4">
-        <div className="flex items-end justify-between gap-8 mb-12">
-          <div className="space-y-3">
-            <Skeleton className="h-[12px] w-40" />
-            <Skeleton className="h-[44px] w-[360px] max-w-full" />
-          </div>
-          <div className="space-y-1.5 max-w-[380px] w-full">
-            <Skeleton className="h-[15px] w-full ml-auto" />
-            <Skeleton className="h-[15px] w-3/4 ml-auto" />
-          </div>
-        </div>
-        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
-          {Array.from({ length: 3 }).map((_, i) => (
-            <MetricCardSkeleton key={i} />
-          ))}
-        </div>
-      </section>
-
-      {/* AI cost */}
-      <section className="space-y-4">
-        <div className="flex items-end justify-between gap-8 mb-12">
-          <div className="space-y-3">
-            <Skeleton className="h-[12px] w-32" />
-            <Skeleton className="h-[44px] w-[400px] max-w-full" />
-          </div>
-          <div className="space-y-1.5 max-w-[380px] w-full">
-            <Skeleton className="h-[15px] w-full ml-auto" />
-            <Skeleton className="h-[15px] w-3/4 ml-auto" />
-          </div>
-        </div>
-        <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
-          {Array.from({ length: 3 }).map((_, i) => (
-            <MetricCardSkeleton key={i} />
-          ))}
-        </div>
-      </section>
-    </div>
-  );
+interface AnalyticsBodyProps {
+  /** When true, the body skips the page-level outer padding and the
+   *  big SectionHead — it's being embedded inline (e.g. as a
+   *  collapsible section on the dashboard). */
+  inline?: boolean;
 }
 
-export function Analytics() {
+export function AnalyticsBody({ inline = false }: AnalyticsBodyProps = {}) {
   const projectId = localStorage.getItem(ACTIVE_PROJECT_KEY);
   const [usage, setUsage] = useState<MonthlyUsage | null>(null);
   const [cost, setCost] = useState<CostSummary | null>(null);
   const [subjectAb, setSubjectAb] = useState<SubjectAbSummary | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
-  const [, setChatContext] = useChatContext();
-
-  useEffect(() => {
-    setChatContext({ kind: 'analytics' });
-    return () => setChatContext({ kind: 'none' });
-  }, [setChatContext]);
 
   useEffect(() => {
     if (!projectId) {
@@ -240,24 +247,35 @@ export function Analytics() {
       });
   }, [projectId]);
 
-  if (loading) {
-    return <AnalyticsSkeleton />;
-  }
+  // Skeleton bar that fills exactly one line of its parent text. Used
+  // as a value/sub placeholder so the rendered chrome (labels,
+  // eyebrows, section heads) stays put and only the dynamic numbers
+  // and dynamic sub-lines are skeletonised while data loads.
+  const ValueSkeleton = (
+    <Skeleton aria-label="Loading value" className="inline-block h-[1em] w-16 align-middle" />
+  );
+  const SubSkeleton = <Skeleton className="h-[1em] w-2/3" />;
 
   const safeNum = (n: number | undefined | null) =>
     typeof n === 'number' && Number.isFinite(n) ? n : 0;
 
   return (
-    <div className="py-6 px-4 md:py-12 md:px-8 lg:px-12 space-y-8 md:space-y-10">
-      <SectionHead
-        eyebrow="Analytics"
-        heading={
-          <>
-            Month-to-date <em>performance</em>
-          </>
-        }
-        sub={usage ? `Reporting period: ${usage.yearMonth}.` : undefined}
-      />
+    <div
+      className={
+        inline ? 'space-y-6' : 'py-6 px-4 md:py-12 md:px-8 lg:px-12 space-y-8 md:space-y-10'
+      }
+    >
+      {!inline && (
+        <SectionHead
+          eyebrow="Analytics"
+          heading={
+            <>
+              Month-to-date <em>performance</em>
+            </>
+          }
+          sub={usage ? `Reporting period: ${usage.yearMonth}.` : undefined}
+        />
+      )}
 
       {error && (
         <p className="text-sm text-rust" role="alert">
@@ -271,49 +289,62 @@ export function Analytics() {
           until there's a real attribution model behind it.
           At <md each metric becomes its own snap-point page in the
           ChartCarousel ("one chart per screen" per the M3 plan §5.6);
-          at md+ it falls back to a flat grid. */}
-      {usage && (
-        <ChartCarousel ariaLabel="Month-to-date snapshot">
-          {[
-            <MetricCard
-              key="emails-sent"
-              label="Emails sent (MTD)"
-              value={safeNum(usage.emailsSent).toLocaleString()}
-            />,
-            <MetricCard
-              key="drafts-queued"
-              label="Drafts queued (MTD)"
-              value={safeNum(usage.draftsQueued).toLocaleString()}
-            />,
-            <MetricCard
-              key="replies-received"
-              label="Replies received (MTD)"
-              value={safeNum(usage.repliesReceived).toLocaleString()}
-            />,
-          ]}
-        </ChartCarousel>
-      )}
+          at md+ it falls back to a flat grid.
+          Rendered unconditionally so the eyebrow labels stay visible
+          while data is loading — only the values become Skeleton bars. */}
+      <ChartCarousel ariaLabel="Month-to-date snapshot">
+        {[
+          <MetricCard
+            key="emails-sent"
+            label="Emails sent (MTD)"
+            value={usage ? safeNum(usage.emailsSent).toLocaleString() : ValueSkeleton}
+            compact={inline}
+          />,
+          <MetricCard
+            key="drafts-queued"
+            label="Drafts queued (MTD)"
+            value={usage ? safeNum(usage.draftsQueued).toLocaleString() : ValueSkeleton}
+            compact={inline}
+          />,
+          <MetricCard
+            key="replies-received"
+            label="Replies received (MTD)"
+            value={usage ? safeNum(usage.repliesReceived).toLocaleString() : ValueSkeleton}
+            compact={inline}
+          />,
+        ]}
+      </ChartCarousel>
 
-      {/* Sender quality */}
-      {usage?.senderQuality && (
-        <section className="space-y-4">
-          <SectionHead
-            eyebrow="Sender quality"
-            heading="Inbox reputation"
-            sub="Provider-level signals — values above the warning band put your domain at risk of throttling."
-          />
+      {/* Sender quality — section chrome (eyebrow + heading + sub)
+          stays put through loading; only the per-card value + sub are
+          skeletonised. */}
+      {(loading || usage?.senderQuality) && (
+        <section className={inline ? 'space-y-3' : 'space-y-4'}>
+          {inline ? (
+            <SlimHead
+              eyebrow="Sender quality"
+              title="Inbox reputation"
+              sub="Provider-level signals — above the warning band puts your domain at risk."
+            />
+          ) : (
+            <SectionHead
+              eyebrow="Sender quality"
+              heading="Inbox reputation"
+              sub="Provider-level signals — values above the warning band put your domain at risk of throttling."
+            />
+          )}
           {(() => {
-            const sq = usage.senderQuality;
-            const totalSends = safeNum(usage.emailsSent);
+            const sq = usage?.senderQuality;
+            const totalSends = safeNum(usage?.emailsSent);
             // Below the sample-size threshold, individual bounces swing rates
             // dramatically (1 bounce in 1 send = "100%"). Suppress the rate
             // values + tone in that regime and surface a calibration note
             // rather than alarming the founder during their first test sends.
             const insufficient = totalSends < SENDER_QUALITY_MIN_SAMPLES;
-            const bRate = insufficient ? 'teal' : bounceTone(sq.bounceRate);
-            const cRate = insufficient ? 'teal' : complaintTone(sq.complaintRate);
+            const bRate = !sq ? 'teal' : insufficient ? 'teal' : bounceTone(sq.bounceRate);
+            const cRate = !sq ? 'teal' : insufficient ? 'teal' : complaintTone(sq.complaintRate);
             const compositeTone =
-              insufficient || (bRate === 'teal' && cRate === 'teal')
+              !sq || insufficient || (bRate === 'teal' && cRate === 'teal')
                 ? 'teal'
                 : bRate === 'rust' || cRate === 'rust'
                   ? 'rust'
@@ -334,31 +365,44 @@ export function Analytics() {
                   <MetricCard
                     key="bounce-rate"
                     label="Bounce rate"
-                    value={formatRate(sq.bounceRate)}
-                    sub={`${sq.bouncedCount} hard bounces · target < 2%${calibratingNote}`}
+                    value={sq ? formatRate(sq.bounceRate) : ValueSkeleton}
+                    sub={
+                      sq
+                        ? `${sq.bouncedCount} hard bounces · target < 2%${calibratingNote}`
+                        : SubSkeleton
+                    }
                     tone={bRate}
+                    compact={inline}
                   />,
                   <MetricCard
                     key="complaint-rate"
                     label="Complaint rate"
-                    value={formatRate(sq.complaintRate)}
-                    sub={`${sq.complainedCount} spam reports · target < 0.05%${calibratingNote}`}
+                    value={sq ? formatRate(sq.complaintRate) : ValueSkeleton}
+                    sub={
+                      sq
+                        ? `${sq.complainedCount} spam reports · target < 0.05%${calibratingNote}`
+                        : SubSkeleton
+                    }
                     tone={cRate}
+                    compact={inline}
                   />,
                   <MetricCard
                     key="sender-health"
                     label="Sender health"
-                    value={compositeLabel}
+                    value={sq ? compositeLabel : ValueSkeleton}
                     sub={
-                      insufficient
-                        ? `Composite verdict activates after ${SENDER_QUALITY_MIN_SAMPLES.toLocaleString()} sends`
-                        : compositeTone === 'rust'
-                          ? 'Pause sends and investigate before deliverability drops further'
-                          : compositeTone === 'mustard'
-                            ? 'Monitor and tighten send criteria if it climbs'
-                            : 'Both metrics inside target — no action needed'
+                      !sq
+                        ? SubSkeleton
+                        : insufficient
+                          ? `Composite verdict activates after ${SENDER_QUALITY_MIN_SAMPLES.toLocaleString()} sends`
+                          : compositeTone === 'rust'
+                            ? 'Pause sends and investigate before deliverability drops further'
+                            : compositeTone === 'mustard'
+                              ? 'Monitor and tighten send criteria if it climbs'
+                              : 'Both metrics inside target — no action needed'
                     }
                     tone={compositeTone}
+                    compact={inline}
                   />,
                 ]}
               </ChartCarousel>
@@ -369,50 +413,77 @@ export function Analytics() {
 
       {/* Cost meter — Phase-1 of cohort-based-draft-generation plan.
           Surfaces LLM spend + cache hit rate so the founder (and we) can see
-          the impact of prompt caching before any cohort-level work lands. */}
-      {cost && (
-        <section className="space-y-4">
-          <SectionHead
-            eyebrow="AI cost"
-            heading="Draft generation cost"
-            sub="LLM spend on Anthropic for autopilot drafts this period. Cache hit rate shows how much of the prompt is reused across drafts — higher is cheaper."
-          />
+          the impact of prompt caching before any cohort-level work lands.
+          Section chrome stays through loading; per-card values+subs are
+          skeletonised until `cost` arrives. */}
+      {(loading || cost) && (
+        <section className={inline ? 'space-y-3' : 'space-y-4'}>
+          {inline ? (
+            <SlimHead
+              eyebrow="AI cost"
+              title="Draft generation cost"
+              sub="LLM spend on Anthropic. Higher cache reuse is cheaper."
+            />
+          ) : (
+            <SectionHead
+              eyebrow="AI cost"
+              heading="Draft generation cost"
+              sub="LLM spend on Anthropic for autopilot drafts this period. Cache hit rate shows how much of the prompt is reused across drafts — higher is cheaper."
+            />
+          )}
           <ChartCarousel ariaLabel="AI cost metrics">
             {[
               <MetricCard
                 key="total-spend"
                 label="Total spend (MTD)"
-                value={formatMicroUsd(cost.totalCostMicroUsd)}
+                value={cost ? formatMicroUsd(cost.totalCostMicroUsd) : ValueSkeleton}
                 sub={
-                  cost.draftsCount > 0
-                    ? `${cost.draftsCount.toLocaleString()} draft${cost.draftsCount === 1 ? '' : 's'}`
-                    : 'No drafts generated yet'
+                  !cost
+                    ? SubSkeleton
+                    : cost.draftsCount > 0
+                      ? `${cost.draftsCount.toLocaleString()} draft${cost.draftsCount === 1 ? '' : 's'}`
+                      : 'No drafts generated yet'
                 }
+                compact={inline}
               />,
               <MetricCard
                 key="median-per-draft"
                 label="Median per draft"
                 value={
-                  cost.medianCostMicroUsd !== null ? formatMicroUsd(cost.medianCostMicroUsd) : '—'
+                  !cost
+                    ? ValueSkeleton
+                    : cost.medianCostMicroUsd !== null
+                      ? formatMicroUsd(cost.medianCostMicroUsd)
+                      : '—'
                 }
                 sub={
-                  cost.medianCostMicroUsd !== null
-                    ? 'Median cost across all drafts in range'
-                    : 'Needs ≥1 draft to compute'
+                  !cost
+                    ? SubSkeleton
+                    : cost.medianCostMicroUsd !== null
+                      ? 'Median cost across all drafts in range'
+                      : 'Needs ≥1 draft to compute'
                 }
+                compact={inline}
               />,
               <MetricCard
                 key="prompt-reuse"
                 label="Prompt reuse"
                 value={
-                  cost.cacheHitRatio !== null ? `${(cost.cacheHitRatio * 100).toFixed(1)}%` : '—'
+                  !cost
+                    ? ValueSkeleton
+                    : cost.cacheHitRatio !== null
+                      ? `${(cost.cacheHitRatio * 100).toFixed(1)}%`
+                      : '—'
                 }
                 sub={
-                  cost.cacheHitRatio !== null
-                    ? 'Share of prompt tokens served from cache. Climbs as cohorts mature.'
-                    : 'No tokens recorded yet'
+                  !cost
+                    ? SubSkeleton
+                    : cost.cacheHitRatio !== null
+                      ? 'Share of prompt tokens served from cache. Climbs as cohorts mature.'
+                      : 'No tokens recorded yet'
                 }
                 tone="teal"
+                compact={inline}
               />,
             ]}
           </ChartCarousel>
@@ -528,4 +599,27 @@ function SubjectAbPanel({ data }: { data: SubjectAbSummary | null }) {
       </p>
     </section>
   );
+}
+
+/**
+ * Route-level Analytics wrapper.
+ *
+ * As of 2026-05-21 the dashboard owns the canonical analytics surface
+ * via `AnalyticsChip` (top of the home page) + `AnalyticsOverlay`
+ * (Radix Dialog full-screen sheet). The dedicated /analytics route
+ * was retired. This component is kept as a thin wrapper so any deep
+ * links land on the same content, and so existing imports continue
+ * to compile.
+ *
+ * The wrapper registers the `analytics` chat context so the chat
+ * assistant has the right page-context on this route; the dashboard
+ * embed does NOT set the analytics context (it uses 'queue').
+ */
+export function Analytics() {
+  const [, setChatContext] = useChatContext();
+  useEffect(() => {
+    setChatContext({ kind: 'analytics' });
+    return () => setChatContext({ kind: 'none' });
+  }, [setChatContext]);
+  return <AnalyticsBody />;
 }

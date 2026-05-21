@@ -19,6 +19,11 @@ import { ReplyDetail } from './routes/projects/reply-detail';
 import { Users } from './routes/projects/users';
 import { Settings } from './routes/projects/settings';
 import { Analytics } from './routes/projects/analytics';
+// `Analytics` is retained as a backwards-compat redirect target — the
+// dedicated /projects/analytics route was retired on 2026-05-21 (the
+// canonical surface is now the `AnalyticsChip` on the home page,
+// which opens an overlay). The route entry still maps to the same
+// component so old bookmarks or external links land on the content.
 import { StrategyComparison } from './routes/projects/strategy-comparison';
 import { Sequences } from './routes/projects/sequences';
 import { Billing } from './routes/projects/billing';
