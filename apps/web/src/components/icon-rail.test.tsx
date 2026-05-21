@@ -31,13 +31,15 @@ describe('IconRail', () => {
     vi.clearAllMocks();
   });
 
-  it('renders the operational nav (Home, Queue, Inbox, Users, Analytics)', () => {
+  it('renders the operational nav (Home, Queue, Inbox, Users)', () => {
     renderRail();
     expect(screen.getByLabelText('Home')).toBeTruthy();
     expect(screen.getByLabelText('Queue')).toBeTruthy();
     expect(screen.getByLabelText('Inbox')).toBeTruthy();
     expect(screen.getByLabelText('Users')).toBeTruthy();
-    expect(screen.getByLabelText('Analytics')).toBeTruthy();
+    // Analytics was retired from the rail on 2026-05-21 — the
+    // analytics body now lives inline on the home page.
+    expect(screen.queryByLabelText('Analytics')).toBeNull();
   });
 
   it('renders the account zone (Billing, Settings, Documentation)', () => {
