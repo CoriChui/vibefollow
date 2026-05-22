@@ -8,7 +8,7 @@ import { listTrackedUsers, type TrackedUser } from '@/lib/users-client';
 import type { LifecycleStage } from '@ai-revenue-manager/shared';
 import { Pill } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
-import { SectionHead } from '@/components/ui/section-head';
+import { Eyebrow } from '@/components/ui/eyebrow';
 import { EmptyCard } from '@/components/ui/empty-card';
 import { AudienceChip } from '@/components/audience-chip';
 import { UserProfileDrawer } from '@/components/user-profile-drawer';
@@ -381,36 +381,41 @@ export function Users() {
 
   return (
     <div className="py-6 px-4 md:py-12 md:px-8 lg:px-12 space-y-6 md:space-y-8">
-      <div className="flex items-start justify-between gap-4">
-        <div className="flex-1 min-w-0">
-          <SectionHead
-            eyebrow="Tracked users"
-            heading={
-              <>
-                {total > 0 ? (
-                  <>
-                    {total.toLocaleString()} users in the <em>pipeline</em>
-                  </>
-                ) : (
-                  <>
-                    No users <em>yet</em>
-                  </>
-                )}
-              </>
-            }
-            sub="All users tracked in this project, filterable by lifecycle stage."
-          />
+      {/* Custom header — like SectionHead but with the Import button on the
+          heading baseline, not floating above it. The Import button is the
+          permanent re-entry point for the CSV importer (the wizard's Step 6
+          is the primary surface; this is how a founder returns later to
+          refresh or extend their list). */}
+      <div className="mb-8 md:mb-12">
+        <div className="flex flex-col md:flex-row md:items-end md:justify-between gap-4 md:gap-8">
+          <div className="min-w-0">
+            <Eyebrow tone="teal" prefix="none" className="mb-3">
+              Tracked users
+            </Eyebrow>
+            <h2 className="font-serif font-bold text-[32px] md:text-[44px] leading-[1.05] md:leading-none tracking-[-0.02em] font-fraunces-display-soft [&_em]:italic [&_em]:text-orange [&_em]:font-fraunces-display-soft">
+              {total > 0 ? (
+                <>
+                  {total.toLocaleString()} users in the <em>pipeline</em>
+                </>
+              ) : (
+                <>
+                  No users <em>yet</em>
+                </>
+              )}
+            </h2>
+          </div>
+          <div className="flex flex-col md:items-end gap-3 md:shrink-0">
+            <Button asChild variant="outline" size="touch">
+              <Link to="/projects/import" aria-label="Import users from CSV">
+                <UploadIcon className="w-4 h-4 mr-1.5" strokeWidth={1.75} />
+                Import users
+              </Link>
+            </Button>
+            <p className="text-[14px] md:text-[15px] text-charcoal-soft md:max-w-[380px] md:text-right">
+              All users tracked in this project, filterable by lifecycle stage.
+            </p>
+          </div>
         </div>
-        {/* Re-entry point for the CSV importer. The wizard's Step 6
-            (post-onboarding) is the primary surface; this button is the
-            permanent way back in once a founder needs to refresh or
-            extend their imported user list. */}
-        <Button asChild variant="outline" size="touch" className="flex-none">
-          <Link to="/projects/import" aria-label="Import users from CSV">
-            <UploadIcon className="w-4 h-4 mr-1.5" strokeWidth={1.75} />
-            Import users
-          </Link>
-        </Button>
       </div>
 
       {/* Audience strip — chips at md+, card list at <md.
