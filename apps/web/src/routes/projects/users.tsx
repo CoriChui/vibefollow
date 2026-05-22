@@ -1,6 +1,8 @@
 // Users route — mid-century redesign. Data hooks, filters, and columns unchanged.
 import { useEffect, useState } from 'react';
 import { DateTime } from 'luxon';
+import { Link } from 'react-router';
+import { Upload as UploadIcon } from 'lucide-react';
 import { useChatContext } from '@/lib/chat-context';
 import { listTrackedUsers, type TrackedUser } from '@/lib/users-client';
 import type { LifecycleStage } from '@ai-revenue-manager/shared';
@@ -379,23 +381,37 @@ export function Users() {
 
   return (
     <div className="py-6 px-4 md:py-12 md:px-8 lg:px-12 space-y-6 md:space-y-8">
-      <SectionHead
-        eyebrow="Tracked users"
-        heading={
-          <>
-            {total > 0 ? (
+      <div className="flex items-start justify-between gap-4">
+        <div className="flex-1 min-w-0">
+          <SectionHead
+            eyebrow="Tracked users"
+            heading={
               <>
-                {total.toLocaleString()} users in the <em>pipeline</em>
+                {total > 0 ? (
+                  <>
+                    {total.toLocaleString()} users in the <em>pipeline</em>
+                  </>
+                ) : (
+                  <>
+                    No users <em>yet</em>
+                  </>
+                )}
               </>
-            ) : (
-              <>
-                No users <em>yet</em>
-              </>
-            )}
-          </>
-        }
-        sub="All users tracked in this project, filterable by lifecycle stage."
-      />
+            }
+            sub="All users tracked in this project, filterable by lifecycle stage."
+          />
+        </div>
+        {/* Re-entry point for the CSV importer. The wizard's Step 6
+            (post-onboarding) is the primary surface; this button is the
+            permanent way back in once a founder needs to refresh or
+            extend their imported user list. */}
+        <Button asChild variant="outline" size="touch" className="flex-none">
+          <Link to="/projects/import" aria-label="Import users from CSV">
+            <UploadIcon className="w-4 h-4 mr-1.5" strokeWidth={1.75} />
+            Import users
+          </Link>
+        </Button>
+      </div>
 
       {/* Audience strip — chips at md+, card list at <md.
           At <md we surface a "Create audience" entry point (full-screen

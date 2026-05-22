@@ -153,9 +153,11 @@ export function Step5Review() {
       const ok = await persistSelections();
       if (!ok) return;
       setStep(5);
-      // Single-page workspace (R16) — the dashboard is the founder's daily
-      // surface; queue is reachable from there via "View all".
-      await navigate('/projects/dashboard');
+      // Step 6 is the optional CSV import — the founder can skip it
+      // and end up on the dashboard with no users imported, or upload
+      // a list and pre-populate the project. Either way Step 6 owns
+      // the navigation to /projects/dashboard.
+      await navigate('/onboarding/import');
     } finally {
       setSubmitting(false);
     }
@@ -198,7 +200,7 @@ export function Step5Review() {
     return (
       <div>
         <Eyebrow tone="rust" prefix="arrow" className="mb-3">
-          Step 05 / 05 — Review
+          Step 05 / 06 — Review
         </Eyebrow>
         <h2 className="font-serif font-black text-[32px] sm:text-[42px] leading-none tracking-tight mt-3 mb-3 font-fraunces-display">
           Reviewing the <em className="font-fraunces-display-soft italic text-orange">defaults…</em>
@@ -310,7 +312,7 @@ export function Step5Review() {
       )}
 
       <footer className="flex items-center pt-6 mt-4 border-t-[1.5px] border-line">
-        <StepDots current={5} total={5} />
+        <StepDots current={5} total={6} />
         <div className="ml-auto flex gap-3 items-center">
           <button
             type="button"
@@ -331,9 +333,9 @@ export function Step5Review() {
               void handleFinish();
             }}
             disabled={submitting}
-            aria-label="Finish onboarding"
+            aria-label="Save and continue to import"
           >
-            {submitting ? 'Saving…' : 'Save & finish →'}
+            {submitting ? 'Saving…' : 'Save & continue →'}
           </Button>
         </div>
       </footer>

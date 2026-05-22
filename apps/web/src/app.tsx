@@ -14,6 +14,7 @@ import { Queue } from './routes/projects/queue';
 import { Replies } from './routes/projects/replies';
 import { ReplyDetail } from './routes/projects/reply-detail';
 import { Users } from './routes/projects/users';
+import { Import } from './routes/projects/import';
 import { Settings } from './routes/projects/settings';
 import { Analytics } from './routes/projects/analytics';
 // `Analytics` is retained as a backwards-compat redirect target — the
@@ -31,6 +32,7 @@ import { Step2Kb } from './routes/onboarding/step-2-kb';
 import { Step3EmailDomain } from './routes/onboarding/step-3-email-domain';
 import { Step4Connect } from './routes/onboarding/step-4-connect';
 import { Step5Review } from './routes/onboarding/step-5-review';
+import { Step6Import } from './routes/onboarding/step-6-import';
 import { Cogs } from './routes/admin/cogs';
 
 function HomeRedirect() {
@@ -78,6 +80,7 @@ const router = createBrowserRouter([
           { path: 'email-domain', element: <Step3EmailDomain /> },
           { path: 'connect', element: <Step4Connect /> },
           { path: 'review', element: <Step5Review /> },
+          { path: 'import', element: <Step6Import /> },
         ],
       },
     ],
@@ -107,6 +110,10 @@ const router = createBrowserRouter([
           {
             path: 'users',
             element: <Users />,
+          },
+          {
+            path: 'import',
+            element: <Import />,
           },
           {
             path: 'replies',
