@@ -32,7 +32,11 @@ export function Step4Connect() {
   const { state, patchScratch, setStep } = useWizardState(projectId);
 
   // ── API key state ───────────────────────────────────────────────────────
-  const [issuing, setIssuing] = useState(false);
+  // `issuing` starts as `true` so the initial render reflects the in-flight
+  // listApiKeys() probe — without this, the auto-advance effect below would
+  // fire on mount (token undefined, issuing false) and skip the entire step
+  // before the check even runs.
+  const [issuing, setIssuing] = useState(true);
   const [keyError, setKeyError] = useState<string | null>(null);
   const [copied, setCopied] = useState(false);
   const [signupVerified, setSignupVerified] = useState(false);
@@ -47,8 +51,14 @@ export function Step4Connect() {
   // re-fired the effect and issued another "Default" key. The Developers
   // settings page then showed N duplicate "Default" keys to the operator.
   useEffect(() => {
-    if (token) return;
-    if (!projectId) return;
+    if (token) {
+      setIssuing(false);
+      return;
+    }
+    if (!projectId) {
+      setIssuing(false);
+      return;
+    }
     let cancelled = false;
     setIssuing(true);
     void listApiKeys(projectId)
@@ -81,6 +91,21 @@ export function Step4Connect() {
       cancelled = true;
     };
   }, [projectId]); // patchScratch is stable
+
+  // Auto-advance: when listApiKeys() finds an active ingest key already
+  // exists (founder re-entered the wizard, or a key was created elsewhere
+  // e.g. via a script), there's no plaintext to reveal. Without this
+  // effect the page would hang on the "Proceeding to the final step…"
+  // placeholder forever — its copy promises navigation that nothing
+  // actually triggers.
+  useEffect(() => {
+    if (issuing) return;
+    if (keyError) return;
+    if (token) return;
+    if (!projectId) return;
+    setStep(4);
+    void navigate('/onboarding/review');
+  }, [issuing, keyError, token, projectId, navigate, setStep]);
 
   async function handleCopy() {
     if (!token) return;

@@ -51,27 +51,30 @@ vi.mock('../lib/env', () => ({
 const authClientMock = await import('../lib/auth-client');
 const { DashboardLayout } = await import('./dashboard-layout');
 const { ChatLauncherProvider } = await import('../lib/chat-launcher');
+const { ChatContextProvider } = await import('../lib/chat-context');
 
 function renderLayout(initialPath = '/projects/dashboard') {
   return render(
-    <ChatLauncherProvider>
-      <MemoryRouter initialEntries={[initialPath]}>
-        <Routes>
-          {/* Simulate the project picker outside dashboard */}
-          <Route path="/projects" element={<div>Project Picker</div>} />
-          <Route path="/projects/*" element={<DashboardLayout />}>
-            <Route path="dashboard" element={<div>Dashboard content</div>} />
-            <Route path="queue" element={<div>Queue content</div>} />
-            <Route path="users" element={<div>Users content</div>} />
-            <Route path="replies" element={<div>Replies content</div>} />
-            <Route path="sequences" element={<div>Sequences content</div>} />
-            <Route path="analytics" element={<div>Analytics content</div>} />
-            <Route path="settings" element={<div>Settings content</div>} />
-          </Route>
-          <Route path="/auth/login" element={<div>Login page</div>} />
-        </Routes>
-      </MemoryRouter>
-    </ChatLauncherProvider>,
+    <ChatContextProvider>
+      <ChatLauncherProvider>
+        <MemoryRouter initialEntries={[initialPath]}>
+          <Routes>
+            {/* Simulate the project picker outside dashboard */}
+            <Route path="/projects" element={<div>Project Picker</div>} />
+            <Route path="/projects/*" element={<DashboardLayout />}>
+              <Route path="dashboard" element={<div>Dashboard content</div>} />
+              <Route path="queue" element={<div>Queue content</div>} />
+              <Route path="users" element={<div>Users content</div>} />
+              <Route path="replies" element={<div>Replies content</div>} />
+              <Route path="sequences" element={<div>Sequences content</div>} />
+              <Route path="analytics" element={<div>Analytics content</div>} />
+              <Route path="settings" element={<div>Settings content</div>} />
+            </Route>
+            <Route path="/auth/login" element={<div>Login page</div>} />
+          </Routes>
+        </MemoryRouter>
+      </ChatLauncherProvider>
+    </ChatContextProvider>,
   );
 }
 

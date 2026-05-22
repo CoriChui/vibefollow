@@ -6,6 +6,9 @@ import { cn } from '../lib/utils';
 import { MobileDrawer } from './mobile/mobile-drawer';
 import { MobileTopBar } from './mobile/mobile-top-bar';
 import { MobileChatDock } from './chat/mobile-chat-dock';
+import { ChatSlideOver } from './chat/ChatSlideOver';
+import { ExpandingChatDock } from './chat/expanding-chat-dock';
+import { useChatLauncher } from '../lib/chat-launcher';
 import { useIsBelow } from '../lib/viewport';
 import { IconRail } from './icon-rail';
 import { CommandPalette } from './command-palette';
@@ -86,6 +89,7 @@ export function DashboardLayout() {
     location.pathname.startsWith(prefix),
   );
   const isMobile = useIsBelow('md');
+  const { open: chatOpen, setOpen: setChatOpen } = useChatLauncher();
   const [projectName, setProjectName] = useState<string | null>(null);
   const [projectInitial, setProjectInitial] = useState<string>('?');
   const [drawerOpen, setDrawerOpen] = useState(false);
@@ -244,9 +248,18 @@ export function DashboardLayout() {
         <Outlet />
       </main>
 
-      {/* Mobile-only persistent composer; desktop equivalent
-          (ExpandingChatDock) lives in ChatShell. */}
-      {isMobile && <MobileChatDock />}
+      {/* Operational chat surfaces — scoped to the post-onboarding
+          workspace (anything inside DashboardLayout). Onboarding and
+          the project picker render via Protected directly, so they
+          intentionally don't carry the chat dock. */}
+      {isMobile ? (
+        <>
+          <MobileChatDock />
+          <ChatSlideOver open={chatOpen} onOpenChange={setChatOpen} />
+        </>
+      ) : (
+        <ExpandingChatDock />
+      )}
 
       {/* — Global ⌘K palette — always mounted; opens itself on the
             keyboard shortcut and stays hidden otherwise. */}

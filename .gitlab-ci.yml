@@ -10,6 +10,12 @@ stages:
 # commitlint locally + in CI, so this matcher is reliable.
 workflow:
   rules:
+    # Tag pushes always run — a tag is an explicit release request, even
+    # when it points at a commit whose message would otherwise skip CI.
+    - if: $CI_COMMIT_TAG
+      when: always
+    # Docs-only branch commits skip CI — no app code changed, no value
+    # in burning runner minutes on every README touch-up.
     - if: '$CI_COMMIT_MESSAGE =~ /^docs(\(|:)/'
       when: never
     - when: always
