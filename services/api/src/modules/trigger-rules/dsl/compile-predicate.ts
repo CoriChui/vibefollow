@@ -4,7 +4,7 @@
  * Converts a raw PredicateDsl object into a Prisma TrackedUserWhereInput that is:
  *   - Safe (only closed-allowlist operators, validated by Zod).
  *   - Indexed (throws NeedsIndexWarning if no indexed field is referenced).
- *   - Guarded (always injects manuallyDisabled=false + negativelyRepliedAt=null).
+ *   - Guarded (always injects manuallyDisabled=false + negativelyRepliedAt=null + suppressTriggersUntil=null).
  *
  * This is a pure function — it does not touch the database or any NestJS provider.
  */
@@ -159,6 +159,10 @@ export function compilePredicate(input: unknown): CompileResult {
   // -------------------------------------------------------------------------
   ands.push({ manuallyDisabled: false });
   ands.push({ negativelyRepliedAt: null });
+  // Bulk-imported users carry a suppression flag when the founder didn't
+  // opt in to firing trigger emails. Cleared automatically on the first
+  // real (non-import) event ingest — see IngestService.applyEventCreate.
+  ands.push({ suppressTriggersUntil: null });
 
   // -------------------------------------------------------------------------
   // Index check

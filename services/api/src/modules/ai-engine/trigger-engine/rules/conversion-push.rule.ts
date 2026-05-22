@@ -39,7 +39,12 @@ export async function conversionPushRule(ctx: ConversionPushMatcherCtx): Promise
   const { trialDayMin, trialDayMax } = predicate;
 
   const users = await prisma.trackedUser.findMany({
-    where: { projectId, lifecycleStage: 'trial', manuallyDisabled: false },
+    where: {
+      projectId,
+      lifecycleStage: 'trial',
+      manuallyDisabled: false,
+      suppressTriggersUntil: null,
+    },
     select: { id: true },
   });
   if (users.length === 0) return [];

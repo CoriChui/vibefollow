@@ -62,6 +62,7 @@ export async function paymentFailedRule(ctx: PaymentFailedMatcherCtx): Promise<R
       id: { in: userIds.filter((id) => !alreadyDraftedSet.has(id)) },
       projectId,
       manuallyDisabled: false,
+      suppressTriggersUntil: null,
     },
     select: { id: true },
   });

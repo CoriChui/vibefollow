@@ -9,6 +9,8 @@ import { getQueueToken } from '@nestjs/bullmq';
 import { QueueName } from '../../queues/queue-names.js';
 import { IdempotencyService } from '../../common/idempotency/idempotency.service.js';
 import { PrismaService } from '../../database/prisma.service.js';
+import { GeoIpService } from '../../common/geoip/geoip.service.js';
+import { LifecycleService } from '../lifecycle/lifecycle.service.js';
 import { IngestService } from './ingest.service.js';
 import type {
   TrackedUserUpsertDto,
@@ -37,6 +39,14 @@ const mockPrismaService = {
   },
 };
 
+const mockGeoIpService = {
+  resolveTimezone: jest.fn().mockResolvedValue(null),
+};
+
+const mockLifecycleService = {
+  recomputeForUser: jest.fn().mockResolvedValue(undefined),
+};
+
 // ── Suite ─────────────────────────────────────────────────────────────────────
 
 describe('IngestService', () => {
@@ -60,6 +70,14 @@ describe('IngestService', () => {
         {
           provide: PrismaService,
           useValue: mockPrismaService,
+        },
+        {
+          provide: GeoIpService,
+          useValue: mockGeoIpService,
+        },
+        {
+          provide: LifecycleService,
+          useValue: mockLifecycleService,
         },
       ],
     }).compile();

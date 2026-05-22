@@ -51,6 +51,7 @@ export async function stuckOnboardingRule(ctx: StuckOnboardingMatcherCtx): Promi
       projectId,
       lifecycleStage: 'onboarding',
       manuallyDisabled: false,
+      suppressTriggersUntil: null,
       events: {
         some: {
           name: 'user_signed_up',

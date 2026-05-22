@@ -141,6 +141,7 @@ model Founder {
   replyDraftApprovals ReplyDraft[]      @relation("ReplyDraftApprovals")
   subscription        Subscription?
   billingNotifications BillingNotification[]
+  importJobs           ImportJob[]
 
   @@map("users")
 }
@@ -190,6 +191,7 @@ model Project {
   chatSessions        ChatSession[]
   webhookEndpoints    WebhookEndpoint[]
   generatedInsights   GeneratedInsight[]
+  importJobs          ImportJob[]
 
   @@index([founderId])
   @@map("projects")
@@ -238,6 +240,15 @@ model TrackedUser {
   planChangedAt DateTime? @map("plan_changed_at") @db.Timestamptz
 
   negativelyRepliedAt DateTime? @map("negatively_replied_at") @db.Timestamptz
+
+  /// Trigger-rule suppression flag — set by CSV import (and future
+  /// connectors) when the user is bulk-loaded with
+  /// fire_welcome_emails=false. Rule matchers exclude users where
+  /// this column IS NOT NULL. Cleared automatically when a real
+  /// (non-import) event arrives, so live behaviour dissolves the
+  /// suppression. The TIMESTAMPTZ value records WHEN the suppression
+  /// started for audit purposes; semantically it's a boolean flag.
+  suppressTriggersUntil DateTime? @map("suppress_triggers_until") @db.Timestamptz
 
   project             Project              @relation(fields: [projectId], references: [id], onDelete: Cascade)
   events              Event[]
@@ -1510,4 +1521,114 @@ model GeneratedInsight {
   @@index([projectId, generatedAt])
   @@index([expiresAt])
   @@map("generated_insights")
+}
+
+/// Lifecycle states for a CSV import.
+///   queued           — file uploaded, parsing not yet started
+///   parsing          — CSV being parsed; headers + sample rows extracted
+///   mapping_pending  — headers + AI-suggested mapping ready; awaiting founder confirmation
+///   importing        — founder confirmed; rows being upserted into tracked_users + events
+///   completed        — all rows processed; per-row error counts finalized
+///   failed           — unrecoverable error during parsing or import
+///   cancelled        — founder cancelled mid-import
+enum ImportJobStatus {
+  queued
+  parsing
+  mapping_pending
+  importing
+  completed
+  failed
+  cancelled
+
+  @@map("import_job_status")
+}
+
+model ImportJob {
+  id        String          @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  projectId String          @map("project_id") @db.Uuid
+  founderId String          @map("founder_id") @db.Uuid
+  status    ImportJobStatus @default(queued)
+
+  /// Original filename as uploaded — display-only.
+  filename  String          @db.VarChar(255)
+  /// Bytes — used to enforce the 50MB hard cap.
+  sizeBytes Int             @map("size_bytes")
+
+  /// Detected header row (column names from row 1 of the CSV).
+  detectedHeaders String[]  @default([]) @map("detected_headers")
+  /// AI-suggested mapping returned by CsvColumnMapperService. Shape:
+  ///   { email: "Email", external_user_id: "User ID", signup_at: "Created",
+  ///     timezone: "TZ" | null, first_name: "First" | null,
+  ///     last_name: "Last" | null, traits: ["Plan", "Country", ...] }
+  /// The `traits` array holds CSV headers that fold into TrackedUser.traits
+  /// as a JSON blob during ingest. May be overridden by the founder via the
+  /// confirm endpoint.
+  aiMappingJson Json?       @map("ai_mapping_json") @db.JsonB
+  /// Founder-confirmed mapping — same shape as aiMappingJson. Only this
+  /// one is consulted at import time; aiMappingJson is kept for audit.
+  columnMappingJson Json?   @map("column_mapping_json") @db.JsonB
+  /// When true, the import does NOT set suppress_triggers_until on the
+  /// rows it upserts — the welcome rule fires for them. Default false
+  /// for safety (a 5,000-row import won't blast emails by accident).
+  fireWelcomeEmails Boolean @default(false) @map("fire_welcome_emails")
+
+  rowsTotal   Int @default(0) @map("rows_total")
+  rowsCreated Int @default(0) @map("rows_created")
+  rowsUpdated Int @default(0) @map("rows_updated")
+  rowsSkipped Int @default(0) @map("rows_skipped")
+  rowsErrored Int @default(0) @map("rows_errored")
+
+  startedAt    DateTime? @map("started_at") @db.Timestamptz
+  finishedAt   DateTime? @map("finished_at") @db.Timestamptz
+  errorMessage String?   @map("error_message")
+  createdAt    DateTime  @default(now()) @map("created_at") @db.Timestamptz
+  updatedAt    DateTime  @updatedAt @map("updated_at") @db.Timestamptz
+
+  project Project @relation(fields: [projectId], references: [id], onDelete: Cascade)
+  founder Founder @relation(fields: [founderId], references: [id], onDelete: Restrict)
+
+  blob   ImportJobBlob?
+  errors ImportRowError[]
+
+  @@index([projectId, createdAt(sort: Desc)])
+  @@index([status])
+  @@map("import_jobs")
+}
+
+/// 1:1 blob storage for the uploaded CSV and the generated error CSV.
+/// Stored in a separate table so listing ImportJob rows doesn't drag
+/// multi-MB BYTEA columns through Prisma. v2 will swap this for
+/// s3:// URIs on ImportJob.
+model ImportJobBlob {
+  importJobId String @id @map("import_job_id") @db.Uuid
+  /// Original uploaded CSV.
+  data        Bytes
+  /// Generated per-row error CSV (only present once status=completed
+  /// and rows_errored > 0).
+  errorCsv    Bytes? @map("error_csv")
+
+  job ImportJob @relation(fields: [importJobId], references: [id], onDelete: Cascade)
+
+  @@map("import_job_blobs")
+}
+
+/// Per-row validation failures. Normalized rather than a JSON blob so
+/// the dashboard can paginate "show errored rows" without loading
+/// megabytes of raw row data per ImportJob.
+model ImportRowError {
+  id          String @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  importJobId String @map("import_job_id") @db.Uuid
+  /// 1-indexed row number from the CSV (header is row 0).
+  rowNumber   Int    @map("row_number")
+  code        String @db.VarChar(64)
+  message     String @db.VarChar(400)
+  field       String? @db.VarChar(64)
+  /// The original CSV row as a JSON object (header → value), so the
+  /// founder can see exactly what failed when they download the error CSV.
+  rawRow      Json   @map("raw_row") @db.JsonB
+
+  job ImportJob @relation(fields: [importJobId], references: [id], onDelete: Cascade)
+
+  @@index([importJobId, rowNumber])
+  @@map("import_row_errors")
 }

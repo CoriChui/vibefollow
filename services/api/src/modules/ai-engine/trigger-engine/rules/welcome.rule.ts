@@ -49,6 +49,11 @@ export async function welcomeRule(ctx: WelcomeMatcherCtx): Promise<RuleMatch[]> 
       projectId,
       lifecycleStage: { in: ['signed_up', 'onboarding', 'trial', 'activated'] },
       manuallyDisabled: false,
+      // Bulk-imported users (CSV / connectors) carry a suppression flag
+      // when the founder didn't opt in to firing welcome emails. The
+      // flag is cleared automatically on the first real (non-import)
+      // event ingest — see IngestService.applyEventCreate.
+      suppressTriggersUntil: null,
       events: {
         some: {
           name: 'user_signed_up',

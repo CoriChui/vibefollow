@@ -38,6 +38,7 @@ export async function trialUrgencyRule(ctx: TrialUrgencyMatcherCtx): Promise<Rul
     where: {
       projectId,
       manuallyDisabled: false,
+      suppressTriggersUntil: null,
       lifecycleStage: 'trial',
       events: { some: { name: 'trial_started' } },
     },

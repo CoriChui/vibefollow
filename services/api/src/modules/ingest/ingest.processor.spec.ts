@@ -4,10 +4,14 @@
  */
 
 import { Test, TestingModule } from '@nestjs/testing';
+import { getQueueToken } from '@nestjs/bullmq';
 import { IngestProcessor } from './ingest.processor.js';
+import { IngestService } from './ingest.service.js';
 import { PrismaService } from '../../database/prisma.service.js';
 import { GeoIpService } from '../../common/geoip/geoip.service.js';
 import { LifecycleService } from '../lifecycle/lifecycle.service.js';
+import { IdempotencyService } from '../../common/idempotency/idempotency.service.js';
+import { QueueName } from '../../queues/queue-names.js';
 import type { TrackedUserUpsertDto, EventCreateDto } from '@ai-revenue-manager/shared';
 
 // ── Fake data helpers ──────────────────────────────────────────────────────────
@@ -85,9 +89,12 @@ describe('IngestProcessor', () => {
     const module: TestingModule = await Test.createTestingModule({
       providers: [
         IngestProcessor,
+        IngestService,
         { provide: PrismaService, useValue: prisma },
         { provide: GeoIpService, useValue: geo },
         { provide: LifecycleService, useValue: lifecycleService },
+        { provide: IdempotencyService, useValue: { tryClaim: jest.fn().mockResolvedValue(true) } },
+        { provide: getQueueToken(QueueName.Ingest), useValue: { add: jest.fn() } },
       ],
     }).compile();
 
@@ -406,6 +413,67 @@ describe('IngestProcessor', () => {
         firstEventReceivedAt: null,
       });
       expect(callArg.data.firstEventReceivedAt).toBeInstanceOf(Date);
+    });
+
+    // ─── suppressTriggersUntil watermark dissolution ──────────────────────
+    //
+    // Imported users carry a watermark that excludes them from trigger rules.
+    // The moment a real (non-import) event arrives, the watermark is cleared
+    // so they become first-class citizens. CSV-emitted synthetic events
+    // (fromImport=true) must NOT trigger this dissolution.
+
+    it('clears suppress_triggers_until when a real event lands on a suppressed user', async () => {
+      prisma.trackedUser.findUnique.mockResolvedValue(
+        makeTrackedUser({ suppressTriggersUntil: EARLIER }),
+      );
+
+      const dto: EventCreateDto = {
+        external_user_id: 'ext-user-1',
+        name: 'app_opened',
+        timestamp: NOW.toISOString(),
+      };
+
+      await processor.process(
+        makeJob('event.create', {
+          projectId: 'proj-uuid-1',
+          ip: null,
+          dto,
+          occurredAtIso: NOW.toISOString(),
+        }),
+      );
+
+      const calls = prisma.trackedUser.update.mock.calls as Array<
+        [{ data: Record<string, unknown> }]
+      >;
+      const watermarkUpdate = calls.find((call) => call[0].data.suppressTriggersUntil === null);
+      expect(watermarkUpdate).toBeDefined();
+    });
+
+    it('does NOT clear suppress_triggers_until on a user without a watermark', async () => {
+      prisma.trackedUser.findUnique.mockResolvedValue(
+        makeTrackedUser({ suppressTriggersUntil: null }),
+      );
+
+      const dto: EventCreateDto = {
+        external_user_id: 'ext-user-1',
+        name: 'app_opened',
+        timestamp: NOW.toISOString(),
+      };
+
+      await processor.process(
+        makeJob('event.create', {
+          projectId: 'proj-uuid-1',
+          ip: null,
+          dto,
+          occurredAtIso: NOW.toISOString(),
+        }),
+      );
+
+      const calls = prisma.trackedUser.update.mock.calls as Array<
+        [{ data: Record<string, unknown> }]
+      >;
+      const watermarkUpdate = calls.find((call) => 'suppressTriggersUntil' in call[0].data);
+      expect(watermarkUpdate).toBeUndefined();
     });
   });
 });

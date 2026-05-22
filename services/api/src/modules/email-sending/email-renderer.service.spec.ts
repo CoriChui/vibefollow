@@ -85,6 +85,7 @@ function makeTrackedUser(): TrackedUser {
     createdAt: new Date(),
     updatedAt: new Date(),
     lastEventAt: null,
+    suppressTriggersUntil: null,
   };
 }
 

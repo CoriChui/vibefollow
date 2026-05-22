@@ -36,6 +36,7 @@ export async function winBackRule(ctx: WinBackMatcherCtx): Promise<RuleMatch[]> 
       projectId,
       lifecycleStage: 'churned',
       manuallyDisabled: false,
+      suppressTriggersUntil: null,
       updatedAt: { lte: cutoff },
     },
     select: { id: true },

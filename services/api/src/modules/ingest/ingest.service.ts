@@ -1,7 +1,8 @@
-import { BadRequestException, Injectable } from '@nestjs/common';
+import { BadRequestException, Injectable, Logger } from '@nestjs/common';
 import { InjectQueue } from '@nestjs/bullmq';
 import { Queue } from 'bullmq';
 import { DateTime } from 'luxon';
+import { Prisma } from '@prisma/client';
 import type {
   BatchEventCreateDto,
   EventCreateDto,
@@ -11,15 +12,25 @@ import { QueueName } from '../../queues/queue-names.js';
 import { IdempotencyService } from '../../common/idempotency/idempotency.service.js';
 import { hashEvent } from '../../common/idempotency/dedupe-hash.js';
 import { PrismaService } from '../../database/prisma.service.js';
+import { GeoIpService } from '../../common/geoip/geoip.service.js';
+import { LifecycleService } from '../lifecycle/lifecycle.service.js';
 import { computeMatchStatus } from './levenshtein.js';
 import type { RecentEventRow } from './ingest.controller.js';
 
+function toJson(v: Record<string, unknown> | undefined): Prisma.InputJsonValue {
+  return (v ?? {}) as unknown as Prisma.InputJsonValue;
+}
+
 @Injectable()
 export class IngestService {
+  private readonly logger = new Logger(IngestService.name);
+
   constructor(
     @InjectQueue(QueueName.Ingest) private readonly ingestQueue: Queue,
     private readonly idempotency: IdempotencyService,
     private readonly prisma: PrismaService,
+    private readonly geo: GeoIpService,
+    private readonly lifecycle: LifecycleService,
   ) {}
 
   /**
@@ -129,6 +140,186 @@ export class IngestService {
         result.nearMissTo = nearMissTo;
       }
       return result;
+    });
+  }
+
+  // ──────────────────────────────────────────────────────────────────
+  // Direct-apply methods (no BullMQ).
+  //
+  // The BullMQ ingest processor delegates here on the public ingest path.
+  // CSV import (and future connectors) call these directly from inside
+  // their own worker — going through the queue from worker → queue →
+  // worker would add latency and complicate cancellation.
+  // ──────────────────────────────────────────────────────────────────
+
+  /**
+   * Upsert a TrackedUser by (projectId, externalUserId). Idempotent.
+   * Merges traits with the existing row's traits.
+   *
+   * If `suppressTriggersUntil` is provided AND the user is being created
+   * (not updated), the column is written. We deliberately do NOT touch
+   * the column on update — once a user has a watermark, a subsequent
+   * upsert from another source shouldn't clobber it.
+   */
+  async applyUserUpsert(
+    projectId: string,
+    dto: TrackedUserUpsertDto,
+    options: { suppressTriggersUntil?: Date | null } = {},
+  ): Promise<{ trackedUserId: string; created: boolean }> {
+    const existing = await this.prisma.trackedUser.findUnique({
+      where: { projectId_externalUserId: { projectId, externalUserId: dto.external_user_id } },
+    });
+    if (!existing) {
+      const created = await this.prisma.trackedUser.create({
+        data: {
+          projectId,
+          externalUserId: dto.external_user_id,
+          email: dto.email ?? null,
+          timezone: dto.timezone ?? null,
+          traits: toJson(dto.traits),
+          ...(options.suppressTriggersUntil !== undefined
+            ? { suppressTriggersUntil: options.suppressTriggersUntil }
+            : {}),
+        },
+      });
+      return { trackedUserId: created.id, created: true };
+    }
+    const mergedTraits: Record<string, unknown> = {
+      ...((existing.traits as Record<string, unknown>) ?? {}),
+      ...(dto.traits ?? {}),
+    };
+    await this.prisma.trackedUser.update({
+      where: { id: existing.id },
+      data: {
+        email: dto.email ?? existing.email,
+        timezone: dto.timezone ?? existing.timezone,
+        traits: toJson(mergedTraits),
+      },
+    });
+    return { trackedUserId: existing.id, created: false };
+  }
+
+  /**
+   * Insert an Event, recompute lifecycle, and apply plan denormalization —
+   * atomically. Mirrors the original IngestProcessor.handleEventCreate
+   * semantics so callers (BullMQ processor + CSV processor) share one
+   * source of truth for event-ingest side effects.
+   *
+   * Idempotent by the `events_dedupe_unique` partial index — duplicate
+   * (projectId, trackedUserId, name, occurredAt) rows return without
+   * raising, mirroring the queue path's P2002 handling.
+   *
+   * `options.fromImport`: when true, the synthetic event (e.g. the
+   * user_signed_up emitted by a CSV import) does NOT clear the user's
+   * suppressTriggersUntil watermark. Real events flowing through the
+   * public API leave this as false (default) so they DO clear the
+   * watermark — the moment the founder's live system reports a real
+   * event, the imported user becomes first-class.
+   */
+  async applyEventCreate(
+    projectId: string,
+    ip: string | null,
+    dto: EventCreateDto,
+    occurredAtIso: string,
+    options: { fromImport?: boolean } = {},
+  ): Promise<void> {
+    await this.prisma.$transaction(async (tx) => {
+      let user = await tx.trackedUser.findUnique({
+        where: { projectId_externalUserId: { projectId, externalUserId: dto.external_user_id } },
+      });
+      let createdNow = false;
+      if (!user) {
+        user = await tx.trackedUser.create({
+          data: {
+            projectId,
+            externalUserId: dto.external_user_id,
+            traits: toJson({}),
+          },
+        });
+        createdNow = true;
+      }
+      if ((createdNow || !user.timezone) && ip) {
+        try {
+          const tz = await this.geo.resolveTimezone(ip);
+          if (tz) {
+            await tx.trackedUser.update({ where: { id: user.id }, data: { timezone: tz } });
+            user.timezone = tz;
+          }
+        } catch {
+          // GeoIP must NEVER fail an event.
+        }
+      }
+      const occurredAt = DateTime.fromISO(occurredAtIso, { setZone: true }).toJSDate();
+      try {
+        await tx.event.create({
+          data: {
+            projectId,
+            trackedUserId: user.id,
+            name: dto.name,
+            properties: toJson(dto.properties),
+            occurredAt,
+          },
+        });
+        await tx.project.updateMany({
+          where: { id: projectId, firstEventReceivedAt: null },
+          data: { firstEventReceivedAt: new Date() },
+        });
+      } catch (err) {
+        if (err instanceof Prisma.PrismaClientKnownRequestError && err.code === 'P2002') {
+          this.logger.log(
+            { projectId, trackedUserId: user.id, eventName: dto.name },
+            'event.create deduplicated by unique index — skipping side effects',
+          );
+          return;
+        }
+        throw err;
+      }
+      if (!user.lastEventAt || user.lastEventAt < occurredAt) {
+        await tx.trackedUser.update({
+          where: { id: user.id },
+          data: { lastEventAt: occurredAt },
+        });
+      }
+      // Watermark dissolution — the moment a real (non-import) event
+      // lands, the user becomes a first-class citizen for trigger
+      // rules. This is what unblocks imported users who actually do
+      // something after the import. fromImport=true (CSV-synthetic
+      // events) deliberately skips this so the import itself doesn't
+      // wake up the same rows it's trying to suppress.
+      if (user.suppressTriggersUntil && !options.fromImport) {
+        await tx.trackedUser.update({
+          where: { id: user.id },
+          data: { suppressTriggersUntil: null },
+        });
+      }
+      if (dto.name === 'subscription_changed' && dto.properties) {
+        const props = dto.properties;
+        const planUpdate: Prisma.TrackedUserUpdateInput = {
+          planName: typeof props.to === 'string' ? props.to : null,
+          planInterval:
+            typeof props.interval === 'string' &&
+            ['monthly', 'yearly', 'lifetime'].includes(props.interval)
+              ? props.interval
+              : null,
+          planMrr:
+            typeof props.mrr === 'number' && Number.isFinite(props.mrr)
+              ? Math.round(props.mrr)
+              : null,
+          planChangedAt: occurredAt,
+        };
+        await tx.trackedUser.update({ where: { id: user.id }, data: planUpdate });
+      } else if (dto.name === 'subscription_cancelled') {
+        await tx.trackedUser.update({
+          where: { id: user.id },
+          data: {
+            planName: null,
+            planInterval: null,
+            planMrr: null,
+            planChangedAt: occurredAt,
+          },
+        });
+      }
+      await this.lifecycle.recomputeForUser(tx, projectId, user.id);
     });
   }
 }

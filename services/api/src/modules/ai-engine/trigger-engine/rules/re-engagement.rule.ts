@@ -36,6 +36,7 @@ export async function reEngagementRule(ctx: ReEngagementMatcherCtx): Promise<Rul
       projectId,
       lifecycleStage: 'at_risk',
       manuallyDisabled: false,
+      suppressTriggersUntil: null,
       updatedAt: { lte: cutoff },
     },
     select: { id: true },

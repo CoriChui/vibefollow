@@ -18,6 +18,8 @@ export enum QueueName {
   PastDueSweep = 'past-due-sweep',
   /** Hourly fan-out that refreshes AI-narrated insights per project. */
   InsightsNarration = 'insights-narration',
+  /** CSV import worker — streams the uploaded blob and upserts users + events. */
+  CsvImport = 'csv-import',
 }
 
 export const ALL_QUEUES = Object.values(QueueName);

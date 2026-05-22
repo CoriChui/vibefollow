@@ -51,6 +51,7 @@ export async function planLimitUpsellRule(ctx: PlanLimitUpsellMatcherCtx): Promi
       projectId,
       lifecycleStage: { in: ['activated', 'converted'] },
       manuallyDisabled: false,
+      suppressTriggersUntil: null,
       events: {
         some: {
           name: usageEventName,

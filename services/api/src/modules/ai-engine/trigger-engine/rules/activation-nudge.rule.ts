@@ -49,6 +49,7 @@ export async function activationNudgeRule(ctx: ActivationNudgeMatcherCtx): Promi
       projectId,
       lifecycleStage: 'onboarding',
       manuallyDisabled: false,
+      suppressTriggersUntil: null,
       lastEventAt: { lte: inactivityCutoff },
     },
     select: { id: true },
