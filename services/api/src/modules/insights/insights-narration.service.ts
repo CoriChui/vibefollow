@@ -23,6 +23,7 @@ import { Prisma } from '@prisma/client';
 import { PrismaService } from '../../database/prisma.service.js';
 import { ANTHROPIC_CLIENT } from '../ai-engine/anthropic.provider.js';
 import { ProjectSnapshotCollector, type ProjectSnapshot } from './project-snapshot.collector.js';
+import { InsightsService, type Insight } from './insights.service.js';
 
 const NARRATION_MODEL = 'claude-haiku-4-5-20251001';
 const MAX_INSIGHTS_PER_RUN = 5;
@@ -37,7 +38,7 @@ Rules — these are non-negotiable:
 3. Skip categories where the snapshot is empty or zero — silence is fine.
 4. Prefer MOMENTUM and TRENDS ("reply rate climbing", "first positive reply") over static counters.
 5. If everything looks calm and there is nothing interesting, return an empty insights array.
-6. NEVER duplicate deterministic insights the dashboard already shows (DKIM blocking, drafts bouncing with provider rejections, enabled rules matching nobody) — those are handled elsewhere.
+6. NEVER duplicate any insight in the "ALREADY_SHOWN" list that accompanies the snapshot below. The dashboard is already rendering those — proposing a near-duplicate (same problem under a different slug) is wasted screen space. If a topic is in ALREADY_SHOWN, find something else useful to surface, or return fewer insights.
 
 Severity:
 - "urgent" — the founder must act in the next 24h (deliverability, billing, hard failures)
@@ -124,6 +125,7 @@ export class InsightsNarrationService {
   constructor(
     private readonly prisma: PrismaService,
     private readonly collector: ProjectSnapshotCollector,
+    private readonly insights: InsightsService,
     @Inject(ANTHROPIC_CLIENT) private readonly anthropic: Anthropic,
   ) {}
 
@@ -131,8 +133,11 @@ export class InsightsNarrationService {
    *  batch — old rows for this project are deleted then the new ones
    *  inserted in the same transaction. */
   async refreshForProject(projectId: string): Promise<{ count: number }> {
-    const snapshot = await this.collector.collect(projectId);
-    const insights = await this.narrate(snapshot);
+    const [snapshot, deterministic] = await Promise.all([
+      this.collector.collect(projectId),
+      this.insights.computeDeterministic(projectId),
+    ]);
+    const insights = await this.narrate(snapshot, deterministic);
 
     const expiresAt = DateTime.utc().plus({ minutes: TTL_MINUTES }).toJSDate();
     await this.prisma.$transaction([
@@ -154,8 +159,26 @@ export class InsightsNarrationService {
     return { count: insights.length };
   }
 
-  private async narrate(snapshot: ProjectSnapshot): Promise<NarratedInsight[]> {
-    const userMessage = `Snapshot (JSON):\n${JSON.stringify(snapshot, null, 2)}\n\nCall propose_insights with the most useful observations.`;
+  private async narrate(
+    snapshot: ProjectSnapshot,
+    alreadyShown: Insight[],
+  ): Promise<NarratedInsight[]> {
+    const alreadyShownBlock =
+      alreadyShown.length === 0
+        ? 'ALREADY_SHOWN: (none — propose any grounded insight you see)'
+        : [
+            'ALREADY_SHOWN — the dashboard is ALREADY rendering these cards. Do not propose a new insight on any of these topics, even under a different slug or framing:',
+            ...alreadyShown.map(
+              (i) =>
+                `- [${i.severity}] kind=${i.kind} — "${i.title}" — FORBIDDEN topics: ${forbiddenTopicsFor(i.kind)}`,
+            ),
+            '',
+            'CONCRETE EXAMPLES of duplicates you must NOT propose:',
+            '  * If "dkim_blocking" is in ALREADY_SHOWN: do NOT propose "domain unverified", "delivery blocked", "sending paused", "verification pending", "DNS propagation", etc.',
+            '  * If "drafts_bouncing" is in ALREADY_SHOWN: do NOT propose "provider rejections", "hard bounces", "send failures", etc.',
+            '  * If "rules_no_matches" is in ALREADY_SHOWN: do NOT propose "silent rules", "automation not firing", "rules need tuning", etc.',
+          ].join('\n');
+    const userMessage = `${alreadyShownBlock}\n\nSnapshot (JSON):\n${JSON.stringify(snapshot, null, 2)}\n\nCall propose_insights with the most useful observations not already covered above. If everything interesting is already covered, return an empty insights array — that is correct.`;
     const response = await this.anthropic.messages.create({
       model: NARRATION_MODEL,
       max_tokens: MAX_TOKENS,
@@ -179,13 +202,86 @@ export class InsightsNarrationService {
     const input = toolBlock.input as { insights?: unknown };
     if (!Array.isArray(input.insights)) return [];
 
+    const forbiddenKeywords = collectForbiddenKeywords(alreadyShown);
     const validated: NarratedInsight[] = [];
     for (const raw of input.insights) {
       if (!isValidInsight(raw)) continue;
+      if (overlapsForbiddenTopic(raw, forbiddenKeywords)) {
+        this.logger.warn(
+          {
+            projectId: snapshot.project.id,
+            kind: raw.kind,
+            title: raw.title,
+          },
+          'narration filtered: semantic overlap with already-shown deterministic insight',
+        );
+        continue;
+      }
       validated.push(raw);
     }
     return validated;
   }
+}
+
+// Maps each deterministic kind to a set of keywords that, if they appear in
+// a narrated insight's title or body, indicate the LLM is duplicating that
+// topic under a different slug. Keep these as canonical lowercase substrings.
+const FORBIDDEN_KEYWORDS_BY_KIND: Record<string, readonly string[]> = {
+  dkim_blocking: [
+    'dkim',
+    'domain unverified',
+    'domain not verified',
+    'domain verification',
+    'verify your domain',
+    'verify the domain',
+    'domain needs verification',
+    'delivery blocked',
+    'sending paused',
+    'sending blocked',
+    'dns propagation',
+  ],
+  drafts_bouncing: [
+    'bouncing',
+    'hard bounce',
+    'provider rejection',
+    'send failure',
+    'failing to send',
+    'inactive address',
+  ],
+  rules_no_matches: [
+    'silent rule',
+    'silent trigger',
+    'rules silent',
+    'no users match',
+    'matching nobody',
+    'matching no users',
+    'automation not firing',
+    'automation not executing',
+    'rules are silent',
+    'trigger rules silent',
+  ],
+};
+
+function forbiddenTopicsFor(kind: string): string {
+  const list = FORBIDDEN_KEYWORDS_BY_KIND[kind];
+  if (!list || list.length === 0) return 'the topic of this insight';
+  return list.slice(0, 4).join(', ');
+}
+
+function collectForbiddenKeywords(alreadyShown: Insight[]): readonly string[] {
+  const collected = new Set<string>();
+  for (const insight of alreadyShown) {
+    const kws = FORBIDDEN_KEYWORDS_BY_KIND[insight.kind];
+    if (!kws) continue;
+    for (const kw of kws) collected.add(kw);
+  }
+  return [...collected];
+}
+
+function overlapsForbiddenTopic(insight: NarratedInsight, forbidden: readonly string[]): boolean {
+  if (forbidden.length === 0) return false;
+  const haystack = `${insight.kind} ${insight.title} ${insight.body}`.toLowerCase();
+  return forbidden.some((kw) => haystack.includes(kw));
 }
 
 function isValidInsight(raw: unknown): raw is NarratedInsight {

@@ -68,27 +68,39 @@ export class InsightsService {
    * alerts stay anchored at the top.
    */
   async forProject(projectId: string): Promise<Insight[]> {
-    const generatedAt = DateTime.utc().toISO();
-    const insights: Insight[] = [];
-
-    const [bouncing, dkimBlocking, silentRules, narrated] = await Promise.all([
-      this.checkDraftsBouncing(projectId),
-      this.checkDkimBlocking(projectId),
-      this.checkRulesWithNoMatches(projectId),
+    const [deterministic, narrated] = await Promise.all([
+      this.computeDeterministic(projectId),
       this.fetchNarratedInsights(projectId),
     ]);
 
+    const deterministicKinds = new Set(deterministic.map((i) => i.kind));
+    const merged: Insight[] = [...deterministic];
+    for (const ai of narrated) {
+      if (deterministicKinds.has(ai.kind)) continue;
+      merged.push(ai);
+    }
+
+    return merged.sort(compareInsightSeverity);
+  }
+
+  /**
+   * Just the deterministic layer. Exposed so the narration service can
+   * feed Haiku an explicit "topics already shown to the founder" list,
+   * which is more reliable than asking the LLM to remember category
+   * names from the system prompt.
+   */
+  async computeDeterministic(projectId: string): Promise<Insight[]> {
+    const generatedAt = DateTime.utc().toISO();
+    const [bouncing, dkimBlocking, silentRules] = await Promise.all([
+      this.checkDraftsBouncing(projectId),
+      this.checkDkimBlocking(projectId),
+      this.checkRulesWithNoMatches(projectId),
+    ]);
+    const insights: Insight[] = [];
     if (bouncing) insights.push({ ...bouncing, generatedAt });
     if (dkimBlocking) insights.push({ ...dkimBlocking, generatedAt });
     if (silentRules) insights.push({ ...silentRules, generatedAt });
-
-    const deterministicKinds = new Set(insights.map((i) => i.kind));
-    for (const ai of narrated) {
-      if (deterministicKinds.has(ai.kind)) continue;
-      insights.push(ai);
-    }
-
-    return insights.sort(compareInsightSeverity);
+    return insights;
   }
 
   private async fetchNarratedInsights(projectId: string): Promise<Insight[]> {
