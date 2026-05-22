@@ -52,6 +52,68 @@ The properties bag passed to `vf.events.track()` and lifecycle helpers.
 type EventProperties = Record<string, unknown>;
 ```
 
+## Bulk types
+
+Shared by [`users.identifyBulk()`](/sdk/resources/users#identifybulk-records) and [`events.bulk()`](/sdk/resources/events#bulk-records).
+
+```ts
+interface BulkUserRecord {
+  external_user_id: string;
+  email?: string;
+  timezone?: string;
+  traits?: IdentifyTraits;
+}
+
+interface BulkEventRecord {
+  external_user_id: string;
+  name: string;
+  timestamp?: string;
+  properties?: EventProperties;
+}
+
+interface BulkIngestError {
+  index: number;     // position in the input array
+  code: string;      // e.g. "validation"
+  message: string;
+  field?: string;    // e.g. "email"
+}
+
+interface BulkIngestResponse {
+  data: {
+    accepted: number;
+    rejected: number;
+    errors: BulkIngestError[];
+  };
+  meta: { received: number };
+}
+
+/** Hard server-side cap; exported so you can size loops against it. */
+const BULK_INGEST_MAX_RECORDS = 1000;
+```
+
+## `chunk(input, size)`
+
+Generator that slices an array into ≤`size` slices. Use it to backfill more than `BULK_INGEST_MAX_RECORDS` records in one loop without materialising the source twice in memory.
+
+```ts
+import { VibeFollow, chunk } from '@vibefollow/sdk';
+
+const vf = new VibeFollow({ apiKey: process.env.VIBEFOLLOW_API_KEY! });
+
+for (const slice of chunk(historicalEvents, 1000)) {
+  await vf.events.bulk(slice);
+}
+```
+
+<ParamField path="input" type="readonly T[]" required>
+  Source array. Empty arrays yield no chunks (the loop body never runs).
+</ParamField>
+<ParamField path="size" type="number" required>
+  Positive integer. Throws `RangeError` for `0`, negatives, or non-integers.
+</ParamField>
+
+**Returns:** `Generator<readonly T[]>`. Iterable; do not call `.next()` on it directly.
+
 ## `STANDARD_EVENT_NAMES` and `StandardEventName`
 
 The canonical 9 lifecycle event names. The same list used by the typed helpers on `vf.users`.

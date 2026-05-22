@@ -26,6 +26,31 @@ Semver. Major versions are breaking; minor are additive; patch are bug fixes and
   This page mirrors `packages/sdk/CHANGELOG.md` &mdash; the npm package's `CHANGELOG.md` is the canonical record.
 </Note>
 
+<Update label="1.2.0" description="2026-05-22 &mdash; bulk endpoints + chunk() helper for backfills">
+  **Added**
+
+  - [`users.identifyBulk(records)`](/sdk/resources/users#identifybulk-records) &mdash; upsert up to 1,000 users in one POST. Returns `BulkIngestResponse` with per-record validation errors so a single bad row never sinks the batch. Idempotent via the existing `(project_id, external_user_id)` unique on `tracked_users`; chunks that 429 or 5xx are safe to retry.
+  - [`events.bulk(records)`](/sdk/resources/events#bulk-records) &mdash; same shape for events. Idempotent via the server-side `events_dedupe_unique` partial index; reimporting the same backfill twice is a no-op.
+  - [`chunk(input, size)`](/sdk/types#chunk-input-size) &mdash; exported generator that slices large arrays into ≤size slices for backfills > 1,000 records. Doesn't materialise the source twice, so 5M-row backfills stay flat-memory.
+  - New bulk types: `BulkUserRecord`, `BulkEventRecord`, `BulkIngestError`, `BulkIngestResponse`, plus the `BULK_INGEST_MAX_RECORDS = 1000` constant.
+  - New API reference pages: [`POST /api/v1/users/bulk`](/api-reference/users/bulk) and [`POST /api/v1/events/bulk`](/api-reference/events/bulk).
+
+  **Why**
+
+  The two SDK paths that existed before &mdash; per-record `identify()` / `track()` for live writes and `events.batch()`'s in-memory buffer for high-volume streaming &mdash; both made backfills awkward. Bulk closes the gap: one POST per 1,000 records, partial-success error reporting, and `chunk()` so a 50k backfill is a 50-iteration `for` loop with predictable memory.
+
+  **Backwards compatibility**
+
+  Fully additive. The legacy `events.batch()` in-memory buffer and the `/api/v1/events/batch` endpoint behind it remain supported.
+</Update>
+
+<Update label="1.1.0" description="2026-05-19 &mdash; usage_threshold_reached canonical event">
+  **Added**
+
+  - `users.usageThresholdReached(userId, { usagePercent, meter?, limit? })` &mdash; 10th typed lifecycle helper. Emits `usage_threshold_reached`, the canonical event consumed by the backend's `plan_limit_upsell` trigger rule.
+  - `STANDARD_EVENT_NAMES` now contains 10 entries (was 9); `StandardEventName` type updated transparently.
+</Update>
+
 <Update label="1.0.2" description="2026-05-18 &mdash; homepage repointed to docs site">
   **Changed**
 

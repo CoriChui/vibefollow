@@ -1,9 +1,9 @@
 ---
 title: "events"
-description: "Generic event tracking and batched emission."
+description: "Generic event tracking, in-memory batching, and bulk backfills."
 ---
 
-The `vf.events` resource handles custom event tracking and high-volume batching. Use it for anything outside the canonical 9 lifecycle events.
+The `vf.events` resource handles custom event tracking, in-memory batching for live writes, and one-shot bulk for backfills. Use it for anything outside the canonical 9 lifecycle events.
 
 ## `track(eventName, userId, properties?)`
 
@@ -80,13 +80,72 @@ await batch.flush();
   Always `await batch.flush()` before process exit. Lambda-style runtimes that freeze the event loop will lose any queue still in memory. Long-running servers should also call `flush()` in a shutdown hook (`SIGTERM` handler).
 </Warning>
 
+## `bulk(records)`
+
+Send up to **1,000 events** in a single POST &mdash; the one-shot counterpart to [`batch()`](#batch-options)'s in-memory buffer. Use `bulk()` when you already have the full array (CSV row, DB query, data warehouse export) and don't want the timing/flushing semantics of `EventBatch`.
+
+```ts
+const result = await vf.events.bulk([
+  {
+    external_user_id: 'usr_42',
+    name: 'user_signed_up',
+    timestamp: '2024-01-15T10:00:00Z',
+    properties: { plan: 'trial' },
+  },
+  {
+    external_user_id: 'usr_42',
+    name: 'trial_started',
+    timestamp: '2024-01-15T10:00:05Z',
+    properties: { trialDays: 14 },
+  },
+]);
+
+console.log(result.data.accepted); // 2
+```
+
+<ParamField path="records" type="BulkEventRecord[]" required>
+  Array of event records. Empty arrays short-circuit; arrays larger than 1,000 throw `RangeError`.
+
+  <Expandable title="BulkEventRecord shape">
+    ```ts
+    interface BulkEventRecord {
+      external_user_id: string; // required
+      name: string;             // required
+      timestamp?: string;       // ISO 8601 with offset
+      properties?: EventProperties;
+    }
+    ```
+  </Expandable>
+</ParamField>
+
+**Returns:** `Promise<BulkIngestResponse>`. Per-record validation errors land in `data.errors[]` with the original array `index`; the rest are queued.
+
+<Note>
+  Duplicate `(external_user_id, name, timestamp)` tuples are deduped by the server-side `events_dedupe_unique` index, so any chunk that 429s or 5xxs is **safe to retry** &mdash; reimporting the same backfill twice is a no-op for matching rows.
+</Note>
+
+### Backfilling more than 1,000 events
+
+Same `chunk()` pattern as [`users.identifyBulk()`](/sdk/resources/users#identifybulk-records):
+
+```ts
+import { VibeFollow, chunk } from '@vibefollow/sdk';
+
+const vf = new VibeFollow({ apiKey: process.env.VIBEFOLLOW_API_KEY! });
+
+for (const slice of chunk(historicalEvents, 1000)) {
+  await vf.events.bulk(slice);
+}
+```
+
 ## Trade-offs
 
 | Use case | Choose |
 | --- | --- |
 | Real-time, interactive | `events.track()` &mdash; per-event POST |
-| Backfilling history | `events.batch()` &mdash; amortised HTTP |
-| Stream from data warehouse | `events.batch()` |
+| Buffer & auto-flush live writes | `events.batch()` &mdash; in-memory queue with timing |
+| One-shot backfill / data export | `events.bulk()` &mdash; you already have the array |
+| Stream from data warehouse | `events.bulk()` paired with `chunk()` |
 | Webhook fan-out / fan-in | `events.track()` &mdash; small enough that batching adds latency |
 
 <Info>

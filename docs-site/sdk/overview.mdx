@@ -7,10 +7,10 @@ description: "`@vibefollow/sdk` &mdash; the official TypeScript SDK for Vibefoll
 
 <CardGroup cols={3}>
   <Card title="vf.users" icon="user" href="/sdk/resources/users">
-    Identify users and emit lifecycle events.
+    Identify users one-at-a-time or bulk-backfill from existing data.
   </Card>
   <Card title="vf.events" icon="bolt" href="/sdk/resources/events">
-    Track custom events and batch high-volume writes.
+    Track custom events, batch high-volume writes, and bulk-backfill history.
   </Card>
   <Card title="vf.webhooks" icon="webhook" href="/webhooks/signature-verification">
     Verify signed webhook deliveries.
@@ -70,10 +70,10 @@ The package is fully typed (TypeScript-first, `.d.ts` shipped) and works in ever
     Constructor signature and configuration options.
   </Card>
   <Card title="users resource" icon="user" href="/sdk/resources/users">
-    `identify` plus the 9 lifecycle helpers.
+    `identify`, `identifyBulk`, and 10 typed lifecycle helpers.
   </Card>
   <Card title="events resource" icon="bolt" href="/sdk/resources/events">
-    `track` and the batching API.
+    `track`, the batching API, and `bulk()` for backfills.
   </Card>
   <Card title="Errors" icon="triangle-exclamation" href="/sdk/errors">
     The typed error hierarchy and recovery patterns.

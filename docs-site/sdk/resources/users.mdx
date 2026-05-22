@@ -1,9 +1,9 @@
 ---
 title: "users"
-description: "`identify()` plus typed helpers for the 9 canonical lifecycle events."
+description: "`identify()`, `identifyBulk()` for backfills, plus typed helpers for the 9 canonical lifecycle events."
 ---
 
-The `vf.users` resource handles user upsert and lifecycle event emission. It wraps `POST /api/v1/users` (for identify) and `POST /api/v1/events` (for every helper).
+The `vf.users` resource handles user upsert and lifecycle event emission. It wraps `POST /api/v1/users` (for `identify`), `POST /api/v1/users/bulk` (for `identifyBulk`), and `POST /api/v1/events` (for every lifecycle helper).
 
 ## `identify(userId, traits)`
 
@@ -43,6 +43,101 @@ await vf.users.identify('usr_42', {
 </ParamField>
 
 **Returns:** `Promise<void>`. Throws on validation / network / auth failure &mdash; see [Errors](/sdk/errors).
+
+## `identifyBulk(records)`
+
+Upserts up to **1,000 users** in a single POST. The backfill counterpart to `identify()` &mdash; pair with [`chunk()`](#backfilling-more-than-1-000-users) for larger imports.
+
+```ts
+const result = await vf.users.identifyBulk([
+  { external_user_id: 'usr_42', email: 'jane@acme.io', traits: { plan: 'pro' } },
+  { external_user_id: 'usr_43', email: 'noel@acme.io', traits: { plan: 'trial' } },
+]);
+
+console.log(result.data.accepted); // 2
+console.log(result.data.errors); // []
+```
+
+<ParamField path="records" type="BulkUserRecord[]" required>
+  Array of user records. Empty arrays short-circuit (no network call); arrays larger than 1,000 throw `RangeError`.
+
+  <Expandable title="BulkUserRecord shape">
+    ```ts
+    interface BulkUserRecord {
+      external_user_id: string;   // required
+      email?: string;
+      timezone?: string;
+      traits?: IdentifyTraits;
+    }
+    ```
+  </Expandable>
+</ParamField>
+
+**Returns:** `Promise<BulkIngestResponse>`. Records are validated and queued **independently** &mdash; a single bad row doesn't sink the batch.
+
+<Expandable title="BulkIngestResponse shape">
+  ```ts
+  interface BulkIngestResponse {
+    data: {
+      accepted: number;            // records queued
+      rejected: number;            // records that failed validation
+      errors: BulkIngestError[];   // per-index validation failures
+    };
+    meta: { received: number };    // total records in the request
+  }
+
+  interface BulkIngestError {
+    index: number;     // position in the input array
+    code: string;      // e.g. "validation"
+    message: string;
+    field?: string;    // e.g. "email"
+  }
+  ```
+</Expandable>
+
+<Note>
+  Idempotency comes for free from the `(project_id, external_user_id)` uniqueness constraint on `tracked_users`. A chunk that returns `429` or `5xx` is **safe to retry** &mdash; duplicate `external_user_id`s become updates, not new rows.
+</Note>
+
+### Backfilling more than 1,000 users
+
+Pair with the exported `chunk()` helper:
+
+```ts
+import { VibeFollow, chunk } from '@vibefollow/sdk';
+
+const vf = new VibeFollow({ apiKey: process.env.VIBEFOLLOW_API_KEY! });
+
+for (const slice of chunk(allUsers, 1000)) {
+  const result = await vf.users.identifyBulk(slice);
+  if (result.data.errors.length > 0) {
+    console.warn('skipped', result.data.errors);
+  }
+}
+```
+
+`chunk()` is a generator &mdash; the source array isn't materialised twice in memory, which matters for very large backfills.
+
+### When the queue is saturated
+
+If the project's ingest queue has more than 50,000 jobs waiting, `identifyBulk()` throws `RateLimitError` with the standard `Retry-After` semantics. Catch and back off:
+
+```ts
+import { RateLimitError } from '@vibefollow/sdk';
+
+for (const slice of chunk(allUsers, 1000)) {
+  try {
+    await vf.users.identifyBulk(slice);
+  } catch (err) {
+    if (err instanceof RateLimitError) {
+      await new Promise((r) => setTimeout(r, err.retryAfterMs ?? 5_000));
+      await vf.users.identifyBulk(slice); // safe — idempotent
+      continue;
+    }
+    throw err;
+  }
+}
+```
 
 ## Lifecycle helpers
 

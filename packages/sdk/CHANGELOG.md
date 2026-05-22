@@ -2,6 +2,23 @@
 
 All notable changes to `@vibefollow/sdk` are documented here. Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). Versioning: [SemVer](https://semver.org/spec/v2.0.0.html).
 
+## [1.2.0] - 2026-05-22 — bulk endpoints + `chunk()` helper for backfills
+
+### Added
+
+- `users.identifyBulk(records)` — upsert up to 1,000 users in one POST. Returns `BulkIngestResponse` with per-record validation errors so a single bad row never sinks the batch. Idempotent via the existing `(project_id, external_user_id)` unique on `tracked_users`; chunks that 429 or 5xx are safe to retry.
+- `events.bulk(records)` — same shape for events. Idempotent via the server-side `events_dedupe_unique` partial index; reimporting a backfill twice is a no-op.
+- `chunk(input, size)` — exported generator that slices large arrays into ≤size slices for backfills > 1,000 records. Doesn't materialise the source twice, so 5M-row backfills stay flat-memory.
+- Bulk types exported: `BulkUserRecord`, `BulkEventRecord`, `BulkIngestError`, `BulkIngestResponse`, and the `BULK_INGEST_MAX_RECORDS` constant.
+
+### Why
+
+The two SDK paths that existed before — per-record `identify()` / `track()` for live writes and `events.batch()`'s in-memory buffer for high-volume streaming — both made backfills awkward. Backfilling 50,000 users from a database export meant either 50,000 round-trips or a 5-minute wait while a batch buffer drained. The bulk endpoints close that gap: one POST per 1,000 records, partial-success error reporting, and the matching `chunk()` helper means a 50k backfill is a 50-iteration `for` loop with predictable memory.
+
+### Backwards compatibility
+
+Fully additive. The legacy `events.batch()` in-memory buffer and the `/api/v1/events/batch` endpoint behind it remain supported.
+
 ## [1.1.0] - 2026-05-19 — `usage_threshold_reached` canonical event
 
 ### Added

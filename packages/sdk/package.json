@@ -1,7 +1,7 @@
 {
   "name": "@vibefollow/sdk",
   "version": "1.2.0",
-  "description": "Official TypeScript SDK for Vibefollow — AI follow-ups that convert SaaS signups.",
+  "description": "Official TypeScript SDK for Vibefollow — identify users, emit lifecycle events, bulk-backfill from existing data, and verify webhook signatures with a single fully-typed client.",
   "homepage": "https://docs.vibefollow.com/sdk/overview",
   "bugs": {
     "url": "https://vibefollow.com"
@@ -18,7 +18,9 @@
     "email",
     "saas",
     "events",
-    "analytics"
+    "analytics",
+    "bulk",
+    "backfill"
   ],
   "publishConfig": {
     "access": "public"
