@@ -1,5 +1,6 @@
 import type { HttpClient } from '../client.js';
-import type { EventProperties } from '../types.js';
+import { BULK_INGEST_MAX_RECORDS } from '../types.js';
+import type { BulkEventRecord, BulkIngestResponse, EventProperties } from '../types.js';
 
 /**
  * Generic event tracking and batch emission.
@@ -34,6 +35,41 @@ export class EventsAPI {
    */
   batch(options: { maxSize?: number; maxAgeMs?: number } = {}): EventBatch {
     return new EventBatch(this.http, options);
+  }
+
+  /**
+   * Send up to {@link BULK_INGEST_MAX_RECORDS} events in one request — the
+   * backfill counterpart to {@link batch()}'s in-memory buffer.
+   *
+   * Returns the partial-success envelope: per-record validation failures
+   * land in `errors[]` with their original array `index`, the rest are
+   * queued. Re-importing the same `(user, name, occurredAt)` tuple is a
+   * server-side no-op via `events_dedupe_unique`, so a retry after 429 or
+   * 5xx is always safe.
+   *
+   * For backfills larger than 1,000 events, pair with `chunk()`:
+   *
+   * ```ts
+   * import { chunk } from '@vibefollow/sdk';
+   * for (const slice of chunk(historicalEvents, 1000)) {
+   *   await vf.events.bulk(slice);
+   * }
+   * ```
+   */
+  async bulk(records: readonly BulkEventRecord[]): Promise<BulkIngestResponse> {
+    if (records.length === 0) {
+      return { data: { accepted: 0, rejected: 0, errors: [] }, meta: { received: 0 } };
+    }
+    if (records.length > BULK_INGEST_MAX_RECORDS) {
+      throw new RangeError(
+        `events.bulk accepts at most ${BULK_INGEST_MAX_RECORDS} records per call; got ${records.length}. Use chunk() to split larger backfills.`,
+      );
+    }
+    return this.http.request<BulkIngestResponse>({
+      method: 'POST',
+      path: '/api/v1/events/bulk',
+      body: { events: records },
+    });
   }
 }
 

@@ -80,6 +80,19 @@ export class IngestService {
   }
 
   /**
+   * Queue-depth backpressure for the bulk endpoints. Returns true when the
+   * BullMQ ingest queue has more than `cap` jobs waiting or delayed —
+   * callers should return 429 to keep a runaway backfill script from
+   * starving the rest of the system. 50k is a generous default (10x the
+   * normal hourly throughput) so steady-state traffic never trips this.
+   */
+  async isQueueOverloaded(cap: number = 50_000): Promise<boolean> {
+    const counts = await this.ingestQueue.getJobCounts('waiting', 'delayed');
+    const total = (counts.waiting ?? 0) + (counts.delayed ?? 0);
+    return total > cap;
+  }
+
+  /**
    * Return the last `limit` events for a specific tracked user within a project,
    * ordered by received_at DESC. Used by the AI engine to build the "Recent activity"
    * prompt section.

@@ -51,8 +51,15 @@ export type {
   EmailBouncedEvent,
   EmailRepliedEvent,
   EmailUnsubscribedEvent,
+  BulkUserRecord,
+  BulkEventRecord,
+  BulkIngestError,
+  BulkIngestResponse,
 } from './types.js';
-export { STANDARD_EVENT_NAMES } from './types.js';
+export { STANDARD_EVENT_NAMES, BULK_INGEST_MAX_RECORDS } from './types.js';
+
+// Backfill helper — chunk a large array into ≤1000-record slices.
+export { chunk } from './chunk.js';
 
 // Public error re-exports — customers will catch these.
 export {

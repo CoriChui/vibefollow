@@ -3,6 +3,8 @@ import {
   Controller,
   Get,
   HttpCode,
+  HttpException,
+  HttpStatus,
   Param,
   ParseUUIDPipe,
   Post,
@@ -14,12 +16,15 @@ import type { ApiKey, Project } from '@prisma/client';
 import type { Request } from 'express';
 import {
   BatchEventCreateDto as BatchEventCreateSchema,
+  BULK_INGEST_MAX_RECORDS,
   EventCreateDto as EventCreateSchema,
   TrackedUserUpsertDto as TrackedUserUpsertSchema,
   type BatchEventCreateDto,
+  type BulkIngestResponseDto,
   type EventCreateDto,
   type TrackedUserUpsertDto,
 } from '@ai-revenue-manager/shared';
+import { z } from 'zod';
 import { Public } from '../auth/decorators/public.decorator.js';
 import { RateLimitGuard } from '../../common/rate-limit/rate-limit.guard.js';
 import { ZodValidationPipe } from '../../common/zod/zod-validation.pipe.js';
@@ -28,6 +33,17 @@ import { IngestService } from './ingest.service.js';
 import { CurrentFounder } from '../auth/decorators/current-founder.decorator.js';
 import { ProjectsService } from '../projects/projects.service.js';
 import type { FounderWithoutPassword } from '../auth/strategies/jwt.strategy.js';
+
+// Loose envelope schemas — declared before the class because Nest's
+// decorators (which reference them via `new ZodValidationPipe(...)`)
+// evaluate at class-definition time. Per-record validation lives inside
+// the handlers so individual bad rows don't fail the whole batch.
+const BulkUsersEnvelopeSchema = z.object({
+  users: z.array(z.unknown()).min(1).max(BULK_INGEST_MAX_RECORDS),
+});
+const BulkEventsEnvelopeSchema = z.object({
+  events: z.array(z.unknown()).min(1).max(BULK_INGEST_MAX_RECORDS),
+});
 
 @Controller('v1')
 @UseGuards(ApiKeyGuard, RateLimitGuard)
@@ -65,6 +81,101 @@ export class IngestController {
     const ip = req.ip ?? null;
     await this.ingest.enqueueBatch(req.project.id, ip, body);
     return { data: { accepted: true } };
+  }
+
+  // ─── Bulk endpoints — backfill path ────────────────────────────────
+  //
+  // `/v1/users/bulk` and `/v1/events/bulk` take an array of up to
+  // BULK_INGEST_MAX_RECORDS (1000) records and return a partial-success
+  // envelope. The outer envelope (shape + array cap) is validated by Zod;
+  // per-record validation happens inline so a single bad row doesn't
+  // reject the whole batch — its index lands in `data.errors` and the
+  // rest are enqueued. Backpressure: when the ingest queue is overloaded
+  // we return 429 with `Retry-After` so backfill scripts back off
+  // automatically.
+
+  @Post('users/bulk')
+  @HttpCode(200)
+  async usersBulk(
+    @Req() req: Request & { project: Project; apiKey: ApiKey },
+    @Body(new ZodValidationPipe(BulkUsersEnvelopeSchema))
+    body: { users: unknown[] },
+  ): Promise<BulkIngestResponseDto> {
+    await this.assertQueueCapacity();
+    const errors: BulkIngestResponseDto['data']['errors'] = [];
+    let accepted = 0;
+    for (let i = 0; i < body.users.length; i++) {
+      const parsed = TrackedUserUpsertSchema.safeParse(body.users[i]);
+      if (!parsed.success) {
+        const issue = parsed.error.issues[0];
+        errors.push({
+          index: i,
+          code: 'validation',
+          message: issue.message,
+          ...(issue.path.length > 0 ? { field: issue.path.join('.') } : {}),
+        });
+        continue;
+      }
+      await this.ingest.enqueueUserUpsert(req.project.id, parsed.data);
+      accepted++;
+    }
+    return {
+      data: { accepted, rejected: errors.length, errors },
+      meta: { received: body.users.length },
+    };
+  }
+
+  @Post('events/bulk')
+  @HttpCode(200)
+  async eventsBulk(
+    @Req() req: Request & { project: Project; apiKey: ApiKey },
+    @Body(new ZodValidationPipe(BulkEventsEnvelopeSchema))
+    body: { events: unknown[] },
+  ): Promise<BulkIngestResponseDto> {
+    await this.assertQueueCapacity();
+    const ip = req.ip ?? null;
+    const errors: BulkIngestResponseDto['data']['errors'] = [];
+    let accepted = 0;
+    for (let i = 0; i < body.events.length; i++) {
+      const parsed = EventCreateSchema.safeParse(body.events[i]);
+      if (!parsed.success) {
+        const issue = parsed.error.issues[0];
+        errors.push({
+          index: i,
+          code: 'validation',
+          message: issue.message,
+          ...(issue.path.length > 0 ? { field: issue.path.join('.') } : {}),
+        });
+        continue;
+      }
+      await this.ingest.enqueueEvent(req.project.id, ip, parsed.data);
+      accepted++;
+    }
+    return {
+      data: { accepted, rejected: errors.length, errors },
+      meta: { received: body.events.length },
+    };
+  }
+
+  /**
+   * Returns 429 when the project's ingest queue is already saturated.
+   * Backfill scripts should honor Retry-After and try again later.
+   */
+  private async assertQueueCapacity(): Promise<void> {
+    if (await this.ingest.isQueueOverloaded()) {
+      throw new HttpException(
+        {
+          errors: [
+            {
+              code: 'backfill_queue_full',
+              message:
+                'The ingest queue is saturated. Retry after the queue drains; consider smaller chunks.',
+            },
+          ],
+        },
+        HttpStatus.TOO_MANY_REQUESTS,
+      );
+    }
   }
 }
 

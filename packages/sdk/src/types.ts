@@ -25,6 +25,62 @@ export interface IdentifyTraits {
 
 export type EventProperties = Record<string, unknown>;
 
+// ── Bulk endpoints — backfill path ────────────────────────────────────────
+
+/**
+ * A single user record for `vibefollow.users.identifyBulk`.
+ * Mirrors the shape that `identify(id, traits)` produces, but flattened so
+ * callers can build an array straight from a CSV row or a DB query.
+ */
+export interface BulkUserRecord {
+  /** Required — your stable customer ID. */
+  external_user_id: string;
+  email?: string;
+  timezone?: string;
+  traits?: IdentifyTraits;
+}
+
+/**
+ * A single event record for `vibefollow.events.bulk`.
+ */
+export interface BulkEventRecord {
+  /** Required — the user this event belongs to. */
+  external_user_id: string;
+  /** Required — event name; standard or custom. */
+  name: string;
+  /** Optional ISO 8601 timestamp with offset; defaults to receive time. */
+  timestamp?: string;
+  properties?: EventProperties;
+}
+
+/**
+ * Per-record error returned by either bulk endpoint. `index` correlates
+ * back to the caller's input array — the record at that position was
+ * NOT enqueued.
+ */
+export interface BulkIngestError {
+  index: number;
+  code: string;
+  message: string;
+  field?: string;
+}
+
+/**
+ * Envelope returned by both bulk endpoints. `accepted + rejected ===
+ * meta.received` is an invariant — every record is accounted for.
+ */
+export interface BulkIngestResponse {
+  data: {
+    accepted: number;
+    rejected: number;
+    errors: BulkIngestError[];
+  };
+  meta: { received: number };
+}
+
+/** Hard cap enforced by the server. Use `chunk()` for larger backfills. */
+export const BULK_INGEST_MAX_RECORDS = 1000;
+
 /**
  * Canonical 10 lifecycle event names. Inlined from
  * @ai-revenue-manager/shared at SDK build time (see §2 Option A of the plan).

@@ -1,6 +1,11 @@
 import type { HttpClient } from '../client.js';
-import { STANDARD_EVENT_NAMES } from '../types.js';
-import type { EventProperties, IdentifyTraits } from '../types.js';
+import { BULK_INGEST_MAX_RECORDS, STANDARD_EVENT_NAMES } from '../types.js';
+import type {
+  BulkIngestResponse,
+  BulkUserRecord,
+  EventProperties,
+  IdentifyTraits,
+} from '../types.js';
 
 /**
  * Typed helpers for the 10 standard lifecycle event names plus `identify`.
@@ -24,6 +29,44 @@ export class UsersAPI {
         traits: { name, plan, signupDate, company, role, ...rest },
       },
     });
+  }
+
+  /**
+   * Upsert up to {@link BULK_INGEST_MAX_RECORDS} users in one request.
+   *
+   * Returns the partial-success envelope — `accepted` records were
+   * queued; `errors[]` lists per-index validation failures. Records
+   * are processed independently, so a few bad rows don't sink the
+   * whole batch.
+   *
+   * For larger backfills, pair with the exported `chunk()` helper:
+   *
+   * ```ts
+   * import { chunk } from '@vibefollow/sdk';
+   * for (const slice of chunk(myUsers, 1000)) {
+   *   await vf.users.identifyBulk(slice);
+   * }
+   * ```
+   *
+   * Each chunk is idempotent on the server (via the
+   * `(project_id, external_user_id)` unique on `tracked_users`), so
+   * you can safely retry any chunk that returns 429 or 5xx.
+   */
+  async identifyBulk(records: readonly BulkUserRecord[]): Promise<BulkIngestResponse> {
+    if (records.length === 0) {
+      return { data: { accepted: 0, rejected: 0, errors: [] }, meta: { received: 0 } };
+    }
+    if (records.length > BULK_INGEST_MAX_RECORDS) {
+      throw new RangeError(
+        `identifyBulk accepts at most ${BULK_INGEST_MAX_RECORDS} records per call; got ${records.length}. Use chunk() to split larger backfills.`,
+      );
+    }
+    const response = await this.http.request<BulkIngestResponse>({
+      method: 'POST',
+      path: '/api/v1/users/bulk',
+      body: { users: records },
+    });
+    return response;
   }
 
   /** Emits `user_signed_up`. */
