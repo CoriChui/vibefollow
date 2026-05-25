@@ -484,9 +484,31 @@ function TriggerRuleRow({
             Description is a static lookup from TRIGGER_RULE_DESCRIPTIONS
             in shared so it stays consistent between the FE settings page
             and any other surface that wants to explain a rule. */}
+        {/* Name + description.
+            `rule.name` is founder-editable metadata, separate from
+            `rule.kind`. Standard rules ship with an empty name because
+            the kind column already identifies them — we used to render
+            "(unnamed)" here which read as a defect ("what am I supposed
+            to fill in?"). Now:
+              - Standard rule with empty name → show the title-cased
+                kind label so the row still has a visible heading.
+              - Custom rule with empty name → show "Untitled custom
+                rule" since those genuinely need a name to be
+                distinguishable in the list.
+              - Any rule with an explicit name → show the founder's
+                name verbatim. */}
         <div className={`${showAdvanced ? 'col-span-2' : 'col-span-5'} min-w-0`}>
-          <p className="font-medium text-[13px] text-charcoal truncate" title={rule.name}>
-            {rule.name || <span className="italic text-charcoal-soft">(unnamed)</span>}
+          <p
+            className="font-medium text-[13px] text-charcoal truncate"
+            title={rule.name || kindLabel(rule.kind)}
+          >
+            {rule.name ? (
+              rule.name
+            ) : rule.kind === 'custom_segment' ? (
+              <span className="italic text-charcoal-soft">Untitled custom rule</span>
+            ) : (
+              <span className="capitalize">{kindLabel(rule.kind)}</span>
+            )}
           </p>
           <p
             className="text-[11px] text-charcoal-soft line-clamp-1 mt-0.5"
