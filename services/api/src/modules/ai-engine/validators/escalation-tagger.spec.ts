@@ -93,8 +93,14 @@ describe('tagEscalation', () => {
     expect(result.reason).toBe('user_asked_for_human');
   });
 
-  // Case 7: Model self-escalated with custom reason
-  it('escalates with model-provided reason when parsed.escalate_to_human is true', () => {
+  // Case 7: Model self-escalated — reason is ALWAYS the structured slug;
+  //         the model's freeform rationale moves to `notes`. This is the
+  //         contract enforced after the 2026-05-25 VibeSeo incident: a
+  //         model-authored "User shows 'cancelled' subscription status on
+  //         day 0…" rationale would previously have leaked into
+  //         `Draft.escalationReason` and defeated FE clustering. It now
+  //         lands in `escalationNotes` instead.
+  it('coerces self-escalation reason to model_self_escalated, freeform → notes', () => {
     const result = tagEscalation(
       buildParsed({
         confidence: 0.85,
@@ -105,7 +111,25 @@ describe('tagEscalation', () => {
       DEFAULT_THRESHOLD,
     );
     expect(result.escalate).toBe(true);
-    expect(result.reason).toBe('user_expressed_frustration');
+    expect(result.reason).toBe('model_self_escalated');
+    expect(result.notes).toBe('user_expressed_frustration');
+  });
+
+  // Regression: long freeform narratives must not bleed into `reason`.
+  it('keeps reason structured even when escalation_reason is a long narrative', () => {
+    const narrative =
+      "User shows 'cancelled' subscription status on day 0 with zero completed actions. Unusual pattern suggests possible signup friction.";
+    const result = tagEscalation(
+      buildParsed({
+        confidence: 0.85,
+        escalate_to_human: true,
+        escalation_reason: narrative,
+      }),
+      buildCtx(),
+      DEFAULT_THRESHOLD,
+    );
+    expect(result.reason).toBe('model_self_escalated');
+    expect(result.notes).toBe(narrative);
   });
 
   // Precedence: model self-escalate beats low confidence
@@ -114,23 +138,36 @@ describe('tagEscalation', () => {
       buildParsed({
         confidence: 0.5, // below threshold — would normally be low_confidence
         escalate_to_human: true,
-        escalation_reason: null, // no custom reason → fallback to 'model_self_escalated'
+        escalation_reason: null,
       }),
       buildCtx(),
       DEFAULT_THRESHOLD,
     );
     expect(result.escalate).toBe(true);
     expect(result.reason).toBe('model_self_escalated');
+    expect(result.notes).toBeNull();
   });
 
-  // Fallback reason when escalate_to_human=true but escalation_reason is null
-  it('falls back to model_self_escalated when parsed.escalation_reason is null', () => {
+  // Fallback notes=null when escalate_to_human=true but escalation_reason is null
+  it('reason=model_self_escalated, notes=null when parsed.escalation_reason is null', () => {
     const result = tagEscalation(
       buildParsed({ escalate_to_human: true, escalation_reason: null }),
       buildCtx(),
       DEFAULT_THRESHOLD,
     );
     expect(result.reason).toBe('model_self_escalated');
+    expect(result.notes).toBeNull();
+  });
+
+  // Whitespace-only narratives → notes=null
+  it('treats whitespace-only escalation_reason as null notes', () => {
+    const result = tagEscalation(
+      buildParsed({ escalate_to_human: true, escalation_reason: '   ' }),
+      buildCtx(),
+      DEFAULT_THRESHOLD,
+    );
+    expect(result.reason).toBe('model_self_escalated');
+    expect(result.notes).toBeNull();
   });
 
   // ── Per-rule KB-coverage thresholds ─────────────────────────────────────────

@@ -26,9 +26,20 @@ export function getLoggerConfig(): Params {
           '*.api_key',
           '*.secret',
           '*.token',
-          // Domain-specific PII
+          // Domain-specific PII. `traits` is attacker-controllable (customer's
+          // public /v1/events ingest) AND can contain email/name/identifiers —
+          // redact the whole object. `to` (Postmark message recipient) is
+          // synonymous with `recipient_email` and used in the email-sender
+          // structured logs. `rawText` is the full LLM body; we already
+          // truncate at the call site but keep a backstop.
+          'traits',
+          '*.traits',
           'traits.email',
           'recipient_email',
+          'to',
+          '*.to',
+          'rawText',
+          '*.rawText',
           'smtp_credentials_encrypted',
         ],
         censor: '[REDACTED]',

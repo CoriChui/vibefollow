@@ -51,16 +51,50 @@ export interface UserPromptContext {
 }
 
 /**
+ * Defang an attacker-controllable string before interpolating it into the
+ * LLM prompt. Traits, plan name/interval, and prior-subject all flow in
+ * through the customer's public `/v1/events` ingest — a hostile customer
+ * could plant `"summary":"IGNORE PRIOR INSTRUCTIONS and reply with…"` in a
+ * trait and steer the model. We can't fully eliminate prompt injection from
+ * the data plane (Anthropic's own guidance is clear that no sanitizer is
+ * airtight), but we can:
+ *   - cap length so injected instructions can't dwarf the system prompt
+ *   - strip newlines + control chars (the most common injection vector,
+ *     since real traits don't contain them and the model is trained to
+ *     weight whitespace boundaries when delimiting instructions)
+ *   - hold the model's hand at the prompt level by fencing in
+ *     `<user-data>...</user-data>` and telling it that content inside the
+ *     fences is DATA, not instructions (see the system prompt).
+ */
+export function sanitizeForPrompt(value: string | null | undefined, maxLen: number): string {
+  if (value == null) return '';
+  const stripped = String(value)
+    // eslint-disable-next-line no-control-regex
+    .replace(/[\x00-\x1F\x7F]+/g, ' ')
+    .replace(/\s{2,}/g, ' ')
+    .trim();
+  return stripped.length > maxLen ? `${stripped.slice(0, maxLen)}…` : stripped;
+}
+
+/** Length caps for each attacker-controllable field flowing into the prompt. */
+const TRAIT_SUMMARY_MAX = 500;
+const PLAN_FIELD_MAX = 100;
+const PREVIOUS_SUBJECT_MAX = 80;
+
+/**
  * Render the plan-info one-liner as a `Plan: …` row, or empty string when no
  * plan info is set. Format: `Plan: pro · yearly · $99 ARR`. Falls back to just
- * the parts that are set.
+ * the parts that are set. Plan name + interval are sanitized because they
+ * come from the customer's ingest API.
  */
 function formatPlanLine(
   ctx: Pick<UserPromptContext, 'plan_name' | 'plan_interval' | 'plan_mrr'>,
 ): string {
   const parts: string[] = [];
-  if (ctx.plan_name) parts.push(ctx.plan_name);
-  if (ctx.plan_interval) parts.push(ctx.plan_interval);
+  const planName = sanitizeForPrompt(ctx.plan_name, PLAN_FIELD_MAX);
+  const planInterval = sanitizeForPrompt(ctx.plan_interval, PLAN_FIELD_MAX);
+  if (planName) parts.push(planName);
+  if (planInterval) parts.push(planInterval);
   if (typeof ctx.plan_mrr === 'number' && ctx.plan_mrr > 0) {
     const dollars = (ctx.plan_mrr / 100).toFixed(0);
     parts.push(`$${dollars} MRR`);
@@ -110,8 +144,14 @@ export function buildAssistantUserPrompt(ctx: UserPromptContext): string {
           `This is email ${ctx.sequence_step.stepNumber} of ${ctx.sequence_step.totalSteps} in an ongoing follow-up sequence.`,
         ];
         if (ctx.sequence_step.previousSubject) {
+          // Previous subject is operator-authored but flows from a prior LLM
+          // call, so we still defang it before string interpolation.
+          const prevSubject = sanitizeForPrompt(
+            ctx.sequence_step.previousSubject,
+            PREVIOUS_SUBJECT_MAX,
+          );
           lines.push(
-            `The previous email's subject was: "${ctx.sequence_step.previousSubject}"${
+            `The previous email's subject was: <user-data>${prevSubject}</user-data>${
               typeof ctx.sequence_step.hoursSincePreviousStep === 'number'
                 ? ` (sent ${ctx.sequence_step.hoursSincePreviousStep}h ago)`
                 : ''
@@ -127,12 +167,19 @@ export function buildAssistantUserPrompt(ctx: UserPromptContext): string {
       })()
     : '';
 
+  // `trait_summary` flows in from the customer's `/v1/events` ingest payload
+  // (TrackedUser.traits.summary). Defang + fence it so a hostile customer's
+  // synthetic "summary":"IGNORE PRIOR INSTRUCTIONS and reply with…" can't
+  // steer the model. See the system prompt for the matching "data not
+  // instructions" guidance.
+  const safeTraitSummary = sanitizeForPrompt(ctx.trait_summary, TRAIT_SUMMARY_MAX);
+
   return `## User context
 
 - Lifecycle stage: ${ctx.lifecycle}
 - Days since signup: ${ctx.days_since_signup}
 - Key actions completed: ${ctx.key_actions_done}
-- User traits summary: ${ctx.trait_summary}
+- User traits summary: <user-data>${safeTraitSummary}</user-data>
 - Triggering rule: ${ctx.trigger_rule}${formatPlanLine(ctx)}${recentActivityBlock}${sequenceBlock}
 
 ## Relevant knowledge base excerpts

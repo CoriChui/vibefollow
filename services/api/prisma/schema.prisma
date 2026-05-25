@@ -620,7 +620,19 @@ model Draft {
   reasoning        String?
   confidence       Float?
   escalateToHuman  Boolean     @default(false) @map("escalate_to_human")
+  /// Structured escalation slug. Closed enum (see EscalationReason type in
+  /// ai-engine/validators/escalation-tagger.ts): model_self_escalated |
+  /// low_confidence | topic_not_in_kb | negative_reply_history | churn_signal
+  /// | user_asked_for_human. Pre-2026-05-25 rows may carry the model's
+  /// freeform narrative here for legacy reasons — the FE normalises both
+  /// for clustering.
   escalationReason String?     @map("escalation_reason")
+  /// Free-form rationale the model emitted alongside a self-escalation
+  /// (capped to 500 chars by the upstream Zod schema). Surfaced inline in
+  /// the queue UI for founder review. NULL when no narrative was provided
+  /// or when the escalation came from a non-self path (low_confidence,
+  /// topic_not_in_kb, etc.).
+  escalationNotes  String?     @map("escalation_notes")
   deadlineAt       DateTime?   @map("deadline_at") @db.Timestamptz
   sentAt           DateTime?   @map("sent_at") @db.Timestamptz
   editedAt         DateTime?   @map("edited_at") @db.Timestamptz
@@ -697,6 +709,11 @@ model Draft {
   @@index([projectId, status])
   @@index([trackedUserId, createdAt])
   @@index([cohortDraftId])
+  // PARTIAL UNIQUE INDEX `drafts_inflight_uniq` ON (project_id, tracked_user_id,
+  // trigger_rule) WHERE status IN ('pending','approved','edited','postponed','escalated')
+  // is declared in migration `20260525_drafts_no_duplicate_inflight`. Prisma's
+  // schema DSL doesn't express partial uniqueness, but the migration is the
+  // source of truth and DraftOrchestrator catches P2002 on this constraint.
   @@map("drafts")
 }
 

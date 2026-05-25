@@ -13,7 +13,7 @@ import { Injectable, Logger } from '@nestjs/common';
 import { DateTime } from 'luxon';
 import { parseEnv } from '@ai-revenue-manager/shared';
 import type { TriggerRule } from '@ai-revenue-manager/shared';
-import type { Prisma } from '@prisma/client';
+import { Prisma } from '@prisma/client';
 import { PrismaService } from '../../database/prisma.service.js';
 import { IngestService } from '../ingest/ingest.service.js';
 import { ClaudeDraftService } from './claude-draft.service.js';
@@ -53,10 +53,23 @@ export interface DraftRejectedResult {
   code?: string;
 }
 
+/**
+ * Result when DB-level dedup (`drafts_inflight_uniq` partial unique index)
+ * caught a race — an in-flight draft for this (project, user, rule) already
+ * exists. The new tick simply yields to the existing draft; the founder still
+ * sees one row in the queue. Distinct from `rejected` because nothing went
+ * wrong with the LLM output.
+ */
+export interface DraftDeduplicatedResult {
+  action: 'deduplicated';
+  reason: 'inflight_draft_exists';
+}
+
 export type DraftOrchestratorResult =
   | DraftPersistedResult
   | DraftSkippedResult
-  | DraftRejectedResult;
+  | DraftRejectedResult
+  | DraftDeduplicatedResult;
 
 /** Input shape required by the trigger-engine's AI_ENGINE_DRAFT_ORCHESTRATOR token. */
 export interface DraftOrchestratorInput {
@@ -84,7 +97,7 @@ export class DraftOrchestrator implements DraftOrchestratorContract {
 
   async run(
     input: DraftOrchestratorInput,
-  ): Promise<{ action: 'persisted' | 'skipped' | 'rejected' }> {
+  ): Promise<{ action: 'persisted' | 'skipped' | 'rejected' | 'deduplicated' }> {
     return this._run(input);
   }
 
@@ -327,7 +340,7 @@ export class DraftOrchestrator implements DraftOrchestratorContract {
         founderEmail: project.founder.email,
         productName: project.name,
       });
-      escalation = { escalate: false, reason: null };
+      escalation = { escalate: false, reason: null, notes: null };
       this.logger.log(
         {
           projectId,
@@ -392,40 +405,66 @@ export class DraftOrchestrator implements DraftOrchestratorContract {
       });
     }
 
-    const draft = await this.prisma.$transaction(async (tx) => {
-      return tx.draft.create({
-        data: {
-          projectId,
-          trackedUserId,
-          triggerRule: triggerRule as TriggerRule,
-          status: draftStatus,
-          subject: parsed.subject,
-          subjectAlt,
-          bodyHtml: parsed.body_html,
-          bodyText: parsed.body_text,
-          ctaText: parsed.cta_text,
-          ctaUrl: parsed.cta_url,
-          reasoning: parsed.reasoning,
-          confidence: parsed.confidence,
-          escalateToHuman: parsed.escalate_to_human,
-          escalationReason: escalation.reason,
-          deadlineAt,
-          // Phase-1 cost accounting.
-          llmInputTokens,
-          llmCachedInputTokens,
-          llmCacheCreationTokens,
-          llmOutputTokens,
-          llmCostMicroUsd,
-          llmModel,
-          // REQ-101 hallucination-log durability.
-          prompt: promptForLog,
-          retrievedChunks: retrievedChunksForLog,
-          ...(sequenceEnrollmentId != null ? { sequenceEnrollmentId } : {}),
-          ...(sequenceStepId != null ? { sequenceStepId } : {}),
-          ...(input.templateId != null ? { templateId: input.templateId } : {}),
-        },
+    let draft;
+    try {
+      draft = await this.prisma.$transaction(async (tx) => {
+        return tx.draft.create({
+          data: {
+            projectId,
+            trackedUserId,
+            triggerRule: triggerRule as TriggerRule,
+            status: draftStatus,
+            subject: parsed.subject,
+            subjectAlt,
+            bodyHtml: parsed.body_html,
+            bodyText: parsed.body_text,
+            ctaText: parsed.cta_text,
+            ctaUrl: parsed.cta_url,
+            reasoning: parsed.reasoning,
+            confidence: parsed.confidence,
+            escalateToHuman: parsed.escalate_to_human,
+            escalationReason: escalation.reason,
+            escalationNotes: escalation.notes,
+            deadlineAt,
+            // Phase-1 cost accounting.
+            llmInputTokens,
+            llmCachedInputTokens,
+            llmCacheCreationTokens,
+            llmOutputTokens,
+            llmCostMicroUsd,
+            llmModel,
+            // REQ-101 hallucination-log durability.
+            prompt: promptForLog,
+            retrievedChunks: retrievedChunksForLog,
+            ...(sequenceEnrollmentId != null ? { sequenceEnrollmentId } : {}),
+            ...(sequenceStepId != null ? { sequenceStepId } : {}),
+            ...(input.templateId != null ? { templateId: input.templateId } : {}),
+          },
+        });
       });
-    });
+    } catch (err) {
+      // P2002 means a concurrent tick (another worker, another replica, or a
+      // retry of this one) already created an in-flight draft for this
+      // (project, user, rule). Yield to the existing row and short-circuit
+      // — generating a second draft would either fail the same constraint
+      // again or, worse, end up sent twice. The target check is a guard so we
+      // never accidentally swallow a P2002 from an unrelated constraint
+      // (idempotency keys, foreign keys, etc.).
+      if (err instanceof Prisma.PrismaClientKnownRequestError && err.code === 'P2002') {
+        const target = err.meta?.target;
+        const isInflightConstraint =
+          target === 'drafts_inflight_uniq' ||
+          (Array.isArray(target) && target.some((t) => String(t).includes('drafts_inflight_uniq')));
+        if (isInflightConstraint) {
+          this.logger.log(
+            { projectId, trackedUserId, triggerRule },
+            'Draft creation deduplicated by drafts_inflight_uniq — another tick already produced one',
+          );
+          return { action: 'deduplicated', reason: 'inflight_draft_exists' };
+        }
+      }
+      throw err;
+    }
 
     this.logger.log(
       { projectId, trackedUserId, draftId: draft.id, status: draftStatus },

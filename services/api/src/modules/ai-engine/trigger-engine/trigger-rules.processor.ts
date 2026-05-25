@@ -27,7 +27,7 @@ export interface DraftOrchestrator {
     sequenceEnrollmentId?: string;
     sequenceStepId?: string;
   }): Promise<{
-    action: 'persisted' | 'skipped' | 'rejected';
+    action: 'persisted' | 'skipped' | 'rejected' | 'deduplicated';
   }>;
 }
 

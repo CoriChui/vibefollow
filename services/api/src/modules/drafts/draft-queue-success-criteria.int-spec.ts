@@ -192,6 +192,7 @@ interface DraftRow {
   confidence: number | null;
   escalateToHuman: boolean;
   escalationReason: string | null;
+  escalationNotes: string | null;
   deadlineAt: Date | null;
   sentAt: Date | null;
   editedAt: Date | null;
@@ -884,6 +885,7 @@ describeOrSkip('SC6 — HTTP smoke through controllers', () => {
       confidence: null,
       escalateToHuman: false,
       escalationReason: null,
+      escalationNotes: null,
       deadlineAt: DateTime.utc().plus({ hours: 3 }).toJSDate(),
       sentAt: null,
       editedAt: null,

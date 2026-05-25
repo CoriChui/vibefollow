@@ -12,6 +12,7 @@
  * Cost-accounting fields are populated identically to `ClaudeDraftService`.
  */
 
+import { createHash } from 'node:crypto';
 import { Injectable, Logger } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import { z } from 'zod';
@@ -26,6 +27,9 @@ import { composeSystemInstructionWithVoice } from '../prompts/voice-instructions
 import { computeCostMicroUsd } from '../cost-calculator.js';
 import { MERGE_TAG_NAMES, validateMergeTags } from './merge-tags.js';
 import { describeCohortInputs, type CohortRelevantUser } from './cohort-signature.js';
+import { validateDraftContent } from '../validators/content-validator.js';
+import { COMPETITORS } from '../competitors.js';
+import type { LlmDraftOutput } from '@ai-revenue-manager/shared';
 
 /** System prompt — tells the model to use merge tags from the allow-list. */
 const COHORT_SYSTEM_INSTRUCTION = `You are a Revenue Manager assistant writing autopilot lifecycle emails.
@@ -75,7 +79,22 @@ const CohortLlmOutputSchema = z.object({
   body_html_template: z.string().min(1),
   body_text_template: z.string().min(1),
   cta_text: z.string().min(1),
-  cta_url: z.string().url(),
+  // Mirror LlmDraftOutputSchema: reject javascript:/data:/file: protocols.
+  // The cohort path renders cta_url unescaped during merge-tag substitution,
+  // so a bad URL here would XSS over the customer's verified DKIM domain.
+  cta_url: z
+    .string()
+    .url()
+    .refine(
+      (u) => {
+        try {
+          return ['http:', 'https:', 'mailto:'].includes(new URL(u).protocol);
+        } catch {
+          return false;
+        }
+      },
+      { message: 'cta_url protocol must be http, https, or mailto' },
+    ),
   reasoning: z.string(),
   confidence: z.number().min(0).max(1),
 });
@@ -115,7 +134,8 @@ export class CohortGenerationError extends Error {
       | 'LLM_API_ERROR'
       | 'INVALID_JSON'
       | 'SCHEMA_MISMATCH'
-      | 'UNKNOWN_MERGE_TAG',
+      | 'UNKNOWN_MERGE_TAG'
+      | 'CONTENT_VIOLATION',
     options: { cause?: unknown; message?: string } = {},
   ) {
     super(options.message ?? code, { cause: options.cause });
@@ -211,7 +231,17 @@ Generate ONE email that will be merge-tag-substituted at send time for every use
     try {
       rawJson = JSON.parse(stripped);
     } catch (err) {
-      this.logger.warn({ rawText }, 'Cohort: invalid JSON');
+      // Mirror ClaudeDraftService — log a length + sha256 prefix + head/tail
+      // rather than the full body. Cohort bodies don't carry recipient PII
+      // (merge tags, not names), but the LLM may still emit identifiers from
+      // the founder's KB. Keep the redaction posture consistent.
+      const hashHex = createHash('sha256').update(rawText).digest('hex').slice(0, 8);
+      const head = rawText.slice(0, 80);
+      const tail = rawText.length > 160 ? rawText.slice(-80) : '';
+      this.logger.warn(
+        { rawTextLength: rawText.length, rawTextSha256Prefix: hashHex, head, tail },
+        'Cohort: invalid JSON',
+      );
       throw new CohortGenerationError('INVALID_JSON', { cause: err });
     }
 
@@ -235,6 +265,39 @@ Generate ONE email that will be merge-tag-substituted at send time for every use
         'Cohort: LLM emitted unknown merge tag — rejecting',
       );
       throw new CohortGenerationError('UNKNOWN_MERGE_TAG', { cause: err });
+    }
+
+    // Content validator — same rules as the per-user path (single-CTA,
+    // fake-urgency phrases, AI-self-id phrases, competitor mentions, length
+    // caps). We run it on the template form because the rules under check
+    // here are template-level invariants (CTAs are anchored on cohort.ctaUrl,
+    // not the merge tags; urgency / self-id / competitors are LLM-authored
+    // text). Length checks at the substituted-output level remain the
+    // responsibility of the email renderer downstream.
+    const syntheticForValidation: LlmDraftOutput = {
+      subject: parsed.data.subject_template,
+      body_html: parsed.data.body_html_template,
+      body_text: parsed.data.body_text_template,
+      cta_text: parsed.data.cta_text,
+      cta_url: parsed.data.cta_url,
+      reasoning: parsed.data.reasoning,
+      confidence: parsed.data.confidence,
+      escalate_to_human: false,
+      escalation_reason: null,
+    };
+    const validationResult = validateDraftContent(
+      syntheticForValidation,
+      retrievedChunks,
+      COMPETITORS,
+    );
+    if (!validationResult.ok) {
+      this.logger.warn(
+        { triggerRule: input.triggerRule, violations: validationResult.violations },
+        'Cohort: content validation failed — rejecting',
+      );
+      throw new CohortGenerationError('CONTENT_VIOLATION', {
+        cause: new Error(validationResult.violations.map((v) => v.code).join(', ')),
+      });
     }
 
     // Cost accounting.

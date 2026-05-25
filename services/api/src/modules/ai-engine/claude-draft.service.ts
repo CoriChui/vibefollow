@@ -11,6 +11,7 @@
  * Requirements: REQ-044, REQ-045, REQ-047
  */
 
+import { createHash } from 'node:crypto';
 import { Injectable, Logger } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import Anthropic from '@anthropic-ai/sdk';
@@ -202,7 +203,19 @@ export class ClaudeDraftService {
     try {
       rawJson = JSON.parse(stripped);
     } catch (err) {
-      this.logger.warn({ rawText }, 'Claude response was not valid JSON');
+      // Don't emit the full LLM body — it may carry subject + body_text +
+      // the recipient's first name. Log just enough to debug a malformed
+      // response: a length + sha256 prefix (so we can correlate with the
+      // raw transcript captured elsewhere if needed) plus the head/tail
+      // slice (first/last 80 chars) that almost always shows the JSON
+      // syntax problem.
+      const hashHex = createHash('sha256').update(rawText).digest('hex').slice(0, 8);
+      const head = rawText.slice(0, 80);
+      const tail = rawText.length > 160 ? rawText.slice(-80) : '';
+      this.logger.warn(
+        { rawTextLength: rawText.length, rawTextSha256Prefix: hashHex, head, tail },
+        'Claude response was not valid JSON',
+      );
       throw new DraftGenerationError({ code: 'INVALID_JSON', cause: err });
     }
 

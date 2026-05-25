@@ -51,9 +51,31 @@ export interface EscalationContext {
   userAskedForHuman: boolean;
 }
 
+/**
+ * Closed set of structured escalation reasons. Anything stored in
+ * `Draft.escalationReason` MUST be one of these — the model's freeform
+ * rationale lives in `Draft.escalationNotes` instead. Founders see the
+ * narrative; the data layer keys cleanly off the enum.
+ */
+export type EscalationReason =
+  | 'model_self_escalated'
+  | 'low_confidence'
+  | 'topic_not_in_kb'
+  | 'negative_reply_history'
+  | 'churn_signal'
+  | 'user_asked_for_human';
+
 export interface EscalationResult {
   escalate: boolean;
-  reason: string | null;
+  /** Structured slug from the enum above, or null when no escalation fired. */
+  reason: EscalationReason | null;
+  /**
+   * Optional free-form narrative the model emitted alongside a self-escalation.
+   * Set only when branch 1 fires AND `parsed.escalation_reason` is non-empty.
+   * Capped to 500 chars by the upstream Zod schema; persisted into
+   * `Draft.escalationNotes`. Null in every other case.
+   */
+  notes: string | null;
 }
 
 /**
@@ -113,17 +135,25 @@ export function tagEscalation(
   confidenceThreshold: number,
   kbCoverageThreshold = 0.4,
 ): EscalationResult {
-  // 1. Model self-escalated
+  // 1. Model self-escalated.
+  //    The structured reason is ALWAYS `model_self_escalated`. The model's
+  //    freeform rationale (when present) flows to `notes` so it can render
+  //    inline in the founder UI without breaking clustering or contaminating
+  //    the structured-reason audit field. Prior versions persisted the
+  //    rationale into `reason` directly, which produced N distinct per-draft
+  //    keys for what was conceptually one escalation bucket.
   if (parsed.escalate_to_human === true) {
+    const raw = parsed.escalation_reason?.trim();
     return {
       escalate: true,
-      reason: parsed.escalation_reason ?? 'model_self_escalated',
+      reason: 'model_self_escalated',
+      notes: raw && raw.length > 0 ? raw : null,
     };
   }
 
   // 2. Low confidence
   if (parsed.confidence < confidenceThreshold) {
-    return { escalate: true, reason: 'low_confidence' };
+    return { escalate: true, reason: 'low_confidence', notes: null };
   }
 
   // 3. Topic not in KB — checked against a per-rule threshold when the
@@ -133,24 +163,24 @@ export function tagEscalation(
       ? KB_COVERAGE_THRESHOLD_BY_RULE[ctx.triggerRule]
       : kbCoverageThreshold;
   if (ctx.kbCoverageScore < effectiveKbThreshold) {
-    return { escalate: true, reason: 'topic_not_in_kb' };
+    return { escalate: true, reason: 'topic_not_in_kb', notes: null };
   }
 
   // 4. Negative reply history
   if (ctx.userHasNegativeReply === true) {
-    return { escalate: true, reason: 'negative_reply_history' };
+    return { escalate: true, reason: 'negative_reply_history', notes: null };
   }
 
   // 5. Churn signal (paid → cancelled)
   if (ctx.subscriptionTransition === 'paid_to_cancelled') {
-    return { escalate: true, reason: 'churn_signal' };
+    return { escalate: true, reason: 'churn_signal', notes: null };
   }
 
   // 6. User explicitly asked for a human
   if (ctx.userAskedForHuman === true) {
-    return { escalate: true, reason: 'user_asked_for_human' };
+    return { escalate: true, reason: 'user_asked_for_human', notes: null };
   }
 
   // 7. No escalation triggers fired
-  return { escalate: false, reason: null };
+  return { escalate: false, reason: null, notes: null };
 }

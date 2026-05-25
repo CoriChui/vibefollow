@@ -61,6 +61,7 @@ function makeDraft(overrides: Partial<Record<string, unknown>> = {}): Record<str
     confidence: null,
     escalateToHuman: false,
     escalationReason: null,
+    escalationNotes: null,
     deadlineAt: new Date('2024-06-15T14:00:00Z'),
     sentAt: null,
     editedAt: null,

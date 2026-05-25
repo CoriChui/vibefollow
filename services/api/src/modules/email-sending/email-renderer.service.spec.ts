@@ -36,6 +36,7 @@ function makeDraft(): Draft {
     confidence: null,
     escalateToHuman: false,
     escalationReason: null,
+    escalationNotes: null,
     deadlineAt: null,
     sentAt: null,
     editedAt: null,

@@ -39,6 +39,8 @@ import {
   substituteText,
   type MergeTagContext,
 } from './merge-tags.js';
+import { tagEscalation, type EscalationContext } from '../validators/escalation-tagger.js';
+import type { LlmDraftOutput } from '@ai-revenue-manager/shared';
 
 /** Trigger rules that bypass cohort dedup even when project strategy is cohort. */
 export const ALWAYS_PER_USER_RULES: ReadonlySet<TriggerRule> = new Set<TriggerRule>([
@@ -353,7 +355,47 @@ export class CohortOrchestratorService {
       quietEnd,
     );
 
-    const draftStatus: DraftStatus = 'pending';
+    // Per-recipient escalation tagging. Cohort generation already validated
+    // content + KB coverage on the body; here we evaluate user-level signals
+    // (negative reply history, churn signal, asked-for-human) plus the cohort's
+    // own confidence against the env threshold. DoNotSendGate has already
+    // filtered out user-level blockers BEFORE reaching the orchestrator —
+    // these checks are defence-in-depth.
+    const traits = (user.traits ?? {}) as Record<string, unknown>;
+    const firstChunkScore =
+      Array.isArray(cohort.retrievedChunks) && cohort.retrievedChunks.length > 0
+        ? (() => {
+            const c = cohort.retrievedChunks[0] as Record<string, unknown> | null;
+            const s = c?.['score'];
+            return typeof s === 'number' ? s : 0;
+          })()
+        : 0;
+    const escalationParsed: LlmDraftOutput = {
+      subject,
+      body_html: bodyHtml,
+      body_text: bodyText,
+      cta_text: cohort.ctaText,
+      cta_url: cohort.ctaUrl,
+      reasoning: cohort.reasoning,
+      confidence: cohort.confidence,
+      escalate_to_human: false,
+      escalation_reason: null,
+    };
+    const escalationCtx: EscalationContext = {
+      kbCoverageScore: firstChunkScore,
+      triggerRule: input.triggerRule,
+      userHasNegativeReply: traits['last_reply_sentiment'] === 'negative',
+      subscriptionTransition:
+        traits['subscription_transition'] === 'paid_to_cancelled' ? 'paid_to_cancelled' : null,
+      userAskedForHuman: traits['asked_for_human'] === true,
+    };
+    const escalation = tagEscalation(
+      escalationParsed,
+      escalationCtx,
+      env.DRAFT_CONFIDENCE_ESCALATION_THRESHOLD,
+    );
+
+    const draftStatus: DraftStatus = escalation.escalate ? 'escalated' : 'pending';
 
     // REQ-101 (cohort plan §3.8): persist the per-recipient opener audit +
     // merge-tag context on the Draft. SendOrchestrator copies these into
@@ -374,35 +416,62 @@ export class CohortOrchestratorService {
       mergeTags: serializeMergeTagContext(ctx),
     };
 
-    await this.prisma.draft.create({
-      data: {
-        projectId: input.projectId,
-        trackedUserId: user.id,
-        triggerRule: input.triggerRule,
-        status: draftStatus,
-        subject,
-        bodyHtml,
-        bodyText,
-        ctaText: cohort.ctaText,
-        ctaUrl: cohort.ctaUrl,
-        reasoning: cohort.reasoning,
-        confidence: cohort.confidence,
-        escalateToHuman: false,
-        deadlineAt: adjusted.toJSDate(),
-        cohortDraftId,
-        generationStrategy: strategy,
-        openerContext,
-        // Per-recipient drafts inherit the Sonnet cohort cost = 0 (cost is on
-        // the cohort row). The opener Haiku call (if any) is recorded here so
-        // the cost meter sums it correctly.
-        llmInputTokens: openerInputTokens,
-        llmCachedInputTokens: openerCachedTokens,
-        llmCacheCreationTokens: openerCacheCreationTokens,
-        llmOutputTokens: openerOutputTokens,
-        llmCostMicroUsd: openerCostMicroUsd,
-        llmModel: strategy === 'cohort_with_opener' ? env.ANTHROPIC_CHAT_MODEL : cohort.llmModel,
-      },
-    });
+    try {
+      await this.prisma.draft.create({
+        data: {
+          projectId: input.projectId,
+          trackedUserId: user.id,
+          triggerRule: input.triggerRule,
+          status: draftStatus,
+          subject,
+          bodyHtml,
+          bodyText,
+          ctaText: cohort.ctaText,
+          ctaUrl: cohort.ctaUrl,
+          reasoning: cohort.reasoning,
+          confidence: cohort.confidence,
+          escalateToHuman: false,
+          escalationReason: escalation.reason,
+          escalationNotes: escalation.notes,
+          deadlineAt: adjusted.toJSDate(),
+          cohortDraftId,
+          generationStrategy: strategy,
+          openerContext,
+          // Per-recipient drafts inherit the Sonnet cohort cost = 0 (cost is on
+          // the cohort row). The opener Haiku call (if any) is recorded here so
+          // the cost meter sums it correctly.
+          llmInputTokens: openerInputTokens,
+          llmCachedInputTokens: openerCachedTokens,
+          llmCacheCreationTokens: openerCacheCreationTokens,
+          llmOutputTokens: openerOutputTokens,
+          llmCostMicroUsd: openerCostMicroUsd,
+          llmModel: strategy === 'cohort_with_opener' ? env.ANTHROPIC_CHAT_MODEL : cohort.llmModel,
+        },
+      });
+    } catch (err) {
+      // Yield silently to the existing draft when the partial unique index
+      // `drafts_inflight_uniq` catches a concurrent materialization for the
+      // same (project, user, rule). See draft-orchestrator.service.ts for
+      // the per-user-mode counterpart.
+      if (err instanceof Prisma.PrismaClientKnownRequestError && err.code === 'P2002') {
+        const target = err.meta?.target;
+        const isInflightConstraint =
+          target === 'drafts_inflight_uniq' ||
+          (Array.isArray(target) && target.some((t) => String(t).includes('drafts_inflight_uniq')));
+        if (isInflightConstraint) {
+          this.logger.log(
+            {
+              projectId: input.projectId,
+              trackedUserId: user.id,
+              triggerRule: input.triggerRule,
+            },
+            'Cohort materialization deduplicated by drafts_inflight_uniq',
+          );
+          return;
+        }
+      }
+      throw err;
+    }
   }
 
   /** Map a Prisma TrackedUser → cohort-signature input. */

@@ -55,7 +55,21 @@ export interface Draft {
   reasoning: string | null;
   confidence: number | null;
   escalateToHuman: boolean;
+  /**
+   * Structured escalation slug — one of `model_self_escalated |
+   * low_confidence | topic_not_in_kb | negative_reply_history |
+   * churn_signal | user_asked_for_human`. Pre-2026-05-25 rows may still
+   * carry freeform LLM text; the queue's `normalizeEscalationReason`
+   * bucket helper handles both.
+   */
   escalationReason: string | null;
+  /**
+   * Free-form rationale the model emitted alongside a self-escalation
+   * (capped to 500 chars). Rendered inline in the "AI flagged" banner
+   * when present. Null when the escalation came from a non-self path
+   * (low_confidence, topic_not_in_kb, etc.) or for legacy rows.
+   */
+  escalationNotes?: string | null;
   deadlineAt: string;
   sentAt: string | null;
   editedAt: string | null;

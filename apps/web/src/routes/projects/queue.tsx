@@ -163,6 +163,37 @@ function normalizeEscalationReason(raw: string | null | undefined): string {
 }
 
 /**
+ * Human-readable text for the inline "AI flagged" banner. Prefers the
+ * model's freeform narrative when available (the structured slug is too
+ * terse for founder review). Falls back to a translated slug, then to a
+ * generic catch-all.
+ *
+ * Legacy rows (pre-2026-05-25) may carry the narrative in
+ * `escalationReason` itself rather than in `escalationNotes` — render it
+ * verbatim in that case.
+ */
+function escalationLabel(reason: string | null, notes: string | null): string {
+  if (notes && notes.trim().length > 0) return notes;
+  if (!reason) return 'AI flagged this draft for review';
+  if (!STRUCTURED_ESCALATION_REASONS.has(reason)) return reason;
+  switch (reason) {
+    case 'low_confidence':
+      return 'Low confidence in this draft';
+    case 'topic_not_in_kb':
+      return "User's situation isn't covered by the knowledge base";
+    case 'negative_reply_history':
+      return 'User has a negative reply on record';
+    case 'churn_signal':
+      return 'User just transitioned from paid to cancelled';
+    case 'user_asked_for_human':
+      return 'User asked to speak with a human';
+    case 'model_self_escalated':
+    default:
+      return 'AI flagged this draft for review';
+  }
+}
+
+/**
  * Compute the implicit-cluster key for a draft given the active tab.
  * Drafts sharing the same key collapse into one ClusterCard.
  *
@@ -702,10 +733,14 @@ export function DraftCard({
         </p>
         {/* Escalation rationale — surfaced inline on the "Needs review"
             tab so the founder can decide approve / edit / skip without
-            opening the row. `escalationReason` is the AI's own one-line
-            explanation of why it flagged this draft (low confidence,
-            cancelled user, missing KB topic, etc.). */}
-        {draft.status === 'escalated' && draft.escalationReason && (
+            opening the row. `escalationReason` is a structured slug
+            (low_confidence, topic_not_in_kb, etc.); `escalationNotes`
+            carries the model's freeform narrative when it self-escalated.
+            We prefer the narrative when available, else render a human
+            label for the slug. Legacy rows (pre-2026-05-25) may carry the
+            narrative in `escalationReason` itself — `escalationLabel`
+            below detects that and renders it verbatim. */}
+        {draft.status === 'escalated' && (draft.escalationReason || draft.escalationNotes) && (
           <div
             className="mt-2 rounded border-l-[3px] border-l-mustard bg-mustard/10 px-3 py-1.5 text-[12px] text-charcoal"
             data-testid={`draft-escalation-${draft.id}`}
@@ -713,7 +748,7 @@ export function DraftCard({
             <span className="font-mono text-[10px] uppercase tracking-[0.18em] text-mustard mr-2">
               AI flagged
             </span>
-            {draft.escalationReason}
+            {escalationLabel(draft.escalationReason, draft.escalationNotes ?? null)}
           </div>
         )}
         {/* Reply analysis (R14): inline tone + intent chips when an inbound

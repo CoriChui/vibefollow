@@ -22,8 +22,25 @@ export const LlmDraftOutputSchema = z.object({
   /** Call-to-action button label. */
   cta_text: z.string(),
 
-  /** Call-to-action target URL. */
-  cta_url: z.string().url('cta_url must be a valid URL'),
+  /**
+   * Call-to-action target URL. Must be http / https / mailto — any other
+   * protocol (javascript:, data:, file:, etc.) is rejected. This is the
+   * last line of defence against an XSS-shaped LLM output flowing into
+   * the cohort path's unescaped template substitution.
+   */
+  cta_url: z
+    .string()
+    .url('cta_url must be a valid URL')
+    .refine(
+      (u) => {
+        try {
+          return ['http:', 'https:', 'mailto:'].includes(new URL(u).protocol);
+        } catch {
+          return false;
+        }
+      },
+      { message: 'cta_url protocol must be http, https, or mailto' },
+    ),
 
   /** Model reasoning for this draft (used for audit / hallucination log). */
   reasoning: z.string(),
@@ -34,8 +51,18 @@ export const LlmDraftOutputSchema = z.object({
   /** When true the draft should be flagged for human review before sending. */
   escalate_to_human: z.boolean(),
 
-  /** Reason for escalation — required when escalate_to_human is true, otherwise null. */
-  escalation_reason: z.string().nullable(),
+  /**
+   * Free-form rationale the model provides alongside `escalate_to_human=true`.
+   * Capped at 500 characters because (a) the structured escalation reason on
+   * the Draft row uses an enum slug, and (b) longer LLM narratives have
+   * historically defeated downstream clustering and ballooned the audit log.
+   * Persisted into `Draft.escalationNotes` for founder visibility; never used
+   * as the cluster key or structured reason.
+   */
+  escalation_reason: z
+    .string()
+    .max(500, 'escalation_reason must be 500 characters or fewer')
+    .nullable(),
 });
 
 export type LlmDraftOutput = z.infer<typeof LlmDraftOutputSchema>;

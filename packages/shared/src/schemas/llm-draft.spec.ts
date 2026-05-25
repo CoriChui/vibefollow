@@ -78,6 +78,48 @@ describe('LlmDraftOutputSchema', () => {
     );
   });
 
+  // Defence against an XSS-shaped LLM output flowing into the cohort path
+  // (which renders cta_url unescaped during merge-tag substitution).
+  it('rejects javascript: cta_url', () => {
+    expect(() =>
+      LlmDraftOutputSchema.parse({ ...validDraft, cta_url: 'javascript:alert(1)' }),
+    ).toThrow(/http, https, or mailto/);
+  });
+
+  it('rejects data: cta_url', () => {
+    expect(() =>
+      LlmDraftOutputSchema.parse({
+        ...validDraft,
+        cta_url: 'data:text/html,<script>alert(1)</script>',
+      }),
+    ).toThrow(/http, https, or mailto/);
+  });
+
+  it('accepts mailto: cta_url', () => {
+    const result = LlmDraftOutputSchema.parse({ ...validDraft, cta_url: 'mailto:hi@example.com' });
+    expect(result.cta_url).toBe('mailto:hi@example.com');
+  });
+
+  it('rejects escalation_reason longer than 500 chars', () => {
+    expect(() =>
+      LlmDraftOutputSchema.parse({
+        ...validDraft,
+        escalate_to_human: true,
+        escalation_reason: 'a'.repeat(501),
+      }),
+    ).toThrow(/500 characters or fewer/);
+  });
+
+  it('accepts escalation_reason at exactly 500 chars', () => {
+    const reason = 'a'.repeat(500);
+    const result = LlmDraftOutputSchema.parse({
+      ...validDraft,
+      escalate_to_human: true,
+      escalation_reason: reason,
+    });
+    expect(result.escalation_reason).toHaveLength(500);
+  });
+
   it('rejects a draft missing confidence', () => {
     const { confidence: _confidence, ...rest } = validDraft;
     expect(() => LlmDraftOutputSchema.parse(rest)).toThrow();

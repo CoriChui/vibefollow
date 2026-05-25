@@ -97,6 +97,7 @@ interface DraftRow {
   confidence: number | null;
   escalateToHuman: boolean;
   escalationReason: string | null;
+  escalationNotes: string | null;
   deadlineAt: Date | null;
   sentAt: Date | null;
   editedAt: Date | null;
@@ -330,6 +331,7 @@ describe('Drafts (e2e)', () => {
       confidence: null,
       escalateToHuman: false,
       escalationReason: null,
+      escalationNotes: null,
       deadlineAt: DateTime.utc().plus({ hours: 3 }).toJSDate(),
       sentAt: null,
       editedAt: null,
