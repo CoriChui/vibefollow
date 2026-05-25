@@ -245,8 +245,12 @@ export function Dashboard() {
     // hidden by founder request (UX/positioning needs more thought —
     // "можно это куда-то спрятать пока"). The pane and its data
     // sources stay in place so re-enabling is a one-line change.
-    <div className="py-6 px-4 md:py-10 md:px-8 lg:px-10 flex flex-col gap-6 lg:gap-8">
-      <div className="flex-1 min-w-0 space-y-6 md:space-y-8">
+    // Outer spacing tightened 2026-05-25 so the four top sections
+    // (checklist banner → stats → queue glance → hero) fit one
+    // typical-laptop viewport height without scroll. Was
+    // `py-6 px-4 md:py-10 md:px-8 lg:px-10` with `gap-6 lg:gap-8`.
+    <div className="py-4 px-4 md:py-6 md:px-8 lg:px-10 flex flex-col gap-4">
+      <div className="flex-1 min-w-0 space-y-4">
         {projectId && (
           <ConciergeBanner
             projectId={projectId}

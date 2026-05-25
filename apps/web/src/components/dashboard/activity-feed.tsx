@@ -13,6 +13,7 @@
  * the union and the mapper at the bottom of this file.
  */
 
+import { useState } from 'react';
 import { Link } from 'react-router';
 import { DateTime } from 'luxon';
 import { Eyebrow } from '@/components/ui/eyebrow';
@@ -21,6 +22,15 @@ import { Skeleton } from '@/components/ui/skeleton';
 import type { Draft } from '@/lib/drafts-client';
 import type { Reply } from '@/lib/replies-client';
 import type { Insight } from '@/lib/insights-client';
+
+/**
+ * Collapse threshold (founder UX 2026-05-25): only the first
+ * COLLAPSED_LIMIT items render by default; the rest sit behind a
+ * "Show more" affordance. Picked to fit roughly one viewport's worth
+ * of feed rows below the hero section on a typical laptop without
+ * extra scroll.
+ */
+const COLLAPSED_LIMIT = 10;
 
 interface Props {
   drafts: Draft[];
@@ -124,6 +134,9 @@ const KIND_RAIL: Record<FeedItemKind, string> = {
 
 export function ActivityFeed({ drafts, replies, insights, loading }: Props) {
   const items = buildFeed({ drafts, replies, insights });
+  const [expanded, setExpanded] = useState(false);
+  const overflowCount = Math.max(0, items.length - COLLAPSED_LIMIT);
+  const visibleItems = expanded ? items : items.slice(0, COLLAPSED_LIMIT);
 
   return (
     <section className="space-y-4" aria-label="Activity feed">
@@ -157,13 +170,28 @@ export function ActivityFeed({ drafts, replies, insights, loading }: Props) {
       )}
 
       {!loading && items.length > 0 && (
-        <ul className="space-y-2" data-testid="activity-feed-list">
-          {items.map((item) => (
-            <li key={item.id}>
-              <FeedRow item={item} />
-            </li>
-          ))}
-        </ul>
+        <>
+          <ul className="space-y-2" data-testid="activity-feed-list">
+            {visibleItems.map((item) => (
+              <li key={item.id}>
+                <FeedRow item={item} />
+              </li>
+            ))}
+          </ul>
+          {overflowCount > 0 && (
+            <div className="flex justify-center pt-1">
+              <button
+                type="button"
+                onClick={() => setExpanded((v) => !v)}
+                aria-expanded={expanded}
+                data-testid="activity-feed-toggle"
+                className="font-mono text-[11px] uppercase tracking-[0.18em] text-charcoal-soft hover:text-charcoal transition-colors"
+              >
+                {expanded ? 'Show less' : `Show ${overflowCount} more`} →
+              </button>
+            </div>
+          )}
+        </>
       )}
     </section>
   );

@@ -282,14 +282,20 @@ export function ExpandingChatDock() {
         // Anchored to the bottom of the viewport (bottom-2 = 8px). The
         // rust top-stripe is the prominent chat-affordance signature —
         // it's the only place we use rust at this scale, so the
-        // founder reads "this is the AI chat" at a glance.
-        // Centered horizontally, capped at 1280px so the dock doesn't
-        // stretch across ultrawide displays. The `w-[calc(100vw-7rem)]`
-        // leaves room for the 56px icon rail on the left (plus some
-        // breathing room on the right) when the viewport is narrow
-        // enough to compete; on wider viewports the max-w clamps in.
-        className="hidden md:flex fixed bottom-2 left-1/2 -translate-x-1/2 w-[calc(100vw-7rem)] max-w-[1280px] z-30 flex-col border-[1.5px] border-charcoal border-t-[3px] border-t-rust bg-cream rounded-card shadow-[0_8px_24px_-12px_rgba(20,20,20,0.18)] transition-[height] duration-[120ms] ease-out overflow-hidden"
-        style={{ height: STATE_HEIGHTS[state] }}
+        // Position: the dock now anchors to the right edge of the icon
+        // rail (the `--sidebar-w` CSS variable set by IconRail) with a
+        // constant 1rem gap, and stops 1rem before the viewport's
+        // right edge. When the rail expands from 3.5rem → 14rem the
+        // dock shrinks WITH the rail because both `left` and the
+        // implicit width follow the variable. The transition matches
+        // the rail's own 150ms duration so the two surfaces move as
+        // one (founder UX 2026-05-25).
+        className="hidden md:flex fixed bottom-2 z-30 flex-col border-[1.5px] border-charcoal border-t-[3px] border-t-rust bg-cream rounded-card shadow-[0_8px_24px_-12px_rgba(20,20,20,0.18)] transition-[height,left] duration-150 ease-out overflow-hidden"
+        style={{
+          height: STATE_HEIGHTS[state],
+          left: 'calc(var(--sidebar-w, 3.5rem) + 1rem)',
+          right: '1rem',
+        }}
       >
         {/* Header (only visible when expanded) */}
         {isExpanded && (

@@ -106,6 +106,21 @@ export function IconRail({ projectInitial, isAdmin, userInitials, userName, onLo
     };
   }, [expanded]);
 
+  // Publish the current rail width as a CSS variable on the document
+  // root so the floating chat dock can track it and animate to keep a
+  // constant gap from the rail's right edge. Done with a CSS var
+  // rather than a React context so the value is available to any
+  // styled element without prop-drilling. Reset to 0 on unmount so a
+  // route change away from DashboardLayout doesn't leave the var
+  // pointing at a stale 14rem.
+  useEffect(() => {
+    const root = document.documentElement;
+    root.style.setProperty('--sidebar-w', expanded ? '14rem' : '3.5rem');
+    return () => {
+      root.style.removeProperty('--sidebar-w');
+    };
+  }, [expanded]);
+
   const onItemClick = useCallback(() => {
     // Tapping any item expands the rail so the founder can see the
     // labels next to the icons (and confirm where they just

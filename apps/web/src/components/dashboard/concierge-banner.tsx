@@ -173,7 +173,7 @@ export function ConciergeBanner({
     return (
       <Card
         variant="paper"
-        className="p-5 md:p-6 border-rust/40 bg-rust/[0.04] relative"
+        className="p-4 md:p-5 border-rust/40 bg-rust/[0.04] relative"
         role="region"
         aria-label={`Onboarding checklist: ${completedCount} of ${steps.length} steps complete`}
       >
@@ -181,13 +181,10 @@ export function ConciergeBanner({
           <Eyebrow tone="rust" prefix="arrow">
             {completedCount} of {steps.length} complete
           </Eyebrow>
-          <h2 className="font-serif font-black text-[22px] md:text-[26px] tracking-[-0.02em] text-charcoal mt-1">
+          <h2 className="font-serif font-black text-[18px] md:text-[22px] tracking-[-0.02em] text-charcoal mt-1">
             {activeStep ? <>Next: {activeStep.label.toLowerCase()}.</> : 'Almost there.'}
           </h2>
-          <p className="text-[13px] text-charcoal-soft mt-2 max-w-[640px]">
-            Each row ticks automatically the moment the underlying signal lands. No refresh needed.
-          </p>
-          <ol className="mt-4 space-y-2" aria-label="Onboarding checklist">
+          <ol className="mt-3 space-y-1.5" aria-label="Onboarding checklist">
             {steps.map((step) => {
               const isActive = !step.done && step === activeStep;
               return (

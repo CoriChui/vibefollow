@@ -164,13 +164,11 @@ export function HeroVoiceCard({ projectId, prompts, narration, ribbon }: Props =
       variant="paper"
       className={cn(
         'relative overflow-hidden flex flex-col',
-        // De-emphasised post-2026-05-25: Home now leads with stats +
-        // queue glance per founder request ("слишком много интерфейса
-        // занимает"). The hero stays prominent enough to invite voice
-        // input but no longer dominates the viewport — content-sized
-        // with a modest minimum so the mic + pill don't crowd each
-        // other on small viewports.
-        'min-h-[40vh] md:min-h-[36vh] lg:min-h-[36vh]',
+        // De-emphasised post-2026-05-25: Home leads with stats + queue
+        // glance per founder request; the hero is now compact enough
+        // that the four top sections (checklist → stats → glance →
+        // hero) fit one typical-laptop viewport without scroll.
+        'min-h-[32vh] md:min-h-[28vh] lg:min-h-[28vh]',
       )}
       onMouseEnter={() => setPaused(true)}
       onMouseLeave={() => setPaused(false)}
@@ -179,8 +177,8 @@ export function HeroVoiceCard({ projectId, prompts, narration, ribbon }: Props =
           Outer gap-8 lays out the three discrete groups (header cluster,
           mic, prompt). The header cluster (eyebrow + headline + copy)
           uses a tighter inner gap so it reads as one unit. */}
-      <div className="flex-1 flex flex-col items-center justify-center text-center gap-8 px-6 py-8 md:px-8 md:py-10 lg:px-10">
-        <div className="flex flex-col items-center gap-3">
+      <div className="flex-1 flex flex-col items-center justify-center text-center gap-5 px-6 py-5 md:px-8 md:py-6 lg:px-10">
+        <div className="flex flex-col items-center gap-2">
           <Eyebrow tone={stage.kind === 'success' ? 'teal' : 'rust'} prefix="arrow">
             {eyebrow}
           </Eyebrow>
@@ -190,7 +188,7 @@ export function HeroVoiceCard({ projectId, prompts, narration, ribbon }: Props =
               triggers a fresh fade-in via tailwindcss-animate. */}
           <h2
             key={activeNarration ?? title}
-            className="font-serif font-black text-[28px] md:text-[34px] leading-[1.05] tracking-[-0.02em] text-charcoal animate-in fade-in-0 duration-300"
+            className="font-serif font-black text-[24px] md:text-[28px] leading-[1.05] tracking-[-0.02em] text-charcoal animate-in fade-in-0 duration-300"
           >
             {activeNarration ?? title}
           </h2>
