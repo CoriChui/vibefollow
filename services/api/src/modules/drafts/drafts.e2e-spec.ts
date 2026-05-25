@@ -690,4 +690,252 @@ describe('Drafts (e2e)', () => {
       await request(server).post(`/api/drafts/${draft.id}/skip`).expect(401);
     });
   });
+
+  // ───────────────────────────────────────────────────────────────────────────
+  // Escalated transitions
+  //
+  // Regression coverage for the 2026-05-25 bug — the original state machine
+  // omitted `escalated` from every action's allowed-status list, which broke
+  // the queue's Needs-review tab (every founder action hit a 422). The whole
+  // point of escalated is for the founder to review and act, so all four
+  // founder actions must work from that state.
+  // ───────────────────────────────────────────────────────────────────────────
+
+  describe('Escalated draft transitions (regression)', () => {
+    it('approve: escalated → approved', async () => {
+      const draft = makeDraftRow({
+        status: DraftStatus.escalated,
+        escalationReason: 'model_self_escalated',
+        escalationNotes: 'Cancelled subscription on day 0.',
+      });
+      drafts.set(draft.id, draft);
+
+      const server = app.getHttpServer() as Server;
+      const res = await request(server)
+        .post(`/api/drafts/${draft.id}/approve`)
+        .set('Authorization', `Bearer ${token}`)
+        .expect(200);
+
+      const body = res.body as { data: { status: string } };
+      expect(body.data.status).toBe(DraftStatus.approved);
+    });
+
+    it('edit: escalated → edited (with DraftEditAudit row)', async () => {
+      const draft = makeDraftRow({
+        status: DraftStatus.escalated,
+        subject: 'Auto-flagged subject',
+      });
+      drafts.set(draft.id, draft);
+
+      const server = app.getHttpServer() as Server;
+      const res = await request(server)
+        .patch(`/api/drafts/${draft.id}`)
+        .set('Authorization', `Bearer ${token}`)
+        .send({ subject: 'Reviewed subject' })
+        .expect(200);
+
+      const body = res.body as { data: { status: string; subject: string; editedAt: string } };
+      expect(body.data.status).toBe(DraftStatus.edited);
+      expect(body.data.subject).toBe('Reviewed subject');
+      expect(body.data.editedAt).toBeDefined();
+    });
+
+    it('postpone: escalated → postponed', async () => {
+      const draft = makeDraftRow({ status: DraftStatus.escalated });
+      drafts.set(draft.id, draft);
+
+      const server = app.getHttpServer() as Server;
+      const res = await request(server)
+        .post(`/api/drafts/${draft.id}/postpone`)
+        .set('Authorization', `Bearer ${token}`)
+        .send({ hours: 2 })
+        .expect(200);
+
+      const body = res.body as { data: { status: string; postponedAt: string } };
+      expect(body.data.status).toBe(DraftStatus.postponed);
+      expect(body.data.postponedAt).toBeDefined();
+    });
+
+    it('skip: escalated → skipped', async () => {
+      const draft = makeDraftRow({ status: DraftStatus.escalated });
+      drafts.set(draft.id, draft);
+
+      const server = app.getHttpServer() as Server;
+      const res = await request(server)
+        .post(`/api/drafts/${draft.id}/skip`)
+        .set('Authorization', `Bearer ${token}`)
+        .expect(200);
+
+      const body = res.body as { data: { status: string } };
+      expect(body.data.status).toBe(DraftStatus.skipped);
+    });
+  });
+
+  // ───────────────────────────────────────────────────────────────────────────
+  // Full lifecycle walks
+  //
+  // These exercise the state machine end-to-end through real HTTP calls —
+  // one draft, multiple sequential actions. They catch transition wiring
+  // bugs the isolated single-action tests above can't (e.g. if `editedAt`
+  // were accidentally cleared on a subsequent approve, or if a postponed
+  // draft couldn't be skipped because the allowed-status list was wrong).
+  // ───────────────────────────────────────────────────────────────────────────
+
+  describe('Full lifecycle walks', () => {
+    async function action(
+      method: 'post' | 'patch',
+      path: string,
+      body?: object,
+    ): Promise<{ status: string; [k: string]: unknown }> {
+      const server = app.getHttpServer() as Server;
+      const req = request(server)[method](path).set('Authorization', `Bearer ${token}`);
+      const res = await (body ? req.send(body) : req).expect(200);
+      const parsed = res.body as { data: { status: string; [k: string]: unknown } };
+      return parsed.data;
+    }
+
+    it('pending → approved → skipped', async () => {
+      const draft = makeDraftRow({ status: DraftStatus.pending });
+      drafts.set(draft.id, draft);
+
+      const afterApprove = await action('post', `/api/drafts/${draft.id}/approve`);
+      expect(afterApprove.status).toBe(DraftStatus.approved);
+
+      const afterSkip = await action('post', `/api/drafts/${draft.id}/skip`);
+      expect(afterSkip.status).toBe(DraftStatus.skipped);
+    });
+
+    it('pending → edited → approved → skipped', async () => {
+      const draft = makeDraftRow({ status: DraftStatus.pending });
+      drafts.set(draft.id, draft);
+
+      const afterEdit = await action('patch', `/api/drafts/${draft.id}`, {
+        subject: 'Reviewed subject',
+      });
+      expect(afterEdit.status).toBe(DraftStatus.edited);
+      expect(afterEdit.subject).toBe('Reviewed subject');
+
+      const afterApprove = await action('post', `/api/drafts/${draft.id}/approve`);
+      expect(afterApprove.status).toBe(DraftStatus.approved);
+
+      const afterSkip = await action('post', `/api/drafts/${draft.id}/skip`);
+      expect(afterSkip.status).toBe(DraftStatus.skipped);
+    });
+
+    it('pending → postponed → skipped', async () => {
+      const draft = makeDraftRow({ status: DraftStatus.pending });
+      drafts.set(draft.id, draft);
+
+      const afterPostpone = await action('post', `/api/drafts/${draft.id}/postpone`, { hours: 2 });
+      expect(afterPostpone.status).toBe(DraftStatus.postponed);
+
+      const afterSkip = await action('post', `/api/drafts/${draft.id}/skip`);
+      expect(afterSkip.status).toBe(DraftStatus.skipped);
+    });
+
+    it('escalated → approved → skipped', async () => {
+      const draft = makeDraftRow({
+        status: DraftStatus.escalated,
+        escalationReason: 'low_confidence',
+      });
+      drafts.set(draft.id, draft);
+
+      const afterApprove = await action('post', `/api/drafts/${draft.id}/approve`);
+      expect(afterApprove.status).toBe(DraftStatus.approved);
+
+      const afterSkip = await action('post', `/api/drafts/${draft.id}/skip`);
+      expect(afterSkip.status).toBe(DraftStatus.skipped);
+    });
+
+    it('escalated → edited → approved → skipped', async () => {
+      const draft = makeDraftRow({
+        status: DraftStatus.escalated,
+        escalationReason: 'topic_not_in_kb',
+      });
+      drafts.set(draft.id, draft);
+
+      const afterEdit = await action('patch', `/api/drafts/${draft.id}`, {
+        bodyText: 'Manually tightened body.',
+      });
+      expect(afterEdit.status).toBe(DraftStatus.edited);
+
+      const afterApprove = await action('post', `/api/drafts/${draft.id}/approve`);
+      expect(afterApprove.status).toBe(DraftStatus.approved);
+
+      const afterSkip = await action('post', `/api/drafts/${draft.id}/skip`);
+      expect(afterSkip.status).toBe(DraftStatus.skipped);
+    });
+
+    it('escalated → postponed → skipped', async () => {
+      const draft = makeDraftRow({
+        status: DraftStatus.escalated,
+        escalationReason: 'churn_signal',
+      });
+      drafts.set(draft.id, draft);
+
+      const afterPostpone = await action('post', `/api/drafts/${draft.id}/postpone`, { hours: 4 });
+      expect(afterPostpone.status).toBe(DraftStatus.postponed);
+
+      const afterSkip = await action('post', `/api/drafts/${draft.id}/skip`);
+      expect(afterSkip.status).toBe(DraftStatus.skipped);
+    });
+
+    it('escalated → skipped (direct)', async () => {
+      const draft = makeDraftRow({
+        status: DraftStatus.escalated,
+        escalationReason: 'negative_reply_history',
+      });
+      drafts.set(draft.id, draft);
+
+      const afterSkip = await action('post', `/api/drafts/${draft.id}/skip`);
+      expect(afterSkip.status).toBe(DraftStatus.skipped);
+    });
+  });
+
+  // ───────────────────────────────────────────────────────────────────────────
+  // Terminal-status guards
+  //
+  // Once a draft is in a terminal status (auto_sent / skipped / expired)
+  // none of the founder actions should be applicable. The single-action
+  // tests above cover a few of these; this block fills in the remaining
+  // 422-guard cells of the transition matrix.
+  // ───────────────────────────────────────────────────────────────────────────
+
+  describe('Terminal-status guards', () => {
+    const terminal = [DraftStatus.auto_sent, DraftStatus.skipped, DraftStatus.expired] as const;
+    const actions: Array<{
+      label: string;
+      method: 'post' | 'patch';
+      path: (id: string) => string;
+      body?: object;
+    }> = [
+      { label: 'approve', method: 'post', path: (id) => `/api/drafts/${id}/approve` },
+      { label: 'edit', method: 'patch', path: (id) => `/api/drafts/${id}`, body: { subject: 'X' } },
+      {
+        label: 'postpone',
+        method: 'post',
+        path: (id) => `/api/drafts/${id}/postpone`,
+        body: { hours: 2 },
+      },
+      { label: 'skip', method: 'post', path: (id) => `/api/drafts/${id}/skip` },
+    ];
+
+    for (const status of terminal) {
+      for (const op of actions) {
+        // skip-on-skipped + skip-on-auto_sent are already covered by the
+        // single-action describes above; running them again here is harmless
+        // and keeps the matrix complete.
+        it(`${op.label} on ${status} → 422`, async () => {
+          const draft = makeDraftRow({ status });
+          drafts.set(draft.id, draft);
+
+          const server = app.getHttpServer() as Server;
+          const req = request(server)
+            [op.method](op.path(draft.id))
+            .set('Authorization', `Bearer ${token}`);
+          await (op.body ? req.send(op.body) : req).expect(422);
+        });
+      }
+    }
+  });
 });

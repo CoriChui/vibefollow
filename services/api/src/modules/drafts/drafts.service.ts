@@ -9,10 +9,16 @@
  *   UnprocessableEntityException (422).
  *
  * Transition table:
- *   approve  : pending | edited → approved  (idempotent if already approved)
- *   edit     : pending | approved → edited  (writes DraftEditAudit in same tx)
- *   postpone : pending → postponed          (recomputes deadline_at via combineQuietHours)
- *   skip     : pending | approved | edited → skipped
+ *   approve  : pending | edited | escalated → approved  (idempotent if already approved)
+ *   edit     : pending | approved | escalated → edited  (writes DraftEditAudit in same tx)
+ *   postpone : pending | escalated → postponed          (recomputes deadline_at via combineQuietHours)
+ *   skip     : pending | approved | edited | escalated → skipped
+ *
+ *   `escalated` is the founder-review state — the queue's Needs-review tab
+ *   surfaces these drafts specifically so the founder can approve, edit,
+ *   postpone, or skip them. Originally omitted from the allowed-status
+ *   lists when this module was built; the bug surfaced in production when
+ *   the cluster-card's "Approve all" tried to action escalated drafts.
  *
  * Logging:
  *   All actions log the draftId, founderId, and resulting status so that
@@ -163,7 +169,11 @@ export class DraftActionsService {
       return draft;
     }
 
-    const allowedStatuses: DraftStatus[] = [DraftStatus.pending, DraftStatus.edited];
+    const allowedStatuses: DraftStatus[] = [
+      DraftStatus.pending,
+      DraftStatus.edited,
+      DraftStatus.escalated,
+    ];
     this.assertTransition(draft.status, allowedStatuses, 'approve');
 
     const updated = await this.prisma.draft.update({
@@ -182,7 +192,11 @@ export class DraftActionsService {
   async edit(founderId: string, draftId: string, dto: EditDraftDto): Promise<Draft> {
     const draft = await this.findOwned(founderId, draftId);
 
-    const allowedStatuses: DraftStatus[] = [DraftStatus.pending, DraftStatus.approved];
+    const allowedStatuses: DraftStatus[] = [
+      DraftStatus.pending,
+      DraftStatus.approved,
+      DraftStatus.escalated,
+    ];
     this.assertTransition(draft.status, allowedStatuses, 'edit');
 
     const before: EditableFields = {
@@ -232,7 +246,7 @@ export class DraftActionsService {
   async postpone(founderId: string, draftId: string, dto: PostponeDraftDto): Promise<Draft> {
     const draft = await this.findOwned(founderId, draftId);
 
-    const allowedStatuses: DraftStatus[] = [DraftStatus.pending];
+    const allowedStatuses: DraftStatus[] = [DraftStatus.pending, DraftStatus.escalated];
     this.assertTransition(draft.status, allowedStatuses, 'postpone');
 
     // Fetch the project setting for quiet-hours parameters.
@@ -286,6 +300,8 @@ export class DraftActionsService {
       DraftStatus.pending,
       DraftStatus.approved,
       DraftStatus.edited,
+      DraftStatus.escalated,
+      DraftStatus.postponed,
     ];
     this.assertTransition(draft.status, allowedStatuses, 'skip');
 

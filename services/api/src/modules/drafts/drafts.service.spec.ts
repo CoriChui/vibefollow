@@ -183,6 +183,21 @@ describe('DraftActionsService', () => {
       expect(result.status).toBe(DraftStatus.approved);
     });
 
+    // Regression for 2026-05-25: the original state machine omitted
+    // `escalated` from approve's allowed-status list, which broke the
+    // queue's Needs-review tab (every Approve click hit a 422). The
+    // founder reviewing an escalated draft and clicking Approve is the
+    // entire point of that tab.
+    it('transitions escalated → approved', async () => {
+      const draft = makeDraft({ status: DraftStatus.escalated });
+      prisma.draft.findUnique.mockResolvedValue(draft);
+      prisma.project.findFirst.mockResolvedValue({ id: 'project-1' });
+      prisma.draft.update.mockResolvedValue({ ...draft, status: DraftStatus.approved });
+
+      const result = await service.approve('founder-1', 'draft-1');
+      expect(result.status).toBe(DraftStatus.approved);
+    });
+
     it('is idempotent — re-approving an already-approved draft returns the draft without update', async () => {
       const draft = makeDraft({ status: DraftStatus.approved });
       prisma.draft.findUnique.mockResolvedValue(draft);
@@ -277,6 +292,21 @@ describe('DraftActionsService', () => {
       prisma.draftEditAudit.create.mockResolvedValue({ id: 'audit-1' });
 
       const result = await service.edit('founder-1', 'draft-1', { bodyText: 'New body' });
+      expect(result.status).toBe(DraftStatus.edited);
+    });
+
+    // Same regression scope as approve (2026-05-25) — see comment there.
+    it('transitions escalated → edited', async () => {
+      const draft = makeDraft({ status: DraftStatus.escalated });
+      prisma.draft.findUnique.mockResolvedValue(draft);
+      prisma.project.findFirst.mockResolvedValue({ id: 'project-1' });
+
+      const edited = { ...draft, status: DraftStatus.edited };
+      prisma.$transaction.mockImplementation((ops: Promise<unknown>[]) => Promise.all(ops));
+      prisma.draft.update.mockResolvedValue(edited);
+      prisma.draftEditAudit.create.mockResolvedValue({ id: 'audit-1' });
+
+      const result = await service.edit('founder-1', 'draft-1', { subject: 'Reviewed' });
       expect(result.status).toBe(DraftStatus.edited);
     });
 
