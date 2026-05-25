@@ -236,6 +236,19 @@ export function Countdown({
       </span>
     );
   }
+  // Escalated drafts never auto-send — the deadline is informational
+  // and the cron skips them. Showing "Sending soon" (which the ticker
+  // would produce for any past-deadline row with DKIM verified) reads
+  // as "this is about to go out," which is the opposite of what
+  // escalated means. Static label instead — the row is parked on
+  // the founder's review queue until they Approve / Edit / Skip it.
+  if (draft.status === 'escalated') {
+    return (
+      <span className="font-mono text-[12px] text-mustard" role="status">
+        Awaiting your review
+      </span>
+    );
+  }
   return <CountdownTicker deadlineAt={draft.deadlineAt} domainVerified={domainVerified ?? true} />;
 }
 
