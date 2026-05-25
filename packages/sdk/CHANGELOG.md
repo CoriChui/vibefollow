@@ -2,6 +2,17 @@
 
 All notable changes to `@vibefollow/sdk` are documented here. Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). Versioning: [SemVer](https://semver.org/spec/v2.0.0.html).
 
+## [1.2.1] - 2026-05-25 — npm description + keywords cover the 10th helper
+
+### Changed
+
+- `package.json` `description` now explicitly names the 10 typed lifecycle helpers, the `chunk()` utility, automatic retries, the typed error hierarchy, and edge-runtime support. The previous wording understated v1.2.0 by stopping at `identify users, emit lifecycle events, bulk-backfill from existing data, and verify webhook signatures` — accurate but missing half the surface a discovery search would care about.
+- `keywords` extended with `webhooks`, `ai`, `claude`, `revenue-manager` for npm discovery.
+
+### Backwards compatibility
+
+Metadata-only release. No runtime behaviour changes, no API changes, no type changes. The `User-Agent` header bumps from `vibefollow-sdk/1.2.0` → `vibefollow-sdk/1.2.1` so backend logs reflect the new patch.
+
 ## [1.2.0] - 2026-05-22 — bulk endpoints + `chunk()` helper for backfills
 
 ### Added
