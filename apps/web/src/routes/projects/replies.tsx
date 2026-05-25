@@ -207,38 +207,39 @@ function RepliesRowSkeleton() {
 }
 
 function RepliesSkeleton() {
+  // Skeleton-parity rule (founder feedback 2026-05-25): only mask
+  // backend-loaded data. Static text — eyebrows, descriptions, column
+  // headers, filter labels — renders as real text at cold-start. Only
+  // the dynamic heading (which folds the live count) stays a bar.
   return (
     <div className="py-12 px-8 lg:px-12 space-y-8" aria-busy="true" aria-label="Loading replies">
-      {/* SectionHead skeleton */}
-      <div className="flex items-end justify-between gap-8 mb-12">
-        <div className="space-y-3">
-          <Skeleton className="h-[12px] w-40" />
-          <Skeleton className="h-[44px] w-[440px] max-w-full" />
-        </div>
-        <div className="space-y-1.5 max-w-[380px] w-full">
-          <Skeleton className="h-[15px] w-full ml-auto" />
-          <Skeleton className="h-[15px] w-3/4 ml-auto" />
-        </div>
-      </div>
+      <SectionHead
+        eyebrow="Replies"
+        heading={<Skeleton className="h-[44px] w-[440px] max-w-full" />}
+        sub="Inbound replies are tone-classified before they touch your inbox. The AI never replies for you — it just lights the path."
+      />
 
-      {/* Intent filter */}
+      {/* Filter row — pre-rendered as the real label + a placeholder
+          control sized to the real select pill. */}
       <div className="flex items-center gap-3">
-        <Skeleton className="h-[10px] w-28" />
+        <span className="font-mono text-[10px] uppercase tracking-[0.22em] text-charcoal-soft">
+          Filter by tone
+        </span>
         <Skeleton className="h-9 w-48 rounded-card" />
       </div>
 
-      {/* Table */}
       <div className="border-[1.5px] border-charcoal rounded-card overflow-hidden">
-        {/* Column headers */}
+        {/* Column headers render real text — they're hard-coded labels,
+            never data. Mirrors the loaded-state header row exactly. */}
         <div
-          className="grid gap-4 px-5 py-2.5 bg-cream-warm border-b-[1.5px] border-charcoal"
+          className="grid gap-4 px-5 py-2.5 bg-cream-warm border-b-[1.5px] border-charcoal text-[10px] font-mono uppercase tracking-[0.14em] text-charcoal-soft"
           style={{ gridTemplateColumns: '44px 1fr 96px 140px 110px' }}
         >
           <span />
-          <Skeleton className="h-[10px] w-32" />
-          <Skeleton className="h-[10px] w-12" />
-          <Skeleton className="h-[10px] w-12" />
-          <Skeleton className="h-[10px] w-16" />
+          <span>From / subject</span>
+          <span>Tone</span>
+          <span>Intent</span>
+          <span>Received</span>
         </div>
         <ul className="list-none m-0 p-0">
           {Array.from({ length: 6 }).map((_, i) => (

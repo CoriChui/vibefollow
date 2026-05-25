@@ -558,15 +558,17 @@ function SequencesTableSkeleton() {
       aria-busy="true"
       aria-label="Loading sequences"
     >
+      {/* Static column headers render real text (founder feedback
+          2026-05-25). Mirrors the loaded-state header row at line 809. */}
       <div
-        className="grid px-5 py-2.5 bg-cream-warm border-b-[1.5px] border-charcoal"
+        className="grid px-5 py-2.5 bg-cream-warm border-b-[1.5px] border-charcoal text-[10px] font-mono uppercase tracking-[0.14em] text-charcoal-soft"
         style={{ gridTemplateColumns: '1fr 100px 60px 80px 120px 120px' }}
       >
-        <Skeleton className="h-[10px] w-12" />
-        <Skeleton className="h-[10px] w-14" />
-        <Skeleton className="h-[10px] w-10" />
-        <Skeleton className="h-[10px] w-14" />
-        <Skeleton className="h-[10px] w-20" />
+        <span>Name</span>
+        <span>Status</span>
+        <span>Steps</span>
+        <span>Enrolled</span>
+        <span>Last activity</span>
         <span />
       </div>
       {Array.from({ length: 4 }).map((_, i) => (

@@ -50,24 +50,25 @@ function usageBarTone(percent: number | null): string {
 }
 
 function BillingSkeleton() {
-  // Dimensions tightened to the real layout below (founder UX
-  // 2026-05-25 skeleton-parity pass):
-  //   Plan column   — Eyebrow (10px) + 36px serif heading + optional
-  //                   pill row + optional sub line.
-  //   Usage column  — Eyebrow + 36px counter + h-2 bar + 11px mono row.
-  //   Action column — 44px pill button (matches `<Button size="lg">`).
-  //   Card padding  — p-6 md:p-8 + grid gap-8 md:gap-10.
+  // Skeleton-parity rule (founder feedback 2026-05-25): only mask
+  // backend-loaded data. Eyebrows ("Plan", "Active nurtured users")
+  // render as real text — the live month label below the second
+  // eyebrow stays a skeleton because it's date-dynamic.
   return (
     <div className="space-y-6" aria-busy="true" aria-label="Loading billing">
       <Card variant="paper" className="p-6 md:p-8">
         <div className="grid grid-cols-1 md:grid-cols-3 gap-8 md:gap-10 items-start">
           <div className="space-y-3">
-            <Skeleton className="h-[10px] w-16" />
+            <Eyebrow tone="rust" prefix="none">
+              Plan
+            </Eyebrow>
             <Skeleton className="h-9 w-40" />
             <Skeleton className="h-4 w-44" />
           </div>
           <div className="space-y-3">
-            <Skeleton className="h-[10px] w-48" />
+            <Eyebrow tone="teal" prefix="none">
+              Active nurtured users
+            </Eyebrow>
             <Skeleton className="h-9 w-32" />
             <Skeleton className="h-2 w-full rounded-pill" />
             <Skeleton className="h-[11px] w-3/4" />

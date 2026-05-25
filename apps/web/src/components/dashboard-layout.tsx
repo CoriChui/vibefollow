@@ -50,12 +50,15 @@ interface NavItem {
 // constructor" framing in idea-summary.md). The route is still reachable
 // by URL for migration/diagnostics, and the chat agent can still drive
 // sequence-level actions via MCP tools when the founder asks.
+// Mirrors the desktop IconRail's OPERATIONAL_RAIL exactly (founder
+// feedback 2026-05-25: mobile and desktop sidebars must match). Analytics
+// is intentionally absent — the analytics body lives as a collapsible
+// section on Home now; one fewer route, one fewer nav slot.
 const OPERATIONAL_ITEMS: NavItem[] = [
   { to: 'dashboard', label: 'Home' },
   { to: 'queue', label: 'Queue' },
   { to: 'replies', label: 'Inbox' },
   { to: 'users', label: 'Users' },
-  { to: 'analytics', label: 'Analytics' },
 ];
 
 export function deriveInitials(name: string | null, email: string): string {
@@ -220,17 +223,44 @@ export function DashboardLayout() {
                 <span>Admin · COGS</span>
               </NavLink>
             )}
-            <button
-              type="button"
-              onClick={() => void handleLogout()}
-              className="mt-2 w-full flex items-center gap-2 px-3 py-2 rounded-pill text-sm font-medium text-charcoal-soft hover:bg-cream-warm hover:text-charcoal transition-colors"
-            >
-              <span className="w-7 h-7 rounded-full border-[1.5px] border-charcoal bg-teal grid place-items-center font-serif text-cream font-bold text-[12px] flex-none">
-                {userInitials}
-              </span>
-              <span className="flex-1 text-left truncate">{userName ?? 'Account'}</span>
-              <span className="text-[11px] uppercase tracking-[0.12em]">Logout</span>
-            </button>
+
+            {/* Profile section (founder feedback 2026-05-25): mobile
+                drawer mirrors the desktop IconRail's bottom avatar +
+                dropdown affordance with a dedicated profile row + a
+                separate sign-out button. Previously the avatar was
+                fused onto the logout button, which read as "click me
+                to log out" rather than "this is who you're signed
+                in as." */}
+            <div className="mt-3 pt-3 border-t-[1.5px] border-line">
+              <div className="font-mono text-[10px] uppercase tracking-[0.18em] text-charcoal-soft px-3 mb-2">
+                Profile
+              </div>
+              <div className="flex items-center gap-3 px-3 py-2">
+                <span
+                  aria-hidden="true"
+                  className="w-9 h-9 rounded-full border-[1.5px] border-charcoal bg-teal grid place-items-center font-serif text-cream font-bold text-[13px] flex-none"
+                >
+                  {userInitials}
+                </span>
+                <div className="min-w-0 flex-1">
+                  <p className="text-[13px] font-medium text-charcoal truncate">
+                    {founder?.name ?? founder?.email ?? 'Account'}
+                  </p>
+                  {founder?.name && founder.email && (
+                    <p className="text-[11px] font-mono text-charcoal-soft truncate">
+                      {founder.email}
+                    </p>
+                  )}
+                </div>
+              </div>
+              <button
+                type="button"
+                onClick={() => void handleLogout()}
+                className="mt-1 w-full text-left px-3 py-2 rounded-pill text-sm font-medium text-charcoal-soft hover:bg-cream-warm hover:text-charcoal transition-colors"
+              >
+                Sign out
+              </button>
+            </div>
           </div>
         </MobileDrawer>
       </div>

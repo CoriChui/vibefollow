@@ -331,10 +331,15 @@ function SendingDomainSection({ projectId }: { projectId: string }) {
         aria-busy="true"
         aria-label="Loading sending domain"
       >
-        {/* Header */}
+        {/* Static text renders real (founder feedback 2026-05-25):
+            "Sending domain" eyebrow + DNS column headers are hard-coded;
+            only the domain name + pill statuses + action button are
+            backend-derived. */}
         <div className="flex items-start justify-between gap-4">
           <div className="space-y-2">
-            <Skeleton className="h-[10px] w-32" />
+            <Eyebrow tone="rust" prefix="arrow">
+              Sending domain
+            </Eyebrow>
             <Skeleton className="h-[26px] w-56" />
           </div>
           <div className="flex items-center gap-3 shrink-0">
@@ -342,15 +347,14 @@ function SendingDomainSection({ projectId }: { projectId: string }) {
             <Skeleton className="h-9 w-32 rounded-pill" />
           </div>
         </div>
-        {/* DNS table */}
         <div className="border-[1.5px] border-line rounded-card overflow-hidden">
           <div
-            className="grid px-5 py-2.5 bg-cream-warm border-b-[1.5px] border-line"
+            className="grid px-5 py-2.5 bg-cream-warm border-b-[1.5px] border-line text-[10px] font-mono uppercase tracking-[0.14em] text-charcoal-soft"
             style={{ gridTemplateColumns: '80px 1fr 130px 110px' }}
           >
-            <Skeleton className="h-[10px] w-10" />
-            <Skeleton className="h-[10px] w-32" />
-            <Skeleton className="h-[10px] w-14" />
+            <span>Type</span>
+            <span>Hostname / Value</span>
+            <span>Status</span>
             <span />
           </div>
           {Array.from({ length: 2 }).map((_, i) => (

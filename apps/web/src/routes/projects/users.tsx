@@ -257,15 +257,17 @@ function UsersTableSkeleton() {
       aria-busy="true"
       aria-label="Loading users"
     >
-      {/* Header row */}
+      {/* Header row — static labels render as real text (founder
+          feedback 2026-05-25: only mask backend data, never column
+          headings). Mirrors the loaded-state header at line 620. */}
       <div
-        className="grid px-5 py-2.5 bg-cream-warm border-b-[1.5px] border-charcoal"
+        className="grid px-5 py-2.5 bg-cream-warm border-b-[1.5px] border-charcoal text-[10px] font-mono uppercase tracking-[0.14em] text-charcoal-soft"
         style={{ gridTemplateColumns: '1fr 140px 130px 100px' }}
       >
-        <Skeleton className="h-[10px] w-24" />
-        <Skeleton className="h-[10px] w-16" />
-        <Skeleton className="h-[10px] w-14" />
-        <Skeleton className="h-[10px] w-16" />
+        <span>Email / ID</span>
+        <span>Name</span>
+        <span>Stage</span>
+        <span>Created</span>
       </div>
       {Array.from({ length: 6 }).map((_, i) => (
         <div

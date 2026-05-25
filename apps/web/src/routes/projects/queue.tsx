@@ -823,24 +823,24 @@ function QueueSkeleton({ activeTab = 'pending' }: { activeTab?: QueueTab } = {})
       aria-busy="true"
       aria-label="Loading drafts"
     >
-      {/* SectionHead skeleton — eyebrow + 44px heading + sub right-aligned */}
-      <div className="flex items-end justify-between gap-8 mb-12">
-        <div className="space-y-3">
-          <Skeleton className="h-[12px] w-44" />
-          <Skeleton className="h-[44px] w-[420px] max-w-full" />
-        </div>
-        <div className="space-y-1.5 max-w-[380px] w-full">
-          <Skeleton className="h-[15px] w-full ml-auto" />
-          <Skeleton className="h-[15px] w-3/4 ml-auto" />
-        </div>
-      </div>
+      {/* Static text renders real (founder feedback 2026-05-25):
+          eyebrow "Draft queue" + the sub paragraph are hard-coded
+          strings. Only the heading is a skeleton — it folds the live
+          pending-count. */}
+      <SectionHead
+        eyebrow="Draft queue"
+        heading={<Skeleton className="h-[44px] w-[420px] max-w-full" />}
+        sub="Auto-pilot status is loading… drafts will auto-send at their deadline once verified."
+      />
 
-      {/* Benchmarks strip card placeholder */}
+      {/* Benchmarks strip — section title + button label are static. */}
       <div className="rounded-card border-[1.5px] border-charcoal bg-paper p-5 space-y-4">
         <div className="flex items-center justify-between gap-3">
-          <div className="space-y-1.5">
-            <Skeleton className="h-[10px] w-24" />
-            <Skeleton className="h-[18px] w-40" />
+          <div className="space-y-1">
+            <p className="font-mono text-[10px] uppercase tracking-[0.22em] text-charcoal-soft">
+              Benchmarks · last 7 days
+            </p>
+            <p className="text-[15px] font-medium text-charcoal">How your project compares</p>
           </div>
           <Skeleton className="h-8 w-44 rounded-pill" />
         </div>
