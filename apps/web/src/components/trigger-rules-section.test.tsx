@@ -15,6 +15,14 @@ vi.mock('@/lib/trigger-rules-client', () => ({
   dryRunTriggerRule: vi.fn(),
 }));
 
+// Mock the event-summary-client so the ReceivedEventsPanel that now
+// sits above the rules table doesn't fire an unmocked fetch (which
+// would resolve as an HTML 404 page in jsdom) and pollute role="alert"
+// queries when the existing tests assert specific error states.
+vi.mock('@/lib/event-summary-client', () => ({
+  listEventSummary: vi.fn().mockResolvedValue([]),
+}));
+
 vi.mock('@/lib/sequences-client', () => ({
   listSequences: vi.fn().mockResolvedValue([]),
   getSequence: vi.fn(),

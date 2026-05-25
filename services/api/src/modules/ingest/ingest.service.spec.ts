@@ -33,9 +33,11 @@ const mockIdempotencyService = {
 };
 
 const mockPrismaEventFindMany = jest.fn().mockResolvedValue([]);
+const mockPrismaEventGroupBy = jest.fn().mockResolvedValue([]);
 const mockPrismaService = {
   event: {
     findMany: mockPrismaEventFindMany,
+    groupBy: mockPrismaEventGroupBy,
   },
 };
 
@@ -272,6 +274,65 @@ describe('IngestService', () => {
           take: 5,
         }),
       );
+    });
+  });
+
+  // ── summarizeEvents ───────────────────────────────────────────────────────
+
+  describe('summarizeEvents', () => {
+    it('classifies each grouped row and folds it into the summary shape', async () => {
+      const lastSeen1 = new Date('2024-06-01T10:00:00.000Z');
+      const lastSeen2 = new Date('2024-06-01T11:00:00.000Z');
+      const lastSeen3 = new Date('2024-06-01T12:00:00.000Z');
+      mockPrismaEventGroupBy.mockResolvedValueOnce([
+        { name: 'user_signed_up', _count: { _all: 43 }, _max: { receivedAt: lastSeen1 } },
+        // Levenshtein ≤ 2 from user_signed_up → near-miss.
+        { name: 'user_singed_up', _count: { _all: 3 }, _max: { receivedAt: lastSeen2 } },
+        { name: 'feature_x_clicked', _count: { _all: 7 }, _max: { receivedAt: lastSeen3 } },
+      ]);
+
+      const rows = await service.summarizeEvents('proj-1');
+
+      expect(rows).toHaveLength(3);
+      expect(rows[0]).toMatchObject({
+        name: 'user_signed_up',
+        count: 43,
+        matchStatus: 'standard',
+      });
+      expect(rows[0].nearMissTo).toBeUndefined();
+      expect(rows[1]).toMatchObject({
+        name: 'user_singed_up',
+        count: 3,
+        matchStatus: 'near-miss',
+        nearMissTo: 'user_signed_up',
+      });
+      expect(rows[2]).toMatchObject({
+        name: 'feature_x_clicked',
+        count: 7,
+        matchStatus: 'custom',
+      });
+    });
+
+    it('orders the groupBy by count DESC then name ASC and scopes to projectId', async () => {
+      mockPrismaEventGroupBy.mockResolvedValueOnce([]);
+      await service.summarizeEvents('proj-abc');
+      expect(mockPrismaEventGroupBy).toHaveBeenCalledWith(
+        expect.objectContaining({
+          where: { projectId: 'proj-abc' },
+          by: ['name'],
+        }),
+      );
+      const lastCall = mockPrismaEventGroupBy.mock.calls.at(-1) as unknown as
+        | [{ orderBy: Array<Record<string, unknown>> }]
+        | undefined;
+      // Two-level orderBy: count desc, then name asc.
+      expect(lastCall?.[0]?.orderBy).toEqual([{ _count: { name: 'desc' } }, { name: 'asc' }]);
+    });
+
+    it('returns an empty array when no events have been received', async () => {
+      mockPrismaEventGroupBy.mockResolvedValueOnce([]);
+      const rows = await service.summarizeEvents('proj-empty');
+      expect(rows).toEqual([]);
     });
   });
 });

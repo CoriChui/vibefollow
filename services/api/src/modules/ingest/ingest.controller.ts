@@ -218,4 +218,36 @@ export class OnboardingRecentEventsController {
     const events = await this.ingest.listRecentEvents(projectId, limit);
     return { data: { events } };
   }
+
+  /**
+   * GET /api/projects/:projectId/onboarding/events-summary
+   *
+   * Aggregated received-events view (one row per distinct event name).
+   * Drives the trigger-rules settings page's "Received events" panel —
+   * the founder sees which standard events have arrived, which are still
+   * pending, plus their custom-event names and any typos the lifecycle
+   * classifier flagged as near-misses.
+   *
+   * Lives alongside `recent-events` rather than under a new controller
+   * so the same auth + ownership guard runs for both.
+   */
+  @Get('events-summary')
+  async eventsSummary(
+    @CurrentFounder() founder: FounderWithoutPassword,
+    @Param('projectId', ParseUUIDPipe) projectId: string,
+  ): Promise<{
+    data: {
+      events: Array<{
+        name: string;
+        count: number;
+        lastSeenAt: string;
+        matchStatus: 'standard' | 'near-miss' | 'custom';
+        nearMissTo?: string;
+      }>;
+    };
+  }> {
+    await this.projects.getOwned(founder.id, projectId);
+    const events = await this.ingest.summarizeEvents(projectId);
+    return { data: { events } };
+  }
 }

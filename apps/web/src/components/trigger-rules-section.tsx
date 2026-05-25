@@ -18,6 +18,7 @@
 
 import { useEffect, useState } from 'react';
 import { DateTime } from 'luxon';
+import { TRIGGER_RULE_DESCRIPTIONS, type TriggerRuleKind } from '@ai-revenue-manager/shared';
 import {
   listTriggerRules,
   patchTriggerRule,
@@ -25,6 +26,7 @@ import {
   dryRunTriggerRule,
   type TriggerRule,
 } from '@/lib/trigger-rules-client';
+import { ReceivedEventsPanel } from '@/components/received-events-panel';
 import {
   listSequences,
   getSequence,
@@ -477,11 +479,20 @@ function TriggerRuleRow({
           </span>
         </div>
 
-        {/* Name — widens when advanced columns are hidden so the row stays
-            full-width on a 12-col grid. */}
+        {/* Name + one-line description — widens when advanced columns
+            are hidden so the row stays full-width on a 12-col grid.
+            Description is a static lookup from TRIGGER_RULE_DESCRIPTIONS
+            in shared so it stays consistent between the FE settings page
+            and any other surface that wants to explain a rule. */}
         <div className={`${showAdvanced ? 'col-span-2' : 'col-span-5'} min-w-0`}>
           <p className="font-medium text-[13px] text-charcoal truncate" title={rule.name}>
             {rule.name || <span className="italic text-charcoal-soft">(unnamed)</span>}
+          </p>
+          <p
+            className="text-[11px] text-charcoal-soft line-clamp-1 mt-0.5"
+            title={TRIGGER_RULE_DESCRIPTIONS[rule.kind as TriggerRuleKind] ?? ''}
+          >
+            {TRIGGER_RULE_DESCRIPTIONS[rule.kind as TriggerRuleKind] ?? ''}
           </p>
         </div>
 
@@ -777,6 +788,13 @@ export function TriggerRulesSection({ projectId }: Props) {
           {loadError}
         </p>
       )}
+
+      {/* Received-events panel — answers the founder's two questions
+          (which events have arrived, which ones haven't) before they
+          have to scan the rules table to figure it out. Independent
+          fetch so a slow events-summary endpoint doesn't gate the rules
+          table render. */}
+      <ReceivedEventsPanel projectId={projectId} />
 
       {!loading && !loadError && (
         <div className="border-[1.5px] border-line rounded-card overflow-hidden">

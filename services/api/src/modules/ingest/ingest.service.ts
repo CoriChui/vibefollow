@@ -156,6 +156,61 @@ export class IngestService {
     });
   }
 
+  /**
+   * Return one row per distinct event name received for a project, with
+   * count and last-seen timestamp. Drives the "Received events" panel on
+   * the trigger-rules settings page so the founder can see which events
+   * have actually arrived and which standard ones are still pending.
+   *
+   * Each row carries the levenshtein-classified `matchStatus` (standard /
+   * near-miss / custom) and `nearMissTo` hint when applicable — same shape
+   * the recent-events surface uses, so the FE renders both with one code
+   * path.
+   *
+   * Sorted by count DESC then name ASC so the highest-volume event sits
+   * on top. Pure aggregation — no event ID payload, no PII.
+   */
+  async summarizeEvents(projectId: string): Promise<
+    Array<{
+      name: string;
+      count: number;
+      lastSeenAt: string;
+      matchStatus: 'standard' | 'near-miss' | 'custom';
+      nearMissTo?: string;
+    }>
+  > {
+    const rows = await this.prisma.event.groupBy({
+      by: ['name'],
+      where: { projectId },
+      _count: { _all: true },
+      _max: { receivedAt: true },
+      orderBy: [{ _count: { name: 'desc' } }, { name: 'asc' }],
+    });
+
+    return rows.map((row) => {
+      const { matchStatus, nearMissTo } = computeMatchStatus(row.name);
+      const lastSeenDate = row._max.receivedAt;
+      const lastSeenIso =
+        lastSeenDate != null
+          ? (DateTime.fromJSDate(lastSeenDate).toUTC().toISO() ?? lastSeenDate.toISOString())
+          : '';
+      const out: {
+        name: string;
+        count: number;
+        lastSeenAt: string;
+        matchStatus: 'standard' | 'near-miss' | 'custom';
+        nearMissTo?: string;
+      } = {
+        name: row.name,
+        count: row._count._all,
+        lastSeenAt: lastSeenIso,
+        matchStatus,
+      };
+      if (nearMissTo !== undefined) out.nearMissTo = nearMissTo;
+      return out;
+    });
+  }
+
   // ──────────────────────────────────────────────────────────────────
   // Direct-apply methods (no BullMQ).
   //
