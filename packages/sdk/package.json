@@ -1,7 +1,7 @@
 {
   "name": "@vibefollow/sdk",
   "version": "1.2.0",
-  "description": "Official TypeScript SDK for Vibefollow — identify users, emit lifecycle events, bulk-backfill from existing data, and verify webhook signatures with a single fully-typed client.",
+  "description": "Official TypeScript SDK for Vibefollow — identify users, emit the 10 canonical lifecycle events with typed helpers, bulk-backfill existing data, batch events in-memory, and verify webhook signatures. Includes typed error classes, automatic retries with exponential backoff, and a chunk() utility for streaming large arrays. Runs on Node 20+ and modern edge runtimes (Cloudflare Workers, Vercel Edge, Deno).",
   "homepage": "https://docs.vibefollow.com/sdk/overview",
   "bugs": {
     "url": "https://vibefollow.com"
@@ -20,7 +20,11 @@
     "events",
     "analytics",
     "bulk",
-    "backfill"
+    "backfill",
+    "webhooks",
+    "ai",
+    "claude",
+    "revenue-manager"
   ],
   "publishConfig": {
     "access": "public"

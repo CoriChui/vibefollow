@@ -49,19 +49,20 @@ All requests go out over HTTPS. The key is sent in the `Authorization: Bearer �
 
 ## Lifecycle events (typed helpers)
 
-The 9 canonical lifecycle events have first-class TypeScript helpers. Use them over `events.track()` whenever possible — you get autocomplete and protection against name typos.
+The 10 canonical lifecycle events have first-class TypeScript helpers. Use them over `events.track()` whenever possible — you get autocomplete and protection against name typos.
 
-| Helper                              | Event name              |
-| ----------------------------------- | ----------------------- |
-| `vf.users.signedUp(userId, props)`  | `user_signed_up`        |
-| `vf.users.trialStarted(...)`        | `trial_started`         |
-| `vf.users.featureUsed(...)`         | `feature_used`          |
-| `vf.users.onboardingStep(...)`      | `onboarding_step`       |
-| `vf.users.subscriptionChanged(...)` | `subscription_changed`  |
-| `vf.users.subscriptionCancelled(...)` | `subscription_cancelled` |
-| `vf.users.paymentFailed(...)`       | `payment_failed`        |
-| `vf.users.trialExpiring(...)`       | `trial_expiring`        |
-| `vf.users.userInvited(...)`         | `user_invited`          |
+| Helper                                  | Event name                |
+| --------------------------------------- | ------------------------- |
+| `vf.users.signedUp(userId, props)`      | `user_signed_up`          |
+| `vf.users.trialStarted(...)`            | `trial_started`           |
+| `vf.users.featureUsed(...)`             | `feature_used`            |
+| `vf.users.onboardingStep(...)`          | `onboarding_step`         |
+| `vf.users.subscriptionChanged(...)`     | `subscription_changed`    |
+| `vf.users.subscriptionCancelled(...)`   | `subscription_cancelled`  |
+| `vf.users.paymentFailed(...)`           | `payment_failed`          |
+| `vf.users.trialExpiring(...)`           | `trial_expiring`          |
+| `vf.users.userInvited(...)`             | `user_invited`            |
+| `vf.users.usageThresholdReached(...)`   | `usage_threshold_reached` |
 
 Example:
 

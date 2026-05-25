@@ -116,7 +116,7 @@ for (const slice of chunk(historicalEvents, 1000)) {
 
 ## `STANDARD_EVENT_NAMES` and `StandardEventName`
 
-The canonical 9 lifecycle event names. The same list used by the typed helpers on `vf.users`.
+The canonical 10 lifecycle event names. The same list used by the typed helpers on `vf.users`.
 
 ```ts
 const STANDARD_EVENT_NAMES = [
@@ -129,6 +129,7 @@ const STANDARD_EVENT_NAMES = [
   'payment_failed',
   'trial_expiring',
   'user_invited',
+  'usage_threshold_reached',
 ] as const;
 
 type StandardEventName = (typeof STANDARD_EVENT_NAMES)[number];

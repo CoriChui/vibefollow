@@ -1,15 +1,15 @@
 ---
 title: "Lifecycle events"
-description: "The nine canonical events with typed SDK helpers."
+description: "The ten canonical events with typed SDK helpers."
 ---
 
-Nine lifecycle events have first-class TypeScript helpers. Prefer them over `events.track()` &mdash; you get autocomplete and protection against name typos.
+Ten lifecycle events have first-class TypeScript helpers. Prefer them over `events.track()` &mdash; you get autocomplete and protection against name typos.
 
 <Tip>
   The constant `STANDARD_EVENT_NAMES` is exported from `@vibefollow/sdk` if you need to enumerate the canonical set programmatically.
 </Tip>
 
-## The nine helpers
+## The ten helpers
 
 <CardGroup cols={3}>
   <Card title="signedUp" icon="user-plus" href="#signedup">
@@ -39,6 +39,9 @@ Nine lifecycle events have first-class TypeScript helpers. Prefer them over `eve
   <Card title="userInvited" icon="user-group" href="#userinvited">
     `user_invited` &mdash; teammate invited.
   </Card>
+  <Card title="usageThresholdReached" icon="gauge-high" href="#usagethresholdreached">
+    `usage_threshold_reached` &mdash; nearing a plan cap.
+  </Card>
 </CardGroup>
 
 ## Reference table
@@ -54,6 +57,7 @@ Nine lifecycle events have first-class TypeScript helpers. Prefer them over `eve
 | `users.paymentFailed` | `payment_failed` | `reason` |
 | `users.trialExpiring` | `trial_expiring` | `daysLeft` (required) |
 | `users.userInvited` | `user_invited` | `invitedEmail` (required) |
+| `users.usageThresholdReached` | `usage_threshold_reached` | `usagePercent` (required), `meter`, `limit` |
 
 ## `signedUp`
 
@@ -143,6 +147,18 @@ Fires when a user invites a teammate. Powers the team-expansion nudges.
 ```ts
 await vf.users.userInvited('usr_42', {
   invitedEmail: 'colleague@acme.io',
+});
+```
+
+## `usageThresholdReached`
+
+Fires when a paying user crosses a usage threshold against a metered plan limit (default ~80%). Drives the `plan_limit_upsell` trigger so the AI can pitch an upgrade before the user hits the cap. `meter` is an optional free-form label (`seats`, `api_calls`, …) so audience rules can target a specific meter; `limit` is the absolute cap if known.
+
+```ts
+await vf.users.usageThresholdReached('usr_42', {
+  usagePercent: 85,
+  meter: 'seats',
+  limit: 10,
 });
 ```
 

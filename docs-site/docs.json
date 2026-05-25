@@ -2,7 +2,7 @@
   "$schema": "https://mintlify.com/docs.json",
   "theme": "mint",
   "name": "Vibefollow",
-  "description": "AI follow-ups that convert SaaS signups. Identify users, emit lifecycle events, bulk-backfill from existing data, and verify webhook deliveries with a single fully-typed SDK.",
+  "description": "AI follow-ups that convert SaaS signups. Identify users, emit the 10 canonical lifecycle events with typed helpers, bulk-backfill existing data, and verify webhook deliveries with a single fully-typed SDK.",
   "colors": {
     "primary": "#B14F2B",
     "light": "#E8743C",
