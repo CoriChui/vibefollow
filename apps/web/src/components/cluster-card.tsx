@@ -1,0 +1,401 @@
+// ClusterCard — collapsed-by-default queue card for IMPLICIT clusters.
+//
+// Distinct from CohortCard: that one represents an explicit cohort_drafts
+// row (a founder-initiated voice campaign or similar) and calls dedicated
+// bulk endpoints. This one groups drafts the trigger engine generated
+// independently but that the founder can reasonably act on as a group —
+// e.g. "all 43 onboarding_stall drafts flagged topic_not_in_kb".
+//
+// Bulk actions loop over the existing per-draft endpoints (approveDraft /
+// skipDraft / postponeDraft) — no new API surface. The per-draft uniqueness
+// guards on the backend already ensure correctness even if the loop is
+// interrupted halfway.
+//
+// Confirmation modals are mandatory for irreversible actions (approve all,
+// skip all) so a stray click can't blast 40+ messages or invalidate 40+
+// rows in one tap. Postpone gets one too because reshuffling deadlines is
+// disruptive even if reversible.
+
+import { useState } from 'react';
+import type { Draft } from '@/lib/drafts-client';
+import { approveDraft, postponeDraft, skipDraft } from '@/lib/drafts-client';
+import { Button } from '@/components/ui/button';
+import {
+  Dialog,
+  DialogContent,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+} from '@/components/ui/dialog';
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from '@/components/ui/select';
+import { Pill } from '@/components/ui/badge';
+import { DraftCard } from '@/routes/projects/queue';
+
+export interface ClusterCardProps {
+  /** Drafts in this implicit cluster. Min 3 (caller filters smaller groups
+   *  back to single rows). All share the same `(triggerRule, status)` and
+   *  — when the active tab is "Needs review" — the same `escalationReason`. */
+  drafts: Draft[];
+  /** Active tab name. Drives which bulk actions are rendered + which key
+   *  attributes show in the cluster summary. */
+  tab: ClusterTab;
+  /** DKIM-verified flag, threaded into per-row Countdown via DraftCard
+   *  when the cluster is expanded. */
+  domainVerified?: boolean | null;
+  /** Called after any bulk mutation so the parent re-fetches. Bulk loops
+   *  fire this once at the end, not per draft. */
+  onBulkChange?: () => void;
+  /** Called after a single nested DraftCard updates — same parent handler
+   *  the unclustered list uses, so per-row Approve/Edit/Skip works while
+   *  the cluster is expanded. */
+  onSingleUpdate?: (updated: Draft) => void;
+}
+
+export type ClusterTab =
+  | 'pending'
+  | 'escalated'
+  | 'auto_sent'
+  | 'approved'
+  | 'postponed'
+  | 'skipped';
+
+const POSTPONE_HOURS: ReadonlyArray<1 | 2 | 3 | 4 | 8 | 24> = [1, 2, 3, 4, 8, 24];
+
+/**
+ * Human-readable trigger-rule slug for the cluster header. Mirrors the
+ * names founders see in their settings.
+ */
+function ruleLabel(rule: string): string {
+  return rule.replace(/_/g, ' ').replace(/\b\w/g, (c) => c.toUpperCase());
+}
+
+/** Pill tone matching the cluster's status. */
+function statusPillVariant(status: Draft['status']): 'pending' | 'approved' | 'sent' | 'skipped' {
+  switch (status) {
+    case 'pending':
+    case 'postponed':
+    case 'escalated':
+      return 'pending';
+    case 'approved':
+    case 'edited':
+      return 'approved';
+    case 'auto_sent':
+      return 'sent';
+    case 'skipped':
+    case 'expired':
+      return 'skipped';
+  }
+}
+
+export function ClusterCard({
+  drafts,
+  tab,
+  domainVerified,
+  onBulkChange,
+  onSingleUpdate,
+}: ClusterCardProps) {
+  const exemplar = drafts[0];
+  const count = drafts.length;
+  const triggerRule = exemplar.triggerRule;
+  const status = exemplar.status;
+  const escalationReason = exemplar.escalationReason;
+
+  const [expanded, setExpanded] = useState(false);
+  const [busy, setBusy] = useState<null | 'approve' | 'skip' | 'postpone'>(null);
+  const [error, setError] = useState<string | null>(null);
+  const [confirmApprove, setConfirmApprove] = useState(false);
+  const [confirmSkip, setConfirmSkip] = useState(false);
+  const [postponeOpen, setPostponeOpen] = useState(false);
+  const [postponeHours, setPostponeHours] = useState<1 | 2 | 3 | 4 | 8 | 24>(1);
+
+  // ── Bulk actions ──────────────────────────────────────────────────
+  //
+  // Each loop's per-draft call is independent. Failures are collected so
+  // we can surface them to the founder, but a single bad row doesn't
+  // abort the rest of the cluster — that would leave the cluster in a
+  // half-applied state that's hard to recover from.
+
+  async function runApproveAll(): Promise<void> {
+    setBusy('approve');
+    setError(null);
+    const failures: string[] = [];
+    for (const d of drafts) {
+      try {
+        await approveDraft(d.id);
+      } catch (err) {
+        failures.push(`${d.id.slice(0, 8)}: ${err instanceof Error ? err.message : 'failed'}`);
+      }
+    }
+    setConfirmApprove(false);
+    setBusy(null);
+    if (failures.length > 0) {
+      setError(`${failures.length} of ${drafts.length} failed. First: ${failures[0]}`);
+    }
+    onBulkChange?.();
+  }
+
+  async function runSkipAll(): Promise<void> {
+    setBusy('skip');
+    setError(null);
+    const failures: string[] = [];
+    for (const d of drafts) {
+      try {
+        await skipDraft(d.id);
+      } catch (err) {
+        failures.push(`${d.id.slice(0, 8)}: ${err instanceof Error ? err.message : 'failed'}`);
+      }
+    }
+    setConfirmSkip(false);
+    setBusy(null);
+    if (failures.length > 0) {
+      setError(`${failures.length} of ${drafts.length} failed. First: ${failures[0]}`);
+    }
+    onBulkChange?.();
+  }
+
+  async function runPostponeAll(): Promise<void> {
+    setBusy('postpone');
+    setError(null);
+    const failures: string[] = [];
+    for (const d of drafts) {
+      try {
+        await postponeDraft(d.id, postponeHours);
+      } catch (err) {
+        failures.push(`${d.id.slice(0, 8)}: ${err instanceof Error ? err.message : 'failed'}`);
+      }
+    }
+    setPostponeOpen(false);
+    setBusy(null);
+    if (failures.length > 0) {
+      setError(`${failures.length} of ${drafts.length} failed. First: ${failures[0]}`);
+    }
+    onBulkChange?.();
+  }
+
+  // ── Per-tab action affordances ───────────────────────────────────
+  //
+  // Needs review:  Skip all · Review individually   (no bulk approve — these
+  //                                                   need eyes per the AI's flag)
+  // Pending:       Skip all · Postpone all          (approve-all is a footgun
+  //                                                   on un-reviewed pending)
+  // Approved:      Postpone all · Skip all
+  // Postponed:     Skip all
+  // Auto-sent:     (view only)
+  // Skipped:       (view only)
+  const showSkipAll =
+    tab === 'pending' || tab === 'escalated' || tab === 'approved' || tab === 'postponed';
+  const showApproveAll = tab === 'escalated' || tab === 'pending';
+  const showPostponeAll = tab === 'pending' || tab === 'approved';
+
+  return (
+    <div className="border-b-[1.5px] border-line last:border-b-0 bg-paper">
+      {/* Header row */}
+      <div className="px-5 py-4 space-y-2">
+        <div className="flex items-start justify-between gap-4">
+          <div className="flex-1 min-w-0">
+            <div className="flex items-center gap-2 flex-wrap">
+              <p className="font-serif text-[15px] font-medium text-charcoal">
+                {ruleLabel(triggerRule)}
+              </p>
+              <Pill variant={statusPillVariant(status)} className="shrink-0">
+                {count} drafts
+              </Pill>
+              {escalationReason && tab === 'escalated' && (
+                <span className="inline-flex items-center px-2 py-0.5 rounded bg-mustard/10 text-mustard font-mono text-[10px] uppercase tracking-[0.18em]">
+                  {escalationReason}
+                </span>
+              )}
+            </div>
+            <p className="text-[13px] text-charcoal-soft mt-1 line-clamp-1">
+              {summaryFor(tab, count, exemplar)}
+            </p>
+          </div>
+        </div>
+
+        {error && (
+          <p className="text-[12px] text-rust" role="alert">
+            {error}
+          </p>
+        )}
+
+        {/* Bulk action row */}
+        <div className="flex items-center flex-wrap gap-2 pt-1">
+          {showApproveAll && (
+            <Button
+              type="button"
+              variant="outline"
+              size="sm"
+              disabled={busy !== null}
+              onClick={() => setConfirmApprove(true)}
+            >
+              Approve all {count}
+            </Button>
+          )}
+          {showSkipAll && (
+            <Button
+              type="button"
+              variant="outline"
+              size="sm"
+              disabled={busy !== null}
+              onClick={() => setConfirmSkip(true)}
+            >
+              Skip all {count}
+            </Button>
+          )}
+          {showPostponeAll && (
+            <Button
+              type="button"
+              variant="outline"
+              size="sm"
+              disabled={busy !== null}
+              onClick={() => setPostponeOpen(true)}
+            >
+              Postpone all
+            </Button>
+          )}
+          <Button
+            type="button"
+            variant="ghost"
+            size="sm"
+            onClick={() => setExpanded((e) => !e)}
+            aria-expanded={expanded}
+          >
+            {expanded ? 'Hide rows ▴' : `Show all ${count} ▾`}
+          </Button>
+        </div>
+      </div>
+
+      {/* Expanded per-row list */}
+      {expanded && (
+        <div className="border-t-[1.5px] border-line bg-cream">
+          {drafts.map((d) => (
+            <DraftCard
+              key={d.id}
+              draft={d}
+              onUpdate={(updated) => onSingleUpdate?.(updated)}
+              domainVerified={domainVerified}
+            />
+          ))}
+        </div>
+      )}
+
+      {/* Confirm: Approve all */}
+      <Dialog open={confirmApprove} onOpenChange={setConfirmApprove}>
+        <DialogContent>
+          <DialogHeader>
+            <DialogTitle>Approve {count} drafts?</DialogTitle>
+          </DialogHeader>
+          <p className="text-sm text-charcoal-soft">
+            You're about to approve <strong>{count}</strong> emails, each going to a different user.
+            They'll send at their individual deadlines (autopilot-style).
+          </p>
+          <DialogFooter>
+            <Button
+              variant="outline"
+              onClick={() => setConfirmApprove(false)}
+              disabled={busy !== null}
+            >
+              Cancel
+            </Button>
+            <Button onClick={() => void runApproveAll()} disabled={busy !== null}>
+              {busy === 'approve' ? 'Approving…' : `Approve all ${count}`}
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
+
+      {/* Confirm: Skip all */}
+      <Dialog open={confirmSkip} onOpenChange={setConfirmSkip}>
+        <DialogContent>
+          <DialogHeader>
+            <DialogTitle>Skip {count} drafts?</DialogTitle>
+          </DialogHeader>
+          <p className="text-sm text-charcoal-soft">
+            Skipping is reversible — the trigger rule will regenerate a fresh draft on its next tick
+            if the user still qualifies.
+          </p>
+          <DialogFooter>
+            <Button
+              variant="outline"
+              onClick={() => setConfirmSkip(false)}
+              disabled={busy !== null}
+            >
+              Cancel
+            </Button>
+            <Button onClick={() => void runSkipAll()} disabled={busy !== null}>
+              {busy === 'skip' ? 'Skipping…' : `Skip all ${count}`}
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
+
+      {/* Postpone */}
+      <Dialog open={postponeOpen} onOpenChange={setPostponeOpen}>
+        <DialogContent>
+          <DialogHeader>
+            <DialogTitle>Postpone {count} drafts</DialogTitle>
+          </DialogHeader>
+          <p className="text-sm text-charcoal-soft">
+            Push each draft's deadline forward by the selected interval. Quiet hours still apply.
+          </p>
+          <Select
+            value={String(postponeHours)}
+            onValueChange={(v) => setPostponeHours(Number(v) as 1 | 2 | 3 | 4 | 8 | 24)}
+          >
+            <SelectTrigger>
+              <SelectValue />
+            </SelectTrigger>
+            <SelectContent>
+              {POSTPONE_HOURS.map((h) => (
+                <SelectItem key={h} value={String(h)}>
+                  {h} hour{h === 1 ? '' : 's'}
+                </SelectItem>
+              ))}
+            </SelectContent>
+          </Select>
+          <DialogFooter>
+            <Button
+              variant="outline"
+              onClick={() => setPostponeOpen(false)}
+              disabled={busy !== null}
+            >
+              Cancel
+            </Button>
+            <Button onClick={() => void runPostponeAll()} disabled={busy !== null}>
+              {busy === 'postpone' ? 'Postponing…' : 'Confirm'}
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
+    </div>
+  );
+}
+
+/**
+ * One-liner that previews the cluster contents. Different per tab so the
+ * founder sees the most decision-relevant info first.
+ */
+function summaryFor(tab: ClusterTab, count: number, exemplar: Draft): string {
+  switch (tab) {
+    case 'escalated':
+      return exemplar.escalationReason
+        ? `All ${count} flagged the same way — review one, decide for the cohort.`
+        : `${count} drafts the AI escalated for review.`;
+    case 'pending':
+      return `${count} drafts queued, each with its own deadline.`;
+    case 'approved':
+      return `${count} drafts you approved — sending at their deadlines.`;
+    case 'postponed':
+      return `${count} drafts pushed forward — each will retry on its new deadline.`;
+    case 'auto_sent':
+      return `${count} drafts sent automatically.`;
+    case 'skipped':
+      return `${count} drafts skipped — no email went out.`;
+  }
+}
