@@ -5,6 +5,7 @@ import { PrismaService } from '../../../database/prisma.service.js';
 import { KnowledgeBaseService } from '../knowledge-base.service.js';
 import { HomepagePricingFetcher } from './homepage-pricing.fetcher.js';
 import { ClaudeExtractionClient } from './claude-extraction.client.js';
+import { FounderProfileSynthesisService } from '../synthesis/founder-profile.service.js';
 import type { OnboardingImportExtraction } from '@ai-revenue-manager/shared';
 import type { UpdateProductFactsDto } from './dto/update-product-facts.dto.js';
 import { BrandProfileService } from '../../brand-profile/brand-profile.service.js';
@@ -24,6 +25,7 @@ export class OnboardingImportService {
     private readonly fetcher: HomepagePricingFetcher,
     private readonly extractor: ClaudeExtractionClient,
     private readonly kb: KnowledgeBaseService,
+    private readonly synthesis: FounderProfileSynthesisService,
     // NOTE: type must be `BrandProfileService` (not `BrandProfileService | null`) so
     // TypeScript emits the class as the runtime `design:paramtypes` metadata. With
     // a union type, TS erases the import and Nest sees `Object`, then @Optional()
@@ -47,8 +49,8 @@ export class OnboardingImportService {
   ): Promise<AutoImportResult> {
     this.logger.log({ projectId, homepageUrl }, 'Starting onboarding auto-import');
 
-    // 1. Fetch pages
-    const { homepageText, pricingText } = await this.fetcher.fetch(homepageUrl);
+    // 1. Fetch pages — homepage + pricing + same-host crawl
+    const { homepageText, pricingText, crawledPages } = await this.fetcher.fetch(homepageUrl);
 
     // 2. Extract via Claude
     const extraction = await this.extractor.extract({ homepageText, pricingText });
@@ -83,6 +85,62 @@ export class OnboardingImportService {
       const pricingUrl = buildPricingUrl(homepageUrl);
       const pricingSource = await this.seedAutoImportedSource(projectId, pricingUrl, pricingText);
       sourceIds.push(pricingSource);
+    }
+
+    // 4b. Seed each crawled inner page (/features, /docs, /faq, …).
+    //     Seeded in parallel since each one is independent.
+    if (crawledPages.length > 0) {
+      this.logger.log(
+        { projectId, count: crawledPages.length },
+        'Seeding crawled inner pages into KB',
+      );
+      const innerIds = await Promise.all(
+        crawledPages.map((page) =>
+          this.seedAutoImportedSource(projectId, page.url, page.markdown).catch((err: unknown) => {
+            this.logger.warn(
+              { projectId, url: page.url, err: String(err) },
+              'Failed to seed crawled page — skipping',
+            );
+            return null;
+          }),
+        ),
+      );
+      for (const id of innerIds) {
+        if (id) sourceIds.push(id);
+      }
+    }
+
+    // 4c. Synthesize a founder profile from everything we just crawled.
+    //     Best-effort: a thin or unavailable synthesis is non-fatal —
+    //     the rest of onboarding (extraction, product facts, brand
+    //     capture) doesn't depend on it. The profile gives the
+    //     `topic_not_in_kb` gate something to retrieve against when
+    //     the founder's own site is light on substance.
+    const synthSource = [homepageText, pricingText ?? '', ...crawledPages.map((p) => p.markdown)]
+      .filter((s) => s.length > 0)
+      .join('\n\n---\n\n');
+    try {
+      const profileText = await this.synthesis.synthesize({
+        projectName: extraction.product_name || 'this product',
+        rawMarkdown: synthSource,
+      });
+      if (profileText) {
+        const profileSourceId = await this.seedAutoImportedSource(
+          projectId,
+          'vibefollow://synthesis/founder-profile',
+          profileText,
+        );
+        sourceIds.push(profileSourceId);
+        this.logger.log(
+          { projectId, chars: profileText.length },
+          'Founder profile synthesis seeded into KB',
+        );
+      }
+    } catch (err) {
+      this.logger.warn(
+        { projectId, err: String(err) },
+        'Founder profile synthesis failed — continuing without it',
+      );
     }
 
     // 5. First-activation brand capture: enqueue if no BrandProfile exists yet.

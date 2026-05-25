@@ -26,6 +26,7 @@ import { DraftGenerationError } from './claude-draft.errors.js';
 import { computeCostMicroUsd } from './cost-calculator.js';
 import { validateDraftContent, tagEscalation } from './validators/index.js';
 import type { EscalationContext, ContentViolation } from './validators/index.js';
+import { buildSafeModeDraft, isSafeModeRule } from './safe-mode-templates.js';
 import { doNotSendGate } from './trigger-engine/do-not-send.gate.js';
 import type { TrackedUserSnapshot, SettingSnapshot } from './trigger-engine/do-not-send.gate.js';
 import { COMPETITORS } from './competitors.js';
@@ -121,7 +122,9 @@ export class DraftOrchestrator implements DraftOrchestratorContract {
           setting: true,
           productFacts: true,
           // Founder plan gates the A/B subject-variant feature (Growing+).
-          founder: { select: { plan: true } },
+          // name + email are also needed for safe-mode fallback templates so
+          // the email's sign-off + sender display match the founder identity.
+          founder: { select: { plan: true, name: true, email: true } },
           // Voice fine-tune profile (Scale tier) — most-recent brand profile
           // row carries the trained voice. NULL when the founder hasn't
           // uploaded a corpus yet; renderForPrompt returns "" so the prompt
@@ -237,7 +240,11 @@ export class DraftOrchestrator implements DraftOrchestratorContract {
       throw err;
     }
 
-    const { parsed, retrievedChunks, rawResponse } = claudeResult;
+    // `parsed` may be swapped for a safe-mode template below when the
+    // LLM draft can't be grounded against a thin KB. Keep retrievedChunks
+    // and rawResponse intact for the hallucination log either way.
+    let parsed = claudeResult.parsed;
+    const { retrievedChunks, rawResponse } = claudeResult;
 
     // ── Phase-1 cost accounting (cohort plan v2 §3.5). Read Anthropic usage
     // off the rawResponse and precompute the µUSD cost so the cost-meter widget
@@ -284,13 +291,53 @@ export class DraftOrchestrator implements DraftOrchestratorContract {
 
     const escalationCtx: EscalationContext = {
       kbCoverageScore,
+      // Per-rule KB threshold lookup happens inside tagEscalation —
+      // welcome / onboarding_stall use a low threshold (0.15) since
+      // those emails need almost no product grounding, while
+      // conversion_push and friends keep the default 0.4.
+      triggerRule,
       userHasNegativeReply,
       subscriptionTransition,
       userAskedForHuman,
     };
 
     const confidenceThreshold = env.DRAFT_CONFIDENCE_ESCALATION_THRESHOLD;
-    const escalation = tagEscalation(parsed, escalationCtx, confidenceThreshold);
+    let escalation = tagEscalation(parsed, escalationCtx, confidenceThreshold);
+
+    // ── Safe-mode fallback ─────────────────────────────────────────────────
+    // When the only thing blocking a non-product-claim email is a thin KB,
+    // swap the LLM draft for a hardcoded template instead of escalating
+    // forever. Applies to welcome / onboarding_stall / payment_failed —
+    // rules whose semantics don't depend on product specifics. Anything
+    // else keeps escalating: we'd rather hold a feature-claim email
+    // than ship one we couldn't ground.
+    if (
+      escalation.escalate &&
+      escalation.reason === 'topic_not_in_kb' &&
+      isSafeModeRule(triggerRule)
+    ) {
+      const traitsForSafeMode = trackedUser.traits as Record<string, unknown>;
+      const firstName =
+        (typeof traitsForSafeMode.first_name === 'string' && traitsForSafeMode.first_name) ||
+        (typeof traitsForSafeMode.firstName === 'string' && traitsForSafeMode.firstName) ||
+        (typeof traitsForSafeMode.name === 'string' ? traitsForSafeMode.name.split(' ')[0] : null);
+      parsed = buildSafeModeDraft(triggerRule, {
+        firstName,
+        founderName: project.founder.name ?? project.founder.email.split('@')[0],
+        founderEmail: project.founder.email,
+        productName: project.name,
+      });
+      escalation = { escalate: false, reason: null };
+      this.logger.log(
+        {
+          projectId,
+          trackedUserId,
+          triggerRule,
+          kbCoverageScore,
+        },
+        'safe-mode draft substituted for topic_not_in_kb escalation',
+      );
+    }
 
     // ── Step 6: Compute deadline_at with quiet-hours adjustment ──────────────
     const deadlineHours = setting?.deadlineHours ?? 24;

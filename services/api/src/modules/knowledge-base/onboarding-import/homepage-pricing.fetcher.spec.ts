@@ -88,6 +88,16 @@ describe('HomepagePricingFetcher', () => {
     jest.restoreAllMocks();
   });
 
+  // Network fetch sequence after the 2026-05-25 deep-crawl change:
+  //   1. homepage markdown fetch        (via extractFromUrl → fetch + markitdown)
+  //   2. homepage RAW HTML fetch        (for link extraction by crawlSite)
+  //   3. zero or more inner-page fetches (one per discovered link)
+  //   4. explicit pricing fetch          (only when crawl didn't find it)
+  //
+  // To keep these tests focused on homepage/pricing pairing, the
+  // homepage HTML responses below have NO `<a>` tags, so the crawler
+  // discovers zero links and never fires step 3.
+
   it('returns homepageText and pricingText when both pages succeed', async () => {
     fakeMarkitdown.extract
       .mockResolvedValueOnce('# Homepage\n\n- Acme SaaS feature')
@@ -95,8 +105,9 @@ describe('HomepagePricingFetcher', () => {
 
     global.fetch = jest
       .fn()
-      .mockResolvedValueOnce(mockBytesResponse('<html><body><h1>Acme SaaS</h1></body></html>'))
-      .mockResolvedValueOnce(mockBytesResponse('<html><body><p>Plans</p></body></html>'));
+      .mockResolvedValueOnce(mockBytesResponse('<html><body><h1>Acme SaaS</h1></body></html>')) // 1. homepage MD
+      .mockResolvedValueOnce(mockBytesResponse('<html><body><h1>Acme SaaS</h1></body></html>')) // 2. homepage HTML for crawl
+      .mockResolvedValueOnce(mockBytesResponse('<html><body><p>Plans</p></body></html>')); // 3. pricing MD
 
     const result = await fetcher.fetch('https://acme.example.com');
 
@@ -104,6 +115,7 @@ describe('HomepagePricingFetcher', () => {
     expect(result.homepageText).toContain('Homepage');
     expect(result.pricingText).toBeTruthy();
     expect(result.pricingText).toContain('Pricing');
+    expect(result.crawledPages).toEqual([]); // no `<a>` tags → no inner crawl
   });
 
   it('calls MarkitdownClient.extract with text/html mime for homepage bytes', async () => {
@@ -112,11 +124,12 @@ describe('HomepagePricingFetcher', () => {
     global.fetch = jest
       .fn()
       .mockResolvedValueOnce(mockBytesResponse('<html><body><h1>Acme</h1></body></html>'))
+      .mockResolvedValueOnce(mockBytesResponse('<html><body><h1>Acme</h1></body></html>'))
       .mockResolvedValueOnce(mockBytesResponse('<html><body><p>Pricing</p></body></html>'));
 
     await fetcher.fetch('https://acme.example.com');
 
-    // First call: homepage — should pass text/html
+    // First markitdown call: homepage — should pass text/html
     const firstCallArgs = fakeMarkitdown.extract.mock.calls[0] as [Buffer, string, string];
     expect(firstCallArgs[1]).toBe('text/html');
   });
@@ -126,6 +139,7 @@ describe('HomepagePricingFetcher', () => {
 
     global.fetch = jest
       .fn()
+      .mockResolvedValueOnce(mockBytesResponse('<html><body><h1>Acme SaaS</h1></body></html>'))
       .mockResolvedValueOnce(mockBytesResponse('<html><body><h1>Acme SaaS</h1></body></html>'))
       .mockResolvedValueOnce(mockErrorResponse(404));
 
@@ -141,20 +155,21 @@ describe('HomepagePricingFetcher', () => {
     await expect(fetcher.fetch('https://acme.example.com')).rejects.toThrow();
   });
 
-  it('builds /pricing URL by appending /pricing to homepage without trailing slash', async () => {
+  it('explicit pricing fetch hits /pricing when crawl found no links', async () => {
     fakeMarkitdown.extract.mockResolvedValue('# Page\n\n- item');
 
     const fetchMock = jest
       .fn()
-      .mockResolvedValueOnce(mockBytesResponse('<html><body><p>Hello</p></body></html>'))
-      .mockResolvedValueOnce(mockBytesResponse('<html><body><p>Pricing here</p></body></html>'));
+      .mockResolvedValueOnce(mockBytesResponse('<html><body><p>Hello</p></body></html>')) // 1. homepage MD
+      .mockResolvedValueOnce(mockBytesResponse('<html><body><p>Hello</p></body></html>')) // 2. homepage HTML
+      .mockResolvedValueOnce(mockBytesResponse('<html><body><p>Pricing here</p></body></html>')); // 3. pricing MD
     global.fetch = fetchMock;
 
     await fetcher.fetch('https://acme.example.com/');
 
-    // Second call should be to /pricing
-    const secondCallUrl = (fetchMock.mock.calls[1] as unknown[])[0] as string;
-    expect(secondCallUrl).toBe('https://acme.example.com/pricing');
+    // Third fetch call (index 2) should be the explicit /pricing.
+    const thirdCallUrl = (fetchMock.mock.calls[2] as unknown[])[0] as string;
+    expect(thirdCallUrl).toBe('https://acme.example.com/pricing');
   });
 
   it('soft-miss: succeeds with only homepageText when pricing extraction throws', async () => {
@@ -165,11 +180,47 @@ describe('HomepagePricingFetcher', () => {
     global.fetch = jest
       .fn()
       .mockResolvedValueOnce(mockBytesResponse('<html><body><h1>Acme</h1></body></html>'))
+      .mockResolvedValueOnce(mockBytesResponse('<html><body><h1>Acme</h1></body></html>'))
       .mockResolvedValueOnce(mockBytesResponse('<html><body><p>Pricing</p></body></html>'));
 
     const result = await fetcher.fetch('https://acme.example.com');
 
     expect(result.homepageText).toContain('Home');
     expect(result.pricingText).toBeUndefined();
+  });
+
+  it('crawls inner same-host pages from homepage links', async () => {
+    fakeMarkitdown.extract
+      .mockResolvedValueOnce('# Home\n\nWelcome content')
+      // Inner-page markdown must clear the 200-char "page too thin"
+      // filter inside crawlSite, so each fixture body is padded.
+      .mockResolvedValueOnce(
+        '# Features\n\n' + 'Acme has a long list of features that customers love. '.repeat(8),
+      )
+      .mockResolvedValueOnce(
+        '# About\n\n' + 'About Acme — our team and mission, written at length. '.repeat(8),
+      )
+      .mockResolvedValueOnce('# Pricing\n\nStarter plan with details');
+
+    const htmlWithLinks = `
+      <html><body>
+        <a href="/features">Features</a>
+        <a href="/about">About</a>
+      </body></html>
+    `;
+    global.fetch = jest
+      .fn()
+      .mockResolvedValueOnce(mockBytesResponse('<html><body>Welcome</body></html>')) // 1. homepage MD
+      .mockResolvedValueOnce(mockBytesResponse(htmlWithLinks)) // 2. homepage HTML
+      .mockResolvedValueOnce(mockBytesResponse('<html><body>Features</body></html>')) // 3. features (high-value pattern)
+      .mockResolvedValueOnce(mockBytesResponse('<html><body>About</body></html>')) // 4. about (high-value pattern)
+      .mockResolvedValueOnce(mockBytesResponse('<html><body>Pricing</body></html>')); // 5. explicit pricing
+
+    const result = await fetcher.fetch('https://acme.example.com');
+
+    expect(result.crawledPages.length).toBe(2);
+    const urls = result.crawledPages.map((p) => p.url);
+    expect(urls).toContain('https://acme.example.com/features');
+    expect(urls).toContain('https://acme.example.com/about');
   });
 });

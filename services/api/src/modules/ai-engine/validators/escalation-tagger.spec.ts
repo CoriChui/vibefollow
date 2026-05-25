@@ -132,4 +132,75 @@ describe('tagEscalation', () => {
     );
     expect(result.reason).toBe('model_self_escalated');
   });
+
+  // ── Per-rule KB-coverage thresholds ─────────────────────────────────────────
+
+  describe('per-rule KB-coverage thresholds', () => {
+    it('does NOT escalate a welcome draft with kbCoverage=0.2 (welcome threshold is 0.15)', () => {
+      const result = tagEscalation(
+        buildParsed({ confidence: 0.85 }),
+        buildCtx({ kbCoverageScore: 0.2, triggerRule: 'welcome' }),
+        DEFAULT_THRESHOLD,
+      );
+      expect(result.escalate).toBe(false);
+      expect(result.reason).toBeNull();
+    });
+
+    it('does NOT escalate an onboarding_stall draft with thin KB (0.2)', () => {
+      const result = tagEscalation(
+        buildParsed({ confidence: 0.85 }),
+        buildCtx({ kbCoverageScore: 0.2, triggerRule: 'onboarding_stall' }),
+        DEFAULT_THRESHOLD,
+      );
+      expect(result.escalate).toBe(false);
+    });
+
+    it('DOES escalate a welcome draft when even the welcome threshold fails (0.1 < 0.15)', () => {
+      const result = tagEscalation(
+        buildParsed({ confidence: 0.85 }),
+        buildCtx({ kbCoverageScore: 0.1, triggerRule: 'welcome' }),
+        DEFAULT_THRESHOLD,
+      );
+      expect(result.escalate).toBe(true);
+      expect(result.reason).toBe('topic_not_in_kb');
+    });
+
+    it('escalates a conversion_push draft at the same KB coverage that passes welcome', () => {
+      // 0.2 passes welcome (threshold 0.15) but fails conversion_push (threshold 0.4).
+      const result = tagEscalation(
+        buildParsed({ confidence: 0.85 }),
+        buildCtx({ kbCoverageScore: 0.2, triggerRule: 'conversion_push' }),
+        DEFAULT_THRESHOLD,
+      );
+      expect(result.escalate).toBe(true);
+      expect(result.reason).toBe('topic_not_in_kb');
+    });
+
+    it('payment_failed uses the mid-tier threshold (0.25)', () => {
+      const justAbove = tagEscalation(
+        buildParsed({ confidence: 0.85 }),
+        buildCtx({ kbCoverageScore: 0.3, triggerRule: 'payment_failed' }),
+        DEFAULT_THRESHOLD,
+      );
+      expect(justAbove.escalate).toBe(false);
+      const justBelow = tagEscalation(
+        buildParsed({ confidence: 0.85 }),
+        buildCtx({ kbCoverageScore: 0.2, triggerRule: 'payment_failed' }),
+        DEFAULT_THRESHOLD,
+      );
+      expect(justBelow.escalate).toBe(true);
+      expect(justBelow.reason).toBe('topic_not_in_kb');
+    });
+
+    it('falls back to the global threshold when triggerRule is unknown', () => {
+      const result = tagEscalation(
+        buildParsed({ confidence: 0.85 }),
+        buildCtx({ kbCoverageScore: 0.3, triggerRule: 'custom_segment' }),
+        DEFAULT_THRESHOLD,
+      );
+      // 0.3 < global 0.4 → escalates (custom_segment isn't in the override map).
+      expect(result.escalate).toBe(true);
+      expect(result.reason).toBe('topic_not_in_kb');
+    });
+  });
 });

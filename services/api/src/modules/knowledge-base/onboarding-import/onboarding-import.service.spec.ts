@@ -19,6 +19,7 @@ import type { ClaudeExtractionClient } from './claude-extraction.client.js';
 import type { KnowledgeBaseService } from '../knowledge-base.service.js';
 import type { PrismaService } from '../../../database/prisma.service.js';
 import type { BrandProfileService } from '../../brand-profile/brand-profile.service.js';
+import type { FounderProfileSynthesisService } from '../synthesis/founder-profile.service.js';
 import type { OnboardingImportExtraction } from '@ai-revenue-manager/shared';
 
 // ── Fixture data ──────────────────────────────────────────────────────────────
@@ -41,6 +42,7 @@ function makeMockFetcher(): jest.Mocked<HomepagePricingFetcher> {
     fetch: jest.fn().mockResolvedValue({
       homepageText: 'Homepage content',
       pricingText: 'Pricing content',
+      crawledPages: [],
     }),
   } as unknown as jest.Mocked<HomepagePricingFetcher>;
 }
@@ -130,6 +132,11 @@ describe('OnboardingImportService', () => {
             mockFetcher,
             mockExtractor,
             mockKb,
+            // Synthesis is best-effort and isn't what these tests exercise;
+            // null-out the model call so it never runs.
+            {
+              synthesize: jest.fn().mockResolvedValue(null),
+            } as unknown as FounderProfileSynthesisService,
             brandProfile as unknown as BrandProfileService,
           ),
       })
@@ -174,6 +181,7 @@ describe('OnboardingImportService', () => {
       mockFetcher.fetch.mockResolvedValueOnce({
         homepageText: 'Homepage only',
         pricingText: undefined,
+        crawledPages: [],
       });
 
       const result = await service.autoImport(PROJECT_ID, HOMEPAGE_URL);

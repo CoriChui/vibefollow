@@ -22,6 +22,16 @@ export interface EscalationContext {
   kbCoverageScore: number;
 
   /**
+   * Which trigger rule generated this draft. Used to look up a per-rule
+   * `kbCoverageThreshold` — welcome / onboarding_stall need almost no KB
+   * grounding (founder name + product name is enough), while
+   * conversion_push / plan_limit_upsell write product-specific claims and
+   * need real RAG hits. Defaults to the global threshold when the rule
+   * isn't in `KB_COVERAGE_THRESHOLD_BY_RULE`.
+   */
+  triggerRule?: string;
+
+  /**
    * True when the user has a negative reply on record.
    * v0: read from TrackedUser.traits.last_reply_sentiment === 'negative'.
    * Will be replaced by a direct Reply table query in feature 10.
@@ -45,6 +55,37 @@ export interface EscalationResult {
   escalate: boolean;
   reason: string | null;
 }
+
+/**
+ * Per-rule overrides for the KB-coverage threshold. Rules absent from
+ * this map fall back to the global `kbCoverageThreshold` (default 0.4).
+ *
+ * The thresholds reflect how much product-specific grounding each rule
+ * needs to write a non-hallucinated email:
+ *
+ *   - welcome / onboarding_stall:  ~0.15
+ *       A welcome email is "hi, welcome, here's the founder, reply if
+ *       you're confused." It needs the founder's name and the product
+ *       name. Even a homepage-only KB has enough signal.
+ *
+ *   - activation_nudge / conversion_push / plan_limit_upsell /
+ *     renewal_reminder:  default (0.4)
+ *       These reference product features, pricing tiers, and usage
+ *       behavior. A thin KB will produce hallucinations.
+ *
+ *   - payment_failed / churned_reactivation / at_risk_winback /
+ *     trial_expiring:  ~0.25
+ *       Transactional and behavioral; some product grounding helps
+ *       but the customer-state context carries most of the weight.
+ */
+export const KB_COVERAGE_THRESHOLD_BY_RULE: Readonly<Record<string, number>> = {
+  welcome: 0.15,
+  onboarding_stall: 0.15,
+  payment_failed: 0.25,
+  trial_expiring: 0.25,
+  at_risk_winback: 0.25,
+  churned_reactivation: 0.25,
+};
 
 /**
  * Tag whether a draft should be escalated to human review.
@@ -85,8 +126,13 @@ export function tagEscalation(
     return { escalate: true, reason: 'low_confidence' };
   }
 
-  // 3. Topic not in KB
-  if (ctx.kbCoverageScore < kbCoverageThreshold) {
+  // 3. Topic not in KB — checked against a per-rule threshold when the
+  //    rule appears in KB_COVERAGE_THRESHOLD_BY_RULE, else the global.
+  const effectiveKbThreshold =
+    ctx.triggerRule && ctx.triggerRule in KB_COVERAGE_THRESHOLD_BY_RULE
+      ? KB_COVERAGE_THRESHOLD_BY_RULE[ctx.triggerRule]
+      : kbCoverageThreshold;
+  if (ctx.kbCoverageScore < effectiveKbThreshold) {
     return { escalate: true, reason: 'topic_not_in_kb' };
   }
 
