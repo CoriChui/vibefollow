@@ -13,6 +13,7 @@ import {
 } from '@/lib/drafts-client';
 import { getSettings } from '@/lib/settings-client';
 import { get as getEmailDomain } from '@/lib/email-domain-client';
+import { readCache, writeCache } from '@/lib/route-cache';
 import { BenchmarksStrip } from '@/components/benchmarks-strip';
 import { Button } from '@/components/ui/button';
 import {
@@ -877,24 +878,48 @@ export function Queue() {
     setChatContext({ kind: 'queue' });
     return () => setChatContext({ kind: 'none' });
   }, [setChatContext]);
-  const [draftsByTab, setDraftsByTab] = useState<Record<QueueTab, Draft[]>>({
+  // Cache keys for the SWR layer. Scoped by project so switching projects
+  // doesn't leak another project's drafts through.
+  const cacheKeyDrafts = `queue.draftsByTab.${projectId ?? 'none'}`;
+  const cacheKeyTotals = `queue.totalsByTab.${projectId ?? 'none'}`;
+
+  const emptyDraftsByTab: Record<QueueTab, Draft[]> = {
     pending: [],
     escalated: [],
     auto_sent: [],
     approved: [],
     postponed: [],
     skipped: [],
-  });
-  const [totalsByTab, setTotalsByTab] = useState<Record<QueueTab, number>>({
+  };
+  const emptyTotalsByTab: Record<QueueTab, number> = {
     pending: 0,
     escalated: 0,
     auto_sent: 0,
     approved: 0,
     postponed: 0,
     skipped: 0,
-  });
+  };
+
+  // Initial state pulled from the route cache (founder UX 2026-05-25):
+  // navigating away from Queue and back, or switching tabs to one we've
+  // loaded before, should render the previous list IMMEDIATELY — no
+  // screen blank while the fetch lands. The fetch still fires in the
+  // background and replaces the cached value when it resolves.
+  const [draftsByTab, setDraftsByTab] = useState<Record<QueueTab, Draft[]>>(
+    () => readCache<Record<QueueTab, Draft[]>>(cacheKeyDrafts) ?? emptyDraftsByTab,
+  );
+  const [totalsByTab, setTotalsByTab] = useState<Record<QueueTab, number>>(
+    () => readCache<Record<QueueTab, number>>(cacheKeyTotals) ?? emptyTotalsByTab,
+  );
   const [triggerFilter, setTriggerFilter] = useState<string | null>(null);
-  const [loading, setLoading] = useState(true);
+  // `loading` now means "we have never seen ANY draft for this project on
+  // this active tab" — i.e. the cache miss case. After the first load
+  // (or a cache hit on mount) it stays false; background refetches use
+  // `isFetching` instead so the screen never blanks.
+  const [loading, setLoading] = useState(
+    () => readCache<Record<QueueTab, Draft[]>>(cacheKeyDrafts) === null,
+  );
+  const [isFetching, setIsFetching] = useState(false);
   const [error, setError] = useState<string | null>(null);
   // Project autosend state — drives the queue's status banner. Without this,
   // the banner hardcoded "Auto-pilot is on" regardless of the toggle on
@@ -909,16 +934,29 @@ export function Queue() {
   const pollingRef = useRef<ReturnType<typeof setInterval> | null>(null);
 
   async function fetchDrafts(id: string, tab: QueueTab) {
+    // Background fetches signal via `isFetching`, not `loading`. The
+    // full-page skeleton (`loading`) only ever fires on the absolute
+    // first visit when the cache is cold.
+    setIsFetching(true);
     try {
       const statusParam = tab === 'auto_sent' ? 'auto_sent' : tab;
       const result = await listDrafts(id, { status: statusParam, limit: 50 });
-      setDraftsByTab((prev) => ({ ...prev, [tab]: result.data }));
-      setTotalsByTab((prev) => ({ ...prev, [tab]: result.meta.pagination.total }));
+      setDraftsByTab((prev) => {
+        const next = { ...prev, [tab]: result.data };
+        writeCache(cacheKeyDrafts, next);
+        return next;
+      });
+      setTotalsByTab((prev) => {
+        const next = { ...prev, [tab]: result.meta.pagination.total };
+        writeCache(cacheKeyTotals, next);
+        return next;
+      });
       setError(null);
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Failed to load drafts');
     } finally {
       setLoading(false);
+      setIsFetching(false);
     }
   }
 
@@ -974,7 +1012,14 @@ export function Queue() {
     setTriggerFilter(null);
   }, [activeTab]);
 
-  if (loading) {
+  // Cold-start only: we render the full-page skeleton when this session
+  // has never seen any draft for this project AND a fetch is currently
+  // in flight. Once any data lands (or the cache had it on mount) we
+  // never blank the page again — background refetches show an inline
+  // "Refreshing…" pill on the active tab instead. Founder feedback
+  // 2026-05-25: tab switches used to wipe the list for seconds.
+  const haveAnyDrafts = Object.values(draftsByTab).some((rows) => rows.length > 0);
+  if (loading && !haveAnyDrafts) {
     return <QueueSkeleton />;
   }
 
@@ -1053,6 +1098,22 @@ export function Queue() {
             </button>
           ))}
         </div>
+
+        {/* Inline refresh indicator (founder UX 2026-05-25): pulses
+            quietly next to the tab strip while a background fetch is
+            in flight, instead of blanking the list. Hidden when no
+            fetch is running. */}
+        {isFetching && (
+          <span
+            data-testid="queue-refreshing-indicator"
+            role="status"
+            aria-live="polite"
+            className="inline-flex items-center gap-2 font-mono text-[10px] uppercase tracking-[0.18em] text-charcoal-soft"
+          >
+            <span aria-hidden="true" className="w-2 h-2 rounded-full bg-rust animate-pulse" />
+            Refreshing…
+          </span>
+        )}
 
         <div className="flex-1" />
 

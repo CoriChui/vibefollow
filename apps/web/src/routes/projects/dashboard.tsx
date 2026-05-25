@@ -30,6 +30,7 @@ import { listReplies, type Reply } from '@/lib/replies-client';
 import { listInsights, type Insight } from '@/lib/insights-client';
 import { listAudiences, type Audience } from '@/lib/api/audiences';
 import { get as getEmailDomain, type EmailDomain } from '@/lib/email-domain-client';
+import { readCache, writeCache } from '@/lib/route-cache';
 import { ConciergeBanner } from '@/components/dashboard/concierge-banner';
 import { HeroVoiceCard } from '@/components/dashboard/hero-voice-card';
 // Hidden post-2026-05-25 — see the render-site comment near the bottom.
@@ -96,12 +97,29 @@ export function Dashboard() {
     ? (concierge.find((c) => c.projectId === projectId) ?? null)
     : null;
 
-  const [drafts, setDrafts] = useState<Draft[]>([]);
-  const [replies, setReplies] = useState<Reply[]>([]);
-  const [insights, setInsights] = useState<Insight[]>([]);
-  const [audiences, setAudiences] = useState<Audience[]>([]);
-  const [emailDomain, setEmailDomain] = useState<EmailDomain | null>(null);
-  const [loading, setLoading] = useState(true);
+  // Stale-while-revalidate (founder UX 2026-05-25): seed every list
+  // from the route cache so navigating away from Home and back never
+  // blanks the page while the fetch lands. The fetch still runs on
+  // mount; results are written back to the cache + state.
+  const cacheKey = `dashboard.${projectId ?? 'none'}`;
+  const [drafts, setDrafts] = useState<Draft[]>(
+    () => readCache<Draft[]>(`${cacheKey}.drafts`) ?? [],
+  );
+  const [replies, setReplies] = useState<Reply[]>(
+    () => readCache<Reply[]>(`${cacheKey}.replies`) ?? [],
+  );
+  const [insights, setInsights] = useState<Insight[]>(
+    () => readCache<Insight[]>(`${cacheKey}.insights`) ?? [],
+  );
+  const [audiences, setAudiences] = useState<Audience[]>(
+    () => readCache<Audience[]>(`${cacheKey}.audiences`) ?? [],
+  );
+  const [emailDomain, setEmailDomain] = useState<EmailDomain | null>(
+    () => readCache<EmailDomain | null>(`${cacheKey}.emailDomain`) ?? null,
+  );
+  // `loading` flips false the first time any of the cached arrays is
+  // non-empty (cache hit) so the page can render immediately.
+  const [loading, setLoading] = useState(() => readCache<Draft[]>(`${cacheKey}.drafts`) === null);
   const [error, setError] = useState<string | null>(null);
   const [analyticsOpen, setAnalyticsOpen] = useState(false);
 
@@ -139,11 +157,26 @@ export function Dashboard() {
       getEmailDomain(projectId),
     ]).then(([draftsRes, repliesRes, insightsRes, audiencesRes, domainRes]) => {
       if (cancelled) return;
-      if (draftsRes.status === 'fulfilled') setDrafts(draftsRes.value.data);
-      if (repliesRes.status === 'fulfilled') setReplies(repliesRes.value.data);
-      if (insightsRes.status === 'fulfilled') setInsights(insightsRes.value);
-      if (audiencesRes.status === 'fulfilled') setAudiences(audiencesRes.value);
-      if (domainRes.status === 'fulfilled') setEmailDomain(domainRes.value);
+      if (draftsRes.status === 'fulfilled') {
+        setDrafts(draftsRes.value.data);
+        writeCache(`${cacheKey}.drafts`, draftsRes.value.data);
+      }
+      if (repliesRes.status === 'fulfilled') {
+        setReplies(repliesRes.value.data);
+        writeCache(`${cacheKey}.replies`, repliesRes.value.data);
+      }
+      if (insightsRes.status === 'fulfilled') {
+        setInsights(insightsRes.value);
+        writeCache(`${cacheKey}.insights`, insightsRes.value);
+      }
+      if (audiencesRes.status === 'fulfilled') {
+        setAudiences(audiencesRes.value);
+        writeCache(`${cacheKey}.audiences`, audiencesRes.value);
+      }
+      if (domainRes.status === 'fulfilled') {
+        setEmailDomain(domainRes.value);
+        writeCache(`${cacheKey}.emailDomain`, domainRes.value);
+      }
       setLoading(false);
     });
 
