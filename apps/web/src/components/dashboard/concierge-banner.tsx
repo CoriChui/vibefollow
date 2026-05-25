@@ -162,6 +162,14 @@ export function ConciergeBanner({
   }
 
   if (!allComplete) {
+    // No dismiss button + no right-side CTA on the checklist variant:
+    //
+    //   - The banner self-retires once `allComplete` flips, so a manual
+    //     dismiss before that point is a foot-gun (the founder loses
+    //     the only surface telling them what to do next).
+    //   - The active row already carries an inline "Do this →" that
+    //     submits the step-specific assistant prompt — the right-side
+    //     "Open assistant" was a duplicate of that with the same payload.
     return (
       <Card
         variant="paper"
@@ -169,78 +177,60 @@ export function ConciergeBanner({
         role="region"
         aria-label={`Onboarding checklist: ${completedCount} of ${steps.length} steps complete`}
       >
-        <DismissButton onClick={handleDismiss} label="Dismiss the onboarding checklist" />
-        <div className="flex flex-col lg:flex-row lg:items-start gap-5">
-          <div className="flex-1 min-w-0">
-            <Eyebrow tone="rust" prefix="arrow">
-              {completedCount} of {steps.length} complete
-            </Eyebrow>
-            <h2 className="font-serif font-black text-[22px] md:text-[26px] tracking-[-0.02em] text-charcoal mt-1">
-              {activeStep ? <>Next: {activeStep.label.toLowerCase()}.</> : 'Almost there.'}
-            </h2>
-            <p className="text-[13px] text-charcoal-soft mt-2 max-w-[640px]">
-              Each row ticks automatically the moment the underlying signal lands. No refresh
-              needed.
-            </p>
-            <ol className="mt-4 space-y-2" aria-label="Onboarding checklist">
-              {steps.map((step) => {
-                const isActive = !step.done && step === activeStep;
-                return (
-                  <li
-                    key={step.key}
-                    data-testid={`concierge-step-${step.key}`}
-                    data-step-done={step.done}
-                    data-step-active={isActive}
-                    className={`flex items-center gap-3 text-[13px] ${
-                      step.done ? 'text-charcoal-soft' : 'text-charcoal'
+        <div className="min-w-0">
+          <Eyebrow tone="rust" prefix="arrow">
+            {completedCount} of {steps.length} complete
+          </Eyebrow>
+          <h2 className="font-serif font-black text-[22px] md:text-[26px] tracking-[-0.02em] text-charcoal mt-1">
+            {activeStep ? <>Next: {activeStep.label.toLowerCase()}.</> : 'Almost there.'}
+          </h2>
+          <p className="text-[13px] text-charcoal-soft mt-2 max-w-[640px]">
+            Each row ticks automatically the moment the underlying signal lands. No refresh needed.
+          </p>
+          <ol className="mt-4 space-y-2" aria-label="Onboarding checklist">
+            {steps.map((step) => {
+              const isActive = !step.done && step === activeStep;
+              return (
+                <li
+                  key={step.key}
+                  data-testid={`concierge-step-${step.key}`}
+                  data-step-done={step.done}
+                  data-step-active={isActive}
+                  className={`flex items-center gap-3 text-[13px] ${
+                    step.done ? 'text-charcoal-soft' : 'text-charcoal'
+                  }`}
+                >
+                  <span
+                    aria-hidden="true"
+                    className={`flex-none grid place-items-center w-5 h-5 rounded-full text-[11px] font-mono font-bold ${
+                      step.done
+                        ? 'bg-teal-deep text-cream'
+                        : isActive
+                          ? 'border-[1.5px] border-rust text-rust'
+                          : 'border-[1.5px] border-charcoal-soft/40 text-charcoal-soft'
                     }`}
                   >
-                    <span
-                      aria-hidden="true"
-                      className={`flex-none grid place-items-center w-5 h-5 rounded-full text-[11px] font-mono font-bold ${
-                        step.done
-                          ? 'bg-teal-deep text-cream'
-                          : isActive
-                            ? 'border-[1.5px] border-rust text-rust'
-                            : 'border-[1.5px] border-charcoal-soft/40 text-charcoal-soft'
-                      }`}
+                    {step.done ? '✓' : '•'}
+                  </span>
+                  <span className={step.done ? 'line-through decoration-charcoal-soft/60' : ''}>
+                    {step.label}
+                  </span>
+                  {isActive && (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        openChat();
+                        void submit(step.assistantPrompt);
+                      }}
+                      className="ml-auto font-mono text-[10px] uppercase tracking-[0.12em] text-rust hover:text-rust/80 transition-colors"
                     >
-                      {step.done ? '✓' : '•'}
-                    </span>
-                    <span className={step.done ? 'line-through decoration-charcoal-soft/60' : ''}>
-                      {step.label}
-                    </span>
-                    {isActive && (
-                      <button
-                        type="button"
-                        onClick={() => {
-                          openChat();
-                          void submit(step.assistantPrompt);
-                        }}
-                        className="ml-auto font-mono text-[10px] uppercase tracking-[0.12em] text-rust hover:text-rust/80 transition-colors"
-                      >
-                        Do this →
-                      </button>
-                    )}
-                  </li>
-                );
-              })}
-            </ol>
-          </div>
-          <div className="flex-none">
-            <button
-              type="button"
-              onClick={() => {
-                openChat();
-                if (activeStep) {
-                  void submit(activeStep.assistantPrompt);
-                }
-              }}
-              className="w-full md:w-auto px-5 py-3 border-[1.5px] border-charcoal bg-charcoal text-cream rounded-pill text-sm font-mono uppercase tracking-[0.12em] hover:bg-charcoal/90 transition-colors"
-            >
-              Open assistant →
-            </button>
-          </div>
+                      Do this →
+                    </button>
+                  )}
+                </li>
+              );
+            })}
+          </ol>
         </div>
       </Card>
     );

@@ -163,12 +163,15 @@ describe('ConciergeBanner', () => {
     expect(submit).toHaveBeenCalledWith('Walk me through verifying my sending domain.');
   });
 
-  it('"Open assistant" forwards the active step\'s prompt', () => {
-    // Fresh project: active step is "Send your first event"
+  it('renders no right-side "Open assistant" CTA or close button on the checklist variant', () => {
+    // Per 2026-05-25 UX feedback: the active row already carries an
+    // inline "Do this →" submitting a step-specific prompt, making a
+    // duplicate top-level "Open assistant" CTA redundant. The banner
+    // also self-retires once all four steps complete, so a manual
+    // dismiss before that point is a foot-gun.
     render(<ConciergeBanner projectId={PROJECT_ID} conciergeState={stubState()} />);
-    fireEvent.click(screen.getByText(/Open assistant/));
-    expect(openChat).toHaveBeenCalled();
-    expect(submit).toHaveBeenCalledWith('Show me a curl snippet for my first event.');
+    expect(screen.queryByText(/Open assistant/)).toBeNull();
+    expect(screen.queryByLabelText(/Dismiss the onboarding checklist/)).toBeNull();
   });
 
   it('renders the celebration card once all 4 milestones are complete', () => {
@@ -208,15 +211,30 @@ describe('ConciergeBanner', () => {
     expect(localStorage.getItem(`arm.concierge.banner.dismissed.${PROJECT_ID}`)).toBe('true');
   });
 
-  it('checklist banner can be dismissed and stays dismissed across remounts', () => {
+  it('checklist banner self-retires once all four milestones complete', () => {
+    // Previously a manual dismiss button lived on the checklist variant;
+    // removed 2026-05-25 because the banner already disappears the
+    // moment `allComplete` flips, so the dismiss was a foot-gun.
     const { rerender } = render(
       <ConciergeBanner projectId={PROJECT_ID} conciergeState={stubState()} />,
     );
-    fireEvent.click(screen.getByLabelText(/Dismiss the onboarding checklist/));
+    expect(screen.getByText(/0 of 4 complete/)).toBeTruthy();
+    // Flip every milestone — the checklist should disappear and the
+    // celebration card takes over.
+    rerender(
+      <ConciergeBanner
+        projectId={PROJECT_ID}
+        conciergeState={stubState({
+          state: 'first_event_seen',
+          firstEventReceivedAt: '2026-05-25T10:00:00Z',
+        })}
+        domainVerified={true}
+        hasDraft
+        hasSend
+      />,
+    );
     expect(screen.queryByText(/0 of 4 complete/)).toBeNull();
-    rerender(<ConciergeBanner projectId={PROJECT_ID} conciergeState={stubState()} />);
-    expect(screen.queryByText(/0 of 4 complete/)).toBeNull();
-    expect(localStorage.getItem(`arm.concierge.banner.dismissed.${PROJECT_ID}`)).toBe('true');
+    expect(screen.getByText(/First event received/)).toBeTruthy();
   });
 
   it('celebration card can be dismissed without clicking the CTA', () => {
