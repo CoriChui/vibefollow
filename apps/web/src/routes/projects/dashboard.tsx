@@ -29,6 +29,7 @@ import { listDrafts, type Draft } from '@/lib/drafts-client';
 import { listReplies, type Reply } from '@/lib/replies-client';
 import { listInsights, type Insight } from '@/lib/insights-client';
 import { listAudiences, type Audience } from '@/lib/api/audiences';
+import { get as getEmailDomain, type EmailDomain } from '@/lib/email-domain-client';
 import { ConciergeBanner } from '@/components/dashboard/concierge-banner';
 import { HeroVoiceCard } from '@/components/dashboard/hero-voice-card';
 import { AICopilotPane } from '@/components/dashboard/ai-copilot-pane';
@@ -97,6 +98,7 @@ export function Dashboard() {
   const [replies, setReplies] = useState<Reply[]>([]);
   const [insights, setInsights] = useState<Insight[]>([]);
   const [audiences, setAudiences] = useState<Audience[]>([]);
+  const [emailDomain, setEmailDomain] = useState<EmailDomain | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [analyticsOpen, setAnalyticsOpen] = useState(false);
@@ -129,12 +131,17 @@ export function Dashboard() {
       listReplies(projectId, { limit: REPLIES_LIMIT }),
       listInsights(projectId),
       listAudiences(projectId),
-    ]).then(([draftsRes, repliesRes, insightsRes, audiencesRes]) => {
+      // Concierge checklist needs DKIM state — fetched here so the banner
+      // ticks the "verify sending domain" step in real time. Null on
+      // "no domain row yet" or fetch failure; both treated as unverified.
+      getEmailDomain(projectId),
+    ]).then(([draftsRes, repliesRes, insightsRes, audiencesRes, domainRes]) => {
       if (cancelled) return;
       if (draftsRes.status === 'fulfilled') setDrafts(draftsRes.value.data);
       if (repliesRes.status === 'fulfilled') setReplies(repliesRes.value.data);
       if (insightsRes.status === 'fulfilled') setInsights(insightsRes.value);
       if (audiencesRes.status === 'fulfilled') setAudiences(audiencesRes.value);
+      if (domainRes.status === 'fulfilled') setEmailDomain(domainRes.value);
       setLoading(false);
     });
 
@@ -202,7 +209,13 @@ export function Dashboard() {
     <div className="py-6 px-4 md:py-10 md:px-8 lg:px-10 flex flex-col lg:flex-row gap-6 lg:gap-8">
       <div className="flex-1 min-w-0 space-y-6 md:space-y-8">
         {projectId && (
-          <ConciergeBanner projectId={projectId} conciergeState={conciergeForProject} />
+          <ConciergeBanner
+            projectId={projectId}
+            conciergeState={conciergeForProject}
+            domainVerified={emailDomain?.dkimVerified ?? null}
+            hasDraft={drafts.length > 0}
+            hasSend={sends.length > 0}
+          />
         )}
 
         {/* First-time celebration banner — surfaces once per

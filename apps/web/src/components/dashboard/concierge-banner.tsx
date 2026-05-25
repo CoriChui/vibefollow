@@ -1,22 +1,28 @@
 /**
  * ConciergeBanner — the dismissible top-of-dashboard banner that
- * guides founders through their first event wiring and celebrates
- * the moment events start flowing.
+ * walks the founder through every step they need to clear before
+ * autopilot can send a real email.
  *
- * State machine (matches the spec's M2 table; see
- * `.planning/2026-05-21-chat-first-onboarding-design.md` §3):
+ * Replaces the prior decorative 4-step list with a LIVE-ticking
+ * checklist computed from data the dashboard already has loaded.
+ * Steps tick to ✓ as the underlying server-side milestones complete;
+ * the first incomplete step is highlighted as the "next thing to do."
  *
- *   pre_event           → "Get your first event in" — 4-step checklist
- *                         + "Open assistant" CTA
- *   first_event_seen    → "First event received from <name>. You're
- *                         live." + "Voice your first campaign →" CTA
- *   active              → renders nothing
+ * Milestones, in the order autopilot actually requires them:
+ *
+ *   1. First event received   ← `firstEventReceivedAt` on the project
+ *   2. Sending domain verified ← `Domain.dkimVerified === true`
+ *   3. First draft generated  ← any Draft row exists
+ *   4. First draft sent       ← any Draft with sentAt !== null
+ *
+ *   pre_complete  → checklist with current progress, "Open assistant" CTA
+ *   all_complete  → "You're live" celebration with mic CTA
  *
  * Dismissal is per-founder, per-project, stored under
- * `arm.concierge.banner.dismissed.{projectId}` in localStorage. No
- * server-side dismissal endpoint is needed in M2 — the server only
- * tracks `firstEventReceivedAt` and lets each device decide whether
- * to show the banner.
+ * `arm.concierge.banner.dismissed.{projectId}` in localStorage. The
+ * checklist persists across renders even after dismissal of the
+ * celebration card — the founder can re-summon it by clicking any
+ * incomplete step from the activity feed (future enhancement).
  */
 
 import { useCallback, useMemo, useState } from 'react';
@@ -31,6 +37,18 @@ interface Props {
   conciergeState: ConciergeProjectState | null;
   /** Optional: name of the most recent event for the celebration banner. */
   recentEventName?: string;
+  /**
+   * DKIM-verification state for the project's sending domain. `true` when
+   * the founder has added the two DNS records and Postmark has confirmed
+   * them. `false` for unverified domains. `null` when the dashboard hasn't
+   * fetched yet, or when no Domain row exists — both treated as "not yet
+   * verified" for checklist purposes.
+   */
+  domainVerified?: boolean | null;
+  /** True once any Draft row exists for this project. */
+  hasDraft?: boolean;
+  /** True once any Draft has a non-null `sentAt` (auto_sent or approved-sent). */
+  hasSend?: boolean;
 }
 
 function dismissalKey(projectId: string): string {
@@ -54,7 +72,25 @@ function writeDismissed(projectId: string): void {
   }
 }
 
-export function ConciergeBanner({ projectId, conciergeState, recentEventName }: Props) {
+interface ChecklistStep {
+  /** Stable key for React + analytics. */
+  key: 'first_event' | 'domain_verified' | 'first_draft' | 'first_send';
+  /** Imperative one-liner the founder sees on the row. */
+  label: string;
+  /** Whether the underlying milestone has fired. */
+  done: boolean;
+  /** Prompt fed to the assistant when the row's "Do this" button is clicked. */
+  assistantPrompt: string;
+}
+
+export function ConciergeBanner({
+  projectId,
+  conciergeState,
+  recentEventName,
+  domainVerified,
+  hasDraft,
+  hasSend,
+}: Props) {
   const [dismissed, setDismissed] = useState(() => readDismissed(projectId));
   const { openChat, submit } = useChatLauncher();
 
@@ -63,56 +99,132 @@ export function ConciergeBanner({ projectId, conciergeState, recentEventName }: 
     setDismissed(true);
   }, [projectId]);
 
-  const state = conciergeState?.state ?? 'active';
+  const conciergeStateKind = conciergeState?.state ?? 'active';
 
-  // Memoise so the four-step checklist isn't rebuilt on every render.
-  const PRE_EVENT_STEPS = useMemo(
+  // ── Compute the live checklist ──────────────────────────────────────
+  // `firstEvent` is authoritative from the server's
+  // `Project.firstEventReceivedAt`. The remaining steps come from data
+  // the dashboard already loaded (drafts list + email-domain fetch); we
+  // accept them as props so this component stays presentational.
+  const firstEventDone =
+    conciergeState?.state === 'first_event_seen' || conciergeState?.state === 'active';
+  const domainDone = domainVerified === true;
+  const draftDone = hasDraft === true;
+  const sendDone = hasSend === true;
+
+  const steps: readonly ChecklistStep[] = useMemo(
     () => [
-      { label: 'Copy the curl snippet for your first event', glyph: '①' },
-      { label: 'Paste it into your backend and fire one call', glyph: '②' },
-      { label: 'Watch this banner flip when the event lands', glyph: '③' },
-      { label: 'Voice a campaign once you’re live', glyph: '④' },
+      {
+        key: 'first_event',
+        label: 'Send your first event from your backend',
+        done: firstEventDone,
+        assistantPrompt: 'Show me a curl snippet for my first event.',
+      },
+      {
+        key: 'domain_verified',
+        label: 'Verify your sending domain (DKIM)',
+        done: domainDone,
+        assistantPrompt: 'Walk me through verifying my sending domain.',
+      },
+      {
+        key: 'first_draft',
+        label: 'Wait for the AI to draft its first follow-up',
+        done: draftDone,
+        assistantPrompt: 'When will the AI draft its first email for me?',
+      },
+      {
+        key: 'first_send',
+        label: 'Approve or auto-send your first draft',
+        done: sendDone,
+        assistantPrompt: 'How does auto-send work, and what gates it?',
+      },
     ],
-    [],
+    [firstEventDone, domainDone, draftDone, sendDone],
   );
 
-  if (dismissed || state === 'active' || conciergeState === null) {
+  const allComplete = steps.every((s) => s.done);
+  const activeStep = steps.find((s) => !s.done) ?? null;
+  const completedCount = steps.filter((s) => s.done).length;
+
+  // Hide entirely when:
+  //   - the founder dismissed the banner
+  //   - we don't have a concierge state yet (auth still loading), so we
+  //     don't flash a "first event still pending" stripe at someone who
+  //     might already be fully live
+  if (dismissed || conciergeState === null) {
+    return null;
+  }
+  // Treat the legacy `state === 'active'` (set on projects pre-2026-05-21
+  // before firstEventReceivedAt was tracked) as "everything cleared" —
+  // don't pester founders who've been running for months.
+  if (conciergeStateKind === 'active' && firstEventDone) {
     return null;
   }
 
-  if (state === 'pre_event') {
+  if (!allComplete) {
     return (
       <Card
         variant="paper"
         className="p-5 md:p-6 border-rust/40 bg-rust/[0.04] relative"
         role="region"
-        aria-label="Concierge: get your first event in"
+        aria-label={`Onboarding checklist: ${completedCount} of ${steps.length} steps complete`}
       >
-        <DismissButton onClick={handleDismiss} label="Dismiss the first-event banner" />
-        <div className="flex flex-col lg:flex-row lg:items-center gap-5">
+        <DismissButton onClick={handleDismiss} label="Dismiss the onboarding checklist" />
+        <div className="flex flex-col lg:flex-row lg:items-start gap-5">
           <div className="flex-1 min-w-0">
             <Eyebrow tone="rust" prefix="arrow">
-              First step
+              {completedCount} of {steps.length} complete
             </Eyebrow>
             <h2 className="font-serif font-black text-[22px] md:text-[26px] tracking-[-0.02em] text-charcoal mt-1">
-              Get your first event in.
+              {activeStep ? <>Next: {activeStep.label.toLowerCase()}.</> : 'Almost there.'}
             </h2>
             <p className="text-[13px] text-charcoal-soft mt-2 max-w-[640px]">
-              Events from your backend tell the AI who needs a follow-up. Send your first one and
-              this banner will flip into the celebration card below.
+              Each row ticks automatically the moment the underlying signal lands. No refresh
+              needed.
             </p>
-            <ol
-              className="mt-4 grid grid-cols-1 md:grid-cols-2 gap-x-6 gap-y-2"
-              aria-label="Setup checklist"
-            >
-              {PRE_EVENT_STEPS.map((step) => (
-                <li key={step.label} className="flex items-start gap-2 text-[13px] text-charcoal">
-                  <span aria-hidden="true" className="flex-none w-5 text-rust font-mono font-bold">
-                    {step.glyph}
-                  </span>
-                  <span>{step.label}</span>
-                </li>
-              ))}
+            <ol className="mt-4 space-y-2" aria-label="Onboarding checklist">
+              {steps.map((step) => {
+                const isActive = !step.done && step === activeStep;
+                return (
+                  <li
+                    key={step.key}
+                    data-testid={`concierge-step-${step.key}`}
+                    data-step-done={step.done}
+                    data-step-active={isActive}
+                    className={`flex items-center gap-3 text-[13px] ${
+                      step.done ? 'text-charcoal-soft' : 'text-charcoal'
+                    }`}
+                  >
+                    <span
+                      aria-hidden="true"
+                      className={`flex-none grid place-items-center w-5 h-5 rounded-full text-[11px] font-mono font-bold ${
+                        step.done
+                          ? 'bg-teal-deep text-cream'
+                          : isActive
+                            ? 'border-[1.5px] border-rust text-rust'
+                            : 'border-[1.5px] border-charcoal-soft/40 text-charcoal-soft'
+                      }`}
+                    >
+                      {step.done ? '✓' : '•'}
+                    </span>
+                    <span className={step.done ? 'line-through decoration-charcoal-soft/60' : ''}>
+                      {step.label}
+                    </span>
+                    {isActive && (
+                      <button
+                        type="button"
+                        onClick={() => {
+                          openChat();
+                          void submit(step.assistantPrompt);
+                        }}
+                        className="ml-auto font-mono text-[10px] uppercase tracking-[0.12em] text-rust hover:text-rust/80 transition-colors"
+                      >
+                        Do this →
+                      </button>
+                    )}
+                  </li>
+                );
+              })}
             </ol>
           </div>
           <div className="flex-none">
@@ -120,7 +232,9 @@ export function ConciergeBanner({ projectId, conciergeState, recentEventName }: 
               type="button"
               onClick={() => {
                 openChat();
-                void submit('Show me a curl snippet for my first event.');
+                if (activeStep) {
+                  void submit(activeStep.assistantPrompt);
+                }
               }}
               className="w-full md:w-auto px-5 py-3 border-[1.5px] border-charcoal bg-charcoal text-cream rounded-pill text-sm font-mono uppercase tracking-[0.12em] hover:bg-charcoal/90 transition-colors"
             >
@@ -132,7 +246,7 @@ export function ConciergeBanner({ projectId, conciergeState, recentEventName }: 
     );
   }
 
-  // first_event_seen — celebration card. Lingers 7 days, dismissible.
+  // All milestones cleared — celebration card. Lingers until dismissed.
   return (
     <Card
       variant="paper"

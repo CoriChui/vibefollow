@@ -334,7 +334,10 @@ describe('Dashboard route (chat-first rewrite)', () => {
       );
 
       await waitFor(() => {
-        expect(screen.getByText('Get your first event in.')).toBeInTheDocument();
+        // Post-2026-05-25 banner copy. The "Next:" prefix prepends the
+        // first incomplete step, which on a fresh project is sending the
+        // first event from the customer's backend.
+        expect(screen.getByText(/Next: send your first event/i)).toBeInTheDocument();
       });
     } finally {
       if (previous) mockUseAuth.mockImplementation(previous);
