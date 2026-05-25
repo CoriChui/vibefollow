@@ -61,14 +61,22 @@ const COUNTDOWN_INTERVAL_MS = 1_000;
 
 type DraftStatus = Draft['status'];
 
-// Subset of DraftStatus surfaced as tabs on the queue. The full enum (in
-// services/api/prisma/schema.prisma) also includes `edited`, `escalated`,
-// `expired`, and `pending_reply` — those are accessible only via SQL until
+// Subset of DraftStatus surfaced as tabs on the queue. The full enum
+// (in services/api/prisma/schema.prisma) also includes `edited`,
+// `expired`, and `pending_reply` — still accessible only via SQL until
 // they get their own tabs (see test plan, R1 follow-ups).
-type QueueTab = 'pending' | 'auto_sent' | 'approved' | 'postponed' | 'skipped';
+//
+// `escalated` gained a dedicated tab on 2026-05-25 because escalated
+// drafts are the AI's "human, please look at this" signal — leaving
+// them invisible meant the entire safety-net hung in Postgres with
+// no founder surface. The tab uses the same row affordances as
+// `pending` (Approve / Edit / Skip) but additionally renders the
+// `escalation_reason` text so founders can see WHY the AI escalated.
+type QueueTab = 'pending' | 'escalated' | 'auto_sent' | 'approved' | 'postponed' | 'skipped';
 
 const TAB_LABELS: Record<QueueTab, string> = {
   pending: 'Pending',
+  escalated: 'Needs review',
   auto_sent: 'Auto-sent',
   approved: 'Approved',
   postponed: 'Postponed',
@@ -581,6 +589,22 @@ export function DraftCard({
           {draft.bodyText.slice(0, 200)}
           {draft.bodyText.length > 200 ? '…' : ''}
         </p>
+        {/* Escalation rationale — surfaced inline on the "Needs review"
+            tab so the founder can decide approve / edit / skip without
+            opening the row. `escalationReason` is the AI's own one-line
+            explanation of why it flagged this draft (low confidence,
+            cancelled user, missing KB topic, etc.). */}
+        {draft.status === 'escalated' && draft.escalationReason && (
+          <div
+            className="mt-2 rounded border-l-[3px] border-l-mustard bg-mustard/10 px-3 py-1.5 text-[12px] text-charcoal"
+            data-testid={`draft-escalation-${draft.id}`}
+          >
+            <span className="font-mono text-[10px] uppercase tracking-[0.18em] text-mustard mr-2">
+              AI flagged
+            </span>
+            {draft.escalationReason}
+          </div>
+        )}
         {/* Reply analysis (R14): inline tone + intent chips when an inbound
             reply has been received and the AI has classified it. */}
         {reply && (reply.tone || reply.intent) && (
@@ -709,6 +733,7 @@ export function Queue() {
   }, [setChatContext]);
   const [draftsByTab, setDraftsByTab] = useState<Record<QueueTab, Draft[]>>({
     pending: [],
+    escalated: [],
     auto_sent: [],
     approved: [],
     postponed: [],
@@ -716,6 +741,7 @@ export function Queue() {
   });
   const [totalsByTab, setTotalsByTab] = useState<Record<QueueTab, number>>({
     pending: 0,
+    escalated: 0,
     auto_sent: 0,
     approved: 0,
     postponed: 0,
