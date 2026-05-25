@@ -75,6 +75,31 @@ function ruleLabel(rule: string): string {
   return rule.replace(/_/g, ' ').replace(/\b\w/g, (c) => c.toUpperCase());
 }
 
+/**
+ * Bucket the exemplar's `escalationReason` into a short structured label
+ * for the cluster header. Unknown values (the LLM's freeform self-escalation
+ * narratives) collapse to "AI-flagged" — the individual rationales are
+ * still rendered per row when the cluster expands.
+ */
+function escalationBucketLabel(raw: string | null): string {
+  if (!raw) return '';
+  switch (raw) {
+    case 'low_confidence':
+      return 'Low confidence';
+    case 'topic_not_in_kb':
+      return 'Topic not in KB';
+    case 'negative_reply_history':
+      return 'Negative reply history';
+    case 'churn_signal':
+      return 'Churn signal';
+    case 'user_asked_for_human':
+      return 'User asked for human';
+    case 'model_self_escalated':
+    default:
+      return 'AI-flagged';
+  }
+}
+
 /** Pill tone matching the cluster's status. */
 function statusPillVariant(status: Draft['status']): 'pending' | 'approved' | 'sent' | 'skipped' {
   switch (status) {
@@ -208,7 +233,7 @@ export function ClusterCard({
               </Pill>
               {escalationReason && tab === 'escalated' && (
                 <span className="inline-flex items-center px-2 py-0.5 rounded bg-mustard/10 text-mustard font-mono text-[10px] uppercase tracking-[0.18em]">
-                  {escalationReason}
+                  {escalationBucketLabel(escalationReason)}
                 </span>
               )}
             </div>

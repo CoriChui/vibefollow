@@ -140,6 +140,29 @@ type DraftGroup =
 const CLUSTER_MIN_SIZE = 3;
 
 /**
+ * Set of structured escalation-reason slugs produced by the tagger
+ * (`services/api/src/modules/ai-engine/validators/escalation-tagger.ts`).
+ * Anything outside this set is a model-authored freeform rationale that
+ * came in via the `escalate_to_human=true` branch — those are unique per
+ * draft and would defeat clustering if used as-is. We bucket them all
+ * under `model_self_escalated` for cluster-key purposes; the original
+ * per-row text is still rendered in the "AI flagged" banner.
+ */
+const STRUCTURED_ESCALATION_REASONS: ReadonlySet<string> = new Set([
+  'model_self_escalated',
+  'low_confidence',
+  'topic_not_in_kb',
+  'negative_reply_history',
+  'churn_signal',
+  'user_asked_for_human',
+]);
+
+function normalizeEscalationReason(raw: string | null | undefined): string {
+  if (!raw) return 'no_reason';
+  return STRUCTURED_ESCALATION_REASONS.has(raw) ? raw : 'model_self_escalated';
+}
+
+/**
  * Compute the implicit-cluster key for a draft given the active tab.
  * Drafts sharing the same key collapse into one ClusterCard.
  *
@@ -150,16 +173,18 @@ const CLUSTER_MIN_SIZE = 3;
  * those rendered correctly.
  *
  * Per tab:
- *   - escalated:  rule + status + escalationReason  (welcome-flagged-for-kb
- *                                                    is a different decision
- *                                                    from stall-flagged-for-kb)
+ *   - escalated:  rule + status + normalized escalation reason. We collapse
+ *                 the LLM's freeform self-escalation strings into a single
+ *                 `model_self_escalated` bucket so 40 welcomes flagged for
+ *                 the same underlying reason cluster together instead of
+ *                 each rendering as its own row.
  *   - other tabs: rule + status — same template, same lifecycle moment.
  *
  * Returning null forces a single row.
  */
 function clusterKeyFor(draft: Draft, tab: QueueTab): string | null {
   if (tab === 'escalated') {
-    return `${draft.triggerRule}|${draft.status}|${draft.escalationReason ?? 'no_reason'}`;
+    return `${draft.triggerRule}|${draft.status}|${normalizeEscalationReason(draft.escalationReason)}`;
   }
   return `${draft.triggerRule}|${draft.status}`;
 }
