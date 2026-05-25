@@ -34,6 +34,7 @@ import { ConciergeBanner } from '@/components/dashboard/concierge-banner';
 import { HeroVoiceCard } from '@/components/dashboard/hero-voice-card';
 import { AICopilotPane } from '@/components/dashboard/ai-copilot-pane';
 import { SparklineStrip } from '@/components/dashboard/sparkline-strip';
+import { QueueGlanceStrip } from '@/components/dashboard/queue-glance-strip';
 import { ActivityFeed } from '@/components/dashboard/activity-feed';
 import { AnalyticsOverlay } from '@/components/dashboard/analytics-overlay';
 import { FirstMomentBanner } from '@/components/dashboard/first-moment-banner';
@@ -224,26 +225,26 @@ export function Dashboard() {
             so this slot is empty in steady state. */}
         <FirstMomentBanner celebration={celebration.active} onDismiss={celebration.dismiss} />
 
-        {/* Greeting strip — quiet, just above the hero. The
-            analytics affordance lives on the hero's sparkline ribbon
-            (below); no separate chip row anymore. */}
+        {/* Stats-first layout (2026-05-25): founders scan stats →
+            queue → then voice. Hero used to dominate; it's now content-
+            sized below the strips so the eye lands on numbers first. */}
         <div className="font-mono text-[11px] uppercase tracking-[0.22em] text-charcoal-soft">
           {greeting}
         </div>
+
+        <SparklineStrip
+          drafts={drafts}
+          sends={sends}
+          replies={replies}
+          onOpen={() => setAnalyticsOpen(true)}
+        />
+
+        <QueueGlanceStrip drafts={drafts} />
 
         <HeroVoiceCard
           projectId={projectId ?? undefined}
           prompts={dataAwarePrompts}
           narration={narration}
-          ribbon={
-            <SparklineStrip
-              drafts={drafts}
-              sends={sends}
-              replies={replies}
-              bare
-              onOpen={() => setAnalyticsOpen(true)}
-            />
-          }
         />
 
         {error && (

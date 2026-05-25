@@ -164,11 +164,13 @@ export function HeroVoiceCard({ projectId, prompts, narration, ribbon }: Props =
       variant="paper"
       className={cn(
         'relative overflow-hidden flex flex-col',
-        // Mission-control band — the hero takes ~64vh on desktop. Tall
-        // enough to dominate first-paint, short enough that the
-        // headline/mic/pill cluster does not float in dead space (UX
-        // polish 2026-05-21).
-        'min-h-[64vh] md:min-h-[62vh] lg:min-h-[64vh]',
+        // De-emphasised post-2026-05-25: Home now leads with stats +
+        // queue glance per founder request ("слишком много интерфейса
+        // занимает"). The hero stays prominent enough to invite voice
+        // input but no longer dominates the viewport — content-sized
+        // with a modest minimum so the mic + pill don't crowd each
+        // other on small viewports.
+        'min-h-[40vh] md:min-h-[36vh] lg:min-h-[36vh]',
       )}
       onMouseEnter={() => setPaused(true)}
       onMouseLeave={() => setPaused(false)}
@@ -188,7 +190,7 @@ export function HeroVoiceCard({ projectId, prompts, narration, ribbon }: Props =
               triggers a fresh fade-in via tailwindcss-animate. */}
           <h2
             key={activeNarration ?? title}
-            className="font-serif font-black text-[36px] md:text-[44px] leading-[1.05] tracking-[-0.02em] text-charcoal animate-in fade-in-0 duration-300"
+            className="font-serif font-black text-[28px] md:text-[34px] leading-[1.05] tracking-[-0.02em] text-charcoal animate-in fade-in-0 duration-300"
           >
             {activeNarration ?? title}
           </h2>
