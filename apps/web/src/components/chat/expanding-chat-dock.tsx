@@ -418,43 +418,6 @@ export function ExpandingChatDock() {
         )}
 
         <div className="flex-none mt-auto px-4 lg:px-6 py-3 flex items-center gap-3">
-          {/* Dock mic — press-and-hold dictation. Visual feedback
-              mirrors the hero card: when recording, a rust halo ring
-              expands + fades around the button (`animate-mic-halo`)
-              and the button itself breathes (`animate-mic-breathe`).
-              During transcribing (mic released, SSE streaming back),
-              a cream spinner ring sits over the mic glyph so the
-              founder knows work is still in flight. */}
-          <div className="relative flex-none w-11 h-11">
-            <span
-              aria-hidden="true"
-              className={`absolute inset-0 rounded-full border-[1.5px] border-rust transition-opacity ${
-                dockRec.phase === 'recording' ? 'opacity-100 animate-mic-halo' : 'opacity-0'
-              }`}
-            />
-            <button
-              type="button"
-              {...dockRec.bind}
-              aria-label="Press and hold to dictate a message"
-              aria-pressed={dockRec.phase === 'recording'}
-              disabled={dockRec.phase === 'transcribing'}
-              // Matches MessageInput's Send button at 44×44 so mic +
-              // input + Send share the same vertical centre line.
-              className={`relative w-11 h-11 rounded-full grid place-items-center transition-transform select-none touch-none bg-rust text-cream disabled:opacity-90 disabled:cursor-wait ${
-                dockRec.phase === 'recording'
-                  ? 'scale-105 animate-mic-breathe'
-                  : 'hover:scale-105 active:scale-95'
-              }`}
-            >
-              <MicIcon className="w-5 h-5" />
-              {dockRec.phase === 'transcribing' && (
-                <span
-                  aria-hidden="true"
-                  className="absolute inset-1 rounded-full border-[2px] border-cream/30 border-t-cream animate-spin"
-                />
-              )}
-            </button>
-          </div>
           <div
             className="flex-1 min-w-0"
             onFocusCapture={() => {
@@ -469,7 +432,7 @@ export function ExpandingChatDock() {
               disabledPlaceholder={
                 isCapExceeded ? 'Monthly chat budget reached' : 'Waiting for response…'
               }
-              // Dock owns its own larger hold-to-talk mic to the left
+              // Dock owns its own larger hold-to-talk mic to the right
               // of the input — suppress MessageInput's internal
               // dictation button.
               hideDictation
@@ -481,6 +444,47 @@ export function ExpandingChatDock() {
               // aligns with the dock mic on the same vertical centre.
               bare
             />
+          </div>
+          {/* Dock mic — press-and-hold dictation. Visual feedback
+              mirrors the hero card: when recording, a rust halo ring
+              expands + fades around the button (`animate-mic-halo`)
+              and the button itself breathes (`animate-mic-breathe`).
+              During transcribing (mic released, SSE streaming back),
+              a cream spinner ring sits over the mic glyph so the
+              founder knows work is still in flight.
+
+              Position: right side of the input row (post-2026-05-25
+              UX feedback — matches Claude / ChatGPT conventions where
+              the affordance to send / dictate sits on the right). */}
+          <div className="relative flex-none w-11 h-11">
+            <span
+              aria-hidden="true"
+              className={`absolute inset-0 rounded-full border-[1.5px] border-rust transition-opacity ${
+                dockRec.phase === 'recording' ? 'opacity-100 animate-mic-halo' : 'opacity-0'
+              }`}
+            />
+            <button
+              type="button"
+              {...dockRec.bind}
+              aria-label="Press and hold to dictate a message"
+              aria-pressed={dockRec.phase === 'recording'}
+              disabled={dockRec.phase === 'transcribing'}
+              // Matches MessageInput's Send button at 44×44 so input +
+              // mic share the same vertical centre line.
+              className={`relative w-11 h-11 rounded-full grid place-items-center transition-transform select-none touch-none bg-rust text-cream disabled:opacity-90 disabled:cursor-wait ${
+                dockRec.phase === 'recording'
+                  ? 'scale-105 animate-mic-breathe'
+                  : 'hover:scale-105 active:scale-95'
+              }`}
+            >
+              <MicIcon className="w-5 h-5" />
+              {dockRec.phase === 'transcribing' && (
+                <span
+                  aria-hidden="true"
+                  className="absolute inset-1 rounded-full border-[2px] border-cream/30 border-t-cream animate-spin"
+                />
+              )}
+            </button>
           </div>
         </div>
       </div>

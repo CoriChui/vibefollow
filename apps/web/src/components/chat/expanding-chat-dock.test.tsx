@@ -153,4 +153,20 @@ describe('ExpandingChatDock', () => {
     fireEvent.click(mic);
     expect(setOpen).not.toHaveBeenCalled();
   });
+
+  it('mic sits to the right of the message input (Claude/ChatGPT convention)', () => {
+    // Regression for the 2026-05-25 founder ask: previously the dock's
+    // hold-to-talk mic sat to the LEFT of the textarea, off-axis from
+    // every popular chat app. The mic should now follow the input in
+    // DOM order so visual scan reads left→right as "type … mic".
+    render(<ExpandingChatDock />);
+    const textarea = screen.getByRole('textbox');
+    const mic = screen.getByLabelText('Press and hold to dictate a message');
+    expect(textarea).toBeTruthy();
+    expect(mic).toBeTruthy();
+    // compareDocumentPosition: bit 4 ("FOLLOWING") set on `b` means a
+    // precedes b in the document. So textarea.compareDocumentPosition(mic)
+    // & 4 → mic follows textarea.
+    expect(textarea.compareDocumentPosition(mic) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+  });
 });
