@@ -185,11 +185,29 @@ export function DeliveriesDrawer({ projectId, endpoint, onClose }: DeliveriesDra
 
         <SheetBody className="px-5 py-5">
           {loading && deliveries.length === 0 && (
-            <div className="space-y-3" aria-busy="true" aria-label="Loading deliveries">
-              <Skeleton className="h-[64px] w-full rounded-card" />
-              <Skeleton className="h-[64px] w-full rounded-card" />
-              <Skeleton className="h-[64px] w-full rounded-card" />
-            </div>
+            <ul className="space-y-3" aria-busy="true" aria-label="Loading deliveries">
+              {/* Structured row skeleton matching DeliveryRow's actual
+                  layout (p-3.5 space-y-2 + pills row + attempts row +
+                  response body block) instead of the prior flat 64px
+                  box, which under-shot the real ~120px row height and
+                  jumped on data land. */}
+              {Array.from({ length: 3 }).map((_, i) => (
+                <li
+                  key={i}
+                  className="rounded-card border-[1.5px] border-line bg-paper p-3.5 space-y-2"
+                >
+                  <div className="flex items-center justify-between gap-2">
+                    <div className="flex items-center gap-2">
+                      <Skeleton className="h-[22px] w-24 rounded-pill" />
+                      <Skeleton className="h-[22px] w-20 rounded-pill" />
+                    </div>
+                    <Skeleton className="h-[14px] w-12" />
+                  </div>
+                  <Skeleton className="h-[14px] w-1/3" />
+                  <Skeleton className="h-[60px] w-full rounded-card" />
+                </li>
+              ))}
+            </ul>
           )}
 
           {!loading && error && deliveries.length === 0 && (

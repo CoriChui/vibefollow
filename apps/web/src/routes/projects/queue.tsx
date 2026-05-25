@@ -786,7 +786,7 @@ export function DraftCard({
 // strip card, tab toolbar, and a list of draft rows. Dimensions match the real
 // components so the chrome doesn't shift when data lands.
 
-function QueueDraftRowSkeleton() {
+function QueueDraftRowSkeleton({ escalated = false }: { escalated?: boolean } = {}) {
   return (
     <div className="border-b-[1.5px] border-line last:border-b-0 bg-paper">
       <div className="px-5 py-4 space-y-1">
@@ -796,6 +796,13 @@ function QueueDraftRowSkeleton() {
         </div>
         <Skeleton className="h-[14px] w-full mt-1.5" />
         <Skeleton className="h-[14px] w-4/5" />
+        {/* Escalation rationale banner — same dimensions as the real
+            DraftCard block at queue.tsx:744-754 (mt-2 + rounded +
+            border-l-[3px] + px-3 py-1.5 + 12px text → ~28px tall when
+            collapsed by line-clamp). Only rendered when the active tab
+            is Needs-review; on other tabs the slot stays empty so
+            mounted skeleton heights match. */}
+        {escalated && <Skeleton className="h-[28px] w-full mt-2 rounded border-l-[3px]" />}
       </div>
       <div className="px-5 pb-3 flex items-center justify-between">
         <Skeleton className="h-[14px] w-20" />
@@ -805,7 +812,11 @@ function QueueDraftRowSkeleton() {
   );
 }
 
-function QueueSkeleton() {
+function QueueSkeleton({ activeTab = 'pending' }: { activeTab?: QueueTab } = {}) {
+  // Mirror DraftCard's conditional escalation block in the row skeleton
+  // when the cold-start landing tab is "Needs review", so the page
+  // doesn't jump 28px the moment escalated drafts paint.
+  const escalated = activeTab === 'escalated';
   return (
     <div
       className="py-6 px-4 md:py-12 md:px-8 lg:px-12 space-y-6 md:space-y-8"
@@ -854,7 +865,7 @@ function QueueSkeleton() {
       {/* Draft list */}
       <div className="border-[1.5px] border-charcoal rounded-card overflow-hidden">
         {Array.from({ length: 5 }).map((_, i) => (
-          <QueueDraftRowSkeleton key={i} />
+          <QueueDraftRowSkeleton key={i} escalated={escalated} />
         ))}
       </div>
     </div>
@@ -1020,7 +1031,7 @@ export function Queue() {
   // 2026-05-25: tab switches used to wipe the list for seconds.
   const haveAnyDrafts = Object.values(draftsByTab).some((rows) => rows.length > 0);
   if (loading && !haveAnyDrafts) {
-    return <QueueSkeleton />;
+    return <QueueSkeleton activeTab={activeTab} />;
   }
 
   return (

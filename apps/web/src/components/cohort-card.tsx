@@ -318,7 +318,12 @@ export function CohortCard({ projectId, drafts, domainVerified, onBulkChange }: 
                   <span aria-hidden="true" className="opacity-40">
                     ·
                   </span>
-                  <Skeleton className="h-[12px] w-[60px] inline-block align-middle" />
+                  {/* Height tracks the parent's font-size (text-[11px])
+                      so the skeleton sits on the same baseline as the
+                      sibling "N sent" / "N skipped" spans. h-[12px]
+                      used to under-shoot by ~4px and produced vertical
+                      jitter when stats landed. */}
+                  <Skeleton className="h-[1em] w-[60px] inline-block align-middle" />
                 </>
               )}
               {stats !== null && stats.replies > 0 && (

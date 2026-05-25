@@ -50,27 +50,35 @@ function usageBarTone(percent: number | null): string {
 }
 
 function BillingSkeleton() {
+  // Dimensions tightened to the real layout below (founder UX
+  // 2026-05-25 skeleton-parity pass):
+  //   Plan column   — Eyebrow (10px) + 36px serif heading + optional
+  //                   pill row + optional sub line.
+  //   Usage column  — Eyebrow + 36px counter + h-2 bar + 11px mono row.
+  //   Action column — 44px pill button (matches `<Button size="lg">`).
+  //   Card padding  — p-6 md:p-8 + grid gap-8 md:gap-10.
   return (
     <div className="space-y-6" aria-busy="true" aria-label="Loading billing">
       <Card variant="paper" className="p-6 md:p-8">
-        <div className="grid grid-cols-1 md:grid-cols-3 gap-8">
+        <div className="grid grid-cols-1 md:grid-cols-3 gap-8 md:gap-10 items-start">
           <div className="space-y-3">
-            <Skeleton className="h-3 w-16" />
-            <Skeleton className="h-9 w-32" />
-            <Skeleton className="h-4 w-40" />
+            <Skeleton className="h-[10px] w-16" />
+            <Skeleton className="h-9 w-40" />
+            <Skeleton className="h-4 w-44" />
           </div>
           <div className="space-y-3">
-            <Skeleton className="h-3 w-44" />
-            <Skeleton className="h-9 w-28" />
+            <Skeleton className="h-[10px] w-48" />
+            <Skeleton className="h-9 w-32" />
             <Skeleton className="h-2 w-full rounded-pill" />
+            <Skeleton className="h-[11px] w-3/4" />
           </div>
           <div className="md:justify-self-end">
-            <Skeleton className="h-10 w-40 rounded-pill" />
+            <Skeleton className="h-11 w-44 rounded-pill" />
           </div>
         </div>
       </Card>
       <Card variant="paper" className="overflow-hidden p-0">
-        {Array.from({ length: 2 }).map((_, i) => (
+        {Array.from({ length: 3 }).map((_, i) => (
           <div
             key={i}
             className="border-b-[1.5px] border-line last:border-b-0 px-5 py-4 flex items-center gap-6"

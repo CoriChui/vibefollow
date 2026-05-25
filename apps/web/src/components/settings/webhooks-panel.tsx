@@ -408,7 +408,10 @@ function SkeletonRow() {
         <Skeleton className="h-[22px] w-16 rounded-pill" />
       </div>
       <div className="col-span-1 flex justify-end">
-        <Skeleton className="h-[14px] w-6" />
+        {/* Match the real EndpointRow action menu (28×28 rounded-pill
+            at line 354-362) so the row's vertical extent doesn't shift
+            when the button paints in. */}
+        <Skeleton className="h-7 w-7 rounded-pill" />
       </div>
     </div>
   );

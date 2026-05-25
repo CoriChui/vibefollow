@@ -20,10 +20,13 @@ function UrgencyDot() {
 }
 
 function StatSkeleton() {
+  // Match InlineStat exactly so cards don't shift when stats land:
+  //   value: text-[32px] leading-none → h-8 (32px), space-y-0.5 (2px)
+  //   label: text-[10px] → h-[10px], width tracks typical label length
   return (
-    <div className="space-y-1.5">
-      <span className="block h-7 w-12 rounded bg-cream-deep animate-pulse" />
-      <span className="block h-3 w-16 rounded bg-cream-deep animate-pulse" />
+    <div className="space-y-0.5">
+      <span className="block h-8 w-12 rounded bg-cream-deep animate-pulse" />
+      <span className="block h-[10px] w-16 rounded bg-cream-deep animate-pulse" />
     </div>
   );
 }
