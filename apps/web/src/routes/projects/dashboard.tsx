@@ -32,7 +32,8 @@ import { listAudiences, type Audience } from '@/lib/api/audiences';
 import { get as getEmailDomain, type EmailDomain } from '@/lib/email-domain-client';
 import { ConciergeBanner } from '@/components/dashboard/concierge-banner';
 import { HeroVoiceCard } from '@/components/dashboard/hero-voice-card';
-import { AICopilotPane } from '@/components/dashboard/ai-copilot-pane';
+// Hidden post-2026-05-25 — see the render-site comment near the bottom.
+// import { AICopilotPane } from '@/components/dashboard/ai-copilot-pane';
 import { SparklineStrip } from '@/components/dashboard/sparkline-strip';
 import { QueueGlanceStrip } from '@/components/dashboard/queue-glance-strip';
 import { ActivityFeed } from '@/components/dashboard/activity-feed';
@@ -207,7 +208,11 @@ export function Dashboard() {
   }, []);
 
   return (
-    <div className="py-6 px-4 md:py-10 md:px-8 lg:px-10 flex flex-col lg:flex-row gap-6 lg:gap-8">
+    // Single-column post-2026-05-25: the right-rail AICopilotPane is
+    // hidden by founder request (UX/positioning needs more thought —
+    // "можно это куда-то спрятать пока"). The pane and its data
+    // sources stay in place so re-enabling is a one-line change.
+    <div className="py-6 px-4 md:py-10 md:px-8 lg:px-10 flex flex-col gap-6 lg:gap-8">
       <div className="flex-1 min-w-0 space-y-6 md:space-y-8">
         {projectId && (
           <ConciergeBanner
@@ -256,7 +261,10 @@ export function Dashboard() {
         <ActivityFeed drafts={drafts} replies={replies} insights={insights} loading={loading} />
       </div>
 
-      {projectId && <AICopilotPane projectId={projectId} />}
+      {/* AICopilotPane is hidden post-2026-05-25 founder feedback; the
+          surface itself stays mounted in code so the data plumbing and
+          backend insight job keep running. Re-enable by uncommenting:
+          {projectId && <AICopilotPane projectId={projectId} />} */}
 
       {/* Analytics overlay — portal'd by Radix; mounted unconditionally
           so the open/close transition runs both ways. */}

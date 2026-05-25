@@ -219,7 +219,12 @@ describe('Dashboard route (chat-first rewrite)', () => {
     });
   });
 
-  it('renders the AI co-pilot rail', async () => {
+  it('does not render the AI co-pilot rail (hidden post-2026-05-25)', async () => {
+    // Founder feedback (call 2026-05-25): hide the generated-insights /
+    // AI co-pilot pane until its UX/positioning is reworked. The pane
+    // and its data sources stay mounted in code; only the render site
+    // is commented out. This test pins the contract so a future
+    // uncomment doesn't slip through unreviewed.
     vi.mocked(draftsClientMock.listDrafts).mockResolvedValue(makeListResponse([]));
     vi.mocked(repliesClientMock.listReplies).mockResolvedValue(makeListResponse([]));
 
@@ -229,9 +234,13 @@ describe('Dashboard route (chat-first rewrite)', () => {
       </MemoryRouter>,
     );
 
+    // Wait for the dashboard to finish its initial fetch wave before
+    // asserting the pane stays absent (otherwise we'd assert against
+    // the pre-paint frame).
     await waitFor(() => {
-      expect(screen.getByTestId('ai-copilot-pane-stub')).toBeInTheDocument();
+      expect(screen.queryByText(/Nothing has happened yet/i)).toBeInTheDocument();
     });
+    expect(screen.queryByTestId('ai-copilot-pane-stub')).not.toBeInTheDocument();
   });
 
   it('renders the sparkline strip with 7-day labels', async () => {
