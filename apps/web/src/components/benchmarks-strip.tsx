@@ -13,6 +13,7 @@
  */
 import { useEffect, useState } from 'react';
 import { getBenchmarks, type Benchmarks, type BenchmarkRange } from '@/lib/benchmarks-client';
+import { Skeleton } from '@/components/ui/skeleton';
 
 const ACTIVE_PROJECT_KEY = 'arm.activeProjectId';
 
@@ -94,6 +95,21 @@ function Metric({ label, value, sub, tone = 'neutral' }: MetricProps) {
   );
 }
 
+// Loading variant of Metric — label stays real text (it's static copy),
+// the value and sub line render as skeleton bars sized to the loaded
+// numbers/captions so the layout doesn't reflow when data lands.
+function MetricSkeleton({ label, subWidth }: { label: string; subWidth: string }) {
+  return (
+    <div className="flex-1 min-w-[120px] space-y-1.5">
+      <div className="text-[10px] font-mono uppercase tracking-[0.14em] text-charcoal-soft">
+        {label}
+      </div>
+      <Skeleton className="h-[28px] w-[88px]" />
+      <Skeleton className={`h-[12px] ${subWidth}`} />
+    </div>
+  );
+}
+
 export function BenchmarksStrip() {
   const projectId = localStorage.getItem(ACTIVE_PROJECT_KEY);
   const [range, setRange] = useState<BenchmarkRange>('30d');
@@ -162,7 +178,30 @@ export function BenchmarksStrip() {
         </p>
       )}
 
-      {loading && !data && <p className="text-[12px] font-mono text-charcoal-soft">Loading…</p>}
+      {loading && !data && (
+        <>
+          {/* Primary engagement row — 5 metrics, skeletons for value + sub */}
+          <div className="flex flex-wrap gap-x-8 gap-y-4">
+            <MetricSkeleton label="Delivered" subWidth="w-[64px]" />
+            <MetricSkeleton label="Open rate" subWidth="w-[76px]" />
+            <MetricSkeleton label="Click rate" subWidth="w-[68px]" />
+            <MetricSkeleton label="Reply rate" subWidth="w-[128px]" />
+            <MetricSkeleton label="Conversion" subWidth="w-[124px]" />
+          </div>
+          <hr className="border-line" />
+          {/* Health / volume row — 4 metrics */}
+          <div className="flex flex-wrap gap-x-8 gap-y-4">
+            <MetricSkeleton label="Bounce" subWidth="w-[80px]" />
+            <MetricSkeleton label="Complaint" subWidth="w-[96px]" />
+            <MetricSkeleton label="Sent (volume)" subWidth="w-[144px]" />
+            <MetricSkeleton label="Replies" subWidth="w-[112px]" />
+          </div>
+          <p className="text-[10px] font-mono text-charcoal-soft pt-1">
+            Conversion = unique recipients who fired a conversion-flagged key-action within 7 days
+            of delivery.
+          </p>
+        </>
+      )}
 
       {data &&
         (() => {
