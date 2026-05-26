@@ -38,6 +38,8 @@ function makeWizardState(highestStep: number) {
     setStep: vi.fn(),
     patchScratch: vi.fn(),
     reset: vi.fn(),
+    refetch: vi.fn().mockResolvedValue(undefined),
+    loading: false,
   };
 }
 

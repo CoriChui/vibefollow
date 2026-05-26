@@ -163,6 +163,66 @@ export class ProjectsService {
   }
 
   /**
+   * Onboarding state snapshot for the SPA wizard. Returns the project
+   * row plus the already-persisted step values (productFacts, domain)
+   * so each step can hydrate from server state without ever reading
+   * localStorage. Added 2026-05-26 as part of the move off
+   * per-device scratch.
+   */
+  async getOnboardingState(
+    founderId: string,
+    projectId: string,
+  ): Promise<{
+    project: Project;
+    onboardingCompletedStep: number;
+    productFacts: { facts: Record<string, unknown> | null } | null;
+    domain: { id: string; name: string; dkimVerified: boolean } | null;
+  }> {
+    const project = await this.getOwned(founderId, projectId);
+
+    const [productFacts, domain] = await Promise.all([
+      this.prisma.productFacts.findUnique({
+        where: { projectId },
+        select: { facts: true },
+      }),
+      this.prisma.domain.findUnique({
+        where: { projectId },
+        select: { id: true, name: true, dkimVerified: true },
+      }),
+    ]);
+
+    return {
+      project,
+      onboardingCompletedStep: project.onboardingCompletedStep,
+      productFacts: productFacts
+        ? { facts: productFacts.facts as Record<string, unknown> | null }
+        : null,
+      domain,
+    };
+  }
+
+  /**
+   * Idempotent advance of `onboardingCompletedStep`. Always MAX(current,
+   * toStep) so a step-2 success after step-3 (e.g. founder went back to
+   * tweak something) doesn't regress progress.
+   */
+  async advanceOnboarding(founderId: string, projectId: string, toStep: number): Promise<Project> {
+    const before = await this.getOwned(founderId, projectId);
+    if (before.onboardingCompletedStep >= toStep) {
+      return before;
+    }
+    const updated = await this.prisma.project.update({
+      where: { id: projectId },
+      data: { onboardingCompletedStep: toStep },
+    });
+    this.logger.log(
+      { projectId, founderId, from: before.onboardingCompletedStep, to: toStep },
+      'project onboarding step advanced',
+    );
+    return updated;
+  }
+
+  /**
    * Founder-editable project details. Either field is optional; the
    * caller is expected to skip the call entirely when both are
    * absent (the controller enforces this). Patch is idempotent — no
@@ -171,7 +231,7 @@ export class ProjectsService {
   async updateDetails(
     founderId: string,
     projectId: string,
-    patch: { name?: string; timezone?: string },
+    patch: { name?: string; timezone?: string; homepageUrl?: string },
   ): Promise<Project> {
     const before = await this.getOwned(founderId, projectId);
 
@@ -181,14 +241,26 @@ export class ProjectsService {
       patch.timezone !== undefined && patch.timezone.trim() !== ''
         ? patch.timezone.trim()
         : before.timezone;
+    // Empty-string homepageUrl is treated as "clear it" — the founder
+    // explicitly emptied the field. Undefined is "leave it alone."
+    const nextHomepageUrl =
+      patch.homepageUrl === undefined
+        ? before.homepageUrl
+        : patch.homepageUrl.trim() === ''
+          ? null
+          : patch.homepageUrl.trim();
 
-    if (nextName === before.name && nextTimezone === before.timezone) {
+    if (
+      nextName === before.name &&
+      nextTimezone === before.timezone &&
+      nextHomepageUrl === before.homepageUrl
+    ) {
       return before;
     }
 
     const updated = await this.prisma.project.update({
       where: { id: projectId },
-      data: { name: nextName, timezone: nextTimezone },
+      data: { name: nextName, timezone: nextTimezone, homepageUrl: nextHomepageUrl },
     });
 
     this.logger.log(
@@ -197,6 +269,7 @@ export class ProjectsService {
         founderId,
         nameChanged: nextName !== before.name,
         timezoneChanged: nextTimezone !== before.timezone,
+        homepageUrlChanged: nextHomepageUrl !== before.homepageUrl,
       },
       'project details updated via REST',
     );

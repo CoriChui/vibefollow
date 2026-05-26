@@ -1,3 +1,4 @@
+import { useEffect } from 'react';
 import { Link, Navigate, Outlet, useLocation, useParams } from 'react-router';
 import { useWizardState } from '@/lib/use-wizard-state';
 import { Card } from '@/components/ui/card';
@@ -85,6 +86,24 @@ export function WizardShell() {
 
   const { state } = useWizardState(projectId);
   const currentStep = pathnameToStep(location.pathname);
+
+  // Server-side onboarding (2026-05-26): if `arm.activeProjectId`
+  // points at a project that no longer exists for this founder, the
+  // hook surfaces `projectMissing=true`. Clear the stale pointer and
+  // bounce to /projects so the founder can pick or create a project
+  // instead of staring at an opaque "Project not found" error.
+  useEffect(() => {
+    if (state.projectMissing && projectId) {
+      try {
+        localStorage.removeItem('arm.activeProjectId');
+      } catch {
+        // Storage unavailable — the redirect alone unblocks the founder.
+      }
+    }
+  }, [state.projectMissing, projectId]);
+  if (state.projectMissing) {
+    return <Navigate to="/projects" replace />;
+  }
 
   return (
     <main

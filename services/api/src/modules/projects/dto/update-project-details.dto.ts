@@ -23,4 +23,9 @@ export class UpdateProjectDetailsDto {
   @MinLength(1)
   @MaxLength(64)
   timezone?: string;
+
+  @IsOptional()
+  @IsString()
+  @MaxLength(512)
+  homepageUrl?: string;
 }

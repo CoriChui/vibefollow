@@ -168,6 +168,11 @@ export interface Project {
   founderId: string;
   createdAt: string;
   updatedAt: string;
+  /** Server-side onboarding progress. 0 = step 1 not done, 5 = wizard complete.
+   *  Replaces the per-device localStorage scratch the SPA used to keep. */
+  onboardingCompletedStep?: number;
+  /** Founder-entered homepage URL captured during step 1. */
+  homepageUrl?: string | null;
 }
 
 interface ProjectsEnvelope {
@@ -208,7 +213,7 @@ export async function createProject(params: { name: string; timezone: string }):
  */
 export async function updateProjectDetails(
   projectId: string,
-  params: { name?: string; timezone?: string },
+  params: { name?: string; timezone?: string; homepageUrl?: string },
 ): Promise<Project> {
   return request<Project>(`/projects/${projectId}/details`, {
     method: 'PATCH',

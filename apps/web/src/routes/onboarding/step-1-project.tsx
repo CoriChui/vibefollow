@@ -157,21 +157,27 @@ export function Step1Project() {
         name.trim().length > 0 && name.trim() !== (state.scratch.projectName ?? '');
       const tzChanged =
         timezone.trim().length > 0 && timezone !== (state.scratch.projectTimezone ?? '');
-      if (nameChanged || tzChanged) {
+      const normalized = normalizeUrl(url);
+      const urlChanged = normalized.length > 0 && normalized !== (state.scratch.homepageUrl ?? '');
+      if (nameChanged || tzChanged || urlChanged) {
         try {
           const updated = await updateProjectDetails(existingProjectId, {
             ...(nameChanged ? { name: name.trim() } : {}),
             ...(tzChanged ? { timezone } : {}),
+            ...(urlChanged ? { homepageUrl: normalized } : {}),
           });
-          patchScratch({ projectName: updated.name, projectTimezone: updated.timezone });
+          patchScratch({
+            projectName: updated.name,
+            projectTimezone: updated.timezone,
+            ...(updated.homepageUrl ? { homepageUrl: updated.homepageUrl } : {}),
+          });
         } catch (err) {
           // Surface the failure but don't block the founder from
-          // advancing — the existing project is still valid, just with
-          // the old name.
+          // advancing — the existing project is still valid.
           setError(
             err instanceof Error
-              ? `Couldn't rename the project: ${err.message}`
-              : 'Couldn’t save the new project name.',
+              ? `Couldn't save project details: ${err.message}`
+              : 'Couldn’t save project details.',
           );
         }
       }
@@ -212,7 +218,25 @@ export function Step1Project() {
     }
     localStorage.setItem(projectKey, JSON.stringify(migrated));
     localStorage.removeItem(tempKey);
-    patchScratch({ projectName: project.name, projectTimezone: project.timezone });
+
+    // Persist the homepage URL server-side as part of the same step 1
+    // commit so it survives reloads + cross-device sign-ins. Only fires
+    // if the founder actually entered something (skipped/empty stays null).
+    const normalized = normalizeUrl(url);
+    if (normalized) {
+      try {
+        await updateProjectDetails(project.id, { homepageUrl: normalized });
+      } catch {
+        // Non-fatal — the project still exists; the URL just isn't
+        // server-pinned. Auto-import still runs from the local `url`.
+      }
+    }
+
+    patchScratch({
+      projectName: project.name,
+      projectTimezone: project.timezone,
+      ...(normalized ? { homepageUrl: normalized } : {}),
+    });
     return project.id;
   }
 

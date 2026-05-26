@@ -9,6 +9,9 @@ const FAKE_PROJECT = {
   name: 'Test Project',
   timezone: 'UTC',
   status: 'active' as const,
+  firstEventReceivedAt: null,
+  onboardingCompletedStep: 0,
+  homepageUrl: null,
   createdAt: new Date('2024-01-01T00:00:00Z'),
   updatedAt: new Date('2024-01-01T00:00:00Z'),
 };
@@ -34,6 +37,8 @@ describe('ProjectsService', () => {
     founder: {
       findUniqueOrThrow: jest.Mock;
     };
+    productFacts?: { findUnique: jest.Mock };
+    domain?: { findUnique: jest.Mock };
   };
 
   beforeEach(async () => {
@@ -248,7 +253,7 @@ describe('ProjectsService', () => {
 
       expect(prisma.project.update).toHaveBeenCalledWith({
         where: { id: 'proj-uuid-1' },
-        data: { name: 'Renamed', timezone: FAKE_PROJECT.timezone },
+        data: { name: 'Renamed', timezone: FAKE_PROJECT.timezone, homepageUrl: null },
       });
       expect(result.name).toBe('Renamed');
     });
@@ -263,7 +268,7 @@ describe('ProjectsService', () => {
 
       expect(prisma.project.update).toHaveBeenCalledWith({
         where: { id: 'proj-uuid-1' },
-        data: { name: FAKE_PROJECT.name, timezone: 'Asia/Tashkent' },
+        data: { name: FAKE_PROJECT.name, timezone: 'Asia/Tashkent', homepageUrl: null },
       });
       expect(result.timezone).toBe('Asia/Tashkent');
     });
@@ -291,7 +296,7 @@ describe('ProjectsService', () => {
 
       expect(prisma.project.update).toHaveBeenCalledWith({
         where: { id: 'proj-uuid-1' },
-        data: { name: 'Trimmed', timezone: FAKE_PROJECT.timezone },
+        data: { name: 'Trimmed', timezone: FAKE_PROJECT.timezone, homepageUrl: null },
       });
       expect(result.name).toBe('Trimmed');
     });
@@ -304,6 +309,71 @@ describe('ProjectsService', () => {
       ).rejects.toThrow(NotFoundException);
 
       expect(prisma.project.update).not.toHaveBeenCalled();
+    });
+  });
+
+  describe('advanceOnboarding', () => {
+    it('bumps onboardingCompletedStep when the new step is higher', async () => {
+      prisma.project.findFirst.mockResolvedValue({ ...FAKE_PROJECT, onboardingCompletedStep: 1 });
+      prisma.project.update.mockResolvedValue({ ...FAKE_PROJECT, onboardingCompletedStep: 3 });
+
+      const result = await service.advanceOnboarding('founder-uuid-1', 'proj-uuid-1', 3);
+
+      expect(prisma.project.update).toHaveBeenCalledWith({
+        where: { id: 'proj-uuid-1' },
+        data: { onboardingCompletedStep: 3 },
+      });
+      expect(result.onboardingCompletedStep).toBe(3);
+    });
+
+    it('is a no-op when the requested step is not higher', async () => {
+      prisma.project.findFirst.mockResolvedValue({ ...FAKE_PROJECT, onboardingCompletedStep: 4 });
+
+      const result = await service.advanceOnboarding('founder-uuid-1', 'proj-uuid-1', 2);
+
+      expect(prisma.project.update).not.toHaveBeenCalled();
+      expect(result.onboardingCompletedStep).toBe(4);
+    });
+
+    it('refuses to advance a project owned by another founder', async () => {
+      prisma.project.findFirst.mockResolvedValue(null);
+
+      await expect(
+        service.advanceOnboarding('founder-uuid-1', 'proj-uuid-other', 3),
+      ).rejects.toThrow(NotFoundException);
+
+      expect(prisma.project.update).not.toHaveBeenCalled();
+    });
+  });
+
+  describe('getOnboardingState', () => {
+    it('returns project + step + productFacts + domain', async () => {
+      prisma.project.findFirst.mockResolvedValue({ ...FAKE_PROJECT, onboardingCompletedStep: 2 });
+      // Wire up the new prisma calls in the mock.
+      prisma.productFacts = { findUnique: jest.fn().mockResolvedValue({ facts: { foo: 'bar' } }) };
+      prisma.domain = {
+        findUnique: jest
+          .fn()
+          .mockResolvedValue({ id: 'dom-1', name: 'acme.io', dkimVerified: true }),
+      };
+
+      const result = await service.getOnboardingState('founder-uuid-1', 'proj-uuid-1');
+
+      expect(result.onboardingCompletedStep).toBe(2);
+      expect(result.productFacts).toEqual({ facts: { foo: 'bar' } });
+      expect(result.domain).toEqual({ id: 'dom-1', name: 'acme.io', dkimVerified: true });
+    });
+
+    it('returns null productFacts and domain when neither row exists', async () => {
+      prisma.project.findFirst.mockResolvedValue({ ...FAKE_PROJECT, onboardingCompletedStep: 0 });
+      prisma.productFacts = { findUnique: jest.fn().mockResolvedValue(null) };
+      prisma.domain = { findUnique: jest.fn().mockResolvedValue(null) };
+
+      const result = await service.getOnboardingState('founder-uuid-1', 'proj-uuid-1');
+
+      expect(result.productFacts).toBeNull();
+      expect(result.domain).toBeNull();
+      expect(result.onboardingCompletedStep).toBe(0);
     });
   });
 });

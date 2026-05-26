@@ -86,6 +86,8 @@ function makeWizardHook() {
     setStep,
     patchScratch: vi.fn(),
     reset: vi.fn(),
+    refetch: vi.fn().mockResolvedValue(undefined),
+    loading: false,
   });
   return { setStep };
 }

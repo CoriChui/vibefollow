@@ -22,7 +22,6 @@ import { Skeleton } from '@/components/ui/skeleton';
 import { deriveInitials } from '@/components/dashboard-layout';
 
 const ACTIVE_PROJECT_KEY = 'arm.activeProjectId';
-const ONBOARDING_KEY_PREFIX = 'arm.onboarding.';
 
 /**
  * Return true if the wizard hasn't completed for a project.
@@ -41,36 +40,31 @@ const ONBOARDING_KEY_PREFIX = 'arm.onboarding.';
  * highestStep < 5. Missing or unparsable scratch is treated as
  * "complete enough to land on the dashboard."
  */
-function isWizardIncomplete(projectId: string): boolean {
-  try {
-    const raw = localStorage.getItem(`${ONBOARDING_KEY_PREFIX}${projectId}`);
-    if (!raw) return false;
-    const parsed = JSON.parse(raw) as { highestStep?: number };
-    if (typeof parsed.highestStep !== 'number') return false;
-    return parsed.highestStep < 5;
-  } catch {
-    return false;
-  }
+/**
+ * Server-side onboarding-progress check (2026-05-26 refactor away from
+ * per-device localStorage scratch). The projects list response now
+ * carries `onboardingCompletedStep` on every row; we just read it.
+ * Missing field (legacy backfill) is treated as complete — same
+ * conservative default as before; pestering a returning founder is
+ * worse than rarely under-showing the wizard.
+ */
+function isWizardIncompleteForProject(project: Project): boolean {
+  const step = project.onboardingCompletedStep;
+  if (typeof step !== 'number') return false;
+  return step < 5;
 }
 
-/** Map step number to the route where onboarding should resume */
-function resumeStepPath(projectId: string): string {
-  try {
-    const raw = localStorage.getItem(`${ONBOARDING_KEY_PREFIX}${projectId}`);
-    if (!raw) return '/onboarding/project';
-    const parsed = JSON.parse(raw) as { highestStep?: number };
-    const step = typeof parsed.highestStep === 'number' ? parsed.highestStep + 1 : 1;
-    const paths: Record<number, string> = {
-      1: '/onboarding/kb',
-      2: '/onboarding/email-domain',
-      3: '/onboarding/connect',
-      4: '/onboarding/review',
-      5: '/onboarding/review',
-    };
-    return paths[step] ?? '/onboarding/project';
-  } catch {
-    return '/onboarding/project';
-  }
+/** Resume route based on server `onboardingCompletedStep`. */
+function resumeStepPathForProject(project: Project): string {
+  const nextStep = (project.onboardingCompletedStep ?? 0) + 1;
+  const paths: Record<number, string> = {
+    1: '/onboarding/project',
+    2: '/onboarding/kb',
+    3: '/onboarding/email-domain',
+    4: '/onboarding/connect',
+    5: '/onboarding/review',
+  };
+  return paths[nextStep] ?? '/onboarding/project';
 }
 
 function formatProjectDate(isoString: string): string {
@@ -197,18 +191,21 @@ export function ProjectsPicker() {
   function selectProject(id: string) {
     localStorage.setItem(ACTIVE_PROJECT_KEY, id);
     setActiveId(id);
-    // Route based on onboarding state: incomplete (or never started) → resume
-    // the wizard at the right step; otherwise land on the single-page workspace
-    // (R16 — /projects/dashboard composes queue + inbox + metrics, /queue
-    // remains reachable via the dashboard's "View all" link).
-    if (isWizardIncomplete(id)) {
-      void navigate(resumeStepPath(id));
+    // Route based on server-side onboarding state. The Project row's
+    // `onboardingCompletedStep` (0..5) decides whether to resume the
+    // wizard or land on the workspace dashboard.
+    const project = projects.find((p) => p.id === id);
+    if (project && isWizardIncompleteForProject(project)) {
+      void navigate(resumeStepPathForProject(project));
     } else {
       void navigate('/projects/dashboard');
     }
   }
 
-  const incompleteProjectId = activeId && isWizardIncomplete(activeId) ? activeId : null;
+  const incompleteProject =
+    activeId !== null ? (projects.find((p) => p.id === activeId) ?? null) : null;
+  const incompleteProjectId =
+    incompleteProject && isWizardIncompleteForProject(incompleteProject) ? activeId : null;
 
   // Sort projects by urgency desc, tiebreak by most-recent activity
   const sortedProjects = [...projects].sort((a, b) => {
@@ -284,7 +281,7 @@ export function ProjectsPicker() {
                 </p>
               </div>
               <Link
-                to={resumeStepPath(incompleteProjectId)}
+                to={resumeStepPathForProject(incompleteProject!)}
                 onClick={() => localStorage.setItem(ACTIVE_PROJECT_KEY, incompleteProjectId)}
                 className="ml-4 shrink-0"
                 aria-label="Resume onboarding"

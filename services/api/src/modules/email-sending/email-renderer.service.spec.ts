@@ -98,6 +98,8 @@ function makeProject(): Project {
     timezone: 'UTC',
     status: 'active',
     firstEventReceivedAt: null,
+    onboardingCompletedStep: 0,
+    homepageUrl: null,
     createdAt: new Date(),
     updatedAt: new Date(),
   };

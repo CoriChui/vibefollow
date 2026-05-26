@@ -16,6 +16,7 @@ import { CreateProjectDto } from './dto/create-project.dto.js';
 import { ListProjectsQueryDto } from './dto/list-projects.query.dto.js';
 import { UpdateProjectStatusDto } from './dto/update-project-status.dto.js';
 import { UpdateProjectDetailsDto } from './dto/update-project-details.dto.js';
+import { AdvanceOnboardingDto } from './dto/advance-onboarding.dto.js';
 import { BadRequestException } from '@nestjs/common';
 
 @Controller('projects')
@@ -60,6 +61,44 @@ export class ProjectsController {
   }
 
   /**
+   * GET /api/projects/:id/onboarding-state
+   *
+   * Single read used by the SPA wizard on every step's mount. Returns
+   * the project, the highest completed onboarding step, and the
+   * already-persisted step values (productFacts, domain) so the form
+   * can hydrate from server state without ever consulting localStorage.
+   *
+   * Added 2026-05-26 as part of the move from per-device localStorage
+   * scratch to server-side onboarding state.
+   */
+  @Get(':id/onboarding-state')
+  async onboardingState(
+    @CurrentFounder() founder: FounderWithoutPassword,
+    @Param('id', new ParseUUIDPipe()) id: string,
+  ) {
+    return { data: await this.projectsService.getOnboardingState(founder.id, id) };
+  }
+
+  /**
+   * POST /api/projects/:id/onboarding/advance
+   *
+   * Idempotent: bumps `onboardingCompletedStep` to MAX(current, toStep).
+   * Wizard calls this after each step's main write succeeds. Calling
+   * with a lower step than the current value is a no-op — onboarding
+   * progress never regresses.
+   */
+  @Post(':id/onboarding/advance')
+  async advanceOnboarding(
+    @CurrentFounder() founder: FounderWithoutPassword,
+    @Param('id', new ParseUUIDPipe()) id: string,
+    @Body() dto: AdvanceOnboardingDto,
+  ) {
+    return {
+      data: await this.projectsService.advanceOnboarding(founder.id, id, dto.toStep),
+    };
+  }
+
+  /**
    * PATCH /api/projects/:id/details
    *
    * Founder-editable name + timezone. Kept separate from the status
@@ -76,12 +115,12 @@ export class ProjectsController {
     @Param('id', new ParseUUIDPipe()) id: string,
     @Body() dto: UpdateProjectDetailsDto,
   ) {
-    if (dto.name === undefined && dto.timezone === undefined) {
+    if (dto.name === undefined && dto.timezone === undefined && dto.homepageUrl === undefined) {
       throw new BadRequestException({
         errors: [
           {
             code: 'empty_body',
-            message: 'At least one of `name` or `timezone` is required.',
+            message: 'At least one of `name`, `timezone`, or `homepageUrl` is required.',
           },
         ],
       });
@@ -90,6 +129,7 @@ export class ProjectsController {
       data: await this.projectsService.updateDetails(founder.id, id, {
         name: dto.name,
         timezone: dto.timezone,
+        homepageUrl: dto.homepageUrl,
       }),
     };
   }

@@ -1,160 +1,156 @@
-import { describe, it, expect, beforeEach, afterEach } from 'vitest';
-import { renderHook, act } from '@testing-library/react';
+/**
+ * useWizardState — server-backed onboarding state (refactored 2026-05-26
+ * from per-device localStorage scratch). These tests cover the new
+ * contract: hydration from `getOnboardingState`, step bumps via
+ * `advanceOnboarding`, in-memory session fields that survive refetch,
+ * and the `projectMissing` short-circuit when the backend returns a
+ * 404 on a stale `arm.activeProjectId`.
+ */
 
-// ── localStorage shim ─────────────────────────────────────────────────────────
-const _store: Record<string, string> = {};
-const _localStorageMock = {
-  getItem: (key: string): string | null => _store[key] ?? null,
-  setItem: (key: string, value: string): void => {
-    _store[key] = value;
-  },
-  removeItem: (key: string): void => {
-    delete _store[key];
-  },
-  clear: (): void => {
-    for (const k of Object.keys(_store)) {
-      delete _store[k];
-    }
-  },
-};
-Object.defineProperty(globalThis, 'localStorage', {
-  value: _localStorageMock,
-  writable: true,
-  configurable: true,
+import { describe, it, expect, beforeEach, vi } from 'vitest';
+import { act, renderHook, waitFor } from '@testing-library/react';
+
+const getOnboardingState = vi.fn();
+const advanceOnboarding = vi.fn();
+const isProjectNotFoundError = vi.fn((err: unknown): boolean => {
+  if (!err || typeof err !== 'object') return false;
+  const e = err as { code?: string; status?: number };
+  return e.code === 'project_not_found' || e.status === 404;
 });
-// ─────────────────────────────────────────────────────────────────────────────
+
+vi.mock('./onboarding-state-client', () => ({
+  getOnboardingState: (...args: unknown[]) => getOnboardingState(...args),
+  advanceOnboarding: (...args: unknown[]) => advanceOnboarding(...args),
+  isProjectNotFoundError: (err: unknown) => isProjectNotFoundError(err),
+}));
 
 const { useWizardState } = await import('./use-wizard-state');
 
-describe('useWizardState', () => {
+const SAMPLE_STATE = {
+  project: {
+    id: 'proj-1',
+    name: 'Acme',
+    timezone: 'Asia/Tashkent',
+    status: 'active',
+    homepageUrl: 'https://acme.io',
+    onboardingCompletedStep: 2,
+  },
+  onboardingCompletedStep: 2,
+  productFacts: { facts: { product_name: 'Acme' } },
+  domain: null,
+};
+
+describe('useWizardState (server-backed)', () => {
   beforeEach(() => {
-    _localStorageMock.clear();
+    getOnboardingState.mockReset();
+    advanceOnboarding.mockReset();
   });
 
-  afterEach(() => {
-    _localStorageMock.clear();
-  });
-
-  it('returns default state when no data is stored', () => {
+  it('hydrates scratch from getOnboardingState on mount', async () => {
+    getOnboardingState.mockResolvedValue(SAMPLE_STATE);
     const { result } = renderHook(() => useWizardState('proj-1'));
+    await waitFor(() => {
+      expect(result.current.state.highestStep).toBe(2);
+    });
+    expect(result.current.state.scratch.projectName).toBe('Acme');
+    expect(result.current.state.scratch.projectTimezone).toBe('Asia/Tashkent');
+    expect(result.current.state.scratch.homepageUrl).toBe('https://acme.io');
+    expect(result.current.state.scratch.productFacts).toEqual({ product_name: 'Acme' });
+  });
+
+  it('does NOT touch localStorage for scratch persistence', async () => {
+    getOnboardingState.mockResolvedValue(SAMPLE_STATE);
+    const setItem = vi.spyOn(Storage.prototype, 'setItem');
+    renderHook(() => useWizardState('proj-1'));
+    await waitFor(() => {
+      expect(getOnboardingState).toHaveBeenCalledWith('proj-1');
+    });
+    const scratchWrites = setItem.mock.calls.filter(([k]) =>
+      String(k).startsWith('arm.onboarding.'),
+    );
+    expect(scratchWrites).toEqual([]);
+    setItem.mockRestore();
+  });
+
+  it('setStep fires advanceOnboarding and updates local state optimistically', async () => {
+    getOnboardingState.mockResolvedValue({ ...SAMPLE_STATE, onboardingCompletedStep: 1 });
+    advanceOnboarding.mockResolvedValue({ ...SAMPLE_STATE.project, onboardingCompletedStep: 3 });
+    const { result } = renderHook(() => useWizardState('proj-1'));
+    await waitFor(() => {
+      expect(result.current.state.highestStep).toBe(1);
+    });
+    act(() => {
+      result.current.setStep(3);
+    });
+    expect(result.current.state.highestStep).toBe(3);
+    await waitFor(() => {
+      expect(advanceOnboarding).toHaveBeenCalledWith('proj-1', 3);
+    });
+  });
+
+  it('setStep never regresses highestStep below current value', async () => {
+    getOnboardingState.mockResolvedValue({ ...SAMPLE_STATE, onboardingCompletedStep: 4 });
+    const { result } = renderHook(() => useWizardState('proj-1'));
+    await waitFor(() => {
+      expect(result.current.state.highestStep).toBe(4);
+    });
+    act(() => {
+      result.current.setStep(2);
+    });
+    expect(result.current.state.highestStep).toBe(4);
+  });
+
+  it('patchScratch keeps session-only fields (apiKeyToken) across refetch', async () => {
+    getOnboardingState.mockResolvedValue(SAMPLE_STATE);
+    const { result } = renderHook(() => useWizardState('proj-1'));
+    await waitFor(() => {
+      expect(result.current.state.scratch.projectName).toBe('Acme');
+    });
+    act(() => {
+      result.current.patchScratch({ apiKeyToken: 'tok_one_time_42' });
+    });
+    expect(result.current.state.scratch.apiKeyToken).toBe('tok_one_time_42');
+    // Re-fetch (e.g. step navigation): server doesn't return apiKeyToken
+    // (it's one-time / never persisted), but the hook keeps it.
+    await act(async () => {
+      await result.current.refetch();
+    });
+    expect(result.current.state.scratch.apiKeyToken).toBe('tok_one_time_42');
+  });
+
+  it('surfaces projectMissing when the backend returns project_not_found', async () => {
+    const notFoundErr = Object.assign(new Error('Project not found'), {
+      code: 'project_not_found',
+      status: 404,
+    });
+    getOnboardingState.mockRejectedValue(notFoundErr);
+    const { result } = renderHook(() => useWizardState('stale-id'));
+    await waitFor(() => {
+      expect(result.current.state.projectMissing).toBe(true);
+    });
     expect(result.current.state.highestStep).toBe(0);
-    expect(result.current.state.scratch).toEqual({});
   });
 
-  describe('setStep', () => {
-    it('advances highestStep and persists to localStorage', () => {
-      const { result } = renderHook(() => useWizardState('proj-1'));
-
-      act(() => {
-        result.current.setStep(3);
-      });
-
-      expect(result.current.state.highestStep).toBe(3);
-
-      const stored = JSON.parse(_store['arm.onboarding.proj-1'] ?? '{}') as {
-        highestStep: number;
-      };
-      expect(stored.highestStep).toBe(3);
+  it('falls back to default empty state on a non-404 fetch error', async () => {
+    getOnboardingState.mockRejectedValue(new Error('500'));
+    const { result } = renderHook(() => useWizardState('proj-1'));
+    await waitFor(() => {
+      expect(result.current.loading).toBe(false);
     });
-
-    it('does not lower highestStep when called with a lower step', () => {
-      const { result } = renderHook(() => useWizardState('proj-1'));
-
-      act(() => {
-        result.current.setStep(5);
-      });
-      act(() => {
-        result.current.setStep(2);
-      });
-
-      expect(result.current.state.highestStep).toBe(5);
-    });
+    expect(result.current.state.projectMissing).toBeUndefined();
+    expect(result.current.state.highestStep).toBe(0);
   });
 
-  describe('patchScratch', () => {
-    it('merges new fields into scratch and persists', () => {
-      const { result } = renderHook(() => useWizardState('proj-1'));
-
-      act(() => {
-        result.current.patchScratch({ projectName: 'MyApp' });
-      });
-
-      expect(result.current.state.scratch.projectName).toBe('MyApp');
-
-      act(() => {
-        result.current.patchScratch({ homepageUrl: 'https://myapp.com' });
-      });
-
-      expect(result.current.state.scratch.projectName).toBe('MyApp');
-      expect(result.current.state.scratch.homepageUrl).toBe('https://myapp.com');
+  it('reset() is a no-op (server state cannot be wiped from the client)', async () => {
+    getOnboardingState.mockResolvedValue(SAMPLE_STATE);
+    const { result } = renderHook(() => useWizardState('proj-1'));
+    await waitFor(() => {
+      expect(result.current.state.highestStep).toBe(2);
     });
-
-    it('persists scratch to localStorage', () => {
-      const { result } = renderHook(() => useWizardState('proj-1'));
-
-      act(() => {
-        result.current.patchScratch({ projectName: 'Persisted' });
-      });
-
-      const stored = JSON.parse(_store['arm.onboarding.proj-1'] ?? '{}') as {
-        scratch: { projectName: string };
-      };
-      expect(stored.scratch.projectName).toBe('Persisted');
+    act(() => {
+      result.current.reset();
     });
-  });
-
-  describe('reset', () => {
-    it('clears state and removes localStorage entry', () => {
-      const { result } = renderHook(() => useWizardState('proj-1'));
-
-      act(() => {
-        result.current.setStep(4);
-        result.current.patchScratch({ projectName: 'Temp' });
-      });
-
-      act(() => {
-        result.current.reset();
-      });
-
-      expect(result.current.state.highestStep).toBe(0);
-      expect(result.current.state.scratch).toEqual({});
-      expect(_store['arm.onboarding.proj-1']).toBeUndefined();
-    });
-  });
-
-  describe('isolation per projectId', () => {
-    it('keeps separate state for different project IDs', () => {
-      const { result: r1 } = renderHook(() => useWizardState('proj-A'));
-      const { result: r2 } = renderHook(() => useWizardState('proj-B'));
-
-      act(() => {
-        r1.current.setStep(3);
-      });
-      act(() => {
-        r2.current.setStep(6);
-      });
-
-      expect(r1.current.state.highestStep).toBe(3);
-      expect(r2.current.state.highestStep).toBe(6);
-    });
-
-    it('reads existing data from localStorage on mount', () => {
-      _store['arm.onboarding.proj-preload'] = JSON.stringify({
-        highestStep: 5,
-        scratch: { projectName: 'Preloaded' },
-      });
-
-      const { result } = renderHook(() => useWizardState('proj-preload'));
-      expect(result.current.state.highestStep).toBe(5);
-      expect(result.current.state.scratch.projectName).toBe('Preloaded');
-    });
-
-    it('handles corrupted localStorage gracefully', () => {
-      _store['arm.onboarding.proj-corrupt'] = 'not-valid-json{{{';
-
-      const { result } = renderHook(() => useWizardState('proj-corrupt'));
-      expect(result.current.state.highestStep).toBe(0);
-      expect(result.current.state.scratch).toEqual({});
-    });
+    expect(result.current.state.highestStep).toBe(2);
+    expect(result.current.state.scratch.projectName).toBe('Acme');
   });
 });
