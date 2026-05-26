@@ -240,6 +240,32 @@ export function Dashboard() {
     return 'Good evening.';
   }, []);
 
+  // The ConciergeBanner reads its dismissed flag once on mount via useState
+  // initialiser, so flipping the localStorage key alone doesn't bring it
+  // back. We force-remount via a key when the founder clicks "Show
+  // onboarding tips" below. The conciergeBannerVisible flag is recomputed
+  // on every render (just a localStorage read), so the "Show" link
+  // disappears once the banner is back.
+  const [conciergeBannerKey, setConciergeBannerKey] = useState(0);
+  const conciergeBannerDismissed =
+    projectId !== null &&
+    (() => {
+      try {
+        return localStorage.getItem(`arm.concierge.banner.dismissed.${projectId}`) === 'true';
+      } catch {
+        return false;
+      }
+    })();
+  function reShowConciergeBanner(): void {
+    if (!projectId) return;
+    try {
+      localStorage.removeItem(`arm.concierge.banner.dismissed.${projectId}`);
+    } catch {
+      // Storage unavailable — nothing to do; the link click is harmless.
+    }
+    setConciergeBannerKey((k) => k + 1);
+  }
+
   return (
     // Single-column post-2026-05-25: the right-rail AICopilotPane is
     // hidden by founder request (UX/positioning needs more thought —
@@ -253,6 +279,7 @@ export function Dashboard() {
       <div className="flex-1 min-w-0 space-y-4">
         {projectId && (
           <ConciergeBanner
+            key={conciergeBannerKey}
             projectId={projectId}
             conciergeState={conciergeForProject}
             domainVerified={emailDomain?.dkimVerified ?? null}
@@ -269,9 +296,22 @@ export function Dashboard() {
 
         {/* Stats-first layout (2026-05-25): founders scan stats →
             queue → then voice. Hero used to dominate; it's now content-
-            sized below the strips so the eye lands on numbers first. */}
-        <div className="font-mono text-[11px] uppercase tracking-[0.22em] text-charcoal-soft">
-          {greeting}
+            sized below the strips so the eye lands on numbers first.
+            The "Show onboarding tips" link only appears when the
+            ConciergeBanner has been dismissed — it's the discovery
+            path for founders who closed it earlier and want it back. */}
+        <div className="flex items-center justify-between gap-3 font-mono text-[11px] uppercase tracking-[0.22em] text-charcoal-soft">
+          <span>{greeting}</span>
+          {conciergeBannerDismissed && (
+            <button
+              type="button"
+              onClick={reShowConciergeBanner}
+              className="font-mono text-[10px] uppercase tracking-[0.22em] text-charcoal-soft hover:text-charcoal transition-colors"
+              data-testid="concierge-banner-show"
+            >
+              Show onboarding tips →
+            </button>
+          )}
         </div>
 
         <SparklineStrip
