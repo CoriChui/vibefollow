@@ -5,6 +5,7 @@ import { useChatContext } from '@/lib/chat-context';
 import { DateTime, Duration } from 'luxon';
 import {
   listDrafts,
+  listDraftCounts,
   approveDraft,
   editDraft,
   postponeDraft,
@@ -990,6 +991,33 @@ export function Queue() {
     }
   }
 
+  /**
+   * One round-trip per mount + poll-tick that pre-populates the badge
+   * count for every queue tab. Without it, tabs the founder hasn't
+   * clicked yet show no count until selected — confusing on first
+   * visit ("Auto-sent — is that zero, or just not loaded?").
+   * Failures are silent: the badges fall back to whatever the per-tab
+   * list fetches already wrote, so the tab the founder is looking at
+   * is still right.
+   */
+  async function fetchAllCounts(id: string) {
+    try {
+      const counts = await listDraftCounts(id);
+      setTotalsByTab((prev) => {
+        const next: Record<QueueTab, number> = { ...prev };
+        (Object.keys(next) as QueueTab[]).forEach((tab) => {
+          if (typeof counts[tab] === 'number') {
+            next[tab] = counts[tab];
+          }
+        });
+        writeCache(cacheKeyTotals, next);
+        return next;
+      });
+    } catch {
+      // Non-fatal — keep whatever counts the per-tab fetches have set.
+    }
+  }
+
   useEffect(() => {
     if (!projectId) {
       setLoading(false);
@@ -998,6 +1026,7 @@ export function Queue() {
     }
 
     void fetchDrafts(projectId, activeTab);
+    void fetchAllCounts(projectId);
     void getSettings(projectId)
       .then((s) => setAutoSendEnabled(s.autoSendEnabled))
       .catch(() => {
@@ -1013,6 +1042,7 @@ export function Queue() {
 
     pollingRef.current = setInterval(() => {
       void fetchDrafts(projectId, activeTab);
+      void fetchAllCounts(projectId);
     }, POLL_INTERVAL_MS);
 
     return () => {

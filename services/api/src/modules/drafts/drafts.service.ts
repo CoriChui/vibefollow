@@ -158,6 +158,51 @@ export class DraftActionsService {
   }
 
   // ────────────────────────────────────────────────────────────────────────────
+  // Counts by status (drives the queue tab badges in one round-trip)
+  // ────────────────────────────────────────────────────────────────────────────
+
+  /**
+   * Per-status row counts for a project, used to populate the queue page's
+   * tab badges (Pending / Needs review / Auto-sent / Approved / Postponed /
+   * Skipped) on mount without forcing the founder to click into each tab.
+   *
+   * Returns every status defined on the enum with an explicit zero when no
+   * rows match, so the caller never has to fall back. Statuses not surfaced
+   * as tabs in the UI (edited, expired, pending_reply) are returned too —
+   * the caller is free to ignore them.
+   */
+  async countsByStatusForProject(
+    founderId: string,
+    projectId: string,
+  ): Promise<Record<DraftStatus, number>> {
+    const project = await this.prisma.project.findFirst({
+      where: { id: projectId, founderId },
+      select: { id: true },
+    });
+    if (!project) {
+      throw new NotFoundException({ code: 'project_not_found', message: 'Project not found' });
+    }
+
+    const grouped = await this.prisma.draft.groupBy({
+      by: ['status'],
+      where: { projectId },
+      _count: { _all: true },
+    });
+
+    const counts = Object.values(DraftStatus).reduce<Record<DraftStatus, number>>(
+      (acc, status) => {
+        acc[status] = 0;
+        return acc;
+      },
+      {} as Record<DraftStatus, number>,
+    );
+    for (const row of grouped) {
+      counts[row.status] = row._count._all;
+    }
+    return counts;
+  }
+
+  // ────────────────────────────────────────────────────────────────────────────
   // Approve
   // ────────────────────────────────────────────────────────────────────────────
 

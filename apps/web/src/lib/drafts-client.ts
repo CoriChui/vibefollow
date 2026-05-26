@@ -192,6 +192,21 @@ export async function listDrafts(
   return res.json() as Promise<DraftsListResponse>;
 }
 
+/**
+ * Per-status draft counts for a project. Queue page calls this on mount so
+ * every tab badge can render its count in one round-trip instead of forcing
+ * the founder to click into each tab. Response is an exhaustive map across
+ * every DraftStatus value — statuses with zero rows are returned as `0`.
+ */
+export async function listDraftCounts(projectId: string): Promise<Record<string, number>> {
+  const res = await fetch(`${API_URL}/projects/${projectId}/drafts/counts`, {
+    method: 'GET',
+    credentials: 'include',
+    headers: makeHeaders(),
+  });
+  return handleResponse<Record<string, number>>(res);
+}
+
 export async function approveDraft(draftId: string): Promise<Draft> {
   const res = await fetch(`${API_URL}/drafts/${draftId}/approve`, {
     method: 'POST',

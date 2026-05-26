@@ -38,6 +38,7 @@ vi.mock('@/lib/chat-context', () => ({
 // Mock the drafts-client before importing the component
 vi.mock('@/lib/drafts-client', () => ({
   listDrafts: vi.fn(),
+  listDraftCounts: vi.fn().mockResolvedValue({}),
   approveDraft: vi.fn(),
   editDraft: vi.fn(),
   postponeDraft: vi.fn(),

@@ -57,6 +57,22 @@ export class DraftsListController {
   ) {
     return this.draftsService.listForProject(founder.id, projectId, q);
   }
+
+  /**
+   * GET /api/projects/:projectId/drafts/counts
+   *
+   * One row per status with the matching count, all statuses included
+   * (zero when nothing matches). Queue page calls this on mount so every
+   * tab badge can render its count without paying for a per-tab list
+   * round-trip.
+   */
+  @Get('counts')
+  async counts(
+    @CurrentFounder() founder: FounderWithoutPassword,
+    @Param('projectId', new ParseUUIDPipe()) projectId: string,
+  ) {
+    return { data: await this.draftsService.countsByStatusForProject(founder.id, projectId) };
+  }
 }
 
 // ─── Actions controller ──────────────────────────────────────────────────────
