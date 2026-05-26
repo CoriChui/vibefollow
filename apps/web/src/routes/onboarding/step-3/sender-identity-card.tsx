@@ -132,7 +132,10 @@ export function SenderIdentityCard({ projectId, domainName }: Props) {
   }
 
   // Match the real card's layout exactly while the initial getSettings fetch
-  // is in flight, so the DNS sub-screen doesn't jump when the card pops in.
+  // is in flight. Skeleton-parity rule (founder feedback 2026-05-26):
+  // eyebrow, section heading, and field labels render as real text;
+  // only the input values + Save button are skeletonised because the
+  // saved-state values are what the backend supplies.
   if (loading) {
     return (
       <section
@@ -144,22 +147,38 @@ export function SenderIdentityCard({ projectId, domainName }: Props) {
           <Eyebrow tone="rust" prefix="none">
             Sender details
           </Eyebrow>
-          <Skeleton className="h-[20px] w-[68%] mt-1.5 max-w-[420px]" />
+          <h3 className="font-serif text-[18px] text-charcoal mt-1">
+            Edit the From address and where replies should land
+          </h3>
         </div>
         <div className="grid gap-4 sm:grid-cols-2">
           <div>
-            <Skeleton className="h-[14px] w-[80px] mb-1.5" />
+            <span className="block text-sm font-medium text-charcoal mb-1">Sender prefix</span>
             <Skeleton className="h-[36px] w-full rounded-pill" />
-            <Skeleton className="h-[11px] w-[60%] mt-1.5" />
+            <p className="mt-1 font-mono text-[11px] text-charcoal-soft truncate">
+              hello@{domainName}
+            </p>
           </div>
           <div>
-            <Skeleton className="h-[14px] w-[140px] mb-1.5" />
+            <span className="block text-sm font-medium text-charcoal mb-1">
+              Reply-to address <span className="text-charcoal-soft font-normal">(optional)</span>
+            </span>
             <Skeleton className="h-[36px] w-full rounded-pill" />
-            <Skeleton className="h-[11px] w-[80%] mt-1.5" />
+            <p className="mt-1 text-xs text-charcoal-soft">
+              Blank routes replies through us so the AI can tone-classify them.
+            </p>
           </div>
         </div>
         <div className="flex items-center justify-end">
-          <Skeleton className="h-[36px] w-[156px] rounded-pill" />
+          <Button
+            type="button"
+            variant="default"
+            size="touch"
+            disabled
+            aria-label="Save sender details"
+          >
+            Save sender details
+          </Button>
         </div>
       </section>
     );

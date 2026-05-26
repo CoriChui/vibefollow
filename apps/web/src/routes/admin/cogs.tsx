@@ -36,31 +36,53 @@ function fmtUsd(n: number | null): string {
 }
 
 function CogsSkeleton() {
+  // Skeleton-parity rule (founder feedback 2026-05-26): only mask
+  // backend-loaded values. The stat eyebrows (MRR, LLM cost, Gross
+  // margin, Margin %) and the per-founder table column headers all
+  // render as real text during loading.
+  const STAT_LABELS: Array<{ label: string; tone: 'rust' | 'teal' }> = [
+    { label: 'MRR', tone: 'teal' },
+    { label: 'LLM cost', tone: 'rust' },
+    { label: 'Gross margin', tone: 'teal' },
+    { label: 'Margin %', tone: 'teal' },
+  ];
   return (
     <div className="space-y-6" aria-busy="true">
       <Card variant="paper" className="p-6 md:p-8">
-        <div className="grid grid-cols-2 md:grid-cols-4 gap-6">
-          {Array.from({ length: 4 }).map((_, i) => (
-            <div key={i} className="space-y-2">
-              <Skeleton className="h-3 w-20" />
+        <div className="grid grid-cols-2 md:grid-cols-4 gap-6 md:gap-10">
+          {STAT_LABELS.map(({ label, tone }) => (
+            <div key={label} className="space-y-2">
+              <Eyebrow tone={tone} prefix="none">
+                {label}
+              </Eyebrow>
               <Skeleton className="h-8 w-24" />
             </div>
           ))}
         </div>
       </Card>
-      <Card variant="paper" className="overflow-hidden p-0">
+      <div className="border-[1.5px] border-charcoal rounded-card overflow-hidden bg-paper">
+        <div className="hidden md:grid grid-cols-[2fr_1fr_1fr_1fr_1fr_1fr] gap-6 px-5 py-3 bg-cream-warm border-b-[1.5px] border-charcoal font-mono text-[11px] uppercase tracking-[0.18em] text-charcoal-soft">
+          <span>Founder</span>
+          <span className="text-right">MRR</span>
+          <span className="text-right">Cost</span>
+          <span className="text-right">Margin $</span>
+          <span className="text-right">Margin %</span>
+          <span className="text-right">Users</span>
+        </div>
         {Array.from({ length: 4 }).map((_, i) => (
           <div
             key={i}
-            className="border-b-[1.5px] border-line last:border-b-0 px-5 py-4 flex items-center gap-6"
+            className="grid grid-cols-1 md:grid-cols-[2fr_1fr_1fr_1fr_1fr_1fr] gap-2 md:gap-6 px-5 py-4 border-b-[1.5px] border-line last:border-b-0 items-center"
           >
-            <Skeleton className="h-4 w-48" />
-            <Skeleton className="h-4 w-16" />
-            <Skeleton className="h-4 w-16" />
-            <Skeleton className="h-[22px] w-20 rounded-pill" />
+            <Skeleton className="h-4 w-40" />
+            <Skeleton className="h-4 w-16 md:ml-auto" />
+            <Skeleton className="h-4 w-16 md:ml-auto" />
+            <Skeleton className="h-4 w-16 md:ml-auto" />
+            <Skeleton className="h-[22px] w-16 rounded-pill md:ml-auto" />
+            <Skeleton className="h-4 w-12 md:ml-auto" />
           </div>
         ))}
-      </Card>
+      </div>
     </div>
   );
 }

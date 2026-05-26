@@ -130,11 +130,10 @@ export function Step3EmailDomain() {
   }
 
   // Skeleton shown while the mount-effect's revalidate + get round-trip is in
-  // flight. The chrome (back link, eyebrow, headline) is byte-identical across
-  // all three sub-screens, so we render it for real — only the per-sub-screen
-  // bits below (the paragraph caption and the main content card) get skeletoned.
-  // Result: no chrome jump when the real screen swaps in; only the paragraph
-  // and the main content settle from pulse → text/card.
+  // flight. The chrome (back link, eyebrow, headline, caption, footer
+  // step dots) is byte-identical across all three sub-screens, so we
+  // render it for real — only the main content card placeholder pulses
+  // until we know which sub-screen to show.
   if (booting) {
     return (
       <div aria-busy="true" aria-live="polite">
@@ -148,17 +147,17 @@ export function Step3EmailDomain() {
           Send from <em className="font-fraunces-display-soft italic text-orange">your</em> own
           domain.
         </h2>
-        {/* Caption — matches the real paragraph dimensions
-            (text-base ≈ 16px line-height 1.5 → ~18px; max-w-[540px]). */}
-        <div className="mb-8 max-w-[540px] space-y-1.5">
-          <Skeleton className="h-[18px] w-full" />
-          <Skeleton className="h-[18px] w-[68%]" />
-        </div>
+        {/* Caption — static fallback copy that holds true regardless of
+            which sub-screen ends up rendering. */}
+        <p className="mb-8 max-w-[540px] text-base text-charcoal-soft leading-[1.5]">
+          We&rsquo;ll send emails from your own domain so they land in your customers&rsquo;
+          inboxes, not ours.
+        </p>
         {/* Main content placeholder — matches the average of the three sub-
             screens (form ~280px / dns table ~220px / trial cards ~360px). */}
         <Skeleton className="h-[280px] w-full max-w-[640px] rounded-card" />
-        {/* Footer chrome — every sub-screen has a footer with StepDots on the
-            left and an action on the right. */}
+        {/* Footer chrome — render the real StepDots and a disabled
+            placeholder for the per-screen primary action. */}
         <footer className="flex items-center pt-6 mt-8 border-t-[1.5px] border-line">
           <StepDots current={3} total={5} />
           <div className="ml-auto">

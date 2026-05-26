@@ -50,10 +50,12 @@ function usageBarTone(percent: number | null): string {
 }
 
 function BillingSkeleton() {
-  // Skeleton-parity rule (founder feedback 2026-05-25): only mask
-  // backend-loaded data. Eyebrows ("Plan", "Active nurtured users")
-  // render as real text — the live month label below the second
-  // eyebrow stays a skeleton because it's date-dynamic.
+  // Skeleton-parity rule (founder feedback 2026-05-26): only mask
+  // backend-loaded data. Eyebrows ("Plan", "Active nurtured users"),
+  // the Breakdown section eyebrow + heading, and table column
+  // headers all render as real text — only the numeric values, the
+  // domain-derived plan name, the usage bar fill, and the row data
+  // are skeletonised.
   return (
     <div className="space-y-6" aria-busy="true" aria-label="Loading billing">
       <Card variant="paper" className="p-6 md:p-8">
@@ -78,19 +80,37 @@ function BillingSkeleton() {
           </div>
         </div>
       </Card>
-      <Card variant="paper" className="overflow-hidden p-0">
-        {Array.from({ length: 3 }).map((_, i) => (
-          <div
-            key={i}
-            className="border-b-[1.5px] border-line last:border-b-0 px-5 py-4 flex items-center gap-6"
-          >
-            <Skeleton className="h-4 w-40" />
-            <Skeleton className="h-4 w-20" />
-            <Skeleton className="h-4 w-20" />
-            <Skeleton className="h-[22px] w-16 rounded-pill" />
+
+      {/* Per-project breakdown — eyebrow + heading + column headers all real. */}
+      <section className="space-y-4">
+        <div>
+          <Eyebrow tone="teal" prefix="none" className="mb-2">
+            Breakdown
+          </Eyebrow>
+          <h3 className="font-serif font-bold text-[24px] leading-none tracking-[-0.02em]">
+            Usage by project
+          </h3>
+        </div>
+        <div className="border-[1.5px] border-charcoal rounded-card overflow-hidden bg-paper">
+          <div className="hidden md:grid grid-cols-[2fr_1fr_1fr_auto] gap-6 px-5 py-3 bg-cream-warm border-b-[1.5px] border-charcoal font-mono text-[11px] uppercase tracking-[0.18em] text-charcoal-soft">
+            <span>Project</span>
+            <span className="text-right">Active nurtured</span>
+            <span className="text-right">Emails sent</span>
+            <span className="text-right min-w-[88px]">Status</span>
           </div>
-        ))}
-      </Card>
+          {Array.from({ length: 3 }).map((_, i) => (
+            <div
+              key={i}
+              className="grid grid-cols-1 md:grid-cols-[2fr_1fr_1fr_auto] gap-2 md:gap-6 px-5 py-4 border-b-[1.5px] border-line last:border-b-0 items-center"
+            >
+              <Skeleton className="h-4 w-40" />
+              <Skeleton className="h-4 w-20 md:ml-auto" />
+              <Skeleton className="h-4 w-20 md:ml-auto" />
+              <Skeleton className="h-[22px] w-16 rounded-pill md:ml-auto" />
+            </div>
+          ))}
+        </div>
+      </section>
     </div>
   );
 }

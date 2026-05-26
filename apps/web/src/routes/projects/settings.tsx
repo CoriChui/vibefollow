@@ -331,10 +331,10 @@ function SendingDomainSection({ projectId }: { projectId: string }) {
         aria-busy="true"
         aria-label="Loading sending domain"
       >
-        {/* Static text renders real (founder feedback 2026-05-25):
-            "Sending domain" eyebrow + DNS column headers are hard-coded;
-            only the domain name + pill statuses + action button are
-            backend-derived. */}
+        {/* Skeleton-parity rule (founder feedback 2026-05-26):
+            "Sending domain" eyebrow + DNS column headers + the "Re-check
+            DNS" button label are hard-coded copy; only the domain name
+            and pill statuses are backend-derived. */}
         <div className="flex items-start justify-between gap-4">
           <div className="space-y-2">
             <Eyebrow tone="rust" prefix="arrow">
@@ -344,7 +344,9 @@ function SendingDomainSection({ projectId }: { projectId: string }) {
           </div>
           <div className="flex items-center gap-3 shrink-0">
             <Skeleton className="h-[22px] w-32 rounded-pill" />
-            <Skeleton className="h-9 w-32 rounded-pill" />
+            <Button variant="primary" size="sm" disabled aria-label="Re-check DNS">
+              Re-check DNS
+            </Button>
           </div>
         </div>
         <div className="border-[1.5px] border-line rounded-card overflow-hidden">
@@ -891,17 +893,12 @@ function KeyActionsSection({ projectId }: { projectId: string }) {
           aria-busy="true"
           aria-label="Loading key actions"
         >
-          <div className="grid grid-cols-12 gap-3 px-5 py-2.5 bg-cream-warm border-b-[1.5px] border-line">
-            <div className="col-span-5">
-              <Skeleton className="h-[10px] w-24" />
-            </div>
-            <div className="col-span-2">
-              <Skeleton className="h-[10px] w-14" />
-            </div>
-            <div className="col-span-2">
-              <Skeleton className="h-[10px] w-12" />
-            </div>
-            <div className="col-span-3" />
+          {/* Column headers render real text (founder feedback 2026-05-26). */}
+          <div className="grid grid-cols-12 gap-3 px-5 py-2.5 bg-cream-warm border-b-[1.5px] border-line text-[10px] font-mono uppercase tracking-[0.14em] text-charcoal-soft">
+            <div className="col-span-5">Event name</div>
+            <div className="col-span-2">Weight</div>
+            <div className="col-span-2">Type</div>
+            <div className="col-span-3 text-right" />
           </div>
           {Array.from({ length: 3 }).map((_, i) => (
             <div
@@ -1028,13 +1025,29 @@ function KnowledgeBaseSection({ projectId }: { projectId: string }) {
 // SettingsSection cards (Card variant="paper" p-6 lg:p-7 space-y-5) with
 // eyebrow + title + form-row placeholders.
 
-function SettingsCardSkeleton({ rows = 2 }: { rows?: number }) {
+function SettingsCardSkeleton({
+  eyebrow,
+  title,
+  description,
+  rows = 2,
+}: {
+  eyebrow: string;
+  title: string;
+  description?: string;
+  rows?: number;
+}) {
   return (
     <Card variant="paper" className="p-4 md:p-6 lg:p-7 space-y-5">
       <div className="space-y-1">
-        <Skeleton className="h-[10px] w-24" />
-        <Skeleton className="h-[20px] w-48" />
-        <Skeleton className="h-[13px] w-3/4" />
+        <Eyebrow tone="rust" prefix="arrow">
+          {eyebrow}
+        </Eyebrow>
+        <h2 className="font-serif font-bold text-[20px] text-charcoal [font-variation-settings:'opsz'_20,'SOFT'_50]">
+          {title}
+        </h2>
+        {description && (
+          <p className="text-[13px] text-charcoal-soft leading-[1.55]">{description}</p>
+        )}
       </div>
       <div className="space-y-3">
         {Array.from({ length: rows }).map((_, i) => (
@@ -1046,36 +1059,54 @@ function SettingsCardSkeleton({ rows = 2 }: { rows?: number }) {
 }
 
 function SettingsSkeleton() {
+  // Skeleton-parity rule (founder feedback 2026-05-26): SectionHead,
+  // tab bar labels, and per-section eyebrows/titles render as real
+  // text; only the form-field placeholders are skeletonised.
   return (
     <div
       className="py-6 px-4 md:py-8 md:px-8 lg:px-12 space-y-6"
       aria-busy="true"
       aria-label="Loading settings"
     >
-      {/* SectionHead skeleton */}
-      <div className="flex items-end justify-between gap-8 mb-2">
-        <div className="space-y-3">
-          <Skeleton className="h-[12px] w-36" />
-          <Skeleton className="h-[44px] w-[420px] max-w-full" />
-        </div>
-        <div className="space-y-1.5 max-w-[380px] w-full">
-          <Skeleton className="h-[15px] w-full ml-auto" />
-          <Skeleton className="h-[15px] w-3/4 ml-auto" />
-        </div>
-      </div>
+      <SectionHead
+        eyebrow="Settings"
+        heading={
+          <>
+            Configure your <em>project</em>
+          </>
+        }
+        sub="Email sending, frequency, quiet hours, and domain verification."
+        className="mb-2"
+      />
 
       <div className="max-w-[960px] space-y-6">
-        {/* Tab bar */}
-        <div className="flex gap-2">
-          {Array.from({ length: 4 }).map((_, i) => (
-            <Skeleton key={i} className="h-8 w-24 rounded-pill" />
+        {/* Tab bar — render the real tab labels (no per-tab dynamic
+            content). Renders as static text since the live Tabs
+            component requires a children render-prop. */}
+        <div
+          className="flex gap-2 border-b-[1.5px] border-line"
+          role="tablist"
+          aria-label="Settings tabs"
+        >
+          {SETTINGS_TABS.map((tab, i) => (
+            <span
+              key={tab.value}
+              className={[
+                'px-3 py-2 text-[13px] font-medium font-sans',
+                i === 0
+                  ? 'text-charcoal border-b-[2px] border-charcoal -mb-[1.5px]'
+                  : 'text-charcoal-soft',
+              ].join(' ')}
+            >
+              {tab.label}
+            </span>
           ))}
         </div>
 
-        {/* Section cards */}
-        <SettingsCardSkeleton rows={3} />
-        <SettingsCardSkeleton rows={2} />
-        <SettingsCardSkeleton rows={2} />
+        {/* Section cards — eyebrow + title render real, only field rows pulse. */}
+        <SettingsCardSkeleton eyebrow="Sending" title="Auto-send" rows={1} />
+        <SettingsCardSkeleton eyebrow="Frequency" title="Email frequency" rows={3} />
+        <SettingsCardSkeleton eyebrow="Timing" title="Timing" rows={2} />
       </div>
     </div>
   );

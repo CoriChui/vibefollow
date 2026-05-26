@@ -823,17 +823,18 @@ function QueueSkeleton({ activeTab = 'pending' }: { activeTab?: QueueTab } = {})
       aria-busy="true"
       aria-label="Loading drafts"
     >
-      {/* Static text renders real (founder feedback 2026-05-25):
-          eyebrow "Draft queue" + the sub paragraph are hard-coded
-          strings. Only the heading is a skeleton — it folds the live
-          pending-count. */}
+      {/* Skeleton-parity rule (founder feedback 2026-05-26): only mask
+          backend-loaded data (rows + benchmark numbers). Eyebrow,
+          heading (static fallback string), sub, tab labels, and
+          filter-button label render as real text/components. */}
       <SectionHead
         eyebrow="Draft queue"
-        heading={<Skeleton className="h-[44px] w-[420px] max-w-full" />}
+        heading="Queue"
         sub="Auto-pilot status is loading… drafts will auto-send at their deadline once verified."
       />
 
-      {/* Benchmarks strip — section title + button label are static. */}
+      {/* Benchmarks strip — section title + button label are static; only
+          the per-metric values are skeletonised. */}
       <div className="rounded-card border-[1.5px] border-charcoal bg-paper p-5 space-y-4">
         <div className="flex items-center justify-between gap-3">
           <div className="space-y-1">
@@ -842,7 +843,9 @@ function QueueSkeleton({ activeTab = 'pending' }: { activeTab?: QueueTab } = {})
             </p>
             <p className="text-[15px] font-medium text-charcoal">How your project compares</p>
           </div>
-          <Skeleton className="h-8 w-44 rounded-pill" />
+          <Button variant="default" size="sm" disabled>
+            See full breakdown
+          </Button>
         </div>
         <div className="flex flex-wrap gap-x-8 gap-y-4">
           {Array.from({ length: 4 }).map((_, i) => (
@@ -855,11 +858,27 @@ function QueueSkeleton({ activeTab = 'pending' }: { activeTab?: QueueTab } = {})
         </div>
       </div>
 
-      {/* Toolbar — tab chip row + filter button */}
+      {/* Toolbar — render the real tab chips (labels only, since the
+          per-tab counts require data) and a disabled filter button so
+          the chrome is byte-identical to the loaded state. */}
       <div className="flex items-center gap-3 flex-wrap">
-        <Skeleton className="h-10 w-[460px] max-w-full rounded-card" />
+        <div className="flex gap-1 border-[1.5px] border-charcoal rounded-card bg-cream-warm p-1 overflow-x-auto max-w-full">
+          {(Object.keys(TAB_LABELS) as QueueTab[]).map((tab) => (
+            <span
+              key={tab}
+              className={[
+                'inline-flex items-center gap-1.5 px-3 py-1.5 rounded-[14px] text-[12px] font-medium font-sans whitespace-nowrap shrink-0',
+                tab === activeTab ? 'bg-charcoal text-cream' : 'text-charcoal-soft',
+              ].join(' ')}
+            >
+              {TAB_LABELS[tab]}
+            </span>
+          ))}
+        </div>
         <div className="flex-1" />
-        <Skeleton className="h-8 w-40 rounded-pill" />
+        <Button variant="default" size="sm" disabled>
+          Filter by trigger ▾
+        </Button>
       </div>
 
       {/* Draft list */}

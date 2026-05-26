@@ -166,20 +166,33 @@ function BayesianVerdict({ verdict }: { verdict: BayesianStopResult }) {
 // Mirrors the loaded layout: SectionHead, BayesianVerdict card, and a 2-column
 // grid of 4 StrategyCard placeholders (each with description + 7 metric rows).
 
-function StrategyCardSkeleton() {
+function StrategyCardSkeleton({ strategy }: { strategy: DraftGenerationStrategy }) {
+  // Static text (strategy label, description, metric row labels)
+  // renders as real copy. Only the metric values + sample-size pill
+  // are skeletonised.
+  const metricLabels = ['CTR', 'Open', 'Reply', 'Bounce', 'Complaint', 'Conversions', 'Volume'];
   return (
     <Card variant="paper" className="p-6 space-y-4">
       <header className="space-y-2">
-        <Skeleton className="h-[10px] w-32" />
-        <Skeleton className="h-[12px] w-full" />
-        <Skeleton className="h-[12px] w-4/5" />
-        <Skeleton className="h-[22px] w-28 rounded-pill" />
+        <Eyebrow tone="teal" prefix="none" className="text-[11px] md:text-[10px]">
+          {STRATEGY_LABELS[strategy]}
+        </Eyebrow>
+        <p className="text-[13px] md:text-[12px] text-charcoal-soft leading-snug">
+          {STRATEGY_DESCRIPTIONS[strategy]}
+        </p>
+        <div>
+          <Skeleton className="h-[22px] w-28 rounded-pill" />
+        </div>
       </header>
       <dl className="grid grid-cols-2 gap-x-4 gap-y-2">
-        {Array.from({ length: 7 }).map((_, i) => (
-          <Fragment key={i}>
-            <Skeleton className="h-[12px] w-16" />
-            <Skeleton className="h-[14px] w-12 ml-auto" />
+        {metricLabels.map((label) => (
+          <Fragment key={label}>
+            <dt className="font-mono text-[10px] uppercase tracking-[0.1em] text-charcoal-soft">
+              {label}
+            </dt>
+            <dd>
+              <Skeleton className="h-[14px] w-12 ml-auto" />
+            </dd>
           </Fragment>
         ))}
       </dl>
@@ -188,45 +201,56 @@ function StrategyCardSkeleton() {
 }
 
 function StrategyComparisonSkeleton() {
+  // Skeleton-parity rule (founder feedback 2026-05-26): static text
+  // (eyebrow, heading, sub, section labels) renders as real copy at
+  // cold-start. Only the per-card metric values are skeletonised.
   return (
     <div
       className="py-6 px-4 md:py-12 md:px-8 lg:px-12 space-y-8 md:space-y-10"
       aria-busy="true"
       aria-label="Loading strategy comparison"
     >
-      {/* SectionHead */}
-      <div className="flex items-end justify-between gap-8 mb-12">
-        <div className="space-y-3">
-          <Skeleton className="h-[12px] w-36" />
-          <Skeleton className="h-[44px] w-[380px] max-w-full" />
-        </div>
-        <div className="space-y-1.5 max-w-[380px] w-full">
-          <Skeleton className="h-[15px] w-full ml-auto" />
-          <Skeleton className="h-[15px] w-3/4 ml-auto" />
-        </div>
-      </div>
+      <SectionHead
+        eyebrow="A/B comparison"
+        heading="Strategy comparison"
+        sub="Phase-3 dogfooding view: compare engagement + cost across the four draft-generation strategies. Bayesian stopping verdict below."
+      />
 
       {/* BayesianVerdict card */}
       <Card variant="paper" className="p-6 space-y-3">
         <div className="flex items-center gap-3">
-          <Skeleton className="h-[10px] w-32" />
+          <Eyebrow tone="rust" prefix="arrow" className="text-[11px] md:text-[10px]">
+            Bayesian verdict
+          </Eyebrow>
           <Skeleton className="h-[22px] w-28 rounded-pill" />
         </div>
         <dl className="grid grid-cols-2 gap-x-6 gap-y-2">
-          {Array.from({ length: 4 }).map((_, i) => (
-            <Fragment key={i}>
-              <Skeleton className="h-[12px] w-32" />
-              <Skeleton className="h-[14px] w-20 ml-auto" />
+          {[
+            'Median Δ CTR',
+            '95% credible interval',
+            'P(treatment better)',
+            'P(beyond guardrail)',
+          ].map((label) => (
+            <Fragment key={label}>
+              <dt className="font-mono text-[10px] uppercase tracking-[0.1em] text-charcoal-soft">
+                {label}
+              </dt>
+              <dd>
+                <Skeleton className="h-[14px] w-20 ml-auto" />
+              </dd>
             </Fragment>
           ))}
         </dl>
-        <Skeleton className="h-[12px] w-full" />
+        <p className="text-[11px] font-mono text-charcoal-soft">
+          Compares <code>cohort_with_opener</code> (treatment) against <code>per_user_sonnet</code>{' '}
+          (control). Stops on equivalence at ±10% relative band or on regression beyond 15%.
+        </p>
       </Card>
 
       {/* Strategy card grid */}
       <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-        {Array.from({ length: 4 }).map((_, i) => (
-          <StrategyCardSkeleton key={i} />
+        {DRAFT_GENERATION_STRATEGIES.map((s) => (
+          <StrategyCardSkeleton key={s} strategy={s} />
         ))}
       </div>
     </div>

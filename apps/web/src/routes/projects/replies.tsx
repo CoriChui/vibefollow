@@ -207,25 +207,62 @@ function RepliesRowSkeleton() {
 }
 
 function RepliesSkeleton() {
-  // Skeleton-parity rule (founder feedback 2026-05-25): only mask
-  // backend-loaded data. Static text — eyebrows, descriptions, column
-  // headers, filter labels — renders as real text at cold-start. Only
-  // the dynamic heading (which folds the live count) stays a bar.
+  // Skeleton-parity rule (founder feedback 2026-05-26): only mask
+  // backend-loaded data (rows). Eyebrow, heading (static fallback
+  // string), sub, and the real filter controls render as real text
+  // and components during loading.
   return (
     <div className="py-12 px-8 lg:px-12 space-y-8" aria-busy="true" aria-label="Loading replies">
       <SectionHead
         eyebrow="Replies"
-        heading={<Skeleton className="h-[44px] w-[440px] max-w-full" />}
+        heading="Replies"
         sub="Inbound replies are tone-classified before they touch your inbox. The AI never replies for you — it just lights the path."
       />
 
-      {/* Filter row — pre-rendered as the real label + a placeholder
-          control sized to the real select pill. */}
-      <div className="flex items-center gap-3">
-        <span className="font-mono text-[10px] uppercase tracking-[0.22em] text-charcoal-soft">
-          Filter by tone
-        </span>
-        <Skeleton className="h-9 w-48 rounded-card" />
+      {/* Filter strip — render the real Select + Input controls so the
+          founder sees identical chrome at cold-start. They're disabled
+          while data loads; the loaded variant re-mounts them with live
+          values + handlers. */}
+      <div className="flex flex-wrap items-center gap-2 md:gap-3">
+        <div className="w-1/2 sm:w-44 md:w-44">
+          <Select value="all" disabled>
+            <SelectTrigger aria-label="Filter by tone">
+              <SelectValue />
+            </SelectTrigger>
+            <SelectContent>
+              {TONE_OPTIONS.map((opt) => (
+                <SelectItem key={opt.value} value={opt.value}>
+                  {opt.label}
+                </SelectItem>
+              ))}
+            </SelectContent>
+          </Select>
+        </div>
+        <div className="flex-1 sm:flex-none sm:w-48 md:w-48">
+          <Select value="all" disabled>
+            <SelectTrigger aria-label="Filter by intent">
+              <SelectValue />
+            </SelectTrigger>
+            <SelectContent>
+              {INTENT_OPTIONS.map((opt) => (
+                <SelectItem key={opt.value} value={opt.value}>
+                  {opt.label}
+                </SelectItem>
+              ))}
+            </SelectContent>
+          </Select>
+        </div>
+        <div className="w-full sm:flex-1 sm:min-w-[220px] sm:max-w-[400px]">
+          <Input
+            type="search"
+            value=""
+            readOnly
+            disabled
+            placeholder="Search by sender, subject, or body"
+            aria-label="Search replies"
+            className="h-11 md:h-10"
+          />
+        </div>
       </div>
 
       <div className="border-[1.5px] border-charcoal rounded-card overflow-hidden">

@@ -11,6 +11,7 @@ import {
   regenerateReplyDraft,
 } from '@/lib/api-replies';
 import { Card } from '@/components/ui/card';
+import { Eyebrow } from '@/components/ui/eyebrow';
 import { ToneCard } from '@/components/ui/tone-card';
 import { toneVariant } from './replies';
 import { Pill } from '@/components/ui/badge';
@@ -96,14 +97,24 @@ function toReplyDraft(src: Reply['latestReplyDraft']): ReplyDraft | null {
 // row, subject heading, body paragraphs, and an inset linked-draft block.
 
 function ReplyDetailSkeleton() {
+  // Skeleton-parity rule (founder feedback 2026-05-26): static
+  // chrome (back link label, "In reply to draft" section label) renders
+  // as real text. Only the inbound reply data + tone card values are
+  // skeletonised.
   return (
     <div
       className="py-6 px-4 md:py-12 md:px-8 lg:px-12 space-y-6 md:space-y-8"
       aria-busy="true"
       aria-label="Loading reply"
     >
-      {/* Back link */}
-      <Skeleton className="h-[14px] w-24" />
+      {/* Back link — real text + link target. */}
+      <Link
+        to="/projects/replies"
+        className="inline-flex items-center gap-1.5 font-mono text-[11px] uppercase tracking-[0.14em] text-teal-deep hover:opacity-70 transition-opacity min-h-11 md:min-h-0"
+        aria-label="Back to replies"
+      >
+        ← Replies
+      </Link>
 
       {/* Two-column grid mirroring the loaded layout — single column at <md */}
       <div className="grid gap-6 items-start grid-cols-1 md:[grid-template-columns:minmax(0,1.4fr)_minmax(0,1fr)]">
@@ -138,19 +149,23 @@ function ReplyDetailSkeleton() {
             </div>
           </div>
 
-          {/* Linked draft block */}
+          {/* Linked draft block — section label is hard-coded copy. */}
           <div className="mx-6 mb-6 rounded-[10px] bg-cream border-[1.5px] border-line p-4 space-y-2">
-            <Skeleton className="h-[10px] w-32" />
+            <p className="font-mono text-[10px] uppercase tracking-[0.18em] text-charcoal-soft">
+              In reply to draft
+            </p>
             <Skeleton className="h-[14px] w-2/3" />
             <Skeleton className="h-[13px] w-full" />
           </div>
         </div>
 
-        {/* Right: Tone card */}
+        {/* Right: Tone card — "Tone analysis" eyebrow is hard-coded. */}
         <div className="space-y-4">
           <div className="rounded-card border-[1.5px] border-line bg-paper p-6 space-y-4">
             <div className="space-y-2">
-              <Skeleton className="h-[10px] w-24" />
+              <Eyebrow tone="rust" prefix="arrow">
+                Tone analysis
+              </Eyebrow>
               <Skeleton className="h-[28px] w-4/5" />
             </div>
             <Skeleton className="h-3 w-full" />
