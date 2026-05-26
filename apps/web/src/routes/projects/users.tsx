@@ -5,6 +5,7 @@ import { Link } from 'react-router';
 import { Upload as UploadIcon } from 'lucide-react';
 import { useChatContext } from '@/lib/chat-context';
 import { listTrackedUsers, type TrackedUser } from '@/lib/users-client';
+import { readCache, writeCache } from '@/lib/route-cache';
 import type { LifecycleStage } from '@ai-revenue-manager/shared';
 import { Pill } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
@@ -288,16 +289,43 @@ function UsersTableSkeleton() {
   );
 }
 
+interface UsersCache {
+  data: TrackedUser[];
+  total: number;
+}
+
+function usersCacheKey(
+  projectId: string,
+  stage: LifecycleStage | undefined,
+  audience: string | undefined,
+  offset: number,
+): string {
+  return `users.${projectId}.${stage ?? 'all'}.${audience ?? 'all'}.${offset}`;
+}
+
+function audiencesCacheKey(projectId: string): string {
+  return `users.audiences.${projectId}`;
+}
+
 export function Users() {
   const projectId = localStorage.getItem(ACTIVE_PROJECT_KEY);
   const isMobile = useIsBelow('md');
-  const [users, setUsers] = useState<TrackedUser[]>([]);
-  const [total, setTotal] = useState(0);
   const [offset, setOffset] = useState(0);
   const [stageFilter, setStageFilter] = useState<LifecycleStage | undefined>(undefined);
   const [audienceFilter, setAudienceFilter] = useState<string | undefined>(undefined);
-  const [audiences, setAudiences] = useState<Audience[]>([]);
-  const [loading, setLoading] = useState(true);
+  // SWR-style seed: rehydrate users + total + audiences from the cache
+  // so back-navigation to this page paints the same rows instantly
+  // while the fresh fetch runs in the background.
+  const initialUsersCache = projectId
+    ? (readCache<UsersCache>(usersCacheKey(projectId, stageFilter, audienceFilter, offset)) ?? null)
+    : null;
+  const initialAudiences = projectId
+    ? (readCache<Audience[]>(audiencesCacheKey(projectId)) ?? [])
+    : [];
+  const [users, setUsers] = useState<TrackedUser[]>(initialUsersCache?.data ?? []);
+  const [total, setTotal] = useState(initialUsersCache?.total ?? 0);
+  const [audiences, setAudiences] = useState<Audience[]>(initialAudiences);
+  const [loading, setLoading] = useState(initialUsersCache === null);
   const [error, setError] = useState<string | null>(null);
   // Selected user id for the profile drawer; null = drawer closed.
   const [selectedUserId, setSelectedUserId] = useState<string | null>(null);
@@ -314,7 +342,10 @@ export function Users() {
   useEffect(() => {
     if (!projectId) return;
     void listAudiences(projectId)
-      .then(setAudiences)
+      .then((list) => {
+        setAudiences(list);
+        writeCache(audiencesCacheKey(projectId), list);
+      })
       .catch(() => {
         // Audiences are additive; silently ignore load failures
       });
@@ -326,7 +357,6 @@ export function Users() {
     audience: string | undefined,
     off: number,
   ) {
-    setLoading(true);
     try {
       const result = await listTrackedUsers(id, {
         lifecycleStage: stage,
@@ -336,6 +366,10 @@ export function Users() {
       });
       setUsers(result.data);
       setTotal(result.meta.pagination.total);
+      writeCache<UsersCache>(usersCacheKey(id, stage, audience, off), {
+        data: result.data,
+        total: result.meta.pagination.total,
+      });
       setError(null);
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Failed to load users');
@@ -349,6 +383,19 @@ export function Users() {
       setLoading(false);
       setError('No active project selected. Go to Projects and select one.');
       return;
+    }
+    // Re-seed from cache when filters/offset change. Cached value paints
+    // instantly while the fresh fetch runs in the background; only show
+    // the table skeleton when this exact key has never been loaded.
+    const cached = readCache<UsersCache>(
+      usersCacheKey(projectId, stageFilter, audienceFilter, offset),
+    );
+    if (cached !== null) {
+      setUsers(cached.data);
+      setTotal(cached.total);
+      setLoading(false);
+    } else {
+      setLoading(true);
     }
     void fetchUsers(projectId, stageFilter, audienceFilter, offset);
   }, [projectId, stageFilter, audienceFilter, offset]);

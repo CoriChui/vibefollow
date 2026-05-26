@@ -3,6 +3,7 @@ import { useEffect, useRef, useState } from 'react';
 import { Link } from 'react-router';
 import { DateTime } from 'luxon';
 import { listReplies, type Reply, type ReplyIntent } from '@/lib/replies-client';
+import { readCache, writeCache } from '@/lib/route-cache';
 import { SectionHead } from '@/components/ui/section-head';
 import { EmptyCard } from '@/components/ui/empty-card';
 import { IntentChip, INTENT_LABELS } from '@/components/intent-chip';
@@ -288,12 +289,17 @@ function RepliesSkeleton() {
   );
 }
 
+interface RepliesCache {
+  data: Reply[];
+  total: number;
+}
+
+function repliesCacheKey(projectId: string, intent: string, tone: string, search: string): string {
+  return `replies.${projectId}.${intent}.${tone}.${search}`;
+}
+
 export function Replies() {
   const projectId = localStorage.getItem(ACTIVE_PROJECT_KEY);
-  const [replyList, setReplyList] = useState<Reply[]>([]);
-  const [total, setTotal] = useState(0);
-  const [loading, setLoading] = useState(true);
-  const [error, setError] = useState<string | null>(null);
   const [intentFilter, setIntentFilter] = useState<ReplyIntent | 'all'>('all');
   const [toneFilter, setToneFilter] = useState<'all' | 'positive' | 'neutral' | 'negative'>('all');
   // searchInput is what the user types; debouncedSearch is what we actually
@@ -301,6 +307,19 @@ export function Replies() {
   // every keystroke.
   const [searchInput, setSearchInput] = useState('');
   const [debouncedSearch, setDebouncedSearch] = useState('');
+  // SWR-style cache seed: hydrate from the last result we have for this
+  // exact filter combination so tab switches and back-navigation paint
+  // instantly. The fetch still fires on mount; it just doesn't blank
+  // the page first.
+  const initialCache = projectId
+    ? (readCache<RepliesCache>(
+        repliesCacheKey(projectId, intentFilter, toneFilter, debouncedSearch),
+      ) ?? null)
+    : null;
+  const [replyList, setReplyList] = useState<Reply[]>(initialCache?.data ?? []);
+  const [total, setTotal] = useState(initialCache?.total ?? 0);
+  const [loading, setLoading] = useState(initialCache === null);
+  const [error, setError] = useState<string | null>(null);
   const pollingRef = useRef<ReturnType<typeof setInterval> | null>(null);
 
   async function fetchReplies(
@@ -319,6 +338,10 @@ export function Replies() {
       const result = await listReplies(id, opts);
       setReplyList(result.data);
       setTotal(result.meta.pagination.total);
+      writeCache<RepliesCache>(repliesCacheKey(id, intent, tone, search), {
+        data: result.data,
+        total: result.meta.pagination.total,
+      });
       setError(null);
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Failed to load replies');
@@ -341,6 +364,21 @@ export function Replies() {
       setLoading(false);
       setError('No active project selected. Go to Projects and select one.');
       return;
+    }
+
+    // Re-seed from cache when the filter combination changes — cached
+    // value for THIS exact combo paints immediately while the fresh
+    // fetch runs in the background. Cold combos fall back to the
+    // skeleton until the fetch lands.
+    const cached = readCache<RepliesCache>(
+      repliesCacheKey(projectId, intentFilter, toneFilter, debouncedSearch),
+    );
+    if (cached !== null) {
+      setReplyList(cached.data);
+      setTotal(cached.total);
+      setLoading(false);
+    } else {
+      setLoading(true);
     }
 
     void fetchReplies(projectId, intentFilter, toneFilter, debouncedSearch);

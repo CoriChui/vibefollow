@@ -149,7 +149,14 @@ export function Dashboard() {
       return;
     }
     let cancelled = false;
-    setLoading(true);
+    // Only flip the page-level loading flag when the cache is cold —
+    // otherwise the SWR fast-paint we just rendered would be replaced
+    // by the ActivityFeed skeleton for a frame, blanking sections that
+    // already had data. Subsequent fetches are background work.
+    const cacheCold = readCache<Draft[]>(`${cacheKey}.drafts`) === null;
+    if (cacheCold) {
+      setLoading(true);
+    }
     setError(null);
 
     void Promise.allSettled([
