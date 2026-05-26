@@ -163,6 +163,48 @@ export class ProjectsService {
   }
 
   /**
+   * Founder-editable project details. Either field is optional; the
+   * caller is expected to skip the call entirely when both are
+   * absent (the controller enforces this). Patch is idempotent — no
+   * write when the existing row already matches the desired values.
+   */
+  async updateDetails(
+    founderId: string,
+    projectId: string,
+    patch: { name?: string; timezone?: string },
+  ): Promise<Project> {
+    const before = await this.getOwned(founderId, projectId);
+
+    const nextName =
+      patch.name !== undefined && patch.name.trim() !== '' ? patch.name.trim() : before.name;
+    const nextTimezone =
+      patch.timezone !== undefined && patch.timezone.trim() !== ''
+        ? patch.timezone.trim()
+        : before.timezone;
+
+    if (nextName === before.name && nextTimezone === before.timezone) {
+      return before;
+    }
+
+    const updated = await this.prisma.project.update({
+      where: { id: projectId },
+      data: { name: nextName, timezone: nextTimezone },
+    });
+
+    this.logger.log(
+      {
+        projectId,
+        founderId,
+        nameChanged: nextName !== before.name,
+        timezoneChanged: nextTimezone !== before.timezone,
+      },
+      'project details updated via REST',
+    );
+
+    return updated;
+  }
+
+  /**
    * Seeds one TriggerRuleConfig row per standard kind for the given project.
    * Idempotent — checks for existing rows before inserting; does NOT overwrite
    * predicateJson if a row already exists (preserves founder customisations).

@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
 import { useNavigate, useSearchParams } from 'react-router';
-import { createProject, getProjects } from '@/lib/auth-client';
+import { createProject, getProjects, updateProjectDetails } from '@/lib/auth-client';
 import { autoImportProductFacts } from '@/lib/onboarding-client';
 import { useWizardState } from '@/lib/use-wizard-state';
 import { Eyebrow } from '@/components/ui/eyebrow';
@@ -147,7 +147,36 @@ export function Step1Project() {
   }
 
   async function ensureProjectId(): Promise<string> {
-    if (existingProjectId) return existingProjectId;
+    if (existingProjectId) {
+      // Founder bug 2026-05-26: name + timezone used to be hard-locked
+      // here, forcing the founder to leave onboarding and edit them in
+      // Settings (which most never discover). Apply the patch in-place
+      // when either changed since hydration, then return the existing
+      // project id so the rest of the flow continues unchanged.
+      const nameChanged =
+        name.trim().length > 0 && name.trim() !== (state.scratch.projectName ?? '');
+      const tzChanged =
+        timezone.trim().length > 0 && timezone !== (state.scratch.projectTimezone ?? '');
+      if (nameChanged || tzChanged) {
+        try {
+          const updated = await updateProjectDetails(existingProjectId, {
+            ...(nameChanged ? { name: name.trim() } : {}),
+            ...(tzChanged ? { timezone } : {}),
+          });
+          patchScratch({ projectName: updated.name, projectTimezone: updated.timezone });
+        } catch (err) {
+          // Surface the failure but don't block the founder from
+          // advancing — the existing project is still valid, just with
+          // the old name.
+          setError(
+            err instanceof Error
+              ? `Couldn't rename the project: ${err.message}`
+              : 'Couldn’t save the new project name.',
+          );
+        }
+      }
+      return existingProjectId;
+    }
     setPhase('creating');
     const project = await createProject({ name: name.trim(), timezone });
     localStorage.setItem(ACTIVE_PROJECT_KEY, project.id);
@@ -349,13 +378,8 @@ export function Step1Project() {
             value={name}
             onChange={(e) => setName(e.target.value)}
             placeholder="My SaaS"
-            readOnly={!!existingProjectId}
             autoComplete="organization"
-            className={
-              existingProjectId
-                ? 'h-11 md:h-10 border-line text-charcoal-soft cursor-not-allowed'
-                : 'h-11 md:h-10'
-            }
+            className="h-11 md:h-10"
             aria-label="Project name"
           />
         </div>
@@ -387,28 +411,14 @@ export function Step1Project() {
           >
             Timezone
           </label>
-          {existingProjectId ? (
-            // Once a project exists the timezone is read-only here — founders
-            // edit it from Settings to avoid silently re-bucketing in-flight
-            // drafts. Show the value with the same affordance the Select had.
-            <Input
-              id="project-timezone"
-              value={timezone}
-              readOnly
-              disabled
-              className="h-11 md:h-10 border-line text-charcoal-soft cursor-not-allowed"
-              aria-label="Project timezone (locked — edit in Settings)"
-            />
-          ) : (
-            <TimezoneCombobox
-              id="project-timezone"
-              value={timezone}
-              onChange={setTimezone}
-              options={TIMEZONES}
-              ariaLabel="Project timezone"
-              placeholder="Search timezones (e.g. Tashkent, New_York)"
-            />
-          )}
+          <TimezoneCombobox
+            id="project-timezone"
+            value={timezone}
+            onChange={setTimezone}
+            options={TIMEZONES}
+            ariaLabel="Project timezone"
+            placeholder="Search timezones (e.g. Tashkent, New_York)"
+          />
         </div>
 
         {error && (
@@ -419,7 +429,7 @@ export function Step1Project() {
 
         {existingProjectId && (
           <p className="text-xs text-charcoal-soft">
-            ✓ Project already created. Edit name and timezone later in Settings.
+            ✓ Project already created. Editing the name or timezone here saves the change in place.
           </p>
         )}
 

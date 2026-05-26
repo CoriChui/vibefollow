@@ -100,6 +100,38 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   const logout = useCallback(async () => {
     setError(null);
     authClient.logout();
+    // Strip per-founder state from localStorage so the next sign-in on
+    // this browser doesn't leak the previous founder's project data
+    // into the onboarding flow (founder bug 2026-05-26: signing in
+    // with a fresh email pre-filled the form with the previous
+    // session's project values because `arm.activeProjectId` and the
+    // matching `arm.onboarding.{projectId}` scratch survived logout).
+    // Keep purely-cosmetic keys (theme, prompts) by enumerating only
+    // the founder-scoped prefixes.
+    try {
+      const keysToDrop: string[] = [];
+      for (let i = 0; i < localStorage.length; i++) {
+        const k = localStorage.key(i);
+        if (!k) continue;
+        if (
+          k === 'arm.activeProjectId' ||
+          k === 'arm.token' ||
+          k.startsWith('arm.onboarding.') ||
+          k.startsWith('arm.concierge.') ||
+          k.startsWith('arm.firstMoment.') ||
+          k.startsWith('arm.insights.')
+        ) {
+          keysToDrop.push(k);
+        }
+      }
+      for (const k of keysToDrop) {
+        localStorage.removeItem(k);
+      }
+    } catch {
+      // Storage unavailable (private-mode, quota) — sign-out still
+      // completes; the founder can clear cookies if they hit residual
+      // weirdness.
+    }
     setFounder(null);
     setIsAdmin(false);
     setConcierge([]);

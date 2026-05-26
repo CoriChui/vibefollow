@@ -200,3 +200,18 @@ export async function createProject(params: { name: string; timezone: string }):
     body: JSON.stringify(params),
   });
 }
+
+/**
+ * PATCH /api/projects/:id/details — update name and/or timezone on an
+ * existing project. Added 2026-05-26 to unblock the onboarding step-1
+ * "I want to rename this project" flow.
+ */
+export async function updateProjectDetails(
+  projectId: string,
+  params: { name?: string; timezone?: string },
+): Promise<Project> {
+  return request<Project>(`/projects/${projectId}/details`, {
+    method: 'PATCH',
+    body: JSON.stringify(params),
+  });
+}

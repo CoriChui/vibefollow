@@ -236,4 +236,74 @@ describe('ProjectsService', () => {
       expect(prisma.project.update).not.toHaveBeenCalled();
     });
   });
+
+  describe('updateDetails', () => {
+    it('renames a project when the new name differs', async () => {
+      prisma.project.findFirst.mockResolvedValue(FAKE_PROJECT);
+      prisma.project.update.mockResolvedValue({ ...FAKE_PROJECT, name: 'Renamed' });
+
+      const result = await service.updateDetails('founder-uuid-1', 'proj-uuid-1', {
+        name: 'Renamed',
+      });
+
+      expect(prisma.project.update).toHaveBeenCalledWith({
+        where: { id: 'proj-uuid-1' },
+        data: { name: 'Renamed', timezone: FAKE_PROJECT.timezone },
+      });
+      expect(result.name).toBe('Renamed');
+    });
+
+    it('updates timezone when only timezone is patched', async () => {
+      prisma.project.findFirst.mockResolvedValue(FAKE_PROJECT);
+      prisma.project.update.mockResolvedValue({ ...FAKE_PROJECT, timezone: 'Asia/Tashkent' });
+
+      const result = await service.updateDetails('founder-uuid-1', 'proj-uuid-1', {
+        timezone: 'Asia/Tashkent',
+      });
+
+      expect(prisma.project.update).toHaveBeenCalledWith({
+        where: { id: 'proj-uuid-1' },
+        data: { name: FAKE_PROJECT.name, timezone: 'Asia/Tashkent' },
+      });
+      expect(result.timezone).toBe('Asia/Tashkent');
+    });
+
+    it('is a no-op when both fields already match', async () => {
+      prisma.project.findFirst.mockResolvedValue(FAKE_PROJECT);
+
+      const result = await service.updateDetails('founder-uuid-1', 'proj-uuid-1', {
+        name: FAKE_PROJECT.name,
+        timezone: FAKE_PROJECT.timezone,
+      });
+
+      expect(prisma.project.update).not.toHaveBeenCalled();
+      expect(result).toEqual(FAKE_PROJECT);
+    });
+
+    it('trims whitespace and ignores empty-string patches', async () => {
+      prisma.project.findFirst.mockResolvedValue(FAKE_PROJECT);
+      prisma.project.update.mockResolvedValue({ ...FAKE_PROJECT, name: 'Trimmed' });
+
+      const result = await service.updateDetails('founder-uuid-1', 'proj-uuid-1', {
+        name: '   Trimmed   ',
+        timezone: '   ', // empty after trim → keep existing
+      });
+
+      expect(prisma.project.update).toHaveBeenCalledWith({
+        where: { id: 'proj-uuid-1' },
+        data: { name: 'Trimmed', timezone: FAKE_PROJECT.timezone },
+      });
+      expect(result.name).toBe('Trimmed');
+    });
+
+    it('refuses to mutate a project owned by another founder', async () => {
+      prisma.project.findFirst.mockResolvedValue(null);
+
+      await expect(
+        service.updateDetails('founder-uuid-1', 'proj-uuid-other', { name: 'Hijack' }),
+      ).rejects.toThrow(NotFoundException);
+
+      expect(prisma.project.update).not.toHaveBeenCalled();
+    });
+  });
 });

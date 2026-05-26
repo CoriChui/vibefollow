@@ -27,23 +27,29 @@ const ONBOARDING_KEY_PREFIX = 'arm.onboarding.';
 /**
  * Return true if the wizard hasn't completed for a project.
  *
- * Default to TRUE when localStorage has no marker — without server-side
- * confirmation, a missing marker is treated as "needs onboarding" rather
- * than "completed". The cost is a one-time extra trip through the wizard
- * for projects that finished setup on another browser; the alternative
- * (dumping a fresh project into an empty dashboard) is the worse UX.
+ * Flipped 2026-05-26 (founder bug report): default to FALSE when
+ * localStorage has no marker. The previous "missing means incomplete"
+ * default was correct in theory but wrong in practice — founders who
+ * came back from a new device, cleared their cache, or simply lost
+ * scratch state were repeatedly thrown back into onboarding even
+ * though their project had been live for weeks. The cost of the new
+ * default (a freshly-cleared founder briefly seeing an empty dashboard
+ * for a project that genuinely was mid-onboarding) is much smaller
+ * than the cost of pestering returning founders.
  *
- * A project is "complete" only when localStorage explicitly records
- * highestStep === 5 (the wizard writes this on the final step).
+ * A project is "incomplete" only when localStorage explicitly records
+ * highestStep < 5. Missing or unparsable scratch is treated as
+ * "complete enough to land on the dashboard."
  */
 function isWizardIncomplete(projectId: string): boolean {
   try {
     const raw = localStorage.getItem(`${ONBOARDING_KEY_PREFIX}${projectId}`);
-    if (!raw) return true;
+    if (!raw) return false;
     const parsed = JSON.parse(raw) as { highestStep?: number };
-    return !(typeof parsed.highestStep === 'number' && parsed.highestStep >= 5);
+    if (typeof parsed.highestStep !== 'number') return false;
+    return parsed.highestStep < 5;
   } catch {
-    return true;
+    return false;
   }
 }
 
