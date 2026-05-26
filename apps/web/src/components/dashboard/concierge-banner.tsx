@@ -25,7 +25,7 @@
  * incomplete step from the activity feed (future enhancement).
  */
 
-import { useCallback, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useState } from 'react';
 import { useChatLauncher } from '@/lib/chat-launcher';
 import { MicIcon } from '@/components/ui/mic-icon';
 import type { ConciergeProjectState } from '@/lib/auth-client';
@@ -49,6 +49,17 @@ interface Props {
   hasDraft?: boolean;
   /** True once any Draft has a non-null `sentAt` (auto_sent or approved-sent). */
   hasSend?: boolean;
+  /**
+   * When true, the parent is still loading the data that feeds the
+   * checklist (drafts list, domain, concierge state). The banner
+   * renders NOTHING in that window unless the sticky-completion flag
+   * for this project says all four milestones were already cleared on
+   * a prior visit — in which case we paint the celebration card
+   * immediately and skip the loading gap. Prevents the founder UX
+   * 2026-05-26 flash (banner shows "1 of 4 complete" for ~1s then
+   * snaps to "First event received" celebration).
+   */
+  dataLoading?: boolean;
 }
 
 function dismissalKey(projectId: string): string {
@@ -72,6 +83,34 @@ function writeDismissed(projectId: string): void {
   }
 }
 
+/**
+ * Sticky "all four milestones cleared" flag. Once a project reaches
+ * the celebration state once, we remember it so subsequent visits
+ * paint the celebration immediately on first render — no flicker
+ * through the checklist while the dashboard's fetches are in flight.
+ */
+function allCompleteKey(projectId: string): string {
+  return `arm.concierge.allComplete.${projectId}`;
+}
+
+function readStickyAllComplete(projectId: string): boolean {
+  try {
+    return localStorage.getItem(allCompleteKey(projectId)) === 'true';
+  } catch {
+    return false;
+  }
+}
+
+function writeStickyAllComplete(projectId: string): void {
+  try {
+    localStorage.setItem(allCompleteKey(projectId), 'true');
+  } catch {
+    // Non-fatal — the celebration card will still render via the
+    // live-data path; we just won't get the no-flash optimization
+    // on the next visit.
+  }
+}
+
 interface ChecklistStep {
   /** Stable key for React + analytics. */
   key: 'first_event' | 'domain_verified' | 'first_draft' | 'first_send';
@@ -90,8 +129,17 @@ export function ConciergeBanner({
   domainVerified,
   hasDraft,
   hasSend,
+  dataLoading = false,
 }: Props) {
   const [dismissed, setDismissed] = useState(() => readDismissed(projectId));
+  // Sticky-completion: seeded from localStorage so a returning founder
+  // with all four steps already done sees the celebration card on the
+  // first paint, not after a 500ms-ish flash through the checklist.
+  // Flipped to true (and persisted) the first time live data shows
+  // allComplete during this mount.
+  const [stickyAllComplete, setStickyAllComplete] = useState(() =>
+    readStickyAllComplete(projectId),
+  );
   const { openChat, submit } = useChatLauncher();
 
   const handleDismiss = useCallback(() => {
@@ -146,12 +194,31 @@ export function ConciergeBanner({
   const activeStep = steps.find((s) => !s.done) ?? null;
   const completedCount = steps.filter((s) => s.done).length;
 
+  // Persist sticky-completion the moment live data confirms all four
+  // steps. Future mounts of this banner for this project read the
+  // sticky flag in their initial state and skip straight to the
+  // celebration card without flashing the checklist.
+  useEffect(() => {
+    if (allComplete && !stickyAllComplete) {
+      writeStickyAllComplete(projectId);
+      setStickyAllComplete(true);
+    }
+  }, [allComplete, stickyAllComplete, projectId]);
+
+  // Effective completion: live OR sticky. The sticky branch carries
+  // the no-flash case (subsequent visits on a project that's already
+  // through the wizard).
+  const effectiveAllComplete = allComplete || stickyAllComplete;
+
   // Hide entirely when:
   //   - the founder dismissed the banner
-  //   - we don't have a concierge state yet (auth still loading), so we
-  //     don't flash a "first event still pending" stripe at someone who
-  //     might already be fully live
-  if (dismissed || conciergeState === null) {
+  //   - we don't have a concierge state yet AND we haven't seen
+  //     all-complete before (sticky bypasses the conciergeState gate
+  //     since it already proves the founder reached completion)
+  if (dismissed) {
+    return null;
+  }
+  if (conciergeState === null && !stickyAllComplete) {
     return null;
   }
   // Treat the legacy `state === 'active'` (set on projects pre-2026-05-21
@@ -160,8 +227,16 @@ export function ConciergeBanner({
   if (conciergeStateKind === 'active' && firstEventDone) {
     return null;
   }
+  // Gate the checklist render on the parent's loading signal so the
+  // banner doesn't flash a partial checklist (founder UX 2026-05-26:
+  // "1 of 4 complete" appeared for ~1s then snapped to the
+  // celebration card). Sticky-complete short-circuits the gate so a
+  // returning founder still sees the celebration immediately.
+  if (dataLoading && !effectiveAllComplete) {
+    return null;
+  }
 
-  if (!allComplete) {
+  if (!effectiveAllComplete) {
     // No dismiss button + no right-side CTA on the checklist variant:
     //
     //   - The banner self-retires once `allComplete` flips, so a manual

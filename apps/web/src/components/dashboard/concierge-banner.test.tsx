@@ -42,17 +42,14 @@ function stubState(overrides: Partial<ConciergeProjectState> = {}): ConciergePro
   };
 }
 
-function clearDismissal() {
-  try {
-    localStorage.removeItem(`arm.concierge.banner.dismissed.${PROJECT_ID}`);
-  } catch {
-    // ignore
-  }
-}
-
 describe('ConciergeBanner', () => {
   beforeEach(() => {
-    clearDismissal();
+    // Wipe the in-memory store between tests. Critical now that the
+    // banner persists more than dismissal — the sticky `allComplete`
+    // flag would otherwise leak from any test that exercises the
+    // celebration card into later tests, making them paint celebration
+    // instead of the checklist.
+    localStorage.clear();
     openChat.mockReset();
     submit.mockReset();
   });

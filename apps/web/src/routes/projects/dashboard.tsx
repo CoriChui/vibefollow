@@ -120,6 +120,12 @@ export function Dashboard() {
   // `loading` flips false the first time any of the cached arrays is
   // non-empty (cache hit) so the page can render immediately.
   const [loading, setLoading] = useState(() => readCache<Draft[]>(`${cacheKey}.drafts`) === null);
+  // Concierge banner needs a stricter signal than `loading` — even with
+  // SWR cached drafts/sends, the EmailDomain + conciergeState arrive
+  // asynchronously, so the banner could paint a "3 of 4" checklist
+  // before the fourth milestone flips. `firstFetchPending` stays true
+  // until the post-mount fetch resolves regardless of cache state.
+  const [firstFetchPending, setFirstFetchPending] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [analyticsOpen, setAnalyticsOpen] = useState(false);
 
@@ -178,6 +184,7 @@ export function Dashboard() {
         writeCache(`${cacheKey}.emailDomain`, domainRes.value);
       }
       setLoading(false);
+      setFirstFetchPending(false);
     });
 
     return () => {
@@ -285,6 +292,7 @@ export function Dashboard() {
             domainVerified={emailDomain?.dkimVerified ?? null}
             hasDraft={drafts.length > 0}
             hasSend={sends.length > 0}
+            dataLoading={firstFetchPending}
           />
         )}
 
