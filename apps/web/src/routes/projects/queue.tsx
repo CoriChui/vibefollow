@@ -834,30 +834,10 @@ function QueueSkeleton({ activeTab = 'pending' }: { activeTab?: QueueTab } = {})
         sub="Auto-pilot status is loading… drafts will auto-send at their deadline once verified."
       />
 
-      {/* Benchmarks strip — section title + button label are static; only
-          the per-metric values are skeletonised. */}
-      <div className="rounded-card border-[1.5px] border-charcoal bg-paper p-5 space-y-4">
-        <div className="flex items-center justify-between gap-3">
-          <div className="space-y-1">
-            <p className="font-mono text-[10px] uppercase tracking-[0.22em] text-charcoal-soft">
-              Benchmarks · last 7 days
-            </p>
-            <p className="text-[15px] font-medium text-charcoal">How your project compares</p>
-          </div>
-          <Button variant="default" size="sm" disabled>
-            See full breakdown
-          </Button>
-        </div>
-        <div className="flex flex-wrap gap-x-8 gap-y-4">
-          {Array.from({ length: 4 }).map((_, i) => (
-            <div key={i} className="flex-1 min-w-[120px] space-y-1.5">
-              <Skeleton className="h-[10px] w-16" />
-              <Skeleton className="h-[28px] w-20" />
-              <Skeleton className="h-[11px] w-24" />
-            </div>
-          ))}
-        </div>
-      </div>
+      {/* Benchmarks strip — render the real component so its own
+          internal 9-block skeleton paints while data loads. Matches
+          what the loaded page actually shows; no redundant placeholder. */}
+      <BenchmarksStrip />
 
       {/* Toolbar — render the real tab chips (labels only, since the
           per-tab counts require data) and a disabled filter button so
