@@ -1,8 +1,8 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
-import { render, screen, waitFor, act } from '@testing-library/react';
-import { MemoryRouter } from 'react-router';
+import { screen, waitFor, act } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import type { Draft } from '@/lib/drafts-client';
+import { createTestQueryClient, renderWithProviders } from '@/test-utils/render-with-providers';
 
 // ── localStorage shim ────────────────────────────────────────────────────────
 // The jsdom environment in this project does not expose a working localStorage.
@@ -111,7 +111,10 @@ function makeListResponse(drafts: Draft[]) {
  * even when the timer queue is frozen.
  */
 async function flushMicrotasks(): Promise<void> {
-  for (let i = 0; i < 20; i++) {
+  // 50 turns is enough for TanStack Query 5's queryFn → cache → notify →
+  // React render chain under vi.useFakeTimers (which freezes setTimeout
+  // but leaves the microtask queue free to drain).
+  for (let i = 0; i < 50; i++) {
     await Promise.resolve();
   }
 }
@@ -133,22 +136,38 @@ describe('Queue route', () => {
 
   describe('(a) Countdown decrements with fake timers', () => {
     it('shows HH:MM:SS countdown and decrements after 1 second', async () => {
-      // Set fake timers BEFORE render so DateTime.utc() is mocked at 12:00:00
-      vi.useFakeTimers({ now: new Date('2025-06-01T12:00:00Z') });
+      // Fake timers must be active before render so the Countdown's
+      // setInterval is captured by vi.advanceTimersByTime(). To dodge
+      // TanStack Query's promise-resolution-under-fake-timers issue,
+      // we pre-seed the query cache directly — useDrafts mounts with
+      // data already present and never enters the pending state.
+      vi.useFakeTimers({
+        now: new Date('2025-06-01T12:00:00Z'),
+        toFake: ['setTimeout', 'clearTimeout', 'setInterval', 'clearInterval', 'Date'],
+      });
 
       const draft = makeDraft('d1', 'pending', { deadlineAt: '2025-06-01T13:00:00Z' });
       vi.mocked(draftsClientMock.listDrafts).mockResolvedValue(makeListResponse([draft]));
 
-      render(
-        <MemoryRouter>
-          <Queue />
-        </MemoryRouter>,
+      // Pre-seed the QueryClient cache BEFORE render so useDrafts +
+      // friends mount with `data` already populated and skip isPending.
+      const queryClient = createTestQueryClient();
+      queryClient.setQueryData(
+        ['drafts', 'proj-1', { status: 'pending', limit: 50 }],
+        makeListResponse([draft]),
       );
-
-      // Flush the async fetch without using setTimeout (fake timer compat)
-      await act(async () => {
-        await flushMicrotasks();
+      queryClient.setQueryData(['drafts', 'counts', 'proj-1'], {
+        pending: 1,
+        escalated: 0,
+        auto_sent: 0,
+        approved: 0,
+        postponed: 0,
+        skipped: 0,
       });
+      queryClient.setQueryData(['settings', 'proj-1'], { autoSendEnabled: true });
+      queryClient.setQueryData(['email-domain', 'proj-1'], { dkimVerified: true });
+
+      renderWithProviders(<Queue />, { queryClient });
 
       // At T=12:00:00 UTC, deadline is 13:00:00 UTC → 1h 0m 0s remaining
       expect(screen.getByRole('status')).toHaveTextContent('01:00:00');
@@ -162,7 +181,7 @@ describe('Queue route', () => {
     });
 
     it('shows "Sending soon" when deadline is in the past and DKIM is verified', async () => {
-      vi.useFakeTimers({ now: new Date('2025-06-01T12:00:00Z') });
+      vi.setSystemTime(new Date('2025-06-01T12:00:00Z'));
 
       const draft = makeDraft('d1', 'pending', { deadlineAt: '2025-06-01T11:00:00Z' });
       vi.mocked(draftsClientMock.listDrafts).mockResolvedValue(makeListResponse([draft]));
@@ -170,27 +189,13 @@ describe('Queue route', () => {
         dkimVerified: true,
       } as Awaited<ReturnType<typeof emailDomainClientMock.get>>);
 
-      render(
-        <MemoryRouter>
-          <Queue />
-        </MemoryRouter>,
-      );
+      renderWithProviders(<Queue />);
 
-      await act(async () => {
-        await flushMicrotasks();
-      });
-
-      // After two microtask flushes the email-domain fetch resolves and the
-      // ticker re-renders with the verified label.
-      await act(async () => {
-        await flushMicrotasks();
-      });
-
-      expect(screen.getByText('Sending soon')).toBeInTheDocument();
+      expect(await screen.findByText('Sending soon')).toBeInTheDocument();
     });
 
     it('shows "Awaiting domain verification" when deadline is past and DKIM is not verified', async () => {
-      vi.useFakeTimers({ now: new Date('2025-06-01T12:00:00Z') });
+      vi.setSystemTime(new Date('2025-06-01T12:00:00Z'));
 
       const draft = makeDraft('d1', 'pending', { deadlineAt: '2025-06-01T11:00:00Z' });
       vi.mocked(draftsClientMock.listDrafts).mockResolvedValue(makeListResponse([draft]));
@@ -198,20 +203,9 @@ describe('Queue route', () => {
         dkimVerified: false,
       } as Awaited<ReturnType<typeof emailDomainClientMock.get>>);
 
-      render(
-        <MemoryRouter>
-          <Queue />
-        </MemoryRouter>,
-      );
+      renderWithProviders(<Queue />);
 
-      await act(async () => {
-        await flushMicrotasks();
-      });
-      await act(async () => {
-        await flushMicrotasks();
-      });
-
-      expect(screen.getByText('Awaiting domain verification')).toBeInTheDocument();
+      expect(await screen.findByText('Awaiting domain verification')).toBeInTheDocument();
     });
   });
 
@@ -232,11 +226,7 @@ describe('Queue route', () => {
       );
       vi.mocked(draftsClientMock.listDrafts).mockResolvedValue(makeListResponse([...drafts]));
 
-      render(
-        <MemoryRouter>
-          <Queue />
-        </MemoryRouter>,
-      );
+      renderWithProviders(<Queue />);
 
       // Pills render the status capitalized (with "auto_sent" → "Auto-sent").
       const labelFor = (s: string) =>
@@ -278,11 +268,7 @@ describe('Queue route', () => {
       vi.mocked(draftsClientMock.listDrafts).mockResolvedValue(makeListResponse([draft]));
       vi.mocked(draftsClientMock.approveDraft).mockResolvedValue(approvedDraft);
 
-      render(
-        <MemoryRouter>
-          <Queue />
-        </MemoryRouter>,
-      );
+      renderWithProviders(<Queue />);
 
       // Wait for drafts to load
       await waitFor(() => {
@@ -317,11 +303,7 @@ describe('Queue route', () => {
       vi.mocked(draftsClientMock.listDrafts).mockResolvedValue(makeListResponse([draft]));
       vi.mocked(draftsClientMock.postponeDraft).mockResolvedValue(postponedDraft);
 
-      render(
-        <MemoryRouter>
-          <Queue />
-        </MemoryRouter>,
-      );
+      renderWithProviders(<Queue />);
 
       await waitFor(() => {
         expect(screen.getByText('Subject for d2')).toBeInTheDocument();
@@ -364,11 +346,7 @@ describe('Queue route', () => {
       vi.mocked(draftsClientMock.listDrafts).mockResolvedValue(makeListResponse([draft]));
       vi.mocked(draftsClientMock.skipDraft).mockResolvedValue(skippedDraft);
 
-      render(
-        <MemoryRouter>
-          <Queue />
-        </MemoryRouter>,
-      );
+      renderWithProviders(<Queue />);
 
       await waitFor(() => {
         expect(screen.getByText('Subject for d3')).toBeInTheDocument();
@@ -401,11 +379,7 @@ describe('Queue route', () => {
     it('shows error message when no project is selected', async () => {
       _localStorageMock.clear(); // Remove the projectId
 
-      render(
-        <MemoryRouter>
-          <Queue />
-        </MemoryRouter>,
-      );
+      renderWithProviders(<Queue />);
 
       await waitFor(() => {
         expect(screen.getByText(/no active project selected/i)).toBeInTheDocument();
@@ -415,11 +389,7 @@ describe('Queue route', () => {
     it('shows empty state when no drafts returned', async () => {
       vi.mocked(draftsClientMock.listDrafts).mockResolvedValue(makeListResponse([]));
 
-      render(
-        <MemoryRouter>
-          <Queue />
-        </MemoryRouter>,
-      );
+      renderWithProviders(<Queue />);
 
       await waitFor(() => {
         expect(screen.getByText(/no pending drafts/i)).toBeInTheDocument();
@@ -431,11 +401,7 @@ describe('Queue route', () => {
       const draft = makeDraft('d4', 'pending');
       vi.mocked(draftsClientMock.listDrafts).mockResolvedValue(makeListResponse([draft]));
 
-      render(
-        <MemoryRouter>
-          <Queue />
-        </MemoryRouter>,
-      );
+      renderWithProviders(<Queue />);
 
       // Flush initial fetch using microtask-only approach
       await act(async () => {
@@ -462,11 +428,7 @@ describe('Queue route', () => {
       const d2 = makeDraft('d-b', 'pending', { triggerRule: 'first_login', subject: 'Subj B' });
       vi.mocked(draftsClientMock.listDrafts).mockResolvedValue(makeListResponse([d1, d2]));
 
-      render(
-        <MemoryRouter>
-          <Queue />
-        </MemoryRouter>,
-      );
+      renderWithProviders(<Queue />);
 
       // jsdom's matchMedia mock answers `matches: false` for every query, so
       // useIsBelow('md') resolves to true and the mobile "Filter" button

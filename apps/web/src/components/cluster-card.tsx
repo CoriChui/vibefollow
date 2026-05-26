@@ -45,16 +45,20 @@ export interface ClusterCardProps {
   /** Active tab name. Drives which bulk actions are rendered + which key
    *  attributes show in the cluster summary. */
   tab: ClusterTab;
+  /** Project id threaded into nested DraftCards so per-row mutations target
+   *  the correct TanStack Query cache (drafts/{projectId}). */
+  projectId: string;
   /** DKIM-verified flag, threaded into per-row Countdown via DraftCard
    *  when the cluster is expanded. */
   domainVerified?: boolean | null;
   /** Called after any bulk mutation so the parent re-fetches. Bulk loops
    *  fire this once at the end, not per draft. */
   onBulkChange?: () => void;
-  /** Called after a single nested DraftCard updates — same parent handler
-   *  the unclustered list uses, so per-row Approve/Edit/Skip works while
-   *  the cluster is expanded. */
-  onSingleUpdate?: (updated: Draft) => void;
+  /** Called after a single nested DraftCard updates. Post-TanStack-Query
+   *  migration the per-row mutation already invalidates the cache; this
+   *  callback is kept for callers (e.g. queue.tsx) that want an additional
+   *  side-effect when any nested mutation lands. */
+  onSingleUpdate?: () => void;
 }
 
 export type ClusterTab =
@@ -121,6 +125,7 @@ function statusPillVariant(status: Draft['status']): 'pending' | 'approved' | 's
 export function ClusterCard({
   drafts,
   tab,
+  projectId,
   domainVerified,
   onBulkChange,
   onSingleUpdate,
@@ -303,7 +308,8 @@ export function ClusterCard({
             <DraftCard
               key={d.id}
               draft={d}
-              onUpdate={(updated) => onSingleUpdate?.(updated)}
+              projectId={projectId}
+              onUpdate={() => onSingleUpdate?.()}
               domainVerified={domainVerified}
             />
           ))}

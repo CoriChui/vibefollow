@@ -4,14 +4,14 @@
 //
 // Founder-authed. Hidden until at least one strategy has ≥1 delivered send.
 
-import { Fragment, useEffect, useMemo, useState } from 'react';
+import { Fragment, useMemo } from 'react';
 import {
-  getBenchmarksByStrategy,
   DRAFT_GENERATION_STRATEGIES,
   type Benchmarks,
   type BenchmarksByStrategy,
   type DraftGenerationStrategy,
 } from '@/lib/benchmarks-client';
+import { useBenchmarksByStrategy } from '@/lib/hooks/benchmarks';
 import { computeBayesianStop, type BayesianStopResult } from '@/lib/bayesian-stop';
 import { Card } from '@/components/ui/card';
 import { SectionHead } from '@/components/ui/section-head';
@@ -259,21 +259,15 @@ function StrategyComparisonSkeleton() {
 
 export function StrategyComparison() {
   const projectId = localStorage.getItem(ACTIVE_PROJECT_KEY);
-  const [data, setData] = useState<BenchmarksByStrategy | null>(null);
-  const [loading, setLoading] = useState(true);
-  const [error, setError] = useState<string | null>(null);
-
-  useEffect(() => {
-    if (!projectId) {
-      setLoading(false);
-      setError('No active project selected.');
-      return;
-    }
-    getBenchmarksByStrategy(projectId, '30d')
-      .then((d) => setData(d))
-      .catch((e) => setError(e instanceof Error ? e.message : 'Failed to load'))
-      .finally(() => setLoading(false));
-  }, [projectId]);
+  const benchmarksQuery = useBenchmarksByStrategy(projectId, '30d');
+  const data: BenchmarksByStrategy | null = benchmarksQuery.data ?? null;
+  const loading = projectId !== null && benchmarksQuery.isPending;
+  const error: string | null =
+    projectId === null
+      ? 'No active project selected.'
+      : benchmarksQuery.error instanceof Error
+        ? benchmarksQuery.error.message
+        : null;
 
   const verdict = useMemo(() => {
     if (!data) return null;

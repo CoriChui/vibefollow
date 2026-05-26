@@ -1,14 +1,10 @@
 // Analytics route — mid-century redesign. Data hooks unchanged.
-import { useEffect, useState } from 'react';
+import { useEffect } from 'react';
 import { useChatContext } from '@/lib/chat-context';
 import { DateTime } from 'luxon';
-import { getMonthlyUsage, type MonthlyUsage } from '@/lib/usage-client';
-import {
-  getCostSummary,
-  getSubjectAbSummary,
-  type CostSummary,
-  type SubjectAbSummary,
-} from '@/lib/benchmarks-client';
+import { type MonthlyUsage } from '@/lib/usage-client';
+import { type CostSummary, type SubjectAbSummary } from '@/lib/benchmarks-client';
+import { useMonthlyUsage, useCostSummary, useSubjectAbSummary } from '@/lib/hooks/benchmarks';
 import { formatInClientZone } from '@/lib/date-utils';
 import { Card } from '@/components/ui/card';
 import { SectionHead } from '@/components/ui/section-head';
@@ -215,37 +211,25 @@ interface AnalyticsBodyProps {
 
 export function AnalyticsBody({ inline = false }: AnalyticsBodyProps = {}) {
   const projectId = localStorage.getItem(ACTIVE_PROJECT_KEY);
-  const [usage, setUsage] = useState<MonthlyUsage | null>(null);
-  const [cost, setCost] = useState<CostSummary | null>(null);
-  const [subjectAb, setSubjectAb] = useState<SubjectAbSummary | null>(null);
-  const [loading, setLoading] = useState(true);
-  const [error, setError] = useState<string | null>(null);
 
-  useEffect(() => {
-    if (!projectId) {
-      setLoading(false);
-      setError('No active project selected. Go to Projects and select one.');
-      return;
-    }
+  const usageQuery = useMonthlyUsage(projectId);
+  const costQuery = useCostSummary(projectId, 'mtd');
+  const subjectAbQuery = useSubjectAbSummary(projectId, '30d');
 
-    Promise.all([
-      getMonthlyUsage(projectId),
-      getCostSummary(projectId, 'mtd'),
-      getSubjectAbSummary(projectId, '30d').catch(() => null),
-    ])
-      .then(([usageData, costData, abData]) => {
-        setUsage(usageData);
-        setCost(costData);
-        setSubjectAb(abData);
-        setError(null);
-      })
-      .catch((err) => {
-        setError(err instanceof Error ? err.message : 'Failed to load analytics');
-      })
-      .finally(() => {
-        setLoading(false);
-      });
-  }, [projectId]);
+  const usage: MonthlyUsage | null = usageQuery.data ?? null;
+  const cost: CostSummary | null = costQuery.data ?? null;
+  // Subject-AB sometimes 404s (no campaigns yet) — coerce errors to null
+  // so the page still renders the rest of the analytics panel.
+  const subjectAb: SubjectAbSummary | null = subjectAbQuery.data ?? null;
+  const loading = projectId !== null && (usageQuery.isPending || costQuery.isPending);
+  const error: string | null =
+    projectId === null
+      ? 'No active project selected. Go to Projects and select one.'
+      : usageQuery.error instanceof Error
+        ? usageQuery.error.message
+        : costQuery.error instanceof Error
+          ? costQuery.error.message
+          : null;
 
   // Skeleton bar that fills exactly one line of its parent text. Used
   // as a value/sub placeholder so the rendered chrome (labels,

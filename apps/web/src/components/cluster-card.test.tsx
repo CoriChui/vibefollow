@@ -78,7 +78,7 @@ describe('ClusterCard', () => {
 
   it('renders the trigger-rule header, count pill, and inline body summary', () => {
     const drafts = [makeDraft('a'), makeDraft('b'), makeDraft('c')];
-    renderWithRouter(<ClusterCard drafts={drafts} tab="pending" />);
+    renderWithRouter(<ClusterCard projectId="proj-1" drafts={drafts} tab="pending" />);
     expect(screen.getByText('Welcome')).toBeTruthy();
     expect(screen.getByText('3 drafts')).toBeTruthy();
   });
@@ -89,7 +89,7 @@ describe('ClusterCard', () => {
       makeDraft('b', 'escalated', { escalationReason: 'topic_not_in_kb' }),
       makeDraft('c', 'escalated', { escalationReason: 'topic_not_in_kb' }),
     ];
-    renderWithRouter(<ClusterCard drafts={drafts} tab="escalated" />);
+    renderWithRouter(<ClusterCard projectId="proj-1" drafts={drafts} tab="escalated" />);
     expect(screen.getByText(/Topic not in KB/i)).toBeTruthy();
   });
 
@@ -97,7 +97,7 @@ describe('ClusterCard', () => {
 
   it('on the Pending tab shows Approve all, Skip all, and Postpone all', () => {
     const drafts = [makeDraft('a'), makeDraft('b'), makeDraft('c')];
-    renderWithRouter(<ClusterCard drafts={drafts} tab="pending" />);
+    renderWithRouter(<ClusterCard projectId="proj-1" drafts={drafts} tab="pending" />);
     expect(screen.getByText(/Approve all 3/)).toBeTruthy();
     expect(screen.getByText(/Skip all 3/)).toBeTruthy();
     expect(screen.getByText(/Postpone all/)).toBeTruthy();
@@ -109,7 +109,7 @@ describe('ClusterCard', () => {
       makeDraft('b', 'escalated'),
       makeDraft('c', 'escalated'),
     ];
-    renderWithRouter(<ClusterCard drafts={drafts} tab="escalated" />);
+    renderWithRouter(<ClusterCard projectId="proj-1" drafts={drafts} tab="escalated" />);
     expect(screen.getByText(/Approve all 3/)).toBeTruthy();
     expect(screen.getByText(/Skip all 3/)).toBeTruthy();
     expect(screen.queryByText(/Postpone all/)).toBeNull();
@@ -121,7 +121,7 @@ describe('ClusterCard', () => {
       makeDraft('b', 'auto_sent'),
       makeDraft('c', 'auto_sent'),
     ];
-    renderWithRouter(<ClusterCard drafts={drafts} tab="auto_sent" />);
+    renderWithRouter(<ClusterCard projectId="proj-1" drafts={drafts} tab="auto_sent" />);
     expect(screen.queryByText(/Approve all/)).toBeNull();
     expect(screen.queryByText(/Skip all/)).toBeNull();
     expect(screen.queryByText(/Postpone all/)).toBeNull();
@@ -131,7 +131,7 @@ describe('ClusterCard', () => {
 
   it('expands to show per-draft rows via DraftCard', () => {
     const drafts = [makeDraft('a'), makeDraft('b'), makeDraft('c')];
-    renderWithRouter(<ClusterCard drafts={drafts} tab="pending" />);
+    renderWithRouter(<ClusterCard projectId="proj-1" drafts={drafts} tab="pending" />);
     // Collapsed by default — no DraftCard children rendered.
     expect(screen.queryByTestId('draft-card-a')).toBeNull();
     fireEvent.click(screen.getByText(/Show all 3/));
@@ -156,7 +156,9 @@ describe('ClusterCard', () => {
   it('Approve all opens a confirm dialog, then loops approveDraft per row', async () => {
     const onBulkChange = vi.fn();
     const drafts = [makeDraft('a'), makeDraft('b'), makeDraft('c')];
-    renderWithRouter(<ClusterCard drafts={drafts} tab="pending" onBulkChange={onBulkChange} />);
+    renderWithRouter(
+      <ClusterCard projectId="proj-1" drafts={drafts} tab="pending" onBulkChange={onBulkChange} />,
+    );
     fireEvent.click(screen.getByText(/Approve all 3/));
     // Confirm dialog opens; the dialog footer button has the same label.
     await screen.findByText(/Approve 3 drafts\?/);
@@ -175,7 +177,7 @@ describe('ClusterCard', () => {
       id === 'b' ? Promise.reject(new Error('boom')) : Promise.resolve(makeDraft(id, 'approved')),
     );
     const drafts = [makeDraft('a'), makeDraft('b'), makeDraft('c')];
-    renderWithRouter(<ClusterCard drafts={drafts} tab="pending" />);
+    renderWithRouter(<ClusterCard projectId="proj-1" drafts={drafts} tab="pending" />);
     fireEvent.click(screen.getByText(/Approve all 3/));
     await screen.findByText(/Approve 3 drafts\?/);
     clickLastWithText(/Approve all 3/);
@@ -189,7 +191,7 @@ describe('ClusterCard', () => {
 
   it('Skip all opens a confirm dialog, then loops skipDraft per row', async () => {
     const drafts = [makeDraft('a'), makeDraft('b'), makeDraft('c')];
-    renderWithRouter(<ClusterCard drafts={drafts} tab="pending" />);
+    renderWithRouter(<ClusterCard projectId="proj-1" drafts={drafts} tab="pending" />);
     fireEvent.click(screen.getByText(/Skip all 3/));
     await screen.findByText(/Skip 3 drafts\?/);
     clickLastWithText(/Skip all 3/);
@@ -202,7 +204,7 @@ describe('ClusterCard', () => {
 
   it('Postpone all opens the picker dialog, then loops postponeDraft per row', async () => {
     const drafts = [makeDraft('a'), makeDraft('b'), makeDraft('c')];
-    renderWithRouter(<ClusterCard drafts={drafts} tab="pending" />);
+    renderWithRouter(<ClusterCard projectId="proj-1" drafts={drafts} tab="pending" />);
     fireEvent.click(screen.getByText(/^Postpone all$/));
     // Postpone dialog footer uses "Confirm" (not the trigger label).
     const confirm = await screen.findByRole('button', { name: /^Confirm$/ });

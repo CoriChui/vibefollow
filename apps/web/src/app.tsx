@@ -1,4 +1,7 @@
 import { createBrowserRouter, Navigate, RouterProvider } from 'react-router';
+import { QueryClientProvider } from '@tanstack/react-query';
+import { ReactQueryDevtools } from '@tanstack/react-query-devtools';
+import { queryClient } from './lib/query-client';
 import { AuthProvider, useAuth } from './lib/auth-context';
 import { ChatContextProvider } from './lib/chat-context';
 import { ChatLauncherProvider, useChatLauncher } from './lib/chat-launcher';
@@ -173,14 +176,19 @@ function ChatShell({ children }: { children: React.ReactNode }) {
 
 export function App() {
   return (
-    <AuthProvider>
-      <ChatContextProvider>
-        <ChatLauncherProvider>
-          <ChatShell>
-            <RouterProvider router={router} />
-          </ChatShell>
-        </ChatLauncherProvider>
-      </ChatContextProvider>
-    </AuthProvider>
+    <QueryClientProvider client={queryClient}>
+      <AuthProvider>
+        <ChatContextProvider>
+          <ChatLauncherProvider>
+            <ChatShell>
+              <RouterProvider router={router} />
+            </ChatShell>
+          </ChatLauncherProvider>
+        </ChatContextProvider>
+      </AuthProvider>
+      {import.meta.env.DEV && (
+        <ReactQueryDevtools initialIsOpen={false} buttonPosition="bottom-left" />
+      )}
+    </QueryClientProvider>
   );
 }

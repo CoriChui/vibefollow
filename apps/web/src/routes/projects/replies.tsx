@@ -1,9 +1,9 @@
 // Replies route — mid-century redesign. Polling and data hooks unchanged.
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useState } from 'react';
 import { Link } from 'react-router';
 import { DateTime } from 'luxon';
-import { listReplies, type Reply, type ReplyIntent } from '@/lib/replies-client';
-import { readCache, writeCache } from '@/lib/route-cache';
+import { type Reply, type ReplyIntent } from '@/lib/replies-client';
+import { useReplies } from '@/lib/hooks/replies';
 import { SectionHead } from '@/components/ui/section-head';
 import { EmptyCard } from '@/components/ui/empty-card';
 import { IntentChip, INTENT_LABELS } from '@/components/intent-chip';
@@ -20,7 +20,7 @@ import { Input } from '@/components/ui/input';
 import { useIsBelow } from '@/lib/viewport';
 
 const ACTIVE_PROJECT_KEY = 'arm.activeProjectId';
-const POLL_INTERVAL_MS = 10_000;
+// 10s replies polling lives inside useReplies (refetchInterval).
 /** Debounce window for the free-text search before firing the API call. */
 const SEARCH_DEBOUNCE_MS = 300;
 
@@ -289,15 +289,6 @@ function RepliesSkeleton() {
   );
 }
 
-interface RepliesCache {
-  data: Reply[];
-  total: number;
-}
-
-function repliesCacheKey(projectId: string, intent: string, tone: string, search: string): string {
-  return `replies.${projectId}.${intent}.${tone}.${search}`;
-}
-
 export function Replies() {
   const projectId = localStorage.getItem(ACTIVE_PROJECT_KEY);
   const [intentFilter, setIntentFilter] = useState<ReplyIntent | 'all'>('all');
@@ -307,48 +298,6 @@ export function Replies() {
   // every keystroke.
   const [searchInput, setSearchInput] = useState('');
   const [debouncedSearch, setDebouncedSearch] = useState('');
-  // SWR-style cache seed: hydrate from the last result we have for this
-  // exact filter combination so tab switches and back-navigation paint
-  // instantly. The fetch still fires on mount; it just doesn't blank
-  // the page first.
-  const initialCache = projectId
-    ? (readCache<RepliesCache>(
-        repliesCacheKey(projectId, intentFilter, toneFilter, debouncedSearch),
-      ) ?? null)
-    : null;
-  const [replyList, setReplyList] = useState<Reply[]>(initialCache?.data ?? []);
-  const [total, setTotal] = useState(initialCache?.total ?? 0);
-  const [loading, setLoading] = useState(initialCache === null);
-  const [error, setError] = useState<string | null>(null);
-  const pollingRef = useRef<ReturnType<typeof setInterval> | null>(null);
-
-  async function fetchReplies(
-    id: string,
-    intent: ReplyIntent | 'all',
-    tone: 'all' | 'positive' | 'neutral' | 'negative',
-    search: string,
-  ) {
-    try {
-      const opts: { limit: number; intent?: string; tone?: string; search?: string } = {
-        limit: 50,
-      };
-      if (intent !== 'all') opts.intent = intent;
-      if (tone !== 'all') opts.tone = tone;
-      if (search.trim().length > 0) opts.search = search.trim();
-      const result = await listReplies(id, opts);
-      setReplyList(result.data);
-      setTotal(result.meta.pagination.total);
-      writeCache<RepliesCache>(repliesCacheKey(id, intent, tone, search), {
-        data: result.data,
-        total: result.meta.pagination.total,
-      });
-      setError(null);
-    } catch (err) {
-      setError(err instanceof Error ? err.message : 'Failed to load replies');
-    } finally {
-      setLoading(false);
-    }
-  }
 
   // Debounce the search input — only fire the fetch effect when the user has
   // paused typing for SEARCH_DEBOUNCE_MS.
@@ -359,38 +308,26 @@ export function Replies() {
     return () => clearTimeout(timer);
   }, [searchInput]);
 
-  useEffect(() => {
-    if (!projectId) {
-      setLoading(false);
-      setError('No active project selected. Go to Projects and select one.');
-      return;
-    }
+  // TanStack Query: keyed by every filter so flipping back to a previously-
+  // viewed (intent, tone, search) combination paints instantly from cache;
+  // refetchInterval handles the 10s polling that used to be a manual
+  // setInterval / pollingRef.
+  const repliesQuery = useReplies(projectId, {
+    intent: intentFilter,
+    tone: toneFilter,
+    search: debouncedSearch,
+    limit: 50,
+  });
 
-    // Re-seed from cache when the filter combination changes — cached
-    // value for THIS exact combo paints immediately while the fresh
-    // fetch runs in the background. Cold combos fall back to the
-    // skeleton until the fetch lands.
-    const cached = readCache<RepliesCache>(
-      repliesCacheKey(projectId, intentFilter, toneFilter, debouncedSearch),
-    );
-    if (cached !== null) {
-      setReplyList(cached.data);
-      setTotal(cached.total);
-      setLoading(false);
-    } else {
-      setLoading(true);
-    }
-
-    void fetchReplies(projectId, intentFilter, toneFilter, debouncedSearch);
-
-    pollingRef.current = setInterval(() => {
-      void fetchReplies(projectId, intentFilter, toneFilter, debouncedSearch);
-    }, POLL_INTERVAL_MS);
-
-    return () => {
-      if (pollingRef.current !== null) clearInterval(pollingRef.current);
-    };
-  }, [projectId, intentFilter, toneFilter, debouncedSearch]);
+  const replyList: Reply[] = repliesQuery.data?.data ?? [];
+  const total = repliesQuery.data?.meta.pagination.total ?? 0;
+  const loading = projectId !== null && repliesQuery.isPending;
+  const error: string | null =
+    projectId === null
+      ? 'No active project selected. Go to Projects and select one.'
+      : repliesQuery.error instanceof Error
+        ? repliesQuery.error.message
+        : null;
 
   if (loading) {
     return <RepliesSkeleton />;

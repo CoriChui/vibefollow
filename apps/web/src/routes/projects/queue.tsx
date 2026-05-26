@@ -1,20 +1,31 @@
-// Queue route — mid-century redesign. Data hooks are byte-identical to previous impl.
-// Existing polling, countdowns, mutations (approve/edit/postpone/skip) unchanged.
-import { useEffect, useRef, useState } from 'react';
+// Queue route — TanStack Query (phase 1 of route-cache retirement).
+//
+// Data layer is now four hooks in `@/lib/hooks/drafts`:
+//   - useDrafts(projectId, { status }) — per-tab list, 10s polling
+//   - useDraftCounts(projectId) — per-status badge counts, 10s polling
+//   - useApproveDraft / useEditDraft / useSkipDraft / usePostponeDraft —
+//     mutations that invalidate the queries above on success, so the UI
+//     reconciles without manual setState plumbing.
+//
+// The previous hand-rolled `draftsByTab` / `totalsByTab` / `pollingRef` /
+// `fetchAllCounts` / `handleDraftUpdate` ceremony is all gone — TanStack
+// owns it now.
+import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useQueryClient } from '@tanstack/react-query';
 import { useChatContext } from '@/lib/chat-context';
 import { DateTime, Duration } from 'luxon';
+import { type Draft } from '@/lib/drafts-client';
 import {
-  listDrafts,
-  listDraftCounts,
-  approveDraft,
-  editDraft,
-  postponeDraft,
-  skipDraft,
-  type Draft,
-} from '@/lib/drafts-client';
-import { getSettings } from '@/lib/settings-client';
-import { get as getEmailDomain } from '@/lib/email-domain-client';
-import { readCache, writeCache } from '@/lib/route-cache';
+  useDrafts,
+  useDraftCounts,
+  useApproveDraft,
+  useEditDraft,
+  usePostponeDraft,
+  useSkipDraft,
+} from '@/lib/hooks/drafts';
+import { useSettings } from '@/lib/hooks/settings';
+import { useEmailDomain } from '@/lib/hooks/email-domain';
+import { qk } from '@/lib/query-keys';
 import { BenchmarksStrip } from '@/components/benchmarks-strip';
 import { Button } from '@/components/ui/button';
 import {
@@ -59,7 +70,8 @@ import { ClusterCard } from '@/components/cluster-card';
 import { useIsBelow } from '@/lib/viewport';
 
 const ACTIVE_PROJECT_KEY = 'arm.activeProjectId';
-const POLL_INTERVAL_MS = 10_000;
+// The 10s draft-queue polling cadence lives inside useDrafts /
+// useDraftCounts now (refetchInterval prop on each query).
 const COUNTDOWN_INTERVAL_MS = 1_000;
 
 type DraftStatus = Draft['status'];
@@ -410,7 +422,21 @@ interface EditFormState {
   bodyText: string;
 }
 
-function DraftActions({ draft, onUpdate }: { draft: Draft; onUpdate: (updated: Draft) => void }) {
+function DraftActions({
+  draft,
+  projectId,
+  onUpdate,
+}: {
+  draft: Draft;
+  projectId: string;
+  /**
+   * Vestigial callback for back-compat with cluster-card / cohort-card —
+   * mutations now invalidate the queue's TanStack Query cache so the parent
+   * doesn't need to merge the updated draft into local state. Still called
+   * after success for callers that haven't been migrated yet.
+   */
+  onUpdate?: (updated: Draft) => void;
+}) {
   const [approveOpen, setApproveOpen] = useState(false);
   const [editOpen, setEditOpen] = useState(false);
   const [postponeOpen, setPostponeOpen] = useState(false);
@@ -420,60 +446,58 @@ function DraftActions({ draft, onUpdate }: { draft: Draft; onUpdate: (updated: D
     bodyText: draft.bodyText,
   });
   const [postponeHours, setPostponeHours] = useState<1 | 2 | 3 | 4 | 8 | 24>(1);
-  const [loading, setLoading] = useState(false);
+
+  const approveMutation = useApproveDraft(projectId);
+  const editMutation = useEditDraft(projectId);
+  const postponeMutation = usePostponeDraft(projectId);
+  const skipMutation = useSkipDraft(projectId);
+
+  const loading =
+    approveMutation.isPending ||
+    editMutation.isPending ||
+    postponeMutation.isPending ||
+    skipMutation.isPending;
 
   async function handleApprove() {
-    setLoading(true);
     try {
-      const updated = await approveDraft(draft.id);
-      onUpdate(updated);
+      const updated = await approveMutation.mutateAsync(draft.id);
+      onUpdate?.(updated);
       setApproveOpen(false);
     } catch (err) {
       window.alert(err instanceof Error ? err.message : 'Failed to approve draft');
-    } finally {
-      setLoading(false);
     }
   }
 
   async function handleEditSubmit() {
-    setLoading(true);
     try {
-      const updated = await editDraft(draft.id, {
-        subject: editForm.subject,
-        bodyText: editForm.bodyText,
+      const updated = await editMutation.mutateAsync({
+        id: draft.id,
+        body: { subject: editForm.subject, bodyText: editForm.bodyText },
       });
-      onUpdate(updated);
+      onUpdate?.(updated);
       setEditOpen(false);
     } catch (err) {
       window.alert(err instanceof Error ? err.message : 'Failed to edit draft');
-    } finally {
-      setLoading(false);
     }
   }
 
   async function handlePostponeSubmit() {
-    setLoading(true);
     try {
-      const updated = await postponeDraft(draft.id, postponeHours);
-      onUpdate(updated);
+      const updated = await postponeMutation.mutateAsync({ id: draft.id, hours: postponeHours });
+      onUpdate?.(updated);
       setPostponeOpen(false);
     } catch (err) {
       window.alert(err instanceof Error ? err.message : 'Failed to postpone draft');
-    } finally {
-      setLoading(false);
     }
   }
 
   async function handleSkipConfirm() {
-    setLoading(true);
     try {
-      const updated = await skipDraft(draft.id);
-      onUpdate(updated);
+      const updated = await skipMutation.mutateAsync(draft.id);
+      onUpdate?.(updated);
       setSkipOpen(false);
     } catch (err) {
       window.alert(err instanceof Error ? err.message : 'Failed to skip draft');
-    } finally {
-      setLoading(false);
     }
   }
 
@@ -709,11 +733,14 @@ function DraftActions({ draft, onUpdate }: { draft: Draft; onUpdate: (updated: D
 // the conservative "verified" past-deadline label.
 export function DraftCard({
   draft,
+  projectId,
   onUpdate,
   domainVerified,
 }: {
   draft: Draft;
-  onUpdate: (d: Draft) => void;
+  /** Project id is required so DraftActions can target the right mutation cache. */
+  projectId: string;
+  onUpdate?: (d: Draft) => void;
   domainVerified?: boolean | null;
 }) {
   const reply = draft.latestReply ?? null;
@@ -776,7 +803,7 @@ export function DraftCard({
       {/* Footer row */}
       <div className="px-5 pb-3 flex items-center justify-between">
         <Countdown draft={draft} domainVerified={domainVerified ?? null} />
-        <DraftActions draft={draft} onUpdate={onUpdate} />
+        <DraftActions draft={draft} projectId={projectId} onUpdate={onUpdate} />
       </div>
     </div>
   );
@@ -889,177 +916,111 @@ export function Queue() {
     setChatContext({ kind: 'queue' });
     return () => setChatContext({ kind: 'none' });
   }, [setChatContext]);
-  // Cache keys for the SWR layer. Scoped by project so switching projects
-  // doesn't leak another project's drafts through.
-  const cacheKeyDrafts = `queue.draftsByTab.${projectId ?? 'none'}`;
-  const cacheKeyTotals = `queue.totalsByTab.${projectId ?? 'none'}`;
 
-  const emptyDraftsByTab: Record<QueueTab, Draft[]> = {
-    pending: [],
-    escalated: [],
-    auto_sent: [],
-    approved: [],
-    postponed: [],
-    skipped: [],
-  };
-  const emptyTotalsByTab: Record<QueueTab, number> = {
-    pending: 0,
-    escalated: 0,
-    auto_sent: 0,
-    approved: 0,
-    postponed: 0,
-    skipped: 0,
-  };
-
-  // Initial state pulled from the route cache (founder UX 2026-05-25):
-  // navigating away from Queue and back, or switching tabs to one we've
-  // loaded before, should render the previous list IMMEDIATELY — no
-  // screen blank while the fetch lands. The fetch still fires in the
-  // background and replaces the cached value when it resolves.
-  const [draftsByTab, setDraftsByTab] = useState<Record<QueueTab, Draft[]>>(
-    () => readCache<Record<QueueTab, Draft[]>>(cacheKeyDrafts) ?? emptyDraftsByTab,
-  );
-  const [totalsByTab, setTotalsByTab] = useState<Record<QueueTab, number>>(
-    () => readCache<Record<QueueTab, number>>(cacheKeyTotals) ?? emptyTotalsByTab,
-  );
   const [triggerFilter, setTriggerFilter] = useState<string | null>(null);
-  // `loading` now means "we have never seen ANY draft for this project on
-  // this active tab" — i.e. the cache miss case. After the first load
-  // (or a cache hit on mount) it stays false; background refetches use
-  // `isFetching` instead so the screen never blanks.
-  const [loading, setLoading] = useState(
-    () => readCache<Record<QueueTab, Draft[]>>(cacheKeyDrafts) === null,
+
+  // ── Queries ───────────────────────────────────────────────────────────────
+  // The drafts query keys are scoped per (projectId, tab) so switching tabs
+  // hits separate cache entries (instant on revisit) — but mutations
+  // invalidate ['drafts', projectId] which covers ALL tabs in one call.
+  const draftsQuery = useDrafts(projectId, { status: activeTab });
+  const countsQuery = useDraftCounts(projectId);
+  const settingsQuery = useSettings(projectId);
+  const emailDomainQuery = useEmailDomain(projectId);
+
+  const tabDrafts = draftsQuery.data?.data ?? [];
+  const tabTotal = draftsQuery.data?.meta.pagination.total ?? 0;
+  // Counts come from the dedicated /drafts/counts round-trip; fall back to
+  // the active tab's total so the badge for the visible tab is never blank.
+  const counts = countsQuery.data ?? {};
+  const totalsByTab: Record<QueueTab, number> = useMemo(
+    () => ({
+      pending:
+        typeof counts.pending === 'number'
+          ? counts.pending
+          : activeTab === 'pending'
+            ? tabTotal
+            : 0,
+      escalated:
+        typeof counts.escalated === 'number'
+          ? counts.escalated
+          : activeTab === 'escalated'
+            ? tabTotal
+            : 0,
+      auto_sent:
+        typeof counts.auto_sent === 'number'
+          ? counts.auto_sent
+          : activeTab === 'auto_sent'
+            ? tabTotal
+            : 0,
+      approved:
+        typeof counts.approved === 'number'
+          ? counts.approved
+          : activeTab === 'approved'
+            ? tabTotal
+            : 0,
+      postponed:
+        typeof counts.postponed === 'number'
+          ? counts.postponed
+          : activeTab === 'postponed'
+            ? tabTotal
+            : 0,
+      skipped:
+        typeof counts.skipped === 'number'
+          ? counts.skipped
+          : activeTab === 'skipped'
+            ? tabTotal
+            : 0,
+    }),
+    [counts, activeTab, tabTotal],
   );
-  const [isFetching, setIsFetching] = useState(false);
-  const [error, setError] = useState<string | null>(null);
-  // Project autosend state — drives the queue's status banner. Without this,
-  // the banner hardcoded "Auto-pilot is on" regardless of the toggle on
-  // Settings → Sending, leading founders to think pending drafts would
-  // auto-send when they wouldn't.
-  const [autoSendEnabled, setAutoSendEnabled] = useState<boolean | null>(null);
-  // Domain DKIM state — drives the past-deadline label on each draft row.
-  // `null` means "still loading"; the countdown treats null as conservatively
-  // verified so the label doesn't flash "Awaiting domain verification" on
-  // mount before the fetch resolves.
-  const [domainVerified, setDomainVerified] = useState<boolean | null>(null);
-  const pollingRef = useRef<ReturnType<typeof setInterval> | null>(null);
 
-  async function fetchDrafts(id: string, tab: QueueTab) {
-    // Background fetches signal via `isFetching`, not `loading`. The
-    // full-page skeleton (`loading`) only ever fires on the absolute
-    // first visit when the cache is cold.
-    setIsFetching(true);
-    try {
-      const statusParam = tab === 'auto_sent' ? 'auto_sent' : tab;
-      const result = await listDrafts(id, { status: statusParam, limit: 50 });
-      setDraftsByTab((prev) => {
-        const next = { ...prev, [tab]: result.data };
-        writeCache(cacheKeyDrafts, next);
-        return next;
-      });
-      setTotalsByTab((prev) => {
-        const next = { ...prev, [tab]: result.meta.pagination.total };
-        writeCache(cacheKeyTotals, next);
-        return next;
-      });
-      setError(null);
-    } catch (err) {
-      setError(err instanceof Error ? err.message : 'Failed to load drafts');
-    } finally {
-      setLoading(false);
-      setIsFetching(false);
-    }
-  }
+  const autoSendEnabled = settingsQuery.data?.autoSendEnabled ?? null;
+  const domainVerified =
+    emailDomainQuery.data === null ? false : (emailDomainQuery.data?.dkimVerified ?? null);
 
-  /**
-   * One round-trip per mount + poll-tick that pre-populates the badge
-   * count for every queue tab. Without it, tabs the founder hasn't
-   * clicked yet show no count until selected — confusing on first
-   * visit ("Auto-sent — is that zero, or just not loaded?").
-   * Failures are silent: the badges fall back to whatever the per-tab
-   * list fetches already wrote, so the tab the founder is looking at
-   * is still right.
-   */
-  async function fetchAllCounts(id: string) {
-    try {
-      const counts = await listDraftCounts(id);
-      setTotalsByTab((prev) => {
-        const next: Record<QueueTab, number> = { ...prev };
-        (Object.keys(next) as QueueTab[]).forEach((tab) => {
-          if (typeof counts[tab] === 'number') {
-            next[tab] = counts[tab];
-          }
-        });
-        writeCache(cacheKeyTotals, next);
-        return next;
-      });
-    } catch {
-      // Non-fatal — keep whatever counts the per-tab fetches have set.
-    }
-  }
+  // `loading` is reserved for the full-page skeleton — only true on the
+  // absolute first visit when nothing is cached. After that, background
+  // refetches surface via the per-row spinner or just silently update.
+  const loading = projectId !== null && draftsQuery.isPending;
+  const isFetching = draftsQuery.isFetching || countsQuery.isFetching;
+  const error: string | null =
+    projectId === null
+      ? 'No active project selected. Go to Projects and select one.'
+      : draftsQuery.error instanceof Error
+        ? draftsQuery.error.message
+        : null;
 
-  useEffect(() => {
-    if (!projectId) {
-      setLoading(false);
-      setError('No active project selected. Go to Projects and select one.');
-      return;
-    }
-
-    void fetchDrafts(projectId, activeTab);
-    void fetchAllCounts(projectId);
-    void getSettings(projectId)
-      .then((s) => setAutoSendEnabled(s.autoSendEnabled))
-      .catch(() => {
-        // Non-fatal: leave the banner in its conservative "loading" state.
-      });
-    void getEmailDomain(projectId)
-      .then((d) => setDomainVerified(d?.dkimVerified ?? false))
-      .catch(() => {
-        // No domain registered yet → conservatively unverified so the
-        // past-deadline label reflects the actual blocker.
-        setDomainVerified(false);
-      });
-
-    pollingRef.current = setInterval(() => {
-      void fetchDrafts(projectId, activeTab);
-      void fetchAllCounts(projectId);
-    }, POLL_INTERVAL_MS);
-
-    return () => {
-      if (pollingRef.current !== null) clearInterval(pollingRef.current);
-    };
-  }, [projectId, activeTab]); // fetchDrafts is defined inline; deps are correct
-
-  function handleDraftUpdate(updated: Draft) {
-    setDraftsByTab((prev) => {
-      const next = { ...prev };
-      (Object.keys(next) as QueueTab[]).forEach((tab) => {
-        next[tab] = next[tab].map((d) => (d.id === updated.id ? updated : d));
-      });
-      return next;
-    });
-  }
-
-  const tabDrafts = draftsByTab[activeTab];
   const availableTriggers = Array.from(new Set(tabDrafts.map((d) => d.triggerRule))).sort();
   const activeDrafts =
     triggerFilter === null ? tabDrafts : tabDrafts.filter((d) => d.triggerRule === triggerFilter);
   const activeTotal = triggerFilter === null ? totalsByTab[activeTab] : activeDrafts.length;
   const pendingCount = totalsByTab.pending;
 
+  // Invalidation callback for cohort/cluster bulk actions. Those components
+  // still call the cohort client functions directly (they'll migrate to
+  // mutation hooks in a later phase) — this gives them a one-liner to
+  // reconcile the queue + counts + benchmarks via TanStack Query rather
+  // than the previous setDraftsByTab/setTotalsByTab plumbing.
+  const qc = useQueryClient();
+  const invalidateQueue = useCallback(() => {
+    if (projectId === null) return;
+    void qc.invalidateQueries({ queryKey: qk.drafts(projectId) });
+    void qc.invalidateQueries({ queryKey: qk.draftCounts(projectId) });
+    void qc.invalidateQueries({ queryKey: ['benchmarks', projectId] });
+  }, [qc, projectId]);
+
   // Reset trigger filter when switching tabs (the trigger set differs per tab).
   useEffect(() => {
     setTriggerFilter(null);
   }, [activeTab]);
 
-  // Cold-start only: we render the full-page skeleton when this session
-  // has never seen any draft for this project AND a fetch is currently
-  // in flight. Once any data lands (or the cache had it on mount) we
-  // never blank the page again — background refetches show an inline
-  // "Refreshing…" pill on the active tab instead. Founder feedback
-  // 2026-05-25: tab switches used to wipe the list for seconds.
-  const haveAnyDrafts = Object.values(draftsByTab).some((rows) => rows.length > 0);
-  if (loading && !haveAnyDrafts) {
+  // Cold-start only: we render the full-page skeleton when the active
+  // tab has never been loaded in this session. TanStack Query keeps
+  // separate caches per (projectId, tab), so a tab switch into a
+  // previously-loaded tab paints instantly without the skeleton — only
+  // the first cold tab on first visit gets the skeleton treatment.
+  if (loading && tabDrafts.length === 0) {
     return <QueueSkeleton activeTab={activeTab} />;
   }
 
@@ -1288,9 +1249,7 @@ export function Queue() {
                   projectId={projectId ?? ''}
                   drafts={group.drafts}
                   domainVerified={domainVerified}
-                  onBulkChange={() => {
-                    if (projectId) void fetchDrafts(projectId, activeTab);
-                  }}
+                  onBulkChange={invalidateQueue}
                 />
               );
             }
@@ -1300,11 +1259,10 @@ export function Queue() {
                   key={`cluster-${group.key}`}
                   drafts={group.drafts}
                   tab={activeTab}
+                  projectId={projectId ?? ''}
                   domainVerified={domainVerified}
-                  onBulkChange={() => {
-                    if (projectId) void fetchDrafts(projectId, activeTab);
-                  }}
-                  onSingleUpdate={handleDraftUpdate}
+                  onBulkChange={invalidateQueue}
+                  onSingleUpdate={invalidateQueue}
                 />
               );
             }
@@ -1312,7 +1270,7 @@ export function Queue() {
               <DraftCard
                 key={group.draft.id}
                 draft={group.draft}
-                onUpdate={handleDraftUpdate}
+                projectId={projectId ?? ''}
                 domainVerified={domainVerified}
               />
             );

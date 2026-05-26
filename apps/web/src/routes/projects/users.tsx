@@ -4,8 +4,9 @@ import { DateTime } from 'luxon';
 import { Link } from 'react-router';
 import { Upload as UploadIcon } from 'lucide-react';
 import { useChatContext } from '@/lib/chat-context';
-import { listTrackedUsers, type TrackedUser } from '@/lib/users-client';
-import { readCache, writeCache } from '@/lib/route-cache';
+import { type TrackedUser } from '@/lib/users-client';
+import { useTrackedUsers } from '@/lib/hooks/tracked-users';
+import { useAudiences, useSaveAudience } from '@/lib/hooks/audiences';
 import type { LifecycleStage } from '@ai-revenue-manager/shared';
 import { Pill } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
@@ -13,7 +14,7 @@ import { Eyebrow } from '@/components/ui/eyebrow';
 import { EmptyCard } from '@/components/ui/empty-card';
 import { AudienceChip } from '@/components/audience-chip';
 import { UserProfileDrawer } from '@/components/user-profile-drawer';
-import { listAudiences, saveAudience, type Audience } from '@/lib/api/audiences';
+import { type Audience } from '@/lib/api/audiences';
 import { Skeleton } from '@/components/ui/skeleton';
 import { DataCard } from '@/components/mobile/data-card';
 import { useIsBelow } from '@/lib/viewport';
@@ -113,8 +114,9 @@ function CreateAudienceSheet({
 }: CreateAudienceSheetProps) {
   const [name, setName] = useState('');
   const [stage, setStage] = useState<LifecycleStage | '__any__'>('__any__');
-  const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const saveMutation = useSaveAudience(projectId);
+  const saving = saveMutation.isPending;
 
   // Reset form whenever the sheet is opened so a previous attempt's state
   // doesn't bleed into a fresh creation.
@@ -123,7 +125,6 @@ function CreateAudienceSheet({
     setName('');
     setStage('__any__');
     setError(null);
-    setSaving(false);
   }, [open]);
 
   async function handleSave() {
@@ -131,12 +132,11 @@ function CreateAudienceSheet({
       setError('Audience name is required.');
       return;
     }
-    setSaving(true);
     setError(null);
     try {
       const predicateJson: Record<string, unknown> =
         stage === '__any__' ? {} : { lifecycleStage: stage };
-      const created = await saveAudience(projectId, {
+      const created = await saveMutation.mutateAsync({
         name: name.trim(),
         predicateJson,
       });
@@ -144,8 +144,6 @@ function CreateAudienceSheet({
       onOpenChange(false);
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Failed to create audience');
-    } finally {
-      setSaving(false);
     }
   }
 
@@ -289,44 +287,12 @@ function UsersTableSkeleton() {
   );
 }
 
-interface UsersCache {
-  data: TrackedUser[];
-  total: number;
-}
-
-function usersCacheKey(
-  projectId: string,
-  stage: LifecycleStage | undefined,
-  audience: string | undefined,
-  offset: number,
-): string {
-  return `users.${projectId}.${stage ?? 'all'}.${audience ?? 'all'}.${offset}`;
-}
-
-function audiencesCacheKey(projectId: string): string {
-  return `users.audiences.${projectId}`;
-}
-
 export function Users() {
   const projectId = localStorage.getItem(ACTIVE_PROJECT_KEY);
   const isMobile = useIsBelow('md');
   const [offset, setOffset] = useState(0);
   const [stageFilter, setStageFilter] = useState<LifecycleStage | undefined>(undefined);
   const [audienceFilter, setAudienceFilter] = useState<string | undefined>(undefined);
-  // SWR-style seed: rehydrate users + total + audiences from the cache
-  // so back-navigation to this page paints the same rows instantly
-  // while the fresh fetch runs in the background.
-  const initialUsersCache = projectId
-    ? (readCache<UsersCache>(usersCacheKey(projectId, stageFilter, audienceFilter, offset)) ?? null)
-    : null;
-  const initialAudiences = projectId
-    ? (readCache<Audience[]>(audiencesCacheKey(projectId)) ?? [])
-    : [];
-  const [users, setUsers] = useState<TrackedUser[]>(initialUsersCache?.data ?? []);
-  const [total, setTotal] = useState(initialUsersCache?.total ?? 0);
-  const [audiences, setAudiences] = useState<Audience[]>(initialAudiences);
-  const [loading, setLoading] = useState(initialUsersCache === null);
-  const [error, setError] = useState<string | null>(null);
   // Selected user id for the profile drawer; null = drawer closed.
   const [selectedUserId, setSelectedUserId] = useState<string | null>(null);
   // Create-audience sheet open state; mobile-only entry point.
@@ -338,67 +304,28 @@ export function Users() {
     return () => setChatContext({ kind: 'none' });
   }, [stageFilter, setChatContext]);
 
-  // Load audiences for the chip strip
-  useEffect(() => {
-    if (!projectId) return;
-    void listAudiences(projectId)
-      .then((list) => {
-        setAudiences(list);
-        writeCache(audiencesCacheKey(projectId), list);
-      })
-      .catch(() => {
-        // Audiences are additive; silently ignore load failures
-      });
-  }, [projectId]);
+  // TanStack Query: tracked-users keyed by every filter so flipping back to a
+  // previously-viewed (stage, audience, offset) tuple paints instantly from
+  // cache. Audiences live under their own key so mutations from elsewhere
+  // (CreateAudienceSheet) invalidate just the audiences list.
+  const usersQuery = useTrackedUsers(projectId, {
+    stage: stageFilter,
+    audience: audienceFilter,
+    offset,
+    limit: PAGE_SIZE,
+  });
+  const audiencesQuery = useAudiences(projectId);
 
-  async function fetchUsers(
-    id: string,
-    stage: LifecycleStage | undefined,
-    audience: string | undefined,
-    off: number,
-  ) {
-    try {
-      const result = await listTrackedUsers(id, {
-        lifecycleStage: stage,
-        audienceId: audience,
-        offset: off,
-        limit: PAGE_SIZE,
-      });
-      setUsers(result.data);
-      setTotal(result.meta.pagination.total);
-      writeCache<UsersCache>(usersCacheKey(id, stage, audience, off), {
-        data: result.data,
-        total: result.meta.pagination.total,
-      });
-      setError(null);
-    } catch (err) {
-      setError(err instanceof Error ? err.message : 'Failed to load users');
-    } finally {
-      setLoading(false);
-    }
-  }
-
-  useEffect(() => {
-    if (!projectId) {
-      setLoading(false);
-      setError('No active project selected. Go to Projects and select one.');
-      return;
-    }
-    // Re-seed from cache when filters/offset change. Cached value paints
-    // instantly while the fresh fetch runs in the background; only show
-    // the table skeleton when this exact key has never been loaded.
-    const cached = readCache<UsersCache>(
-      usersCacheKey(projectId, stageFilter, audienceFilter, offset),
-    );
-    if (cached !== null) {
-      setUsers(cached.data);
-      setTotal(cached.total);
-      setLoading(false);
-    } else {
-      setLoading(true);
-    }
-    void fetchUsers(projectId, stageFilter, audienceFilter, offset);
-  }, [projectId, stageFilter, audienceFilter, offset]);
+  const users: TrackedUser[] = usersQuery.data?.data ?? [];
+  const total = usersQuery.data?.meta.pagination.total ?? 0;
+  const audiences: Audience[] = audiencesQuery.data ?? [];
+  const loading = projectId !== null && usersQuery.isPending;
+  const error: string | null =
+    projectId === null
+      ? 'No active project selected. Go to Projects and select one.'
+      : usersQuery.error instanceof Error
+        ? usersQuery.error.message
+        : null;
 
   function handleStageToggle(stage: LifecycleStage) {
     setOffset(0);
@@ -411,15 +338,18 @@ export function Users() {
   }
 
   function handleAudienceDeleted(id: string) {
-    setAudiences((prev) => prev.filter((a) => a.id !== id));
+    // The mutation hook invalidates the audiences cache; we just need
+    // to clear the filter so the table doesn't keep filtering by a
+    // since-removed audience id.
     if (audienceFilter === id) {
       setAudienceFilter(undefined);
       setOffset(0);
     }
   }
 
-  function handleAudienceCreated(audience: Audience) {
-    setAudiences((prev) => [audience, ...prev]);
+  function handleAudienceCreated(_audience: Audience) {
+    // useSaveAudience already invalidates the audiences query — the
+    // pill strip will repopulate from the refetch. No-op here.
   }
 
   function handleLoadMore() {

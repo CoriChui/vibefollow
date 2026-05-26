@@ -25,12 +25,15 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import { DateTime } from 'luxon';
 import { useChatContext } from '@/lib/chat-context';
 import { useAuth } from '@/lib/auth-context';
-import { listDrafts, type Draft } from '@/lib/drafts-client';
-import { listReplies, type Reply } from '@/lib/replies-client';
-import { listInsights, type Insight } from '@/lib/insights-client';
-import { listAudiences, type Audience } from '@/lib/api/audiences';
-import { get as getEmailDomain, type EmailDomain } from '@/lib/email-domain-client';
-import { readCache, writeCache } from '@/lib/route-cache';
+import { type Draft } from '@/lib/drafts-client';
+import { type Reply } from '@/lib/replies-client';
+import { type Insight } from '@/lib/insights-client';
+import { type Audience } from '@/lib/api/audiences';
+import { useDrafts } from '@/lib/hooks/drafts';
+import { useReplies } from '@/lib/hooks/replies';
+import { useInsights } from '@/lib/hooks/insights';
+import { useAudiences } from '@/lib/hooks/audiences';
+import { useEmailDomain } from '@/lib/hooks/email-domain';
 import { ConciergeBanner } from '@/components/dashboard/concierge-banner';
 import { HeroVoiceCard } from '@/components/dashboard/hero-voice-card';
 // Hidden post-2026-05-25 — see the render-site comment near the bottom.
@@ -43,11 +46,6 @@ import { FirstMomentBanner } from '@/components/dashboard/first-moment-banner';
 import { useFirstMomentCelebration } from '@/hooks/useFirstMomentCelebration';
 
 const ACTIVE_PROJECT_KEY = 'arm.activeProjectId';
-// Fetch caps for the sparkline/feed/copilot composition. Large enough
-// to cover an active week without paging; not so large that a long-
-// running account melts the dashboard request.
-const DRAFTS_LIMIT = 60;
-const REPLIES_LIMIT = 60;
 
 function buildPromptList(audiences: Audience[]): readonly string[] {
   // Pick up to 3 populated audiences (largest first) and frame each
@@ -97,37 +95,36 @@ export function Dashboard() {
     ? (concierge.find((c) => c.projectId === projectId) ?? null)
     : null;
 
-  // Stale-while-revalidate (founder UX 2026-05-25): seed every list
-  // from the route cache so navigating away from Home and back never
-  // blanks the page while the fetch lands. The fetch still runs on
-  // mount; results are written back to the cache + state.
-  const cacheKey = `dashboard.${projectId ?? 'none'}`;
-  const [drafts, setDrafts] = useState<Draft[]>(
-    () => readCache<Draft[]>(`${cacheKey}.drafts`) ?? [],
-  );
-  const [replies, setReplies] = useState<Reply[]>(
-    () => readCache<Reply[]>(`${cacheKey}.replies`) ?? [],
-  );
-  const [insights, setInsights] = useState<Insight[]>(
-    () => readCache<Insight[]>(`${cacheKey}.insights`) ?? [],
-  );
-  const [audiences, setAudiences] = useState<Audience[]>(
-    () => readCache<Audience[]>(`${cacheKey}.audiences`) ?? [],
-  );
-  const [emailDomain, setEmailDomain] = useState<EmailDomain | null>(
-    () => readCache<EmailDomain | null>(`${cacheKey}.emailDomain`) ?? null,
-  );
-  // `loading` flips false the first time any of the cached arrays is
-  // non-empty (cache hit) so the page can render immediately.
-  const [loading, setLoading] = useState(() => readCache<Draft[]>(`${cacheKey}.drafts`) === null);
-  // Concierge banner needs a stricter signal than `loading` — even with
-  // SWR cached drafts/sends, the EmailDomain + conciergeState arrive
-  // asynchronously, so the banner could paint a "3 of 4" checklist
-  // before the fourth milestone flips. `firstFetchPending` stays true
-  // until the post-mount fetch resolves regardless of cache state.
-  const [firstFetchPending, setFirstFetchPending] = useState(true);
-  const [error, setError] = useState<string | null>(null);
-  const [analyticsOpen, setAnalyticsOpen] = useState(false);
+  // TanStack Query owns the data layer now. Each hook is gated on
+  // projectId so the network never fires for the empty-project state.
+  // Limits match the previous fetch caps.
+  const draftsQuery = useDrafts(projectId, { limit: 60, refetchInterval: false });
+  const repliesQuery = useReplies(projectId, { limit: 60, refetchInterval: false });
+  const insightsQuery = useInsights(projectId);
+  const audiencesQuery = useAudiences(projectId);
+  const emailDomainQuery = useEmailDomain(projectId);
+
+  const drafts: Draft[] = draftsQuery.data?.data ?? [];
+  const replies: Reply[] = repliesQuery.data?.data ?? [];
+  const insights: Insight[] = insightsQuery.data ?? [];
+  const audiences: Audience[] = audiencesQuery.data ?? [];
+  const emailDomain = emailDomainQuery.data ?? null;
+
+  // `loading` is the page-level skeleton signal — true only when every
+  // top-level query is still in its initial fetch. Once any data lands
+  // (cache hit or first response) we never blank the page again.
+  const loading = projectId !== null && (draftsQuery.isPending || repliesQuery.isPending);
+  // Concierge banner needs a stricter signal than `loading` — the
+  // banner reads multiple inputs (drafts + emailDomain + concierge
+  // state from auth) and would otherwise paint a partial checklist
+  // before everything has fetched at least once.
+  const firstFetchPending =
+    draftsQuery.isPending ||
+    repliesQuery.isPending ||
+    emailDomainQuery.isPending ||
+    audiencesQuery.isPending;
+  const error: string | null =
+    projectId === null ? 'No active project selected. Go to Projects and select one.' : null;
 
   // Narration state — the latest "the AI just did X" moment pushed
   // into the hero headline. Re-keyed each time so identical narrations
@@ -136,68 +133,12 @@ export function Dashboard() {
   // Track which event IDs we've already narrated so a refetch doesn't
   // re-trigger the headline for stale data.
   const narratedRef = useRef<Set<string>>(new Set());
+  const [analyticsOpen, setAnalyticsOpen] = useState(false);
 
   useEffect(() => {
     setChatContext({ kind: 'queue' });
     return () => setChatContext({ kind: 'none' });
   }, [setChatContext]);
-
-  useEffect(() => {
-    if (!projectId) {
-      setError('No active project selected. Go to Projects and select one.');
-      setLoading(false);
-      return;
-    }
-    let cancelled = false;
-    // Only flip the page-level loading flag when the cache is cold —
-    // otherwise the SWR fast-paint we just rendered would be replaced
-    // by the ActivityFeed skeleton for a frame, blanking sections that
-    // already had data. Subsequent fetches are background work.
-    const cacheCold = readCache<Draft[]>(`${cacheKey}.drafts`) === null;
-    if (cacheCold) {
-      setLoading(true);
-    }
-    setError(null);
-
-    void Promise.allSettled([
-      listDrafts(projectId, { limit: DRAFTS_LIMIT }),
-      listReplies(projectId, { limit: REPLIES_LIMIT }),
-      listInsights(projectId),
-      listAudiences(projectId),
-      // Concierge checklist needs DKIM state — fetched here so the banner
-      // ticks the "verify sending domain" step in real time. Null on
-      // "no domain row yet" or fetch failure; both treated as unverified.
-      getEmailDomain(projectId),
-    ]).then(([draftsRes, repliesRes, insightsRes, audiencesRes, domainRes]) => {
-      if (cancelled) return;
-      if (draftsRes.status === 'fulfilled') {
-        setDrafts(draftsRes.value.data);
-        writeCache(`${cacheKey}.drafts`, draftsRes.value.data);
-      }
-      if (repliesRes.status === 'fulfilled') {
-        setReplies(repliesRes.value.data);
-        writeCache(`${cacheKey}.replies`, repliesRes.value.data);
-      }
-      if (insightsRes.status === 'fulfilled') {
-        setInsights(insightsRes.value);
-        writeCache(`${cacheKey}.insights`, insightsRes.value);
-      }
-      if (audiencesRes.status === 'fulfilled') {
-        setAudiences(audiencesRes.value);
-        writeCache(`${cacheKey}.audiences`, audiencesRes.value);
-      }
-      if (domainRes.status === 'fulfilled') {
-        setEmailDomain(domainRes.value);
-        writeCache(`${cacheKey}.emailDomain`, domainRes.value);
-      }
-      setLoading(false);
-      setFirstFetchPending(false);
-    });
-
-    return () => {
-      cancelled = true;
-    };
-  }, [projectId]);
 
   // ── Narration: watch the most recent draft/reply and announce it ──
   useEffect(() => {

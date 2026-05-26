@@ -1,7 +1,7 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
-import { render, screen, waitFor } from '@testing-library/react';
-import { MemoryRouter } from 'react-router';
+import { screen, waitFor } from '@testing-library/react';
 import type { MonthlyUsage } from '@/lib/usage-client';
+import { renderWithProviders } from '@/test-utils/render-with-providers';
 
 // ── localStorage shim ─────────────────────────────────────────────────────────
 const _localStorageStore: Record<string, string> = {};
@@ -103,11 +103,7 @@ describe('Analytics route', () => {
     it('renders tracked users MTD card', async () => {
       vi.mocked(usageClientMock.getMonthlyUsage).mockResolvedValue(makeUsage());
 
-      render(
-        <MemoryRouter>
-          <Analytics />
-        </MemoryRouter>,
-      );
+      renderWithProviders(<Analytics />);
 
       await waitFor(() => {
         expect(screen.getByText('Replies received (MTD)')).toBeInTheDocument();
@@ -118,11 +114,7 @@ describe('Analytics route', () => {
     it('renders emails sent MTD card', async () => {
       vi.mocked(usageClientMock.getMonthlyUsage).mockResolvedValue(makeUsage());
 
-      render(
-        <MemoryRouter>
-          <Analytics />
-        </MemoryRouter>,
-      );
+      renderWithProviders(<Analytics />);
 
       await waitFor(() => {
         expect(screen.getByText('Emails sent (MTD)')).toBeInTheDocument();
@@ -133,11 +125,7 @@ describe('Analytics route', () => {
     it('renders drafts generated MTD card', async () => {
       vi.mocked(usageClientMock.getMonthlyUsage).mockResolvedValue(makeUsage());
 
-      render(
-        <MemoryRouter>
-          <Analytics />
-        </MemoryRouter>,
-      );
+      renderWithProviders(<Analytics />);
 
       await waitFor(() => {
         expect(screen.getByText('Drafts queued (MTD)')).toBeInTheDocument();
@@ -152,11 +140,7 @@ describe('Analytics route', () => {
         makeUsage({ recomputedAt: '2025-06-15T10:00:00Z' }),
       );
 
-      render(
-        <MemoryRouter>
-          <Analytics />
-        </MemoryRouter>,
-      );
+      renderWithProviders(<Analytics />);
 
       await waitFor(() => {
         // The mock formatInClientZone returns '2025-06-15 10:00'
@@ -169,11 +153,7 @@ describe('Analytics route', () => {
         makeUsage({ recomputedAt: null }),
       );
 
-      render(
-        <MemoryRouter>
-          <Analytics />
-        </MemoryRouter>,
-      );
+      renderWithProviders(<Analytics />);
 
       await waitFor(() => {
         expect(screen.queryByText(/Last updated/)).not.toBeInTheDocument();
@@ -185,11 +165,7 @@ describe('Analytics route', () => {
     it('shows error when no project is selected', async () => {
       _localStorageMock.clear();
 
-      render(
-        <MemoryRouter>
-          <Analytics />
-        </MemoryRouter>,
-      );
+      renderWithProviders(<Analytics />);
 
       await waitFor(() => {
         expect(screen.getByText(/no active project selected/i)).toBeInTheDocument();
@@ -203,11 +179,7 @@ describe('Analytics route', () => {
     it('renders pagination dots for the MTD metric carousel at <md', async () => {
       vi.mocked(usageClientMock.getMonthlyUsage).mockResolvedValue(makeUsage());
 
-      render(
-        <MemoryRouter>
-          <Analytics />
-        </MemoryRouter>,
-      );
+      renderWithProviders(<Analytics />);
 
       // 3 MTD metrics + 3 sender-quality metrics + 3 cost metrics = 9 dots
       // across three carousels. We just assert that *some* tab dots
@@ -241,11 +213,7 @@ describe('Analytics route', () => {
         }),
       );
 
-      render(
-        <MemoryRouter>
-          <Analytics />
-        </MemoryRouter>,
-      );
+      renderWithProviders(<Analytics />);
 
       await waitFor(() => {
         // Rates show their real value on both cards (aria-label is the
@@ -277,11 +245,7 @@ describe('Analytics route', () => {
         }),
       );
 
-      render(
-        <MemoryRouter>
-          <Analytics />
-        </MemoryRouter>,
-      );
+      renderWithProviders(<Analytics />);
 
       await waitFor(() => {
         expect(screen.getByLabelText('Sender health: Healthy')).toBeInTheDocument();
@@ -306,11 +270,7 @@ describe('Analytics route', () => {
         }),
       );
 
-      render(
-        <MemoryRouter>
-          <Analytics />
-        </MemoryRouter>,
-      );
+      renderWithProviders(<Analytics />);
 
       await waitFor(() => {
         expect(screen.getByLabelText('Sender health: At risk')).toBeInTheDocument();

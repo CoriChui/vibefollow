@@ -10,10 +10,10 @@
 // its own data (insights / audiences / drafts / replies) and is
 // stubbed below to keep this test focused on the main column.
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
-import { render, screen, waitFor } from '@testing-library/react';
-import { MemoryRouter } from 'react-router';
+import { screen, waitFor } from '@testing-library/react';
 import type { Draft } from '@/lib/drafts-client';
 import type { Reply } from '@/lib/replies-client';
+import { renderWithProviders } from '@/test-utils/render-with-providers';
 
 // ── localStorage shim ─────────────────────────────────────────────────────────
 const _localStorageStore: Record<string, string> = {};
@@ -115,6 +115,11 @@ vi.mock('@/lib/insights-client', () => ({
 vi.mock('@/lib/api/audiences', () => ({
   listAudiences: vi.fn().mockResolvedValue([]),
 }));
+// Email-domain is read by the ConciergeBanner via the dashboard's
+// useEmailDomain query (drives the "verify sending domain" checklist step).
+vi.mock('@/lib/email-domain-client', () => ({
+  get: vi.fn().mockResolvedValue({ dkimVerified: true }),
+}));
 
 vi.mock('@/lib/env', () => ({
   parseWebEnv: () => ({ VITE_API_URL: 'http://localhost:4730/api' }),
@@ -206,11 +211,7 @@ describe('Dashboard route (chat-first rewrite)', () => {
     vi.mocked(draftsClientMock.listDrafts).mockResolvedValue(makeListResponse([]));
     vi.mocked(repliesClientMock.listReplies).mockResolvedValue(makeListResponse([]));
 
-    render(
-      <MemoryRouter>
-        <Dashboard />
-      </MemoryRouter>,
-    );
+    renderWithProviders(<Dashboard />);
 
     await waitFor(() => {
       expect(
@@ -228,11 +229,7 @@ describe('Dashboard route (chat-first rewrite)', () => {
     vi.mocked(draftsClientMock.listDrafts).mockResolvedValue(makeListResponse([]));
     vi.mocked(repliesClientMock.listReplies).mockResolvedValue(makeListResponse([]));
 
-    render(
-      <MemoryRouter>
-        <Dashboard />
-      </MemoryRouter>,
-    );
+    renderWithProviders(<Dashboard />);
 
     // Wait for the dashboard to finish its initial fetch wave before
     // asserting the pane stays absent (otherwise we'd assert against
@@ -247,11 +244,7 @@ describe('Dashboard route (chat-first rewrite)', () => {
     vi.mocked(draftsClientMock.listDrafts).mockResolvedValue(makeListResponse([]));
     vi.mocked(repliesClientMock.listReplies).mockResolvedValue(makeListResponse([]));
 
-    render(
-      <MemoryRouter>
-        <Dashboard />
-      </MemoryRouter>,
-    );
+    renderWithProviders(<Dashboard />);
 
     const strip = await screen.findByTestId('sparkline-strip');
     expect(strip).toHaveTextContent(/Drafts · 7d/i);
@@ -267,11 +260,7 @@ describe('Dashboard route (chat-first rewrite)', () => {
       makeListResponse([makeReply('r1'), makeReply('r2')]),
     );
 
-    render(
-      <MemoryRouter>
-        <Dashboard />
-      </MemoryRouter>,
-    );
+    renderWithProviders(<Dashboard />);
 
     await waitFor(() => {
       expect(screen.getByText('Subject for d1')).toBeInTheDocument();
@@ -285,11 +274,7 @@ describe('Dashboard route (chat-first rewrite)', () => {
     vi.mocked(draftsClientMock.listDrafts).mockResolvedValue(makeListResponse([]));
     vi.mocked(repliesClientMock.listReplies).mockResolvedValue(makeListResponse([]));
 
-    render(
-      <MemoryRouter>
-        <Dashboard />
-      </MemoryRouter>,
-    );
+    renderWithProviders(<Dashboard />);
 
     await waitFor(() => {
       expect(screen.getByText(/Nothing has happened yet/i)).toBeInTheDocument();
@@ -299,11 +284,7 @@ describe('Dashboard route (chat-first rewrite)', () => {
   it('renders an error notice when no active project is set', async () => {
     _localStorageMock.clear();
 
-    render(
-      <MemoryRouter>
-        <Dashboard />
-      </MemoryRouter>,
-    );
+    renderWithProviders(<Dashboard />);
 
     await waitFor(() => {
       expect(screen.getByRole('alert')).toHaveTextContent(/no active project selected/i);
@@ -336,11 +317,7 @@ describe('Dashboard route (chat-first rewrite)', () => {
     vi.mocked(repliesClientMock.listReplies).mockResolvedValue(makeListResponse([]));
 
     try {
-      render(
-        <MemoryRouter>
-          <Dashboard />
-        </MemoryRouter>,
-      );
+      renderWithProviders(<Dashboard />);
 
       await waitFor(() => {
         // Post-2026-05-25 banner copy. The "Next:" prefix prepends the

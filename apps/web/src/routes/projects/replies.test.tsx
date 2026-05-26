@@ -1,7 +1,7 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
-import { render, screen, waitFor, act } from '@testing-library/react';
-import { MemoryRouter } from 'react-router';
+import { screen, waitFor, act } from '@testing-library/react';
 import type { Reply } from '@/lib/replies-client';
+import { renderWithProviders } from '@/test-utils/render-with-providers';
 
 // ── localStorage shim ─────────────────────────────────────────────────────────
 const _localStorageStore: Record<string, string> = {};
@@ -106,11 +106,7 @@ describe('Replies route', () => {
       // Simulates the server returning them newest-first (as the API orders by receivedAt DESC)
       vi.mocked(repliesClientMock.listReplies).mockResolvedValue(makeListResponse([r3, r2, r1]));
 
-      render(
-        <MemoryRouter>
-          <Replies />
-        </MemoryRouter>,
-      );
+      renderWithProviders(<Replies />);
 
       await waitFor(() => {
         expect(screen.getByText('Newest reply')).toBeInTheDocument();
@@ -128,11 +124,7 @@ describe('Replies route', () => {
       const reply = makeReply('r1', 'positive');
       vi.mocked(repliesClientMock.listReplies).mockResolvedValue(makeListResponse([reply]));
 
-      render(
-        <MemoryRouter>
-          <Replies />
-        </MemoryRouter>,
-      );
+      renderWithProviders(<Replies />);
 
       await waitFor(() => {
         const badge = screen.getByText('positive');
@@ -146,11 +138,7 @@ describe('Replies route', () => {
       const reply = makeReply('r1', 'negative');
       vi.mocked(repliesClientMock.listReplies).mockResolvedValue(makeListResponse([reply]));
 
-      render(
-        <MemoryRouter>
-          <Replies />
-        </MemoryRouter>,
-      );
+      renderWithProviders(<Replies />);
 
       await waitFor(() => {
         const badge = screen.getByText('negative');
@@ -164,11 +152,7 @@ describe('Replies route', () => {
       const reply = makeReply('r1', 'neutral');
       vi.mocked(repliesClientMock.listReplies).mockResolvedValue(makeListResponse([reply]));
 
-      render(
-        <MemoryRouter>
-          <Replies />
-        </MemoryRouter>,
-      );
+      renderWithProviders(<Replies />);
 
       await waitFor(() => {
         const badge = screen.getByText('neutral');
@@ -181,11 +165,7 @@ describe('Replies route', () => {
     it('shows empty state when no replies returned', async () => {
       vi.mocked(repliesClientMock.listReplies).mockResolvedValue(makeListResponse([]));
 
-      render(
-        <MemoryRouter>
-          <Replies />
-        </MemoryRouter>,
-      );
+      renderWithProviders(<Replies />);
 
       await waitFor(() => {
         expect(screen.getByText(/no replies yet/i)).toBeInTheDocument();
@@ -198,11 +178,7 @@ describe('Replies route', () => {
       const reply = makeReply('r1', 'positive', { intent: 'interested' });
       vi.mocked(repliesClientMock.listReplies).mockResolvedValue(makeListResponse([reply]));
 
-      render(
-        <MemoryRouter>
-          <Replies />
-        </MemoryRouter>,
-      );
+      renderWithProviders(<Replies />);
 
       await waitFor(() => {
         expect(screen.getByText('Interested')).toBeInTheDocument();
@@ -213,11 +189,7 @@ describe('Replies route', () => {
       const reply = makeReply('r1', null, { intent: 'objection' });
       vi.mocked(repliesClientMock.listReplies).mockResolvedValue(makeListResponse([reply]));
 
-      render(
-        <MemoryRouter>
-          <Replies />
-        </MemoryRouter>,
-      );
+      renderWithProviders(<Replies />);
 
       await waitFor(() => {
         expect(screen.getByText('Objection')).toBeInTheDocument();
@@ -229,11 +201,7 @@ describe('Replies route', () => {
         makeListResponse([makeReply('r1', null, { intent: 'question' })]),
       );
 
-      render(
-        <MemoryRouter>
-          <Replies />
-        </MemoryRouter>,
-      );
+      renderWithProviders(<Replies />);
 
       await waitFor(() => {
         expect(screen.getByText('Intent')).toBeInTheDocument();
@@ -245,32 +213,24 @@ describe('Replies route', () => {
     it('passes intent param to listReplies when filter changes', async () => {
       vi.mocked(repliesClientMock.listReplies).mockResolvedValue(makeListResponse([]));
 
-      render(
-        <MemoryRouter>
-          <Replies />
-        </MemoryRouter>,
-      );
+      renderWithProviders(<Replies />);
 
       await waitFor(() => {
         expect(repliesClientMock.listReplies).toHaveBeenCalledTimes(1);
       });
 
-      // findByRole retries until the loading skeleton resolves — getByRole
-      // races CI's slower render cycle. See the clear-filters test for the
-      // same fix applied for the same reason.
-      expect(
-        await screen.findByRole('combobox', { name: /filter by intent/i }),
-      ).toBeInTheDocument();
+      // Wait for the loaded state (the empty-state heading replaces the
+      // skeleton once isPending flips false).
+      await waitFor(() => {
+        expect(screen.getByText(/inbox is/i)).toBeInTheDocument();
+      });
+      expect(screen.getAllByLabelText('Filter by intent').length).toBeGreaterThan(0);
     });
 
     it('does not pass intent param when filter is "all"', async () => {
       vi.mocked(repliesClientMock.listReplies).mockResolvedValue(makeListResponse([]));
 
-      render(
-        <MemoryRouter>
-          <Replies />
-        </MemoryRouter>,
-      );
+      renderWithProviders(<Replies />);
 
       await waitFor(() => {
         expect(repliesClientMock.listReplies).toHaveBeenCalled();
@@ -287,32 +247,21 @@ describe('Replies route', () => {
     it('renders the tone select and search input alongside the intent select', async () => {
       vi.mocked(repliesClientMock.listReplies).mockResolvedValue(makeListResponse([]));
 
-      render(
-        <MemoryRouter>
-          <Replies />
-        </MemoryRouter>,
-      );
+      renderWithProviders(<Replies />);
 
-      await waitFor(() => {
-        expect(repliesClientMock.listReplies).toHaveBeenCalled();
-      });
-
-      // findByRole on the first lookup waits for the loaded state; once it's
-      // there, the sibling combobox + searchbox can be queried synchronously.
-      expect(await screen.findByRole('combobox', { name: /filter by tone/i })).toBeInTheDocument();
-      expect(screen.getByRole('combobox', { name: /filter by intent/i })).toBeInTheDocument();
-      expect(screen.getByRole('searchbox', { name: /search replies/i })).toBeInTheDocument();
+      // Wait for the loaded state so subsequent getAllByLabelText doesn't
+      // match the skeleton's disabled stand-ins instead of the live controls.
+      await screen.findByText(/inbox is/i);
+      expect(screen.getAllByLabelText('Filter by tone').length).toBeGreaterThan(0);
+      expect(screen.getAllByLabelText('Filter by intent').length).toBeGreaterThan(0);
+      expect(screen.getAllByLabelText('Search replies').length).toBeGreaterThan(0);
     });
 
     it('passes a debounced search string to listReplies after typing', async () => {
       vi.mocked(repliesClientMock.listReplies).mockResolvedValue(makeListResponse([]));
       const { fireEvent } = await import('@testing-library/react');
 
-      render(
-        <MemoryRouter>
-          <Replies />
-        </MemoryRouter>,
-      );
+      renderWithProviders(<Replies />);
 
       await waitFor(() => {
         expect(repliesClientMock.listReplies).toHaveBeenCalledTimes(1);
@@ -323,7 +272,10 @@ describe('Replies route', () => {
       const [, initialOpts] = initialCalls[0] as [string, { search?: string }];
       expect(initialOpts?.search).toBeUndefined();
 
-      const searchInput = await screen.findByRole('searchbox', { name: /search replies/i });
+      // Wait for the loaded state — the skeleton has a same-labeled disabled
+      // input that would absorb fireEvent.change without state updates.
+      await screen.findByText(/inbox is/i);
+      const searchInput = screen.getAllByLabelText('Search replies')[0];
       fireEvent.change(searchInput, { target: { value: 'pricing' } });
 
       // After debounce (~300ms) + fetch, listReplies should be called with the search.
@@ -341,21 +293,15 @@ describe('Replies route', () => {
       vi.mocked(repliesClientMock.listReplies).mockResolvedValue(makeListResponse([]));
       const { fireEvent } = await import('@testing-library/react');
 
-      render(
-        <MemoryRouter>
-          <Replies />
-        </MemoryRouter>,
-      );
+      renderWithProviders(<Replies />);
 
-      await waitFor(() => {
-        expect(repliesClientMock.listReplies).toHaveBeenCalled();
-      });
+      // Wait for the loaded state to render (the skeleton has a disabled
+      // search input with the same aria-label; findByRole would match it
+      // first and fireEvent.change wouldn't update state).
+      await screen.findByText(/inbox is/i);
 
-      // Wait for the loaded state — under CI's slower runner the loading
-      // skeleton lingers a few hundred ms after `listReplies` resolves and
-      // a bare `getByRole('searchbox', …)` races the render. findByRole
-      // (which retries internally) was the original intent.
-      const searchInput = await screen.findByRole('searchbox', { name: /search replies/i });
+      // The loaded view exposes the live searchbox.
+      const searchInput = screen.getAllByLabelText('Search replies')[0];
 
       // No clear button when all filters are default.
       expect(screen.queryByRole('button', { name: /clear all filters/i })).not.toBeInTheDocument();
@@ -375,11 +321,7 @@ describe('Replies route', () => {
     it('shows error message when no project is selected', async () => {
       _localStorageMock.clear(); // Remove projectId
 
-      render(
-        <MemoryRouter>
-          <Replies />
-        </MemoryRouter>,
-      );
+      renderWithProviders(<Replies />);
 
       await waitFor(() => {
         expect(screen.getByText(/no active project selected/i)).toBeInTheDocument();
@@ -393,11 +335,7 @@ describe('Replies route', () => {
       const reply = makeReply('r1');
       vi.mocked(repliesClientMock.listReplies).mockResolvedValue(makeListResponse([reply]));
 
-      render(
-        <MemoryRouter>
-          <Replies />
-        </MemoryRouter>,
-      );
+      renderWithProviders(<Replies />);
 
       // Flush initial fetch using microtask-only approach (setTimeout blocked with fake timers)
       await act(async () => {

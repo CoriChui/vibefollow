@@ -11,14 +11,10 @@
  * deliverability/bounce/complaint mirrors the thresholds documented on the
  * legacy analytics page (Postmark/SES industry-standard cutoffs).
  */
-import { useEffect, useState } from 'react';
-import { getBenchmarks, type Benchmarks, type BenchmarkRange } from '@/lib/benchmarks-client';
+import { useState } from 'react';
+import { type Benchmarks, type BenchmarkRange } from '@/lib/benchmarks-client';
 import { Skeleton } from '@/components/ui/skeleton';
-import { readCache, writeCache } from '@/lib/route-cache';
-
-function benchmarksCacheKey(projectId: string, range: BenchmarkRange): string {
-  return `benchmarks.${projectId}.${range}`;
-}
+import { useBenchmarks } from '@/lib/hooks/benchmarks';
 
 const ACTIVE_PROJECT_KEY = 'arm.activeProjectId';
 
@@ -118,44 +114,12 @@ function MetricSkeleton({ label, subWidth }: { label: string; subWidth: string }
 export function BenchmarksStrip() {
   const projectId = localStorage.getItem(ACTIVE_PROJECT_KEY);
   const [range, setRange] = useState<BenchmarkRange>('30d');
-  // SWR-style seed: hydrate from the route cache so re-mounts and range
-  // switches that we've seen before paint instantly. Loading flips true
-  // only when the cache for this (projectId, range) tuple is cold —
-  // otherwise the skeleton never replaces the cached numbers.
-  const initialCached = projectId
-    ? (readCache<Benchmarks>(benchmarksCacheKey(projectId, '30d')) ?? null)
-    : null;
-  const [data, setData] = useState<Benchmarks | null>(initialCached);
-  const [loading, setLoading] = useState(initialCached === null);
-  const [error, setError] = useState<string | null>(null);
 
-  useEffect(() => {
-    if (!projectId) return;
-    const cached = readCache<Benchmarks>(benchmarksCacheKey(projectId, range));
-    if (cached !== null) {
-      setData(cached);
-      setLoading(false);
-    } else {
-      setLoading(true);
-    }
-    setError(null);
-    let cancelled = false;
-    void getBenchmarks(projectId, range)
-      .then((d) => {
-        if (cancelled) return;
-        setData(d);
-        writeCache(benchmarksCacheKey(projectId, range), d);
-      })
-      .catch((err: unknown) => {
-        if (!cancelled) setError(err instanceof Error ? err.message : 'Failed to load benchmarks');
-      })
-      .finally(() => {
-        if (!cancelled) setLoading(false);
-      });
-    return () => {
-      cancelled = true;
-    };
-  }, [projectId, range]);
+  const benchmarksQuery = useBenchmarks(projectId, range);
+  const data: Benchmarks | null = benchmarksQuery.data ?? null;
+  const loading = projectId !== null && benchmarksQuery.isPending;
+  const error: string | null =
+    benchmarksQuery.error instanceof Error ? benchmarksQuery.error.message : null;
 
   if (!projectId) return null;
 

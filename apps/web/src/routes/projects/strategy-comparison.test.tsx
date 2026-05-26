@@ -1,11 +1,11 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
-import { render, screen, waitFor } from '@testing-library/react';
-import { MemoryRouter } from 'react-router';
+import { screen, waitFor } from '@testing-library/react';
 import type {
   Benchmarks,
   BenchmarksByStrategy,
   DraftGenerationStrategy,
 } from '@/lib/benchmarks-client';
+import { renderWithProviders } from '@/test-utils/render-with-providers';
 
 // ── localStorage shim ─────────────────────────────────────────────────────────
 const _localStorageStore: Record<string, string> = {};
@@ -109,11 +109,7 @@ describe('StrategyComparison route', () => {
   it('renders the four strategy cards stacked at <md', async () => {
     vi.mocked(benchmarksMock.getBenchmarksByStrategy).mockResolvedValue(makeByStrategy());
 
-    render(
-      <MemoryRouter>
-        <StrategyComparison />
-      </MemoryRouter>,
-    );
+    renderWithProviders(<StrategyComparison />);
 
     await waitFor(() => {
       expect(screen.getByText('Per-user · Sonnet')).toBeInTheDocument();
@@ -132,11 +128,7 @@ describe('StrategyComparison route', () => {
   it('shows error message when no project is selected', async () => {
     _localStorageMock.clear();
 
-    render(
-      <MemoryRouter>
-        <StrategyComparison />
-      </MemoryRouter>,
-    );
+    renderWithProviders(<StrategyComparison />);
 
     await waitFor(() => {
       expect(screen.getByText(/no active project selected/i)).toBeInTheDocument();
