@@ -50,6 +50,11 @@ export type DraftWithLatestReply = Draft & {
   /** Flattened from the included TrackedUser relation. Powers the queue's
    *  per-recipient "in quiet hours ({tz})" hint without a second round-trip. */
   trackedUserTimezone: string | null;
+  /** Recipient identity surfaced on the queue row so founders can spot
+   *  "wait, why is this going to <X>?" before approve-all. Pulled from
+   *  the included TrackedUser relation; null when GeoIP/auth seeded
+   *  the user without an email. */
+  trackedUserEmail: string | null;
 };
 import { EditDraftDto } from './dto/edit-draft.dto.js';
 import { PostponeDraftDto } from './dto/postpone-draft.dto.js';
@@ -127,11 +132,14 @@ export class DraftActionsService {
               receivedAt: true,
             },
           },
-          // Recipient timezone flows through to the queue UI so the compact
-          // per-recipient row can surface a "in quiet hours (Asia/Almaty)"
-          // hint when the deadline-cron deferred the send. Without this, the
-          // founder sees a far-future deadline with no explanation.
-          trackedUser: { select: { timezone: true } },
+          // Recipient identity + timezone flow through to the queue UI:
+          //   - timezone powers the per-recipient "in quiet hours
+          //     (Asia/Almaty)" hint when the deadline-cron deferred a send,
+          //   - email surfaces as a secondary line on the row so founders
+          //     can audit who each draft is going to before approve-all.
+          //   (Name lives in `traits` JSON — out of scope for the queue
+          //    row, surfaced only on the user-profile drawer.)
+          trackedUser: { select: { timezone: true, email: true } },
         },
       }),
       this.prisma.draft.count({ where }),
@@ -139,8 +147,8 @@ export class DraftActionsService {
 
     // Flatten relation joins into top-level fields the frontend understands:
     //   - `latestReply` (0-or-1 replies)
-    //   - `trackedUserTimezone` (string|null) — pulled from the tracked_user
-    //     row included above.
+    //   - `trackedUserTimezone` / `trackedUserEmail` — pulled from the
+    //     tracked_user row included above.
     const data = rawData.map((draftRow) => {
       const { replies, trackedUser, ...rest } = draftRow;
       const latestReply = Array.isArray(replies) && replies.length > 0 ? replies[0] : null;
@@ -148,6 +156,7 @@ export class DraftActionsService {
         ...rest,
         latestReply,
         trackedUserTimezone: trackedUser?.timezone ?? null,
+        trackedUserEmail: trackedUser?.email ?? null,
       };
     });
 

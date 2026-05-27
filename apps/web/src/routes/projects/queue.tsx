@@ -426,6 +426,7 @@ function DraftActions({
   draft,
   projectId,
   onUpdate,
+  onRequestPreview,
 }: {
   draft: Draft;
   projectId: string;
@@ -436,6 +437,12 @@ function DraftActions({
    * after success for callers that haven't been migrated yet.
    */
   onUpdate?: (updated: Draft) => void;
+  /**
+   * Callback to open the read-only draft preview dialog. Hosted by
+   * `DraftCard` so clicking the row body and clicking "View" in the
+   * action menu open the same dialog state.
+   */
+  onRequestPreview?: () => void;
 }) {
   const [approveOpen, setApproveOpen] = useState(false);
   const [editOpen, setEditOpen] = useState(false);
@@ -529,6 +536,17 @@ function DraftActions({
           // the default `z-50` was being overlapped by the next row's pending pill).
           className="z-[60] min-w-[160px]"
         >
+          {onRequestPreview && (
+            <DropdownMenuItem
+              onSelect={() => {
+                onRequestPreview();
+              }}
+              aria-label={`View draft ${draft.id}`}
+              className="text-charcoal font-medium px-3 py-2 rounded-md cursor-pointer"
+            >
+              View full email
+            </DropdownMenuItem>
+          )}
           <DropdownMenuItem
             onSelect={() => {
               setApproveOpen(true);
@@ -744,10 +762,21 @@ export function DraftCard({
   domainVerified?: boolean | null;
 }) {
   const reply = draft.latestReply ?? null;
+  const [previewOpen, setPreviewOpen] = useState(false);
+  // Recipient identity for the row + preview header. Null when the
+  // customer's events API payload omitted email.
+  const recipient = draft.trackedUserEmail ?? null;
   return (
     <div className="border-b-[1.5px] border-line last:border-b-0 bg-paper hover:bg-cream transition-colors">
-      {/* Top row */}
-      <div className="px-5 py-4 space-y-1">
+      {/* Top row — clicking anywhere on the content area opens the
+          read-only preview. The action button below is intentionally
+          NOT inside this button so its own click handlers fire. */}
+      <button
+        type="button"
+        onClick={() => setPreviewOpen(true)}
+        className="block w-full text-left px-5 py-4 space-y-1 hover:bg-cream-warm/40 transition-colors"
+        aria-label={`Preview draft: ${draft.subject}`}
+      >
         <div className="flex items-start justify-between gap-4">
           <p className="font-serif text-[15px] font-medium text-charcoal leading-snug [font-variation-settings:'opsz'_14,'SOFT'_30] flex-1 min-w-0 truncate">
             {draft.subject}
@@ -756,6 +785,14 @@ export function DraftCard({
             {statusLabel(draft.status)}
           </Pill>
         </div>
+        {recipient && (
+          <p
+            className="font-mono text-[11px] text-charcoal-soft truncate"
+            data-testid={`draft-recipient-${draft.id}`}
+          >
+            → {recipient}
+          </p>
+        )}
         <p className="text-[13px] text-charcoal-soft line-clamp-2">
           {draft.bodyText.slice(0, 200)}
           {draft.bodyText.length > 200 ? '…' : ''}
@@ -799,13 +836,94 @@ export function DraftCard({
             {reply.intent && <IntentChip intent={reply.intent} />}
           </div>
         )}
-      </div>
+      </button>
       {/* Footer row */}
       <div className="px-5 pb-3 flex items-center justify-between">
         <Countdown draft={draft} domainVerified={domainVerified ?? null} />
-        <DraftActions draft={draft} projectId={projectId} onUpdate={onUpdate} />
+        <DraftActions
+          draft={draft}
+          projectId={projectId}
+          onUpdate={onUpdate}
+          onRequestPreview={() => setPreviewOpen(true)}
+        />
       </div>
+      <DraftPreviewDialog
+        draft={draft}
+        open={previewOpen}
+        onOpenChange={setPreviewOpen}
+        recipient={recipient}
+      />
     </div>
+  );
+}
+
+/**
+ * DraftPreviewDialog — read-only full-draft view.
+ *
+ * Founder UX 2026-05-27: the queue row snippet truncates at ~200 chars,
+ * which is enough to scan but not enough to audit. Founders need to
+ * confirm "is this email actually good?" without entering edit mode.
+ * Opened by clicking the row body OR via the "View full email" item in
+ * the action menu. No edit affordances inside — Edit lives in its own
+ * dialog from the action menu.
+ */
+function DraftPreviewDialog({
+  draft,
+  open,
+  onOpenChange,
+  recipient,
+}: {
+  draft: Draft;
+  open: boolean;
+  onOpenChange: (open: boolean) => void;
+  recipient: string | null;
+}) {
+  return (
+    <Dialog open={open} onOpenChange={onOpenChange}>
+      <DialogContent className="max-w-2xl max-h-[85vh] overflow-y-auto">
+        <DialogHeader>
+          <DialogTitle className="font-serif text-[20px] leading-snug">{draft.subject}</DialogTitle>
+        </DialogHeader>
+        <div className="space-y-4">
+          {recipient && (
+            <div className="font-mono text-[11px] uppercase tracking-[0.18em] text-charcoal-soft">
+              To <span className="text-charcoal normal-case tracking-normal">{recipient}</span>
+            </div>
+          )}
+          {/* Body — preserve whitespace + line breaks; the snippet's
+              line-clamp dropped them so this is the first place the
+              founder sees the prose intact. */}
+          <div className="whitespace-pre-wrap text-[14px] leading-[1.6] text-charcoal">
+            {draft.bodyText}
+          </div>
+          {draft.ctaUrl && (
+            <div className="pt-2 border-t-[1.5px] border-line">
+              <div className="font-mono text-[10px] uppercase tracking-[0.18em] text-charcoal-soft mb-1">
+                Call to action
+              </div>
+              <a
+                href={draft.ctaUrl}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="text-teal-deep underline text-[13px] break-all"
+              >
+                {draft.ctaText || draft.ctaUrl}
+              </a>
+            </div>
+          )}
+          {draft.reasoning && (
+            <div className="pt-2 border-t-[1.5px] border-line">
+              <div className="font-mono text-[10px] uppercase tracking-[0.18em] text-charcoal-soft mb-1">
+                AI reasoning
+              </div>
+              <div className="text-[12px] text-charcoal-soft whitespace-pre-wrap">
+                {draft.reasoning}
+              </div>
+            </div>
+          )}
+        </div>
+      </DialogContent>
+    </Dialog>
   );
 }
 

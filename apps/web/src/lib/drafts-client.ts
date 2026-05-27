@@ -92,6 +92,9 @@ export interface Draft {
    * the user signed up without a tz (geoip not yet resolved).
    */
   trackedUserTimezone?: string | null;
+  /** Recipient email — surfaced on the queue row as a secondary identity
+   *  line. Null when the customer's events API payload omitted it. */
+  trackedUserEmail?: string | null;
   /**
    * Last definite provider-rejection code (e.g. "inactive_recipient",
    * "provider_auth", "provider_rejected"). Written by the backend's
