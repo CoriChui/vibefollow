@@ -66,11 +66,12 @@ describe('welcomeRule', () => {
       expectedCutoff.getTime(),
       -2,
     );
-    // Re-welcome cooldown: don't re-fire if a welcome went out within
-    // withinHours*2 (= 48h at default). Bounds the dedup so re-signup
-    // flows eventually re-trigger.
+    // Re-welcome absolute cooldown (default 30 days). Decoupled from
+    // `withinHours` so a founder lowering the matching window can't
+    // briefly re-eligibilise an already-welcomed user. Re-signup
+    // flows after the cooldown DO get welcomed again.
     expect(firstCallArgs[0].where.drafts.none.triggerRule).toBe('welcome');
-    const expectedCooldown = DateTime.fromJSDate(FIXED_NOW).minus({ hours: 48 }).toJSDate();
+    const expectedCooldown = DateTime.fromJSDate(FIXED_NOW).minus({ days: 30 }).toJSDate();
     expect(firstCallArgs[0].where.drafts.none.createdAt.gte.getTime()).toBeCloseTo(
       expectedCooldown.getTime(),
       -2,

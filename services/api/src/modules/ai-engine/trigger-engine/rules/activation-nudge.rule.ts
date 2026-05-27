@@ -31,13 +31,12 @@ export interface ActivationNudgeMatcherCtx {
 
 export async function activationNudgeRule(ctx: ActivationNudgeMatcherCtx): Promise<RuleMatch[]> {
   const { projectId, predicate, prisma } = ctx;
-  const { inactiveDays, maxKeyActions } = predicate;
+  const { inactiveDays, maxKeyActions, cooldownDays } = predicate;
 
   const now = DateTime.utc();
   const inactivityCutoff = now.minus({ days: inactiveDays }).toJSDate();
-  // Cooldown: only nudge once per inactivity window. Otherwise the
-  // hourly cron re-emits the same user every tick.
-  const cooldownStart = now.minus({ days: inactiveDays }).toJSDate();
+  // Cooldown is independent of the inactivity window (default 7d).
+  const cooldownStart = now.minus({ days: cooldownDays }).toJSDate();
 
   const keyActions = await prisma.keyAction.findMany({
     where: { projectId },
@@ -54,6 +53,7 @@ export async function activationNudgeRule(ctx: ActivationNudgeMatcherCtx): Promi
       lifecycleStage: 'onboarding',
       manuallyDisabled: false,
       suppressTriggersUntil: null,
+      negativelyRepliedAt: null,
       lastEventAt: { lte: inactivityCutoff },
       drafts: {
         none: {

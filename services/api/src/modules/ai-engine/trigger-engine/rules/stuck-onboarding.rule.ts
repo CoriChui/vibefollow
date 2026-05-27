@@ -37,13 +37,14 @@ export interface StuckOnboardingMatcherCtx {
 
 export async function stuckOnboardingRule(ctx: StuckOnboardingMatcherCtx): Promise<RuleMatch[]> {
   const { projectId, predicate, prisma } = ctx;
-  const { minStallHours, maxKeyActions } = predicate;
+  const { minStallHours, maxKeyActions, cooldownHours } = predicate;
 
   const now = DateTime.utc();
   const cutoff = now.minus({ hours: minStallHours }).toJSDate();
-  // Cooldown matches the stall window so a still-stuck user gets one
-  // onboarding_stall draft per window, not one per hourly tick.
-  const cooldownStart = now.minus({ hours: minStallHours }).toJSDate();
+  // Cooldown is independent of the stall window (default 96h ≈ 2×
+  // minStallHours) so a user briefly above-then-back-below the
+  // threshold doesn't re-fire.
+  const cooldownStart = now.minus({ hours: cooldownHours }).toJSDate();
 
   const keyActions = await prisma.keyAction.findMany({
     where: { projectId },
@@ -56,6 +57,7 @@ export async function stuckOnboardingRule(ctx: StuckOnboardingMatcherCtx): Promi
       lifecycleStage: 'onboarding',
       manuallyDisabled: false,
       suppressTriggersUntil: null,
+      negativelyRepliedAt: null,
       events: {
         some: {
           name: 'user_signed_up',

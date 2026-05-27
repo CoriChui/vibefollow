@@ -27,14 +27,13 @@ export interface ReEngagementMatcherCtx {
 
 export async function reEngagementRule(ctx: ReEngagementMatcherCtx): Promise<RuleMatch[]> {
   const { projectId, predicate, prisma } = ctx;
-  const { minDaysInactive } = predicate;
+  const { minDaysInactive, cooldownDays } = predicate;
 
   const now = DateTime.utc();
   const cutoff = now.minus({ days: minDaysInactive }).toJSDate();
-  // Don't re-emit a winback if we already sent one within the same
-  // "time in stage" window. Without this the cron re-matches hourly
-  // forever once a user crosses the threshold.
-  const cooldownStart = now.minus({ days: minDaysInactive }).toJSDate();
+  // Cooldown is independent of `minDaysInactive` (default 14d). A
+  // winback campaign deserves breathing room before retrying.
+  const cooldownStart = now.minus({ days: cooldownDays }).toJSDate();
 
   const users = await prisma.trackedUser.findMany({
     where: {
@@ -42,6 +41,7 @@ export async function reEngagementRule(ctx: ReEngagementMatcherCtx): Promise<Rul
       lifecycleStage: 'at_risk',
       manuallyDisabled: false,
       suppressTriggersUntil: null,
+      negativelyRepliedAt: null,
       // stageEnteredAt is the wall-clock of the most recent transition
       // INTO `at_risk`. Pre-2026-05-27 this rule used `updatedAt`,
       // which got refreshed by any row write (engagement-score

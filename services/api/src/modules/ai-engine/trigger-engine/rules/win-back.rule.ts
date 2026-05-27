@@ -26,13 +26,15 @@ export interface WinBackMatcherCtx {
 
 export async function winBackRule(ctx: WinBackMatcherCtx): Promise<RuleMatch[]> {
   const { projectId, predicate, prisma } = ctx;
-  const { minDaysSinceCancel } = predicate;
+  const { minDaysSinceCancel, cooldownDays } = predicate;
 
   const now = DateTime.utc();
   const cutoff = now.minus({ days: minDaysSinceCancel }).toJSDate();
-  // Cooldown matches the in-stage window so a re-emit only happens
-  // when a fresh winback cycle's worth of time has passed.
-  const cooldownStart = now.minus({ days: minDaysSinceCancel }).toJSDate();
+  // Cooldown is independent of `minDaysSinceCancel` (default 30d).
+  // Churned users should not be pinged frequently — one winback per
+  // cycle to avoid the "marketing harassment of cancelled customers"
+  // anti-pattern.
+  const cooldownStart = now.minus({ days: cooldownDays }).toJSDate();
 
   const users = await prisma.trackedUser.findMany({
     where: {
@@ -40,6 +42,7 @@ export async function winBackRule(ctx: WinBackMatcherCtx): Promise<RuleMatch[]> 
       lifecycleStage: 'churned',
       manuallyDisabled: false,
       suppressTriggersUntil: null,
+      negativelyRepliedAt: null,
       // stageEnteredAt — the wall-clock of the most recent transition
       // INTO `churned`. Pre-2026-05-27 this rule used `updatedAt`,
       // which was touched by every row write (lastEventAt refresh,

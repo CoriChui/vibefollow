@@ -536,11 +536,15 @@ describe('LifecycleService', () => {
 
     it('trial + subscription_changed AFTER trial_started → converted', async () => {
       // Cascade: trial → activated (via subscription_changed > trial_started)
-      // → converted (via Tier-1 implicit conversion). The Tier-1 rule honors
-      // the documented hybrid contract: any subscription_changed event promotes
-      // a pre-converted user to `converted`, even without a KeyAction.
+      // → converted (via Tier-1 implicit conversion). The Tier-1 rule promotes
+      // only when the post-change plan has revenue (`planMrr > 0`); downgrades
+      // to a free tier preserve the current stage.
       const tx = makeTx();
-      const user = makeUser({ lifecycleStage: 'trial', engagementScore: 0 });
+      const user = makeUser({
+        lifecycleStage: 'trial',
+        engagementScore: 0,
+        planMrr: 4900,
+      });
       tx.trackedUser.findUnique.mockResolvedValue(user);
       tx.keyAction.findMany.mockResolvedValue([]);
       tx.event.groupBy
@@ -563,9 +567,14 @@ describe('LifecycleService', () => {
       // stage entirely. Before the Tier-1 implicit conversion rule, these
       // users deadlocked at `onboarding` even after paying because the only
       // forward path was through KeyActions (Tier 2). This test pins the
-      // billing-axis promotion in place.
+      // billing-axis promotion in place — requires planMrr > 0 to dodge the
+      // free-tier-downgrade gate.
       const tx = makeTx();
-      const user = makeUser({ lifecycleStage: 'onboarding', engagementScore: 0 });
+      const user = makeUser({
+        lifecycleStage: 'onboarding',
+        engagementScore: 0,
+        planMrr: 4900,
+      });
       tx.trackedUser.findUnique.mockResolvedValue(user);
       tx.keyAction.findMany.mockResolvedValue([]);
       tx.event.groupBy
@@ -581,6 +590,34 @@ describe('LifecycleService', () => {
 
       expect(result.stage).toBe('converted');
       expect(result.changed).toBe(true);
+    });
+
+    it('activated + subscription_changed to free tier (planMrr=0) does NOT promote to converted', async () => {
+      // Downgrade gate (2026-05-27): Tier-1 conversion fires only when the
+      // post-change plan has revenue. A user moving from paid → free (or
+      // any downgrade that lands at planMrr=0) preserves their current
+      // stage instead of getting an "honorary" converted label on the way
+      // out — which would skew benchmarks and trigger eligibility.
+      const tx = makeTx();
+      const user = makeUser({
+        lifecycleStage: 'activated',
+        engagementScore: 50,
+        planMrr: 0,
+      });
+      tx.trackedUser.findUnique.mockResolvedValue(user);
+      tx.keyAction.findMany.mockResolvedValue([]);
+      tx.event.groupBy
+        .mockResolvedValueOnce([])
+        .mockResolvedValueOnce([])
+        .mockResolvedValueOnce([
+          makeSubTimestamp('subscription_changed', '2024-06-10T00:00:00.000Z'),
+        ]);
+
+      const result = await service.recomputeForUser(asTx(tx), PROJECT_ID, USER_ID, {
+        now: DateTime.fromISO(NOW_ISO),
+      });
+
+      expect(result.stage).toBe('activated');
     });
 
     it('activated + payment_failed AFTER last subscription_changed → past_due', async () => {

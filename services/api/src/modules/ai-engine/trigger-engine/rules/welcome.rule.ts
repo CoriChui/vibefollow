@@ -29,9 +29,14 @@ export interface WelcomeMatcherCtx {
 
 export async function welcomeRule(ctx: WelcomeMatcherCtx): Promise<RuleMatch[]> {
   const { projectId, predicate, prisma } = ctx;
-  const { withinHours } = predicate;
+  const { withinHours, cooldownDays } = predicate;
 
-  const cutoff = DateTime.utc().minus({ hours: withinHours }).toJSDate();
+  const now = DateTime.utc();
+  const cutoff = now.minus({ hours: withinHours }).toJSDate();
+  // Absolute cooldown — decoupled from `withinHours` so a founder
+  // lowering the matching window can't briefly re-eligibilise an
+  // already-welcomed user.
+  const cooldownStart = now.minus({ days: cooldownDays }).toJSDate();
 
   // The lifecycle service promotes `signed_up → onboarding` on first event
   // (unconditional), so by the time this cron runs hourly almost every recent
@@ -60,21 +65,21 @@ export async function welcomeRule(ctx: WelcomeMatcherCtx): Promise<RuleMatch[]> 
           occurredAt: { gte: cutoff },
         },
       },
-      // Re-welcome window: don't send if a welcome already went out
-      // within `withinHours * 2` of now. A re-signup flow that fires
-      // `user_signed_up` again after a long churn DOES get welcomed
-      // again — pre-2026-05-27 the guard had no time bound, so any
-      // user who'd ever received a welcome was permanently excluded.
+      // Absolute re-welcome cooldown. Decoupled from `withinHours` so
+      // a founder lowering the matching window can't briefly re-
+      // eligibilise an already-welcomed user. Re-signup flows after a
+      // long absence (> cooldownDays) do receive a fresh welcome.
       drafts: {
         none: {
           triggerRule: 'welcome',
-          createdAt: {
-            gte: DateTime.utc()
-              .minus({ hours: withinHours * 2 })
-              .toJSDate(),
-          },
+          createdAt: { gte: cooldownStart },
         },
       },
+      // Matcher contract symmetry: custom-segment cohorts filter out
+      // negatively-replied users via the DSL compiler; standard
+      // matchers used to leave it to the downstream do-not-send gate
+      // (wasted recompute every tick). Filter at the matcher.
+      negativelyRepliedAt: null,
     },
     select: { id: true },
   });

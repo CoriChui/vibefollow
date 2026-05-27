@@ -36,13 +36,10 @@ export interface ConversionPushMatcherCtx {
 
 export async function conversionPushRule(ctx: ConversionPushMatcherCtx): Promise<RuleMatch[]> {
   const { projectId, predicate, prisma } = ctx;
-  const { trialDayMin, trialDayMax } = predicate;
+  const { trialDayMin, trialDayMax, cooldownDays } = predicate;
 
-  // Cooldown: one conversion_push per (trialDayMax - trialDayMin + 1)
-  // day window per user. Without this, the cron re-emits hourly for
-  // the full 6-day window per user.
-  const windowDays = Math.max(1, trialDayMax - trialDayMin + 1);
-  const cooldownStart = DateTime.utc().minus({ days: windowDays }).toJSDate();
+  // Cooldown decoupled from the trial-day window (default 7d).
+  const cooldownStart = DateTime.utc().minus({ days: cooldownDays }).toJSDate();
 
   const users = await prisma.trackedUser.findMany({
     where: {
@@ -50,6 +47,7 @@ export async function conversionPushRule(ctx: ConversionPushMatcherCtx): Promise
       lifecycleStage: 'trial',
       manuallyDisabled: false,
       suppressTriggersUntil: null,
+      negativelyRepliedAt: null,
       drafts: {
         none: {
           triggerRule: 'conversion_push',
@@ -72,12 +70,18 @@ export async function conversionPushRule(ctx: ConversionPushMatcherCtx): Promise
       .map((r) => [r.trackedUserId, r._max.occurredAt as Date]),
   );
 
+  // UTC ALL THE WAY: both `now` and `startedAt` are anchored to UTC so
+  // the day-count is DST-independent. Any future refactor that switches
+  // either side to a TZ-aware DateTime must update the boundary math to
+  // anchor on the user's local day, or trial-day computations will
+  // off-by-one twice a year per DST transition.
   const now = DateTime.utc();
   return users
     .filter((u) => {
       const startedAt = startByUser.get(u.id);
       if (!startedAt) return false;
-      const trialDay = Math.floor(now.diff(DateTime.fromJSDate(startedAt), 'days').days) + 1;
+      const startedAtUtc = DateTime.fromJSDate(startedAt, { zone: 'utc' });
+      const trialDay = Math.floor(now.diff(startedAtUtc, 'days').days) + 1;
       return trialDay >= trialDayMin && trialDay <= trialDayMax;
     })
     .map((u) => ({ trackedUserId: u.id, ruleName: 'conversion_push' satisfies TriggerRule }));

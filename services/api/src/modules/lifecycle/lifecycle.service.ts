@@ -222,17 +222,27 @@ export class LifecycleService {
       nextStage = 'activated';
     }
 
-    // Tier 1 conversion — any `subscription_changed` event promotes a
-    // pre-converted user to `converted`. Honors the hybrid contract documented
-    // in `docs/triggers-lifecycle-events-workflow.md` §1.3: canonical SDK
-    // events drive billing-axis transitions regardless of whether the project
-    // has defined conversion-flagged KeyActions. Critical for no-trial
-    // products (e.g. StartClaw): users skip the `trial` stage entirely and
-    // would otherwise deadlock at `onboarding` despite paying. KeyActions
-    // remain the only path for product-specific activation (Tier 2 forward
-    // funnel) — this rule covers the billing axis only. The past_due /
-    // cancelled rules below still override when their conditions hold.
-    if (lastSubChange !== null && ['onboarding', 'trial', 'activated'].includes(nextStage)) {
+    // Tier 1 conversion — a `subscription_changed` event promotes to
+    // `converted` ONLY when the resulting plan has revenue
+    // (`user.planMrr > 0`). Downgrades to free-tier (planMrr=0 or
+    // null after the event) preserve the current stage rather than
+    // mark the user as converted on the way out. The ingest pipeline
+    // writes the plan denorm fields (planMrr/planName/planInterval)
+    // BEFORE recomputeForUser runs, so `user.planMrr` at this point
+    // reflects the just-applied change.
+    //
+    // Critical for no-trial paid products (e.g. StartClaw): users skip
+    // the `trial` stage entirely and the engine would deadlock at
+    // `onboarding` without this promotion. KeyActions cover the
+    // product-specific activation (Tier 2 forward funnel); this rule
+    // covers the billing axis only. The past_due / cancelled rules
+    // below still override when their conditions hold.
+    const onActiveRevenue = typeof user.planMrr === 'number' && user.planMrr > 0;
+    if (
+      lastSubChange !== null &&
+      onActiveRevenue &&
+      ['onboarding', 'trial', 'activated'].includes(nextStage)
+    ) {
       nextStage = 'converted';
     }
 
@@ -326,9 +336,15 @@ export class LifecycleService {
       where: { projectId },
       orderBy: { position: 'asc' },
     });
+    // No `occurredAt: { gte: user.createdAt }` bound — `recomputeForUser`
+    // dropped this filter for backfilled users (their TrackedUser row
+    // was inserted today but their real-world events occurred months
+    // ago). The two paths must agree: founder views the GET /profile
+    // endpoint and expects the SAME `keyActionsDone` count the engine
+    // is using for stage decisions.
     const allEventCounts = await this.prisma.event.groupBy({
       by: ['name'],
-      where: { trackedUserId, occurredAt: { gte: user.createdAt } },
+      where: { trackedUserId },
       _count: { _all: true },
     });
     const countByName = new Map<string, number>(

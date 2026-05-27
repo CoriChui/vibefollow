@@ -30,15 +30,12 @@ export interface TrialUrgencyMatcherCtx {
 
 export async function trialUrgencyRule(ctx: TrialUrgencyMatcherCtx): Promise<RuleMatch[]> {
   const { projectId, predicate, prisma } = ctx;
-  const { urgencyWindowHours } = predicate;
+  const { urgencyWindowHours, cooldownHours } = predicate;
 
-  // Duplicate-send guard. Without this filter the hourly cron re-emits
-  // the same trial-expiring user every tick for the full urgency window
-  // (up to 48 sends per user at the default 48h window). The cooldown
-  // is the urgency window itself — one urgency reminder per user per
-  // expiring trial; if the trial extends and triggers again later, the
-  // older draft falls outside the window and a fresh send is allowed.
-  const cooldownStart = DateTime.utc().minus({ hours: urgencyWindowHours }).toJSDate();
+  // Cooldown decoupled from the urgency window (default 96h ≈ 2×
+  // urgencyWindowHours) so a user whose trial extends doesn't get
+  // re-pinged immediately as the rule re-qualifies.
+  const cooldownStart = DateTime.utc().minus({ hours: cooldownHours }).toJSDate();
 
   // Pull `trial`-stage users with at least one `trial_started` event, plus
   // the most recent such event so we can derive trial_ends_at = occurredAt + trialDays.
@@ -48,6 +45,7 @@ export async function trialUrgencyRule(ctx: TrialUrgencyMatcherCtx): Promise<Rul
       manuallyDisabled: false,
       suppressTriggersUntil: null,
       lifecycleStage: 'trial',
+      negativelyRepliedAt: null,
       events: { some: { name: 'trial_started' } },
       // Don't re-emit if we already sent a trial_expiring draft inside
       // the cooldown window — fixes the hourly re-emit bug.

@@ -76,6 +76,7 @@ export async function renewalReminderRule(ctx: RenewalReminderMatcherCtx): Promi
       lifecycleStage: { in: ['activated', 'converted'] },
       manuallyDisabled: false,
       suppressTriggersUntil: null,
+      negativelyRepliedAt: null,
       planInterval: { in: ['monthly', 'yearly'] },
       planChangedAt: { not: null },
       drafts: {

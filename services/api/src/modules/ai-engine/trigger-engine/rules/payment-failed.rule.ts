@@ -72,6 +72,7 @@ export async function paymentFailedRule(ctx: PaymentFailedMatcherCtx): Promise<R
       projectId,
       manuallyDisabled: false,
       suppressTriggersUntil: null,
+      negativelyRepliedAt: null,
     },
     select: { id: true },
   });
