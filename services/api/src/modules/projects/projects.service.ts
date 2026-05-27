@@ -231,7 +231,7 @@ export class ProjectsService {
   async updateDetails(
     founderId: string,
     projectId: string,
-    patch: { name?: string; timezone?: string; homepageUrl?: string },
+    patch: { name?: string; timezone?: string; homepageUrl?: string; assistantName?: string },
   ): Promise<Project> {
     const before = await this.getOwned(founderId, projectId);
 
@@ -249,18 +249,32 @@ export class ProjectsService {
         : patch.homepageUrl.trim() === ''
           ? null
           : patch.homepageUrl.trim();
+    // assistantName is NOT NULL with a default at the DB level, so empty-
+    // string-as-clear doesn't apply — the founder picking a blank name
+    // would just put us back at the default. Treat blank submissions as
+    // "keep current" rather than triggering a write to an invalid value.
+    const nextAssistantName =
+      patch.assistantName !== undefined && patch.assistantName.trim() !== ''
+        ? patch.assistantName.trim()
+        : before.assistantName;
 
     if (
       nextName === before.name &&
       nextTimezone === before.timezone &&
-      nextHomepageUrl === before.homepageUrl
+      nextHomepageUrl === before.homepageUrl &&
+      nextAssistantName === before.assistantName
     ) {
       return before;
     }
 
     const updated = await this.prisma.project.update({
       where: { id: projectId },
-      data: { name: nextName, timezone: nextTimezone, homepageUrl: nextHomepageUrl },
+      data: {
+        name: nextName,
+        timezone: nextTimezone,
+        homepageUrl: nextHomepageUrl,
+        assistantName: nextAssistantName,
+      },
     });
 
     this.logger.log(
@@ -270,6 +284,7 @@ export class ProjectsService {
         nameChanged: nextName !== before.name,
         timezoneChanged: nextTimezone !== before.timezone,
         homepageUrlChanged: nextHomepageUrl !== before.homepageUrl,
+        assistantNameChanged: nextAssistantName !== before.assistantName,
       },
       'project details updated via REST',
     );

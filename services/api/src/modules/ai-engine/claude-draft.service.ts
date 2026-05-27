@@ -55,6 +55,13 @@ export interface DraftGenInput {
      * or typed a value that couldn't be coerced into a valid URL.
      */
     primaryUrl?: string | null;
+    /**
+     * Founder-chosen display name for the AI revenue manager (default
+     * "Reese"). Surfaced to Claude as part of the dynamic user prompt so
+     * the model adopts the persona — kept off the cached system block so
+     * a rename doesn't invalidate the prompt cache.
+     */
+    assistantName?: string | null;
   };
   trackedUser: {
     lifecycle: LifecycleStage;
@@ -164,6 +171,7 @@ export class ClaudeDraftService {
       plan_interval: input.trackedUser.plan_interval ?? null,
       plan_mrr: input.trackedUser.plan_mrr ?? null,
       primary_url: input.project.primaryUrl ?? null,
+      assistant_name: input.project.assistantName ?? null,
       ...(input.sequenceStep ? { sequence_step: input.sequenceStep } : {}),
     });
 

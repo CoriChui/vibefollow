@@ -104,6 +104,7 @@ function makeProject(): Project {
     firstEventReceivedAt: null,
     onboardingCompletedStep: 0,
     homepageUrl: null,
+    assistantName: 'Reese',
     createdAt: new Date(),
     updatedAt: new Date(),
   };

@@ -2,6 +2,7 @@ import { useRef, useState, type CSSProperties, type KeyboardEvent } from 'react'
 import { Input } from '@/components/ui/input';
 import { useChatLauncher } from '@/lib/chat-launcher';
 import { useIsBelow, useVisualViewport } from '@/lib/viewport';
+import { useActiveAssistantName } from '@/lib/hooks/active-assistant-name';
 
 /**
  * MobileChatDock — persistent floating chat dock for <md.
@@ -72,6 +73,7 @@ export function MobileChatDock() {
   const { openChat, submit } = useChatLauncher();
   const inputRef = useRef<HTMLInputElement>(null);
   const [value, setValue] = useState('');
+  const assistantName = useActiveAssistantName();
 
   // iOS Safari virtual-keyboard handling. When the keyboard opens, the
   // visual viewport's `offsetTop` reports the inset between the layout
@@ -165,7 +167,7 @@ export function MobileChatDock() {
             // the founder can see the conversation history.
             openChat();
           }}
-          placeholder="Ask about your pipeline…"
+          placeholder={`Tell ${assistantName} what to do…`}
           aria-label="Chat message input"
           className="flex-1 h-10 text-[13px]"
         />

@@ -138,6 +138,10 @@ export class DraftOrchestrator implements DraftOrchestratorContract {
           // Claude has to guess the URL, which historically produced
           // `<a href="#">` placeholders (see VibeSEO 2026-05-27).
           homepageUrl: true,
+          // Founder-picked display name for the AI revenue manager
+          // (default 'Reese'). Surfaced to Claude as part of the prompt
+          // persona.
+          assistantName: true,
           setting: true,
           productFacts: true,
           // Founder plan gates the A/B subject-variant feature (Growing+).
@@ -262,6 +266,7 @@ export class DraftOrchestrator implements DraftOrchestratorContract {
           voiceInstructions: setting?.voiceInstructions ?? null,
           voiceFineTuneBlock: voiceFineTuneBlock.length > 0 ? voiceFineTuneBlock : null,
           primaryUrl: normalizePrimaryUrl(project.homepageUrl),
+          assistantName: project.assistantName,
         },
         trackedUser: {
           lifecycle: trackedUser.lifecycleStage,

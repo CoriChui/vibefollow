@@ -173,6 +173,14 @@ export interface Project {
   onboardingCompletedStep?: number;
   /** Founder-entered homepage URL captured during step 1. */
   homepageUrl?: string | null;
+  /**
+   * Display name of the project's AI revenue manager. Surfaces in the
+   * chat-dock placeholder, email signature, and LLM system prompt. NOT
+   * NULL on the server (DB default 'Reese'), so always set on responses
+   * — typed optional only because legacy serialised cache entries from
+   * before 2026-05-28 don't carry the field.
+   */
+  assistantName?: string;
 }
 
 interface ProjectsEnvelope {
@@ -213,7 +221,12 @@ export async function createProject(params: { name: string; timezone: string }):
  */
 export async function updateProjectDetails(
   projectId: string,
-  params: { name?: string; timezone?: string; homepageUrl?: string },
+  params: {
+    name?: string;
+    timezone?: string;
+    homepageUrl?: string;
+    assistantName?: string;
+  },
 ): Promise<Project> {
   return request<Project>(`/projects/${projectId}/details`, {
     method: 'PATCH',

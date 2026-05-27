@@ -115,12 +115,18 @@ export class ProjectsController {
     @Param('id', new ParseUUIDPipe()) id: string,
     @Body() dto: UpdateProjectDetailsDto,
   ) {
-    if (dto.name === undefined && dto.timezone === undefined && dto.homepageUrl === undefined) {
+    if (
+      dto.name === undefined &&
+      dto.timezone === undefined &&
+      dto.homepageUrl === undefined &&
+      dto.assistantName === undefined
+    ) {
       throw new BadRequestException({
         errors: [
           {
             code: 'empty_body',
-            message: 'At least one of `name`, `timezone`, or `homepageUrl` is required.',
+            message:
+              'At least one of `name`, `timezone`, `homepageUrl`, or `assistantName` is required.',
           },
         ],
       });
@@ -130,6 +136,7 @@ export class ProjectsController {
         name: dto.name,
         timezone: dto.timezone,
         homepageUrl: dto.homepageUrl,
+        assistantName: dto.assistantName,
       }),
     };
   }

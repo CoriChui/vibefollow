@@ -35,6 +35,7 @@ import { createSession, getActiveSession, getSession, postConfirmation } from '@
 import { persistedToChatMessages } from '@/lib/chat-hydrate';
 import { useChatLauncher } from '@/lib/chat-launcher';
 import { useChatContext } from '@/lib/chat-context';
+import { useActiveAssistantName } from '@/lib/hooks/active-assistant-name';
 import { useChatStream } from '@/hooks/useChatStream';
 
 const ACTIVE_PROJECT_KEY = 'arm.activeProjectId';
@@ -53,6 +54,7 @@ const STATE_HEIGHTS: Record<DockState, string> = {
 export function ExpandingChatDock() {
   const { open: launcherOpen, setOpen: setLauncherOpen, registerSubmit } = useChatLauncher();
   const [pageContext] = useChatContext();
+  const assistantName = useActiveAssistantName();
   const { messages, isStreaming, error, pendingConfirmation, send, hydrate, clearConfirmation } =
     useChatStream();
   const [sessionId, setSessionId] = useState<string | null>(null);
@@ -438,6 +440,7 @@ export function ExpandingChatDock() {
               disabledPlaceholder={
                 isCapExceeded ? 'Monthly chat budget reached' : 'Waiting for response…'
               }
+              placeholder={`Tell ${assistantName} what to do…`}
               // Dock owns its own larger hold-to-talk mic to the right
               // of the input — suppress MessageInput's internal
               // dictation button.

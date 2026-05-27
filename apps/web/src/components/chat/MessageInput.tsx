@@ -12,6 +12,12 @@ interface MessageInputProps {
    */
   disabledPlaceholder?: string;
   /**
+   * Active-state placeholder. Defaults to "Tell Reese what to do…" but
+   * callers thread in the project's `assistantName` so the placeholder
+   * reflects the founder's chosen name (e.g. "Tell Morgan what to do…").
+   */
+  placeholder?: string;
+  /**
    * When `true`, the composer subscribes to `useVisualViewport` and
    * dodges the iOS Safari virtual keyboard by translating itself up by
    * the keyboard's inset. Used by the mobile bottom-sheet variant of
@@ -164,6 +170,7 @@ export function MessageInput({
   onSubmit,
   disabled,
   disabledPlaceholder = 'Waiting for response…',
+  placeholder = 'Tell Reese what to do…',
   dodgeKeyboard = false,
   hideDictation = false,
   hideFooter = false,
@@ -431,7 +438,7 @@ export function MessageInput({
           rows={2}
           disabled={disabled}
           onKeyDown={handleKeyDown}
-          placeholder={disabled ? disabledPlaceholder : 'Ask about your pipeline…'}
+          placeholder={disabled ? disabledPlaceholder : placeholder}
           className="flex-1 min-h-[56px] resize-none text-[13px]"
           aria-label="Chat message input"
         />

@@ -39,6 +39,15 @@ export interface UserPromptContext {
    */
   primary_url?: string | null;
   /**
+   * Founder-chosen display name for the AI revenue manager (e.g. "Reese").
+   * Surfaced to Claude as a "your name in this project is X" line in the
+   * Project context block. Lives on the dynamic user-prompt side rather
+   * than the cached system block so renames don't blow the prompt cache.
+   * Sanitized at the prompt boundary even though the DB CHECK constraint
+   * already restricts to letters/digits/spaces/hyphens — defence in depth.
+   */
+  assistant_name?: string | null;
+  /**
    * When the draft is being generated as part of a multi-touch sequence,
    * carry the position so Claude can vary the email instead of repeating
    * the same opener / CTA. Omitted entirely for single-shot rules.
@@ -192,9 +201,22 @@ export function buildAssistantUserPrompt(ctx: UserPromptContext): string {
   // omitted so the prompt stays byte-stable for projects that skipped
   // onboarding step 1.
   const primaryUrl = ctx.primary_url?.trim();
-  const projectContextBlock = primaryUrl
-    ? `\n\n## Project context\n\n- Primary URL: ${primaryUrl}`
-    : '';
+  // Assistant name flows in from `Project.assistantName` (default "Reese").
+  // Sanitize at the boundary even though the DB CHECK constraint already
+  // bounds it — keeps the prompt builder defensive in isolation.
+  const assistantName = sanitizeForPrompt(ctx.assistant_name, 32);
+
+  const projectContextLines: string[] = [];
+  if (assistantName) {
+    projectContextLines.push(`- Your name in this project: ${assistantName}`);
+  }
+  if (primaryUrl) {
+    projectContextLines.push(`- Primary URL: ${primaryUrl}`);
+  }
+  const projectContextBlock =
+    projectContextLines.length > 0
+      ? `\n\n## Project context\n\n${projectContextLines.join('\n')}`
+      : '';
   const ctaUrlInstruction = primaryUrl
     ? `absolute URL for the call-to-action. Use ${primaryUrl} unless a knowledge base excerpt above contains a more specific URL for the user's situation. Every <a> tag in body_html must use the same absolute URL — never use "#", "", or relative paths.`
     : 'absolute URL for the call-to-action. Every <a> tag in body_html must use an absolute http(s) URL — never use "#", "", or relative paths.';

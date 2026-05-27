@@ -182,6 +182,13 @@ model Project {
   /// Lives server-side now (was in localStorage scratch before
   /// 2026-05-26).
   homepageUrl             String?  @map("homepage_url")
+  /// Display name for the AI revenue manager. Surfaces in the chat dock
+  /// placeholder ("Tell {Name} what to do"), email signature, and LLM
+  /// system prompt persona. Constrained to 1-32 chars of letters /
+  /// digits / spaces / hyphens via a DB CHECK + DTO validator.
+  /// Default 'Reese' picked 2026-05-28 — see chat thread for the
+  /// alternatives we considered (Morgan, Vi).
+  assistantName           String   @default("Reese") @map("assistant_name")
   createdAt            DateTime  @default(now()) @map("created_at") @db.Timestamptz
   updatedAt            DateTime  @updatedAt @map("updated_at") @db.Timestamptz
 

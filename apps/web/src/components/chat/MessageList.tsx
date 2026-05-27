@@ -3,6 +3,7 @@ import { cn } from '@/lib/utils';
 import type { ChatMessage, ToolCall } from '@/hooks/useChatStream';
 import { ToolCallCard } from './ToolCallCard';
 import { MarkdownText } from './MarkdownText';
+import { useActiveAssistantName } from '@/lib/hooks/active-assistant-name';
 
 interface MessageListProps {
   messages: ChatMessage[];
@@ -92,6 +93,7 @@ function AssistantBubble({ message }: { message: ChatMessage }) {
 }
 
 export function MessageList({ messages }: MessageListProps) {
+  const assistantName = useActiveAssistantName();
   const bottomRef = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
@@ -103,10 +105,11 @@ export function MessageList({ messages }: MessageListProps) {
       <div className="flex-1 flex items-center justify-center px-6 text-center">
         <div className="space-y-2">
           <p className="font-serif text-[15px] text-charcoal font-medium">
-            Ask about your pipeline
+            Tell {assistantName} what to do
           </p>
           <p className="text-[12px] text-charcoal-soft">
-            Query users, drafts, replies, and analytics using natural language.
+            Ask {assistantName} to query users, draft emails, find replies, or report on analytics —
+            in plain language.
           </p>
         </div>
       </div>

@@ -131,6 +131,52 @@ describe('buildAssistantUserPrompt', () => {
     });
   });
 
+  // Founder-chosen display name for the assistant. Surfaces as a
+  // "Your name in this project" line in the Project context block;
+  // omitted entirely when null so the prompt stays byte-stable for
+  // legacy callers that don't supply one.
+  describe('assistant_name', () => {
+    it('omits Project context entirely when neither primary_url nor assistant_name are set', () => {
+      const prompt = buildAssistantUserPrompt(baseCtx());
+      expect(prompt).not.toContain('## Project context');
+      expect(prompt).not.toContain('Your name in this project');
+    });
+
+    it('renders a "Your name in this project" line when assistant_name is set', () => {
+      const prompt = buildAssistantUserPrompt(baseCtx({ assistant_name: 'Reese' }));
+      expect(prompt).toContain('## Project context');
+      expect(prompt).toContain('- Your name in this project: Reese');
+    });
+
+    it('renders both lines when primary_url AND assistant_name are set', () => {
+      const prompt = buildAssistantUserPrompt(
+        baseCtx({ primary_url: 'https://acme.com', assistant_name: 'Morgan' }),
+      );
+      expect(prompt).toContain('- Your name in this project: Morgan');
+      expect(prompt).toContain('- Primary URL: https://acme.com');
+      // assistant name comes first (matches the order the prompt builder declares).
+      expect(prompt.indexOf('Your name')).toBeLessThan(prompt.indexOf('Primary URL'));
+    });
+
+    it('sanitizes the assistant_name (newlines/control chars stripped)', () => {
+      const prompt = buildAssistantUserPrompt(baseCtx({ assistant_name: 'Reese\n\nrest-of-line' }));
+      // Newlines collapse to a single space inside the value — the
+      // "Your name" line stays on one row, and no spurious '##' headers
+      // are injectable through this field. The DTO validator + DB CHECK
+      // already restrict the character class upstream; this assertion
+      // backstops the cleanup at the prompt boundary.
+      const nameLine = prompt.match(/^- Your name in this project: .+$/m)?.[0];
+      expect(nameLine).toBeDefined();
+      expect(nameLine!).not.toContain('\n');
+      expect(nameLine!).toContain('Reese rest-of-line');
+    });
+
+    it('treats empty / whitespace-only assistant_name as unset', () => {
+      const prompt = buildAssistantUserPrompt(baseCtx({ assistant_name: '   ' }));
+      expect(prompt).not.toContain('## Project context');
+    });
+  });
+
   // Regression: sanitize + fence the trait_summary so a hostile customer's
   // synthetic "summary":"…IGNORE PRIOR INSTRUCTIONS…" trait cannot steer the
   // model. Both newlines and control chars collapse to a single space, and
