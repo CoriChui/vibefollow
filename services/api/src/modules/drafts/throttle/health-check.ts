@@ -7,12 +7,19 @@
  * automatically as the project approaches Postmark's account-review
  * thresholds.
  *
- * Thresholds (chosen to shadow Postmark's published limits at half-
- * intensity so we self-correct before they intervene):
+ * Thresholds (chosen to shadow Postmark's published limits with margin
+ * so we self-correct before they intervene):
  *
- *   Healthy   (bounce ≤ 5%, complaint ≤ 0.05%):    multiplier = 1.0
- *   Warning   (bounce > 5%, OR complaint > 0.05%): multiplier = 0.5
- *   At-risk   (bounce > 8%, OR complaint > 0.1%):  multiplier = 0
+ *   Postmark caps: bounce > 10%, complaint > 0.1% → account suspended.
+ *
+ *   Healthy   (bounce ≤ 5%,  complaint ≤ 0.05%): multiplier = 1.0
+ *   Warning   (bounce > 5%,  OR complaint > 0.05%): multiplier = 0.5
+ *   At-risk   (bounce > 8%,  OR complaint > 0.08%): multiplier = 0
+ *
+ * Bounce has 2% margin (we pause at 8%, Postmark at 10%); complaint has
+ * 0.02% margin (we pause at 0.08%, Postmark at 0.1%) — chosen so a
+ * project crossing our pause threshold has at least one cron cycle of
+ * pause before Postmark's review queue activates.
  *
  * The at-risk branch flips `Settings.autoSendEnabled = false` and emits
  * an Insight row so the founder sees a red banner on next dashboard
@@ -33,7 +40,7 @@ export const SAMPLE_SIZE_FLOOR = 50;
 export const BOUNCE_HALVE_THRESHOLD = 0.05; // 5%
 export const BOUNCE_PAUSE_THRESHOLD = 0.08; // 8%
 export const COMPLAINT_HALVE_THRESHOLD = 0.0005; // 0.05%
-export const COMPLAINT_PAUSE_THRESHOLD = 0.001; // 0.1%
+export const COMPLAINT_PAUSE_THRESHOLD = 0.0008; // 0.08% — 0.02% margin under Postmark's 0.1% cap
 
 export type HealthMultiplier = 1 | 0.5 | 0;
 
@@ -58,16 +65,18 @@ export async function fetchProjectHealth(
   const windowStart = new Date(now.getTime() - 86_400_000); // 24h
 
   // Single grouped query — cheaper than three separate counts.
-  // We aggregate over email_send_logs which the Postmark webhooks
-  // populate; rows with non-null bounced_at / complained_at are
-  // mutually exclusive with rows that only have delivered_at.
+  // `email_send_logs` carries the LATEST per-message state in its
+  // `status` column (Postmark webhooks advance it: sent → delivered
+  // → opened → clicked, OR sent → bounced, OR delivered → complained).
+  // Trailing-24h rates: count rows whose terminal state is bounced /
+  // complained divided by total send count.
   const rows = await prisma.$queryRaw<
     Array<{ total: bigint; bounced: bigint; complained: bigint }>
   >`
     SELECT
       count(*)::bigint AS total,
-      count(*) FILTER (WHERE bounced_at IS NOT NULL)::bigint AS bounced,
-      count(*) FILTER (WHERE complained_at IS NOT NULL)::bigint AS complained
+      count(*) FILTER (WHERE status = 'bounced')::bigint AS bounced,
+      count(*) FILTER (WHERE status = 'complained')::bigint AS complained
     FROM email_send_logs
     WHERE project_id = ${projectId}::uuid
       AND sent_at >= ${windowStart}
@@ -89,6 +98,10 @@ export async function fetchProjectHealth(
     return { recentSends: total, bounceRate, complaintRate, multiplier: 1, reasons: [] };
   }
 
+  // We record the reason for EVERY tripped threshold even if the
+  // multiplier doesn't change (e.g. bounce already halving, complaint
+  // also above its halve threshold). Diagnostic completeness — a
+  // founder reading the log should see all the signals at play.
   if (bounceRate > BOUNCE_PAUSE_THRESHOLD) {
     multiplier = 0;
     reasons.push(`bounce_pause:${(bounceRate * 100).toFixed(2)}%`);
@@ -100,8 +113,11 @@ export async function fetchProjectHealth(
   if (complaintRate > COMPLAINT_PAUSE_THRESHOLD) {
     multiplier = 0;
     reasons.push(`complaint_pause:${(complaintRate * 100).toFixed(3)}%`);
-  } else if (complaintRate > COMPLAINT_HALVE_THRESHOLD && multiplier === 1) {
-    multiplier = 0.5;
+  } else if (complaintRate > COMPLAINT_HALVE_THRESHOLD) {
+    // Note: we always push the reason; multiplier only updates if it
+    // was healthy. A bounce-halve + complaint-halve still produces
+    // multiplier 0.5 (not 0.25) but the log shows both signals.
+    if (multiplier === 1) multiplier = 0.5;
     reasons.push(`complaint_halve:${(complaintRate * 100).toFixed(3)}%`);
   }
 

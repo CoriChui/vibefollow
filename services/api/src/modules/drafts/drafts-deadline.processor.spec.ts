@@ -232,6 +232,97 @@ describe('DraftsDeadlineProcessor', () => {
   });
 
   // ──────────────────────────────────────────────────────────────────────────────
+  // (b2) Full-composition integration — plan × warmup × health  → composed budget.
+  // Locks in the Tier-1 deliverability composition end-to-end through the
+  // processor. See docs/deliverability-tier-1-2026-05-27.md.
+  // ──────────────────────────────────────────────────────────────────────────────
+  describe('(b2) full throttle composition — plan × warmup × health', () => {
+    it('scale plan + day-10 warmup + healthy → warmup wins (budget=125)', async () => {
+      // Scale plan base = 500, but day-10 warmup curve = 125. Min wins.
+      const tenDaysAgo = new Date(FIXED_NOW.getTime() - 10 * 86_400_000);
+      emailDomainService.getDomainForProject = jest.fn().mockResolvedValue({
+        id: 'domain-1',
+        dkimVerified: true,
+        dkimVerifiedAt: tenDaysAgo,
+      });
+      prisma.project.findMany.mockResolvedValue([{ id: 'proj-1', timezone: 'UTC', plan: 'scale' }]);
+      prisma.setting.findUnique.mockResolvedValue(makeSettingOn());
+      prisma.draft.count.mockResolvedValue(0);
+      stubDueDrafts(prisma, []);
+
+      await processor.process(makeJob());
+
+      // The 2nd $queryRaw call is the due-draft selection. Its raw
+      // tagged-template values include the LIMIT — we assert the
+      // budget propagated to the SQL.
+      const selectCall = prisma.$queryRaw.mock.calls[1] as unknown[];
+      const limitArg = selectCall.slice(1).find((arg) => arg === 125);
+      expect(limitArg).toBe(125);
+    });
+
+    it('growing plan + mature domain + 6% bounce → multiplier 0.5 → budget=100', async () => {
+      prisma.project.findMany.mockResolvedValue([
+        { id: 'proj-1', timezone: 'UTC', plan: 'growing' },
+      ]);
+      prisma.setting.findUnique.mockResolvedValue(makeSettingOn());
+      prisma.draft.count.mockResolvedValue(0);
+
+      // Stub health-check with 6% bounce → multiplier 0.5, then empty drafts.
+      prisma.$queryRaw
+        .mockReset()
+        .mockResolvedValueOnce([{ total: 1000n, bounced: 60n, complained: 0n }])
+        .mockResolvedValueOnce([]);
+
+      await processor.process(makeJob());
+
+      // Growing base = 200, mature → no warmup, multiplier 0.5 → budget = 100
+      const selectCall = prisma.$queryRaw.mock.calls[1] as unknown[];
+      const limitArg = selectCall.slice(1).find((arg) => arg === 100);
+      expect(limitArg).toBe(100);
+    });
+
+    it('startup plan + 9% bounce → paused (multiplier 0) → no sends', async () => {
+      prisma.project.findMany.mockResolvedValue([
+        { id: 'proj-1', timezone: 'UTC', plan: 'startup' },
+      ]);
+      prisma.setting.findUnique.mockResolvedValue(makeSettingOn());
+      prisma.draft.count.mockResolvedValue(0);
+
+      prisma.$queryRaw
+        .mockReset()
+        .mockResolvedValueOnce([{ total: 1000n, bounced: 90n, complained: 0n }])
+        .mockResolvedValueOnce([]);
+
+      await processor.process(makeJob());
+
+      // Budget=0 short-circuits before the due-draft fetch
+      expect(prisma.$queryRaw).toHaveBeenCalledTimes(1);
+      expect(sendOrchestrator.sendDraft).not.toHaveBeenCalled();
+    });
+
+    it('enterprise plan + mature + healthy → full 2000/h budget', async () => {
+      prisma.project.findMany.mockResolvedValue([
+        { id: 'proj-1', timezone: 'UTC', plan: 'enterprise' },
+      ]);
+      prisma.setting.findUnique.mockResolvedValue(makeSettingOn());
+      prisma.draft.count.mockResolvedValue(0);
+
+      const dueDrafts = Array.from({ length: 50 }, (_, i) => ({
+        id: `draft-${i}`,
+        deadline_at: new Date('2024-06-15T13:00:00Z'),
+        tracked_user_id: `user-${i}`,
+        user_timezone: 'UTC',
+      }));
+      stubDueDrafts(prisma, dueDrafts);
+
+      await processor.process(makeJob());
+
+      // Plan budget is 2000; only 50 drafts due → all 50 fire.
+      expect(sendOrchestrator.sendDraft).toHaveBeenCalledTimes(50);
+    });
+  });
+
+  // ──────────────────────────────────────────────────────────────────────────────
   // (c) Hour boundary: draft with sentAt 61 minutes ago does NOT count toward throttle.
   // ──────────────────────────────────────────────────────────────────────────────
   describe('(c) hour boundary — sentAt 61 min ago does NOT count', () => {

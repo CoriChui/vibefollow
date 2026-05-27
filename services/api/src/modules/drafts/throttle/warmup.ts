@@ -17,8 +17,10 @@
  * plan ceiling instead." A numeric return means "this is the cap for
  * the next hour, regardless of plan tier."
  *
- * The curve below is Postmark's table converted to hourly (assuming
- * ~12 active hours/day after quiet-hours suppression). One curve per
+ * The curve below is Postmark's table converted to hourly (~12 active
+ * hours/day after quiet-hours suppression), rounded UP to preserve
+ * each tier's daily target. e.g. 200/day ÷ 12 = 16.67/h → 17/h
+ * (16/h × 12 = 192/day, undershoots the target). One curve per
  * project — Postmark's per-mailbox-provider curve is more aggressive
  * (multiplies by the number of major providers in the recipient mix),
  * but we apply the conservative per-project cap because we don't know

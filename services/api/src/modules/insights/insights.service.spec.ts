@@ -110,6 +110,89 @@ describe('InsightsService', () => {
     });
   });
 
+  describe('bounce_throttle / complaint_throttle', () => {
+    // Helper: stub a single $queryRaw call (the bounce/complaint check)
+    // with the supplied counts. All other $queryRaw calls fall through
+    // to the default mock (zero-row health).
+    function stubHealth(
+      prismaMock: typeof prisma,
+      row: { total: number; bounced: number; complained: number },
+    ) {
+      prismaMock.$queryRaw.mockResolvedValue([
+        {
+          total: BigInt(row.total),
+          bounced: BigInt(row.bounced),
+          complained: BigInt(row.complained),
+        },
+      ]);
+    }
+
+    beforeEach(() => {
+      // Default the other deterministic checks to no-op so the bounce-throttle
+      // emit is the only insight under test.
+      prisma.draft.count.mockResolvedValue(0);
+      prisma.domain.findUnique.mockResolvedValueOnce({ dkimVerified: true });
+      prisma.triggerRuleConfig.count.mockResolvedValueOnce(0);
+    });
+
+    it('does NOT emit at exactly 5.0% bounce (strict-> semantics)', async () => {
+      stubHealth(prisma, { total: 1000, bounced: 50, complained: 0 });
+      const insights = await service.forProject('proj-1');
+      expect(insights.find((i) => i.kind === 'bounce_throttle')).toBeUndefined();
+    });
+
+    it('emits bounce_throttle (halve copy) at 5.1% bounce', async () => {
+      stubHealth(prisma, { total: 1000, bounced: 51, complained: 0 });
+      const insights = await service.forProject('proj-1');
+      const throttled = insights.find((i) => i.kind === 'bounce_throttle');
+      expect(throttled).toBeDefined();
+      expect(throttled?.title).toMatch(/Autopilot throttled/);
+      expect(throttled?.title).toContain('5.10%');
+      expect(throttled?.severity).toBe('urgent');
+    });
+
+    it('emits bounce_throttle (pause copy) at 8.1% bounce', async () => {
+      stubHealth(prisma, { total: 1000, bounced: 81, complained: 0 });
+      const insights = await service.forProject('proj-1');
+      const throttled = insights.find((i) => i.kind === 'bounce_throttle');
+      expect(throttled).toBeDefined();
+      expect(throttled?.title).toMatch(/Autopilot paused/);
+      expect(throttled?.title).toContain('8.10%');
+    });
+
+    it('emits complaint_throttle (pause copy) at 0.09% complaint', async () => {
+      // Bounce 0 so the tiebreak picks complaint.
+      stubHealth(prisma, { total: 10_000, bounced: 0, complained: 9 });
+      const insights = await service.forProject('proj-1');
+      const throttled = insights.find((i) => i.kind === 'complaint_throttle');
+      expect(throttled).toBeDefined();
+      expect(throttled?.title).toMatch(/Autopilot paused/);
+      expect(throttled?.title).toContain('0.090%');
+    });
+
+    it('does NOT emit below the sample-size floor (total < 50)', async () => {
+      // 25 bounces in 49 sends = 51% — would normally pause, but n<50 is noise.
+      stubHealth(prisma, { total: 49, bounced: 25, complained: 0 });
+      const insights = await service.forProject('proj-1');
+      expect(insights.find((i) => i.kind === 'bounce_throttle')).toBeUndefined();
+      expect(insights.find((i) => i.kind === 'complaint_throttle')).toBeUndefined();
+    });
+
+    it('emits at the sample-size floor (total = 50) with halve copy', async () => {
+      // 3 bounces in 50 sends = 6% (above the 5% halve threshold)
+      stubHealth(prisma, { total: 50, bounced: 3, complained: 0 });
+      const insights = await service.forProject('proj-1');
+      expect(insights.find((i) => i.kind === 'bounce_throttle')).toBeDefined();
+    });
+
+    it('returns empty when zero recent sends', async () => {
+      stubHealth(prisma, { total: 0, bounced: 0, complained: 0 });
+      const insights = await service.forProject('proj-1');
+      expect(insights.find((i) => i.kind === 'bounce_throttle')).toBeUndefined();
+      expect(insights.find((i) => i.kind === 'complaint_throttle')).toBeUndefined();
+    });
+  });
+
   describe('rules_no_matches', () => {
     it('emits when at least one enabled rule has zero matches', async () => {
       prisma.draft.count.mockResolvedValue(0);

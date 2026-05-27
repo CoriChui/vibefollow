@@ -84,12 +84,22 @@ describe('fetchProjectHealth', () => {
     expect(result.reasons[0]).toMatch(/^complaint_halve:/);
   });
 
-  it('returns multiplier 0 above complaint-pause threshold (0.11%)', async () => {
-    const prisma = mockPrisma({ total: 10_000, bounced: 0, complained: 11 });
+  it('returns multiplier 0 above complaint-pause threshold (0.09%)', async () => {
+    // 9 complaints in 10000 = 0.09%, above the 0.08% pause threshold
+    const prisma = mockPrisma({ total: 10_000, bounced: 0, complained: 9 });
     const result = await fetchProjectHealth(prisma, 'p-1');
-    expect(result.complaintRate).toBeCloseTo(0.0011, 6);
+    expect(result.complaintRate).toBeCloseTo(0.0009, 6);
     expect(result.multiplier).toBe(0);
     expect(result.reasons[0]).toMatch(/^complaint_pause:/);
+  });
+
+  it('stays at 0.5 at complaint=0.08% exactly (pause threshold, strict >)', async () => {
+    // 8 complaints in 10000 = 0.08% exactly. With strict-> semantics, doesn't pause.
+    const prisma = mockPrisma({ total: 10_000, bounced: 0, complained: 8 });
+    const result = await fetchProjectHealth(prisma, 'p-1');
+    expect(result.complaintRate).toBe(0.0008);
+    expect(result.multiplier).toBe(0.5);
+    expect(result.reasons[0]).toMatch(/^complaint_halve:/);
   });
 
   it('stays at 1.0 exactly at the complaint-halve threshold (0.05%)', async () => {
@@ -101,7 +111,8 @@ describe('fetchProjectHealth', () => {
   });
 
   it('worst-of bounce+complaint wins (bounce halves, complaint pauses → pause)', async () => {
-    const prisma = mockPrisma({ total: 10_000, bounced: 600, complained: 11 });
+    // bounce 6%, complaint 0.09% → bounce halves but complaint pauses → pause
+    const prisma = mockPrisma({ total: 10_000, bounced: 600, complained: 9 });
     const result = await fetchProjectHealth(prisma, 'p-1');
     expect(result.multiplier).toBe(0);
     expect(result.reasons).toEqual(
@@ -112,17 +123,25 @@ describe('fetchProjectHealth', () => {
     );
   });
 
-  it('does not double-degrade when both signals halve', async () => {
-    // bounce 5.1%, complaint 0.06% — both halve, not both halving twice.
+  it('records BOTH reasons when bounce halves AND complaint halves (diagnostic completeness)', async () => {
+    // bounce 5.1%, complaint 0.06% — both halve. Multiplier stays at
+    // 0.5 (not 0.25), but reasons array contains both signals so the
+    // founder log shows the full picture.
     const prisma = mockPrisma({ total: 10_000, bounced: 510, complained: 6 });
     const result = await fetchProjectHealth(prisma, 'p-1');
     expect(result.multiplier).toBe(0.5);
+    expect(result.reasons).toEqual(
+      expect.arrayContaining([
+        expect.stringMatching(/^bounce_halve:/),
+        expect.stringMatching(/^complaint_halve:/),
+      ]),
+    );
   });
 
   it('threshold constants are exposed and match spec', () => {
     expect(BOUNCE_HALVE_THRESHOLD).toBe(0.05);
     expect(BOUNCE_PAUSE_THRESHOLD).toBe(0.08);
     expect(COMPLAINT_HALVE_THRESHOLD).toBe(0.0005);
-    expect(COMPLAINT_PAUSE_THRESHOLD).toBe(0.001);
+    expect(COMPLAINT_PAUSE_THRESHOLD).toBe(0.0008);
   });
 });

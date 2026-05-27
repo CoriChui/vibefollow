@@ -670,7 +670,12 @@ export class SendOrchestrator {
       html,
       text,
       headers: threadingHeaders,
-      metadata: { projectId: project.id, replyDraftId },
+      // triggerRule:'reply' routes this 1:1 conversational mail through
+      // Postmark's transactional `outbound` stream instead of the
+      // broadcast pool. Without this metadata the stream selector
+      // defaults to broadcast, which is wrong for reply sends. See
+      // docs/deliverability-tier-1-2026-05-27.md.
+      metadata: { projectId: project.id, replyDraftId, triggerRule: 'reply' },
     };
 
     // Load trackedUser for EmailSendLog

@@ -137,7 +137,11 @@ export class TestEmailService {
         'List-Unsubscribe': `<${unsubscribeUrl}>`,
         'List-Unsubscribe-Post': 'List-Unsubscribe=One-Click',
       },
-      metadata: { projectId },
+      // triggerRule:'account_verification' routes this test-send
+      // through the transactional `outbound` stream. Founders mailing
+      // themselves to verify the domain works should not skew the
+      // broadcast reputation pool.
+      metadata: { projectId, triggerRule: 'account_verification' },
     };
 
     try {

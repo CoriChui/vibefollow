@@ -99,6 +99,9 @@ export class ReplyForwarderService {
           projectId: reply.projectId,
           replyId: reply.id,
           kind: 'reply_forward',
+          // Forward to the founder is a 1:1 system notification — route
+          // through the transactional `outbound` stream, not broadcast.
+          triggerRule: 'reply',
         },
       });
 

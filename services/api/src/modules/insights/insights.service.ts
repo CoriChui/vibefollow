@@ -127,8 +127,8 @@ export class InsightsService {
     >`
       SELECT
         count(*)::bigint AS total,
-        count(*) FILTER (WHERE bounced_at IS NOT NULL)::bigint AS bounced,
-        count(*) FILTER (WHERE complained_at IS NOT NULL)::bigint AS complained
+        count(*) FILTER (WHERE status = 'bounced')::bigint AS bounced,
+        count(*) FILTER (WHERE status = 'complained')::bigint AS complained
       FROM email_send_logs
       WHERE project_id = ${projectId}::uuid
         AND sent_at >= ${windowStart}
@@ -142,7 +142,9 @@ export class InsightsService {
     const complaintRate = Number(row.complained) / total;
     if (bounceRate <= 0.05 && complaintRate <= 0.0005) return null;
 
-    const isPause = bounceRate > 0.08 || complaintRate > 0.001;
+    // Mirror throttle/health-check.ts thresholds: pause at 8% bounce
+    // OR 0.08% complaint (margin under Postmark's 0.1% suspension).
+    const isPause = bounceRate > 0.08 || complaintRate > 0.0008;
     const which = bounceRate > complaintRate * 100 ? 'bounce' : 'complaint';
     const pct =
       which === 'bounce'
