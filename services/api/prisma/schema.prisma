@@ -254,6 +254,13 @@ model TrackedUser {
   createdAt        DateTime       @default(now()) @map("created_at") @db.Timestamptz
   updatedAt        DateTime       @updatedAt @map("updated_at") @db.Timestamptz
   lastEventAt      DateTime?      @map("last_event_at") @db.Timestamptz
+  /// Wall-clock at which the user's current `lifecycleStage` was last
+  /// SET. Updated by LifecycleService.recomputeForUser only when stage
+  /// transitions; NOT touched by score-only recomputes. Required by
+  /// re-engagement / win-back rules which need "user has been at_risk
+  /// for ≥ N days" — `updatedAt` is unreliable because any row write
+  /// refreshes it. Added 2026-05-27. Backfilled from `updatedAt`.
+  stageEnteredAt   DateTime?      @map("stage_entered_at") @db.Timestamptz
 
   // Plan denormalization — written by the subscription_changed event handler so
   // queries like "all yearly subscribers" don't have to scan event JSON.

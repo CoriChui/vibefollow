@@ -155,10 +155,25 @@ export class LifecycleService {
     );
     const totalRecentEvents = [...recentCountByName.values()].reduce((a, b) => a + b, 0);
     const baseScore = Math.min(totalRecentEvents, ENGAGEMENT_SCORE_BASE_CAP);
-    const weightedScore = keyActions.reduce((sum, ka) => {
-      const matched = ka.eventNames.reduce((s, n) => s + (recentCountByName.get(n) ?? 0), 0);
-      return sum + matched * ka.weight;
-    }, 0);
+    // Weighted score: for each EVENT NAME, take the highest weight
+    // assigned by any KeyAction that lists it. Pre-2026-05-27 the loop
+    // summed `count * ka.weight` independently per KeyAction, so an
+    // event name listed in two KeyActions (e.g. weight 5 and weight 8)
+    // counted twice — total weight 13 instead of 8. We now build a
+    // name → highest-weight map first, then apply each event's count
+    // exactly once at its dominant weight.
+    const highestWeightByEventName = new Map<string, number>();
+    for (const ka of keyActions) {
+      for (const name of ka.eventNames) {
+        const prior = highestWeightByEventName.get(name) ?? 0;
+        if (ka.weight > prior) highestWeightByEventName.set(name, ka.weight);
+      }
+    }
+    let weightedScore = 0;
+    for (const [name, count] of recentCountByName) {
+      const weight = highestWeightByEventName.get(name);
+      if (weight !== undefined) weightedScore += count * weight;
+    }
     const engagementScore = Math.min(baseScore + weightedScore, ENGAGEMENT_SCORE_MAX);
 
     // ── Subscription/billing transitions (third query) ─────────────────────
@@ -267,14 +282,21 @@ export class LifecycleService {
       nextStage = hasConversion ? 'converted' : 'activated';
     }
 
-    const changed = nextStage !== user.lifecycleStage || engagementScore !== user.engagementScore;
+    const stageChanged = nextStage !== user.lifecycleStage;
+    const changed = stageChanged || engagementScore !== user.engagementScore;
     if (changed) {
+      // `stageEnteredAt` is set ONLY when the stage itself transitions —
+      // pure score recomputes leave it untouched. The re-engagement and
+      // win-back rules read it as a real "time-in-stage" anchor instead
+      // of the unreliable `updatedAt` proxy they used before 2026-05-27.
       await tx.trackedUser.update({
         where: { id: trackedUserId },
-        data: { lifecycleStage: nextStage, engagementScore },
+        data: stageChanged
+          ? { lifecycleStage: nextStage, engagementScore, stageEnteredAt: new Date() }
+          : { lifecycleStage: nextStage, engagementScore },
       });
       this.logger.log(
-        { trackedUserId, projectId, nextStage, engagementScore },
+        { trackedUserId, projectId, nextStage, engagementScore, stageChanged },
         'Lifecycle recomputed',
       );
     }

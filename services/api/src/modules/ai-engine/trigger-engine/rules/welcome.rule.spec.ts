@@ -45,7 +45,7 @@ describe('welcomeRule', () => {
             projectId: string;
             lifecycleStage: { in: string[] };
             events: { some: { name: string; occurredAt: { gte: Date } } };
-            drafts: { none: { triggerRule: string } };
+            drafts: { none: { triggerRule: string; createdAt: { gte: Date } } };
           };
         },
       ],
@@ -66,7 +66,15 @@ describe('welcomeRule', () => {
       expectedCutoff.getTime(),
       -2,
     );
-    expect(firstCallArgs[0].where.drafts).toEqual({ none: { triggerRule: 'welcome' } });
+    // Re-welcome cooldown: don't re-fire if a welcome went out within
+    // withinHours*2 (= 48h at default). Bounds the dedup so re-signup
+    // flows eventually re-trigger.
+    expect(firstCallArgs[0].where.drafts.none.triggerRule).toBe('welcome');
+    const expectedCooldown = DateTime.fromJSDate(FIXED_NOW).minus({ hours: 48 }).toJSDate();
+    expect(firstCallArgs[0].where.drafts.none.createdAt.gte.getTime()).toBeCloseTo(
+      expectedCooldown.getTime(),
+      -2,
+    );
 
     expect(result).toHaveLength(2);
     expect(result[0]).toEqual({ trackedUserId: 'user-1', ruleName: 'welcome' });

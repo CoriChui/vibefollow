@@ -60,9 +60,19 @@ export async function welcomeRule(ctx: WelcomeMatcherCtx): Promise<RuleMatch[]> 
           occurredAt: { gte: cutoff },
         },
       },
+      // Re-welcome window: don't send if a welcome already went out
+      // within `withinHours * 2` of now. A re-signup flow that fires
+      // `user_signed_up` again after a long churn DOES get welcomed
+      // again — pre-2026-05-27 the guard had no time bound, so any
+      // user who'd ever received a welcome was permanently excluded.
       drafts: {
         none: {
           triggerRule: 'welcome',
+          createdAt: {
+            gte: DateTime.utc()
+              .minus({ hours: withinHours * 2 })
+              .toJSDate(),
+          },
         },
       },
     },

@@ -31,9 +31,13 @@ export interface ActivationNudgeMatcherCtx {
 
 export async function activationNudgeRule(ctx: ActivationNudgeMatcherCtx): Promise<RuleMatch[]> {
   const { projectId, predicate, prisma } = ctx;
-  const { inactiveDays } = predicate;
+  const { inactiveDays, maxKeyActions } = predicate;
 
-  const inactivityCutoff = DateTime.utc().minus({ days: inactiveDays }).toJSDate();
+  const now = DateTime.utc();
+  const inactivityCutoff = now.minus({ days: inactiveDays }).toJSDate();
+  // Cooldown: only nudge once per inactivity window. Otherwise the
+  // hourly cron re-emits the same user every tick.
+  const cooldownStart = now.minus({ days: inactiveDays }).toJSDate();
 
   const keyActions = await prisma.keyAction.findMany({
     where: { projectId },
@@ -51,6 +55,12 @@ export async function activationNudgeRule(ctx: ActivationNudgeMatcherCtx): Promi
       manuallyDisabled: false,
       suppressTriggersUntil: null,
       lastEventAt: { lte: inactivityCutoff },
+      drafts: {
+        none: {
+          triggerRule: 'activation_nudge',
+          createdAt: { gte: cooldownStart },
+        },
+      },
     },
     select: { id: true },
   });
@@ -71,13 +81,22 @@ export async function activationNudgeRule(ctx: ActivationNudgeMatcherCtx): Promi
     inner.set(row.name, row._count._all);
   }
 
+  // Effective upper bound: never nudge a user one step away from full
+  // activation (that's `stuck_onboarding`'s job). Clamp maxKeyActions
+  // to `keyActions.length - 1`.
+  const effectiveMax = Math.min(maxKeyActions, keyActions.length - 1);
+
   return users
     .filter((u) => {
       const userCounts = countByUserAndName.get(u.id) ?? new Map<string, number>();
       const done = keyActions.filter(
         (ka) => ka.eventNames.reduce((s, n) => s + (userCounts.get(n) ?? 0), 0) >= ka.requiredCount,
       ).length;
-      return done >= 1 && done < keyActions.length;
+      // Nudge users who've made some progress but stalled before the
+      // `maxKeyActions` mark. Users above that threshold are doing
+      // fine on their own; users at zero are handled by
+      // `stuck_onboarding`.
+      return done >= 1 && done <= effectiveMax;
     })
     .map((u) => ({ trackedUserId: u.id, ruleName: 'activation_nudge' satisfies TriggerRule }));
 }

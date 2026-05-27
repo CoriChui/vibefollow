@@ -3,10 +3,10 @@
  *
  * Matches TrackedUsers who:
  *   - lifecycle_stage = 'at_risk'
- *   - have been at_risk for minDaysInactive+ days (updatedAt <= now - minDaysInactive as a proxy)
+ *   - have been at_risk for ≥ minDaysInactive days (anchor: stageEnteredAt)
  *
- * v0 stand-in: uses `updatedAt` as a proxy for when the stage was last set to at_risk.
- * A future feature may add an explicit `stage_changed_at` column.
+ * Cooldown via the standard drafts.none guard so the hourly cron does
+ * not re-emit the same user every tick once they qualify.
  */
 
 import { DateTime } from 'luxon';
@@ -29,7 +29,12 @@ export async function reEngagementRule(ctx: ReEngagementMatcherCtx): Promise<Rul
   const { projectId, predicate, prisma } = ctx;
   const { minDaysInactive } = predicate;
 
-  const cutoff = DateTime.utc().minus({ days: minDaysInactive }).toJSDate();
+  const now = DateTime.utc();
+  const cutoff = now.minus({ days: minDaysInactive }).toJSDate();
+  // Don't re-emit a winback if we already sent one within the same
+  // "time in stage" window. Without this the cron re-matches hourly
+  // forever once a user crosses the threshold.
+  const cooldownStart = now.minus({ days: minDaysInactive }).toJSDate();
 
   const users = await prisma.trackedUser.findMany({
     where: {
@@ -37,7 +42,19 @@ export async function reEngagementRule(ctx: ReEngagementMatcherCtx): Promise<Rul
       lifecycleStage: 'at_risk',
       manuallyDisabled: false,
       suppressTriggersUntil: null,
-      updatedAt: { lte: cutoff },
+      // stageEnteredAt is the wall-clock of the most recent transition
+      // INTO `at_risk`. Pre-2026-05-27 this rule used `updatedAt`,
+      // which got refreshed by any row write (engagement-score
+      // recompute on event ingest, traits update, lastEventAt) — the
+      // proxy never held the cutoff for an actively-pinged user, so
+      // the rule silently never fired in production.
+      stageEnteredAt: { lte: cutoff },
+      drafts: {
+        none: {
+          triggerRule: 'at_risk_winback',
+          createdAt: { gte: cooldownStart },
+        },
+      },
     },
     select: { id: true },
   });

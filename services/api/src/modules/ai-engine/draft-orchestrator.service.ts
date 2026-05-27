@@ -192,6 +192,31 @@ export class DraftOrchestrator implements DraftOrchestratorContract {
       20,
     );
 
+    // ── Step 3b: Compute key_actions_done for prompt context ──────────────────
+    // The legacy code read `traits.key_actions_done` — but nothing has ever
+    // written that trait, so every draft was generated with the prompt
+    // value 0 regardless of the user's actual progress. Compute it from
+    // the same KeyAction + Event signals the lifecycle service uses
+    // (LifecycleService.recomputeForUser: keyAction.eventNames sum
+    // >= requiredCount → satisfied).
+    const keyActions = await this.prisma.keyAction.findMany({
+      where: { projectId },
+      select: { eventNames: true, requiredCount: true },
+    });
+    let keyActionsDoneCount = 0;
+    if (keyActions.length > 0) {
+      const grouped = await this.prisma.event.groupBy({
+        by: ['name'],
+        where: { trackedUserId },
+        _count: { _all: true },
+      });
+      const countByName = new Map(grouped.map((r) => [r.name, r._count._all]));
+      for (const ka of keyActions) {
+        const matched = ka.eventNames.reduce((s, n) => s + (countByName.get(n) ?? 0), 0);
+        if (matched >= ka.requiredCount) keyActionsDoneCount += 1;
+      }
+    }
+
     // ── Step 4: Generate draft via ClaudeDraftService ─────────────────────────
     const traits = trackedUser.traits as Record<string, unknown>;
     const traitSummary =
@@ -234,8 +259,10 @@ export class DraftOrchestrator implements DraftOrchestratorContract {
         trackedUser: {
           lifecycle: trackedUser.lifecycleStage,
           trait_summary: traitSummary,
-          key_actions_done:
-            typeof traits['key_actions_done'] === 'number' ? traits['key_actions_done'] : 0,
+          // Computed above from KeyAction.eventNames + Event counts —
+          // the prior path read `traits.key_actions_done` which was
+          // never populated by any producer.
+          key_actions_done: keyActionsDoneCount,
           days_since_signup: daysSinceSignup,
           recent_events: recentEvents,
           plan_name: trackedUser.planName,

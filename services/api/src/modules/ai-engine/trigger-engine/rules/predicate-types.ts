@@ -54,6 +54,13 @@ export interface AtRiskWinbackPredicate {
 export interface PaymentFailedPredicate {
   /** Hours window for looking back at payment_failed events. Default: 24. */
   eventWindowHours: number;
+  /**
+   * Hours of cooldown between consecutive payment_failed drafts to the
+   * SAME user. Independent of `eventWindowHours` so a new payment-failed
+   * event right after a stale draft (e.g. event at 23h, draft at 25h)
+   * doesn't immediately re-fire. Default: 72 (one dunning per 3 days).
+   */
+  cooldownHours: number;
 }
 
 export interface ChurnedReactivationPredicate {
@@ -121,7 +128,7 @@ const DEFAULTS: Record<
   conversion_push: { trialDayMin: 5, trialDayMax: 10 } satisfies ConversionPushPredicate,
   trial_expiring: { urgencyWindowHours: 48 } satisfies TrialExpiringPredicate,
   at_risk_winback: { minDaysInactive: 3 } satisfies AtRiskWinbackPredicate,
-  payment_failed: { eventWindowHours: 24 } satisfies PaymentFailedPredicate,
+  payment_failed: { eventWindowHours: 24, cooldownHours: 72 } satisfies PaymentFailedPredicate,
   churned_reactivation: { minDaysSinceCancel: 7 } satisfies ChurnedReactivationPredicate,
   plan_limit_upsell: {
     usageEventName: 'usage_threshold_reached',

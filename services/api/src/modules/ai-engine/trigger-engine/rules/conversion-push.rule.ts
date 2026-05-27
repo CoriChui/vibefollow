@@ -38,12 +38,24 @@ export async function conversionPushRule(ctx: ConversionPushMatcherCtx): Promise
   const { projectId, predicate, prisma } = ctx;
   const { trialDayMin, trialDayMax } = predicate;
 
+  // Cooldown: one conversion_push per (trialDayMax - trialDayMin + 1)
+  // day window per user. Without this, the cron re-emits hourly for
+  // the full 6-day window per user.
+  const windowDays = Math.max(1, trialDayMax - trialDayMin + 1);
+  const cooldownStart = DateTime.utc().minus({ days: windowDays }).toJSDate();
+
   const users = await prisma.trackedUser.findMany({
     where: {
       projectId,
       lifecycleStage: 'trial',
       manuallyDisabled: false,
       suppressTriggersUntil: null,
+      drafts: {
+        none: {
+          triggerRule: 'conversion_push',
+          createdAt: { gte: cooldownStart },
+        },
+      },
     },
     select: { id: true },
   });

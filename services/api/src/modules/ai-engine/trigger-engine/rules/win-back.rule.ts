@@ -3,10 +3,9 @@
  *
  * Matches TrackedUsers who:
  *   - lifecycle_stage = 'churned'
- *   - have been churned for minDaysSinceCancel+ days (updatedAt <= now - minDaysSinceCancel as proxy)
+ *   - have been churned for ≥ minDaysSinceCancel days (anchor: stageEnteredAt)
  *
- * v0 stand-in: uses `updatedAt` as a proxy for when the stage was last set to churned.
- * A future feature may add an explicit `stage_changed_at` column.
+ * Cooldown via drafts.none so the cron does not re-emit hourly.
  */
 
 import { DateTime } from 'luxon';
@@ -29,7 +28,11 @@ export async function winBackRule(ctx: WinBackMatcherCtx): Promise<RuleMatch[]> 
   const { projectId, predicate, prisma } = ctx;
   const { minDaysSinceCancel } = predicate;
 
-  const cutoff = DateTime.utc().minus({ days: minDaysSinceCancel }).toJSDate();
+  const now = DateTime.utc();
+  const cutoff = now.minus({ days: minDaysSinceCancel }).toJSDate();
+  // Cooldown matches the in-stage window so a re-emit only happens
+  // when a fresh winback cycle's worth of time has passed.
+  const cooldownStart = now.minus({ days: minDaysSinceCancel }).toJSDate();
 
   const users = await prisma.trackedUser.findMany({
     where: {
@@ -37,7 +40,18 @@ export async function winBackRule(ctx: WinBackMatcherCtx): Promise<RuleMatch[]> 
       lifecycleStage: 'churned',
       manuallyDisabled: false,
       suppressTriggersUntil: null,
-      updatedAt: { lte: cutoff },
+      // stageEnteredAt — the wall-clock of the most recent transition
+      // INTO `churned`. Pre-2026-05-27 this rule used `updatedAt`,
+      // which was touched by every row write (lastEventAt refresh,
+      // engagement score, traits) and never held the cutoff for an
+      // active user; the rule silently never fired in production.
+      stageEnteredAt: { lte: cutoff },
+      drafts: {
+        none: {
+          triggerRule: 'churned_reactivation',
+          createdAt: { gte: cooldownStart },
+        },
+      },
     },
     select: { id: true },
   });

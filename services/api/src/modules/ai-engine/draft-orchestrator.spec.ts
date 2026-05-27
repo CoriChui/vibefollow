@@ -125,6 +125,18 @@ function makePrisma(trackedUserOverrides = {}, settingOverrides = {}) {
     draft: {
       create: jest.fn().mockResolvedValue({ id: 'draft-id-1' }),
     },
+    // key_actions_done is computed by the orchestrator from
+    // KeyAction.eventNames + Event group-by — see step 3b in
+    // draft-orchestrator.service.ts (added 2026-05-27 to replace the
+    // unset `traits.key_actions_done` read). Default to empty arrays
+    // so the count is 0; tests that exercise key-action context
+    // override per-case.
+    keyAction: {
+      findMany: jest.fn().mockResolvedValue([]),
+    },
+    event: {
+      groupBy: jest.fn().mockResolvedValue([]),
+    },
     $transaction: jest.fn().mockImplementation(async (fn: (tx: unknown) => Promise<unknown>) => {
       const tx = {
         draft: {

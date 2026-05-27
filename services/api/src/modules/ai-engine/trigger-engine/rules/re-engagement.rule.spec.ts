@@ -53,7 +53,7 @@ describe('reEngagementRule', () => {
     expect(result).toHaveLength(0);
   });
 
-  it('queries with lifecycle=at_risk and updatedAt <= 3 days ago', async () => {
+  it('queries with lifecycle=at_risk and stageEnteredAt <= 3 days ago', async () => {
     const prisma = makePrisma([]);
 
     await reEngagementRule({
@@ -64,10 +64,18 @@ describe('reEngagementRule', () => {
 
     const expectedCutoff = DateTime.fromJSDate(FIXED_NOW).minus({ days: 3 }).toJSDate();
     const [firstCallArgs] = prisma.trackedUser.findMany.mock.calls as [
-      [{ where: { lifecycleStage: string; updatedAt: { lte: Date }; manuallyDisabled: boolean } }],
+      [
+        {
+          where: {
+            lifecycleStage: string;
+            stageEnteredAt: { lte: Date };
+            manuallyDisabled: boolean;
+          };
+        },
+      ],
     ];
     expect(firstCallArgs[0].where.lifecycleStage).toBe('at_risk');
-    expect(firstCallArgs[0].where.updatedAt.lte.getTime()).toBeCloseTo(
+    expect(firstCallArgs[0].where.stageEnteredAt.lte.getTime()).toBeCloseTo(
       expectedCutoff.getTime(),
       -2,
     );

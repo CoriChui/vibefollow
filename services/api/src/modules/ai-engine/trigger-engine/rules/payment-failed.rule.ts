@@ -24,16 +24,23 @@ export interface PaymentFailedMatcherCtx {
 
 export async function paymentFailedRule(ctx: PaymentFailedMatcherCtx): Promise<RuleMatch[]> {
   const { projectId, predicate, prisma } = ctx;
-  const { eventWindowHours } = predicate;
+  const { eventWindowHours, cooldownHours } = predicate;
 
-  const cutoff = DateTime.utc().minus({ hours: eventWindowHours }).toJSDate();
+  const now = DateTime.utc();
+  // eventWindowHours = "how recent must the payment_failed event be?"
+  const eventCutoff = now.minus({ hours: eventWindowHours }).toJSDate();
+  // cooldownHours = "how long between consecutive payment_failed drafts
+  // to the same user?" Pre-2026-05-27 these were the same number, so a
+  // payment-failed event right after a draft slightly older than the
+  // event-window would re-fire immediately. They're now independent.
+  const cooldownCutoff = now.minus({ hours: cooldownHours }).toJSDate();
 
   // Find users with a payment_failed event in the last eventWindowHours.
   const recentPaymentFailedEvents = await prisma.event.findMany({
     where: {
       projectId,
       name: 'payment_failed',
-      occurredAt: { gte: cutoff },
+      occurredAt: { gte: eventCutoff },
     },
     select: { trackedUserId: true },
     distinct: ['trackedUserId'],
@@ -43,12 +50,14 @@ export async function paymentFailedRule(ctx: PaymentFailedMatcherCtx): Promise<R
 
   const userIds = recentPaymentFailedEvents.map((e) => e.trackedUserId);
 
-  // Exclude users who already have an payment_failed draft in the last eventWindowHours.
+  // Exclude users who already have a payment_failed draft inside the
+  // cooldown window (typically wider than the event window).
   const alreadyDrafted = await prisma.draft.findMany({
     where: {
+      projectId,
       trackedUserId: { in: userIds },
       triggerRule: 'payment_failed',
-      createdAt: { gte: cutoff },
+      createdAt: { gte: cooldownCutoff },
     },
     select: { trackedUserId: true },
     distinct: ['trackedUserId'],

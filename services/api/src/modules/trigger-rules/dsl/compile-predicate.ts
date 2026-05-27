@@ -27,6 +27,23 @@ export class NeedsIndexWarning extends Error {
   }
 }
 
+/**
+ * Thrown when a predicate references a DSL field that the Stage A
+ * compiler accepts at parse time but cannot enforce in SQL. Stage B
+ * will wire the post-filter / subquery; until then surfacing the
+ * limitation loudly is better than silently returning unfiltered
+ * cohorts.
+ */
+export class UnsupportedDslFieldError extends Error {
+  public readonly field: string;
+
+  constructor(field: string, hint: string) {
+    super(`unsupported_dsl_field: ${field} — ${hint}`);
+    this.field = field;
+    this.name = 'UnsupportedDslFieldError';
+  }
+}
+
 // ---------------------------------------------------------------------------
 // Result type
 // ---------------------------------------------------------------------------
@@ -134,16 +151,21 @@ export function compilePredicate(input: unknown): CompileResult {
   }
 
   // -------------------------------------------------------------------------
-  // hasKeyAction — signals the caller to post-filter by key-action count.
-  // The DSL records the intent here; the actual count check is performed by
-  // the custom-segment matcher using a subquery or aggregation after
-  // `findMany`. We still mark it as "indexed" because the matcher uses
-  // a covering key_actions index (project_id, name) under the hood.
+  // hasKeyAction — Stage A NOT IMPLEMENTED.
+  //
+  // The DSL accepts this field for forward-compat with the Stage B custom-
+  // segment matcher (which will post-filter via a subquery against
+  // key_actions). Stage A has no post-filter step, so silently accepting
+  // the clause would return an unfiltered cohort — a critical contract
+  // violation. Throw a clear error instead so callers know the field is
+  // unsupported until Stage B ships.
   // -------------------------------------------------------------------------
   if (dsl.hasKeyAction !== undefined) {
-    // Intentionally not injected into `ands` — see module CLAUDE.md.
-    // The custom-segment matcher post-filters on key-action count.
-    indexedFields.push('hasKeyAction');
+    throw new UnsupportedDslFieldError(
+      'hasKeyAction',
+      'Stage A compiler cannot post-filter by key-action count yet; ' +
+        'remove the clause or wait for Stage B (custom-segment matcher)',
+    );
   }
 
   // -------------------------------------------------------------------------
@@ -170,7 +192,7 @@ export function compilePredicate(input: unknown): CompileResult {
   if (indexedFields.length === 0) {
     throw new NeedsIndexWarning(
       'predicate references no indexed field — would full-table scan. Add at least one of: ' +
-        'lifecycleStage, planInterval, lastEventAt, planMrr, hasKeyAction',
+        'lifecycleStage, planInterval, lastEventAt, planMrr',
     );
   }
 

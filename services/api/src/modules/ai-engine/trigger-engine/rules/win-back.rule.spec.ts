@@ -53,7 +53,7 @@ describe('winBackRule', () => {
     expect(result).toHaveLength(0);
   });
 
-  it('queries with lifecycle=churned and updatedAt <= 7 days ago', async () => {
+  it('queries with lifecycle=churned and stageEnteredAt <= 7 days ago', async () => {
     const prisma = makePrisma([]);
 
     await winBackRule({
@@ -64,10 +64,18 @@ describe('winBackRule', () => {
 
     const expectedCutoff = DateTime.fromJSDate(FIXED_NOW).minus({ days: 7 }).toJSDate();
     const [firstCallArgs] = prisma.trackedUser.findMany.mock.calls as [
-      [{ where: { lifecycleStage: string; updatedAt: { lte: Date }; manuallyDisabled: boolean } }],
+      [
+        {
+          where: {
+            lifecycleStage: string;
+            stageEnteredAt: { lte: Date };
+            manuallyDisabled: boolean;
+          };
+        },
+      ],
     ];
     expect(firstCallArgs[0].where.lifecycleStage).toBe('churned');
-    expect(firstCallArgs[0].where.updatedAt.lte.getTime()).toBeCloseTo(
+    expect(firstCallArgs[0].where.stageEnteredAt.lte.getTime()).toBeCloseTo(
       expectedCutoff.getTime(),
       -2,
     );

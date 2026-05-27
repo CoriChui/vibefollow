@@ -109,23 +109,30 @@ describe('compilePredicate — valid predicates', () => {
     expect(orClause.OR).toHaveLength(2);
   });
 
-  it('hasKeyAction { gte } → indexedFields contains hasKeyAction', () => {
-    const result = compilePredicate({ hasKeyAction: { gte: 2 } });
-    expect(result.indexedFields).toContain('hasKeyAction');
-    // hasKeyAction itself is NOT injected into ands (post-filter by matcher)
-    const ands = getAnds(result);
-    const hasKeyActionClause = ands.find((a) => 'hasKeyAction' in a);
-    expect(hasKeyActionClause).toBeUndefined();
+  it('hasKeyAction { gte } → throws UnsupportedDslFieldError (Stage A)', () => {
+    // Pre-2026-05-27 the compiler accepted hasKeyAction and silently
+    // dropped the clause — predicates like `hasKeyAction: { gte: 2 }`
+    // returned an unfiltered cohort. Stage B will implement the
+    // post-filter; until then the compiler throws so callers don't
+    // ship a contract violation.
+    expect(() => compilePredicate({ hasKeyAction: { gte: 2 } })).toThrow(
+      /unsupported_dsl_field: hasKeyAction/,
+    );
   });
 
-  it('hasKeyAction { lt } → indexedFields contains hasKeyAction', () => {
-    const result = compilePredicate({ hasKeyAction: { lt: 1 } });
-    expect(result.indexedFields).toContain('hasKeyAction');
+  it('hasKeyAction { lt } → throws UnsupportedDslFieldError (Stage A)', () => {
+    expect(() => compilePredicate({ hasKeyAction: { lt: 1 } })).toThrow(
+      /unsupported_dsl_field: hasKeyAction/,
+    );
   });
 
-  it('hasKeyAction { eq } → indexedFields contains hasKeyAction', () => {
-    const result = compilePredicate({ hasKeyAction: { eq: 0 } });
-    expect(result.indexedFields).toContain('hasKeyAction');
+  it('hasKeyAction { eq } → throws UnsupportedDslFieldError (Stage A)', () => {
+    // Even `hasKeyAction: { eq: 0 }` (a perfectly valid "has none"
+    // intent) throws — semantics are unambiguous but the matcher
+    // isn't wired yet.
+    expect(() => compilePredicate({ hasKeyAction: { eq: 0 } })).toThrow(
+      /unsupported_dsl_field: hasKeyAction/,
+    );
   });
 
   it('multiple fields → all indexedFields present', () => {
@@ -155,8 +162,11 @@ describe('compilePredicate — standard guards', () => {
     expect(ands).toContainEqual({ negativelyRepliedAt: null });
   });
 
-  it('both guards present even with empty-ish predicate (only hasKeyAction)', () => {
-    const result = compilePredicate({ hasKeyAction: { gte: 1 } });
+  it('both guards present with a real indexed predicate (lifecycleStage only)', () => {
+    // The original test used a hasKeyAction-only predicate to exercise
+    // the guard-injection path — now that hasKeyAction throws, swap to
+    // lifecycleStage which the Stage A compiler supports.
+    const result = compilePredicate({ lifecycleStage: { eq: 'activated' } });
     const ands = getAnds(result);
     expect(ands).toContainEqual({ manuallyDisabled: false });
     expect(ands).toContainEqual({ negativelyRepliedAt: null });
