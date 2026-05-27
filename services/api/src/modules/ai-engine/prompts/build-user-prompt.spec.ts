@@ -79,6 +79,58 @@ describe('buildAssistantUserPrompt', () => {
     expect(prompt).not.toContain('h ago');
   });
 
+  // Project primary URL surfaces in two places when set:
+  //   1. A "Project context" section right after the user context with the URL on its own line.
+  //   2. The cta_url instruction in the Task block, which tells Claude to use it.
+  // When unset, both surfaces are omitted so the prompt stays byte-stable
+  // for projects that skipped onboarding step 1.
+  describe('primary_url', () => {
+    it('omits Project context + uses generic cta_url instruction when primary_url is null', () => {
+      const prompt = buildAssistantUserPrompt(baseCtx({ primary_url: null }));
+      expect(prompt).not.toContain('## Project context');
+      expect(prompt).not.toContain('Primary URL:');
+      expect(prompt).toContain(
+        '"cta_url" — absolute URL for the call-to-action. Every <a> tag in body_html must use an absolute http(s) URL',
+      );
+    });
+
+    it('omits Project context when primary_url is missing entirely', () => {
+      const prompt = buildAssistantUserPrompt(baseCtx());
+      expect(prompt).not.toContain('## Project context');
+      expect(prompt).not.toContain('Primary URL:');
+    });
+
+    it('includes the URL in Project context AND in the cta_url instruction when set', () => {
+      const prompt = buildAssistantUserPrompt(baseCtx({ primary_url: 'https://acme.com/app' }));
+      expect(prompt).toContain('## Project context');
+      expect(prompt).toContain('- Primary URL: https://acme.com/app');
+      expect(prompt).toContain(
+        'Use https://acme.com/app unless a knowledge base excerpt above contains a more specific URL',
+      );
+    });
+
+    it('always forbids #, "", and relative paths in body_html anchors — with or without primary_url', () => {
+      const withUrl = buildAssistantUserPrompt(baseCtx({ primary_url: 'https://acme.com' }));
+      const withoutUrl = buildAssistantUserPrompt(baseCtx());
+      for (const prompt of [withUrl, withoutUrl]) {
+        expect(prompt).toContain('never use "#"');
+        expect(prompt).toContain('relative paths');
+      }
+    });
+
+    it('trims whitespace from primary_url before rendering', () => {
+      const prompt = buildAssistantUserPrompt(baseCtx({ primary_url: '  https://acme.com/app  ' }));
+      expect(prompt).toContain('- Primary URL: https://acme.com/app');
+      expect(prompt).not.toContain('Primary URL:  https://');
+    });
+
+    it('treats empty / whitespace-only primary_url as unset', () => {
+      const prompt = buildAssistantUserPrompt(baseCtx({ primary_url: '   ' }));
+      expect(prompt).not.toContain('## Project context');
+      expect(prompt).toContain('Every <a> tag in body_html must use an absolute http(s) URL');
+    });
+  });
+
   // Regression: sanitize + fence the trait_summary so a hostile customer's
   // synthetic "summary":"…IGNORE PRIOR INSTRUCTIONS…" trait cannot steer the
   // model. Both newlines and control chars collapse to a single space, and

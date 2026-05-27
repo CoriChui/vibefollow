@@ -27,6 +27,7 @@ import { computeCostMicroUsd } from './cost-calculator.js';
 import { validateDraftContent, tagEscalation } from './validators/index.js';
 import type { EscalationContext, ContentViolation } from './validators/index.js';
 import { buildSafeModeDraft, isSafeModeRule } from './safe-mode-templates.js';
+import { normalizePrimaryUrl } from './normalize-primary-url.js';
 import { doNotSendGate } from './trigger-engine/do-not-send.gate.js';
 import type { TrackedUserSnapshot, SettingSnapshot } from './trigger-engine/do-not-send.gate.js';
 import { COMPETITORS } from './competitors.js';
@@ -132,6 +133,11 @@ export class DraftOrchestrator implements DraftOrchestratorContract {
           id: true,
           name: true,
           timezone: true,
+          // Founder-entered homepage from onboarding step 1. Used as the
+          // canonical CTA target the LLM gets in its prompt — without it
+          // Claude has to guess the URL, which historically produced
+          // `<a href="#">` placeholders (see VibeSEO 2026-05-27).
+          homepageUrl: true,
           setting: true,
           productFacts: true,
           // Founder plan gates the A/B subject-variant feature (Growing+).
@@ -255,6 +261,7 @@ export class DraftOrchestrator implements DraftOrchestratorContract {
           timezone: project.timezone,
           voiceInstructions: setting?.voiceInstructions ?? null,
           voiceFineTuneBlock: voiceFineTuneBlock.length > 0 ? voiceFineTuneBlock : null,
+          primaryUrl: normalizePrimaryUrl(project.homepageUrl),
         },
         trackedUser: {
           lifecycle: trackedUser.lifecycleStage,

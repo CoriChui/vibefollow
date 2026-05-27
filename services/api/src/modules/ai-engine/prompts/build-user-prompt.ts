@@ -29,6 +29,16 @@ export interface UserPromptContext {
   /** Cents. */
   plan_mrr?: number | null;
   /**
+   * Project's primary URL (homepage / dashboard) — already normalized
+   * to an absolute http(s) URL by `normalizePrimaryUrl`. When set, the
+   * prompt instructs Claude to use this URL as the CTA target unless
+   * the knowledge base provides a more specific path. When null, the
+   * "Primary URL" section + the matching instruction in the Task block
+   * are omitted entirely so the prompt remains byte-stable for projects
+   * that skipped onboarding step 1.
+   */
+  primary_url?: string | null;
+  /**
    * When the draft is being generated as part of a multi-touch sequence,
    * carry the position so Claude can vary the email instead of repeating
    * the same opener / CTA. Omitted entirely for single-shot rules.
@@ -174,13 +184,28 @@ export function buildAssistantUserPrompt(ctx: UserPromptContext): string {
   // instructions" guidance.
   const safeTraitSummary = sanitizeForPrompt(ctx.trait_summary, TRAIT_SUMMARY_MAX);
 
+  // Primary URL — the founder's homepage / dashboard supplied as ground
+  // truth for the CTA target. When set, both the "Project context" line
+  // and the cta_url instruction reference it explicitly so Claude stops
+  // guessing URLs (the failure mode behind the VibeSEO welcome-email
+  // broken-link incident on 2026-05-27). When null, both surfaces are
+  // omitted so the prompt stays byte-stable for projects that skipped
+  // onboarding step 1.
+  const primaryUrl = ctx.primary_url?.trim();
+  const projectContextBlock = primaryUrl
+    ? `\n\n## Project context\n\n- Primary URL: ${primaryUrl}`
+    : '';
+  const ctaUrlInstruction = primaryUrl
+    ? `absolute URL for the call-to-action. Use ${primaryUrl} unless a knowledge base excerpt above contains a more specific URL for the user's situation. Every <a> tag in body_html must use the same absolute URL — never use "#", "", or relative paths.`
+    : 'absolute URL for the call-to-action. Every <a> tag in body_html must use an absolute http(s) URL — never use "#", "", or relative paths.';
+
   return `## User context
 
 - Lifecycle stage: ${ctx.lifecycle}
 - Days since signup: ${ctx.days_since_signup}
 - Key actions completed: ${ctx.key_actions_done}
 - User traits summary: <user-data>${safeTraitSummary}</user-data>
-- Triggering rule: ${ctx.trigger_rule}${formatPlanLine(ctx)}${recentActivityBlock}${sequenceBlock}
+- Triggering rule: ${ctx.trigger_rule}${formatPlanLine(ctx)}${recentActivityBlock}${sequenceBlock}${projectContextBlock}
 
 ## Relevant knowledge base excerpts
 
@@ -195,7 +220,7 @@ Respond with ONLY a JSON object — no markdown fences, no explanation outside t
 2. "body_html" — HTML email body
 3. "body_text" — plain-text version, ≤150 words
 4. "cta_text" — call-to-action button label
-5. "cta_url" — absolute URL for the call-to-action
+5. "cta_url" — ${ctaUrlInstruction}
 6. "reasoning" — your internal reasoning (not shown to end user)
 7. "confidence" — your confidence in this draft, 0.0 to 1.0
 8. "escalate_to_human" — true if this draft should be reviewed before sending

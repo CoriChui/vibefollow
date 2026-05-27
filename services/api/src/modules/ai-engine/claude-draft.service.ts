@@ -45,6 +45,16 @@ export interface DraftGenInput {
      * lower plans or that haven't uploaded a corpus yet.
      */
     voiceFineTuneBlock?: string | null;
+    /**
+     * The project's primary URL (homepage / dashboard) supplied as ground
+     * truth for the LLM's CTA target. When set, the prompt tells Claude
+     * to use this URL for `cta_url` unless the knowledge base contains a
+     * more specific path. Already normalized to an absolute http(s) URL —
+     * the orchestrator runs `normalizePrimaryUrl(project.homepageUrl)`
+     * before passing it in. NULL when the founder skipped onboarding step 1
+     * or typed a value that couldn't be coerced into a valid URL.
+     */
+    primaryUrl?: string | null;
   };
   trackedUser: {
     lifecycle: LifecycleStage;
@@ -153,6 +163,7 @@ export class ClaudeDraftService {
       plan_name: input.trackedUser.plan_name ?? null,
       plan_interval: input.trackedUser.plan_interval ?? null,
       plan_mrr: input.trackedUser.plan_mrr ?? null,
+      primary_url: input.project.primaryUrl ?? null,
       ...(input.sequenceStep ? { sequence_step: input.sequenceStep } : {}),
     });
 
