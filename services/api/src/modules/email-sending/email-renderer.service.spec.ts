@@ -109,7 +109,7 @@ function makeProject(): Project {
   };
 }
 
-function makeSetting(): Setting {
+function makeSetting(overrides: Partial<Setting> = {}): Setting {
   return {
     id: 'setting-uuid-1',
     projectId: 'project-uuid-1',
@@ -126,8 +126,13 @@ function makeSetting(): Setting {
     avatarData: null,
     avatarMimeType: null,
     avatarUpdatedAt: null,
+    brandLogoUrl: null,
+    brandTagline: null,
+    brandSocials: null,
+    mailingAddress: null,
     createdAt: new Date(),
     updatedAt: new Date(),
+    ...overrides,
   };
 }
 
@@ -188,6 +193,43 @@ describe('EmailRendererService', () => {
       expect(result.message.html).toContain('Unsubscribe');
       expect(result.message.text).toContain(VALID_URL);
       expect(result.message.text).toContain('Unsubscribe:');
+    });
+
+    it('renders the brand-footer fields from Setting into the legacy footer', () => {
+      const setting = makeSetting({
+        brandLogoUrl: 'https://cdn.acme.com/logo.png',
+        brandTagline: 'Lifecycle email on autopilot.',
+        brandSocials: {
+          facebook: 'https://facebook.com/acme',
+          linkedin: 'https://linkedin.com/company/acme',
+        },
+        mailingAddress: '115 Main, Buford, GA 30518',
+      });
+      const result = renderer.render(makeInput({ setting }));
+
+      // Each populated block surfaces in html.
+      expect(result.message.html).toContain('<img src="https://cdn.acme.com/logo.png"');
+      expect(result.message.html).toContain('Lifecycle email on autopilot.');
+      expect(result.message.html).toContain('href="https://facebook.com/acme"');
+      expect(result.message.html).toContain('href="https://linkedin.com/company/acme"');
+      expect(result.message.html).toContain('115 Main, Buford, GA 30518');
+
+      // Plain-text mirror has the same compliance info.
+      expect(result.message.text).toContain('Lifecycle email on autopilot.');
+      expect(result.message.text).toContain('Facebook: https://facebook.com/acme');
+      expect(result.message.text).toContain('115 Main, Buford, GA 30518');
+      expect(result.message.text).toContain(
+        'Unsubscribe: https://example.com/api/unsubscribe/token123',
+      );
+    });
+
+    it('falls back to brand name in the footer when no logo / no tagline are set', () => {
+      const result = renderer.render(makeInput()); // makeSetting() → all footer fields null
+      // Brand name appears as a text block above the recipient row.
+      expect(result.message.html).toContain('This email was sent to');
+      expect(result.message.html).toContain('Unsubscribe');
+      // And no spurious img tag.
+      expect(result.message.html).not.toContain('<img');
     });
 
     it('does NOT append a footer when compiledHtml is provided (composer Footer owns it)', () => {

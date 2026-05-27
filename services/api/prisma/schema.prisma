@@ -592,6 +592,20 @@ model Setting {
   avatarData              Bytes?          @map("avatar_data")
   avatarMimeType          String?         @map("avatar_mime_type")
   avatarUpdatedAt         DateTime?       @map("avatar_updated_at") @db.Timestamptz
+  /// Email-footer fields (added 2026-05-28). See docs/email-footer-2026-05-27.md.
+  /// All nullable — `mailingAddress` is enforced at send time, not the DB,
+  /// so the schema stays additive and existing projects keep sending until
+  /// the founder fills the field in.
+  brandLogoUrl            String?         @map("brand_logo_url")
+  brandTagline            String?         @map("brand_tagline")
+  /// JSONB: { facebook?, instagram?, x?, linkedin?, youtube?, tiktok? }, all
+  /// values absolute http(s) URLs. Validated in the DTO layer; the column is
+  /// untyped Json so we can grow the platform list without further migrations.
+  brandSocials            Json?           @map("brand_socials") @db.JsonB
+  /// CAN-SPAM § 7704(a)(5) mailing address. Required to send — gate enforced
+  /// in send-orchestrator (step 5 of the spec). Free text; founders enter
+  /// the address in whatever format their country/region expects.
+  mailingAddress          String?         @map("mailing_address")
   createdAt               DateTime        @default(now()) @map("created_at") @db.Timestamptz
   updatedAt               DateTime        @updatedAt @map("updated_at") @db.Timestamptz
 

@@ -22,12 +22,13 @@
  *  email without an unsubscribe mechanism is never acceptable.
  */
 
-import { Injectable } from '@nestjs/common';
+import { Injectable, Logger } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import type { Draft, TrackedUser, Project, Setting } from '@prisma/client';
 import type { Env } from '@ai-revenue-manager/shared';
 import type { EmailMessage } from './email-sender.port.js';
 import { resolveReplyToAlias } from './reply-to-alias.util.js';
+import { renderBrandFooter, type BrandSocials } from './render-brand-footer.js';
 
 // ---------------------------------------------------------------------------
 // Domain error
@@ -140,6 +141,8 @@ function stripHtml(html: string): string {
 
 @Injectable()
 export class EmailRendererService {
+  private readonly logger = new Logger(EmailRendererService.name);
+
   constructor(private readonly config: ConfigService<Env>) {}
 
   render(input: RenderInput): RenderedEmail {
@@ -181,12 +184,45 @@ export class EmailRendererService {
     const rawHtml = compiledHtml ?? draft.bodyHtml ?? `<p>${escapeHtml(draft.bodyText ?? '')}</p>`;
     const rawText = compiledText ?? draft.bodyText ?? stripHtml(draft.bodyHtml ?? '');
 
-    const htmlFooter = usingCompiled
-      ? ''
-      : `<p style="color:#888;font-size:12px;margin-top:24px">Don't want these? <a href="${unsubscribeUrl}">Unsubscribe</a></p>`;
-    const textFooter = usingCompiled
-      ? ''
-      : `\n\n--\nDon't want these? Unsubscribe: ${unsubscribeUrl}\n`;
+    // Footer assembly. When `usingCompiled` is true the v2 template
+    // pipeline already rendered a Footer component inline — don't double-
+    // up. Otherwise we render the shared brand footer that includes
+    // logo/tagline/socials/address/recipient+unsubscribe.
+    //
+    // Defence in depth: if `renderBrandFooter` throws for any reason
+    // (shouldn't — it's pure + null-safe — but Setting carries founder-
+    // typed data) we fall back to the previous 1-liner so a footer-render
+    // error never blocks the send. The unsubscribe + recipient row in
+    // that fallback is still RFC 8058 compliant.
+    let htmlFooter = '';
+    let textFooter = '';
+    if (!usingCompiled) {
+      try {
+        const recipientEmail = trackedUser.email?.toLowerCase() ?? '';
+        const rendered = renderBrandFooter({
+          brandLogoUrl: setting?.brandLogoUrl ?? null,
+          brandTagline: setting?.brandTagline ?? null,
+          brandSocials: (setting?.brandSocials as BrandSocials | null) ?? null,
+          mailingAddress: setting?.mailingAddress ?? null,
+          recipientEmail,
+          unsubscribeUrl,
+          brandName: project.name,
+        });
+        htmlFooter = rendered.html;
+        textFooter = rendered.text;
+      } catch (err) {
+        this.logger.warn(
+          { draftId: draft.id, projectId: project.id, error: String(err) },
+          'renderBrandFooter failed — falling back to 1-liner footer',
+        );
+        htmlFooter = `<p style="color:#888;font-size:12px;margin-top:24px">This email was sent to ${escapeHtml(
+          trackedUser.email?.toLowerCase() ?? '',
+        )}. <a href="${unsubscribeUrl}">Unsubscribe</a></p>`;
+        textFooter = `\n\n--\nThis email was sent to ${
+          trackedUser.email?.toLowerCase() ?? ''
+        }.\nUnsubscribe: ${unsubscribeUrl}\n`;
+      }
+    }
 
     const html = `${rawHtml}${htmlFooter}`;
     const text = `${rawText}${textFooter}`;
