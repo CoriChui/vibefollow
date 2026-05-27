@@ -33,6 +33,11 @@ function makeUser(overrides: Partial<Record<string, unknown>> = {}) {
     createdAt: new Date('2024-01-01T00:00:00.000Z'),
     updatedAt: NOW,
     lastEventAt: null,
+    // `stage_entered_at` was added 2026-05-27 to support the
+    // at_risk_winback / churned_reactivation rules' time-in-stage gate.
+    // Tests default to null (pre-backfill); transition assertions check
+    // recomputeForUser sets it to a Date.
+    stageEnteredAt: null,
     ...overrides,
   };
 }
@@ -156,9 +161,51 @@ describe('LifecycleService', () => {
 
       expect(result.stage).toBe('onboarding');
       expect(result.changed).toBe(true);
-      const dataMatcher: unknown = expect.objectContaining({ lifecycleStage: 'onboarding' });
+      // Stage transition must write `stageEnteredAt` to a Date. The
+      // re-engagement / win-back rules read this column as the "time
+      // in stage" anchor — if recomputeForUser drops the write a
+      // founder's churned user wouldn't qualify for win-back until a
+      // backfilled `updated_at` (potentially weeks stale) drifted
+      // past the cutoff. See docs and migration 20260527.
+      const dataMatcher: unknown = expect.objectContaining({
+        lifecycleStage: 'onboarding',
+        stageEnteredAt: expect.any(Date) as unknown,
+      });
       const updateMatcher: unknown = expect.objectContaining({ data: dataMatcher });
       expect(tx.trackedUser.update).toHaveBeenCalledWith(updateMatcher);
+    });
+
+    it('score-only recompute (no stage change) does NOT touch stageEnteredAt', async () => {
+      // A user already in `activated` whose engagement score recomputes
+      // (e.g. a fresh event landed) should keep its existing
+      // stageEnteredAt. Writing `now()` here would reset the "time in
+      // stage" anchor on every event ingest — exactly the bug the
+      // new column was added to fix.
+      const tx = makeTx();
+      const user = makeUser({
+        lifecycleStage: 'activated',
+        engagementScore: 5,
+        stageEnteredAt: new Date('2024-02-01T00:00:00.000Z'),
+      });
+      tx.trackedUser.findUnique.mockResolvedValue(user);
+      tx.keyAction.findMany.mockResolvedValue([makeKeyAction()]);
+      // One satisfying event → stays activated, but score moves from 5 → higher.
+      tx.event.groupBy
+        .mockResolvedValueOnce([{ name: 'onboarding_complete', _count: { _all: 3 } }])
+        .mockResolvedValueOnce([{ name: 'onboarding_complete', _count: { _all: 3 } }]);
+
+      const result = await service.recomputeForUser(asTx(tx), PROJECT_ID, USER_ID, {
+        now: DateTime.fromISO(NOW_ISO),
+      });
+
+      expect(result.stage).toBe('activated');
+      expect(result.changed).toBe(true);
+      // The update was called (score changed), but the data payload
+      // MUST NOT include stageEnteredAt — leaving the existing value
+      // intact.
+      const calls = tx.trackedUser.update.mock.calls as Array<[{ data: Record<string, unknown> }]>;
+      expect(calls).toHaveLength(1);
+      expect(calls[0][0].data).not.toHaveProperty('stageEnteredAt');
     });
 
     it('onboarding → activated when keyActionsDone.length >= threshold', async () => {

@@ -40,9 +40,18 @@ export class LifecycleSweeperProcessor extends WorkerHost {
     // 1. activated/converted -> at_risk after AT_RISK_INACTIVE_DAYS of silence.
     //    Single SQL UPDATE — no N+1. INTERVAL can't be parameterised as a value
     //    in Prisma raw SQL, so use Prisma.raw for the constant.
+    //
+    //    `stage_entered_at = now()` is critical for the at_risk_winback
+    //    trigger rule's "time in stage ≥ minDaysInactive" gate. Without
+    //    this column, the rule would read the backfilled `updated_at`
+    //    value (which is already old at the moment of promotion) and
+    //    fire the very next cron tick instead of waiting the full
+    //    window.
     const atRiskAffected = await this.prisma.$executeRaw`
       UPDATE tracked_users
-        SET lifecycle_stage = 'at_risk', updated_at = now()
+        SET lifecycle_stage = 'at_risk',
+            stage_entered_at = now(),
+            updated_at = now()
       WHERE lifecycle_stage IN ('activated', 'converted')
         AND last_event_at IS NOT NULL
         AND last_event_at < now() - INTERVAL ${Prisma.raw(`'${AT_RISK_INACTIVE_DAYS} days'`)}
@@ -52,9 +61,15 @@ export class LifecycleSweeperProcessor extends WorkerHost {
     //    user's most recent `subscription_cancelled` event — that's the
     //    real-world cancellation moment. Without this transition, the
     //    `churned_reactivation` trigger rule is structurally unreachable.
+    //
+    //    `stage_entered_at = now()` is required for churned_reactivation's
+    //    `stageEnteredAt: { lte: cutoff }` gate, same reason as the at_risk
+    //    block above.
     const churnedAffected = await this.prisma.$executeRaw`
       UPDATE tracked_users tu
-        SET lifecycle_stage = 'churned', updated_at = now()
+        SET lifecycle_stage = 'churned',
+            stage_entered_at = now(),
+            updated_at = now()
       FROM (
         SELECT tracked_user_id, MAX(occurred_at) AS cancelled_at
         FROM events
