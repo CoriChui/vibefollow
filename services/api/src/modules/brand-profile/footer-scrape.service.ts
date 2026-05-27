@@ -46,7 +46,29 @@ export class FooterScrapeService {
       throw new NotFoundException(`Project ${projectId} not found`);
     }
 
-    const homepage = project.homepageUrl?.trim();
+    // Prefer the founder-managed `Project.homepageUrl` (set in
+    // onboarding step 1). Fall back to the most-recent
+    // `BrandProfile.capturedFromUrl` when homepageUrl is null — that's
+    // where the URL flowed in for pre-2026-05-26 projects (before the
+    // homepageUrl column existed), and several existing prod projects
+    // (VibeSEO included) still have it set there but not on Project.
+    // Without this fallback the suggest endpoint silently returns
+    // nothing for those legacy rows.
+    let homepage = project.homepageUrl?.trim() ?? '';
+    if (!homepage) {
+      const recent = await this.prisma.brandProfile.findFirst({
+        where: {
+          projectId,
+          capturedFromUrl: { not: null },
+          // Skip 'manual_edit' sentinels — those aren't real URLs.
+          NOT: { capturedFromUrl: 'manual_edit' },
+        },
+        orderBy: { createdAt: 'desc' },
+        select: { capturedFromUrl: true },
+      });
+      homepage = recent?.capturedFromUrl?.trim() ?? '';
+    }
+
     if (!homepage) {
       // Nothing to scrape — settings UI shows empty suggestions and the
       // founder fills in the fields by hand.
