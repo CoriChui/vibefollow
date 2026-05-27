@@ -22,6 +22,7 @@ import { FounderWithoutPassword } from '../auth/strategies/jwt.strategy.js';
 import { ProjectsService } from '../projects/projects.service.js';
 import { PrismaService } from '../../database/prisma.service.js';
 import { BrandProfileService } from './brand-profile.service.js';
+import { FooterScrapeService } from './footer-scrape.service.js';
 import { RecaptureDto } from './dto/recapture.dto.js';
 import { BrandProfileUpdateDto } from './dto/brand-profile.dto.js';
 
@@ -31,6 +32,7 @@ export class BrandProfileController {
     private readonly brandProfileService: BrandProfileService,
     private readonly projectsService: ProjectsService,
     private readonly prisma: PrismaService,
+    private readonly footerScrape: FooterScrapeService,
   ) {}
 
   /**
@@ -130,5 +132,24 @@ export class BrandProfileController {
     const historyExcludingActive = history.slice(1);
 
     return { data: { active, history: historyExcludingActive } };
+  }
+
+  /**
+   * GET /api/projects/:projectId/brand-profile/footer-suggestions
+   *
+   * Scrapes the project's homepage (and a few common sub-paths for the
+   * mailing-address lookup) and returns candidate values for the email-
+   * footer settings: brand logo URL, tagline, social links, and a postal
+   * address. The settings UI surfaces these as "we found this — confirm?"
+   * pre-fills; values are NOT auto-applied (compliance-critical).
+   */
+  @Get('footer-suggestions')
+  async getFooterSuggestions(
+    @CurrentFounder() founder: FounderWithoutPassword,
+    @Param('projectId', new ParseUUIDPipe()) projectId: string,
+  ) {
+    await this.projectsService.getOwned(founder.id, projectId);
+    const candidates = await this.footerScrape.suggestForProject(projectId);
+    return { data: candidates };
   }
 }

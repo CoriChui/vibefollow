@@ -4,15 +4,55 @@ import {
   IsEnum,
   IsIn,
   IsInt,
+  IsObject,
   IsOptional,
+  IsUrl,
   Matches,
   Max,
   MaxLength,
   Min,
   MinLength,
+  ValidateNested,
 } from 'class-validator';
 import { Type } from 'class-transformer';
 import { FrequencyPreset } from '@prisma/client';
+
+/**
+ * Per-platform social profile URLs rendered in the email footer. Each
+ * field is optional; absent / blank values drop that platform from the
+ * rendered row. Mirrors `BrandSocials` in render-brand-footer.ts.
+ */
+export class BrandSocialsDto {
+  @IsOptional()
+  @IsUrl({ require_protocol: true, protocols: ['http', 'https'] })
+  @MaxLength(2048)
+  facebook?: string;
+
+  @IsOptional()
+  @IsUrl({ require_protocol: true, protocols: ['http', 'https'] })
+  @MaxLength(2048)
+  instagram?: string;
+
+  @IsOptional()
+  @IsUrl({ require_protocol: true, protocols: ['http', 'https'] })
+  @MaxLength(2048)
+  x?: string;
+
+  @IsOptional()
+  @IsUrl({ require_protocol: true, protocols: ['http', 'https'] })
+  @MaxLength(2048)
+  linkedin?: string;
+
+  @IsOptional()
+  @IsUrl({ require_protocol: true, protocols: ['http', 'https'] })
+  @MaxLength(2048)
+  youtube?: string;
+
+  @IsOptional()
+  @IsUrl({ require_protocol: true, protocols: ['http', 'https'] })
+  @MaxLength(2048)
+  tiktok?: string;
+}
 
 export class UpdateSettingsDto {
   @IsEnum(FrequencyPreset)
@@ -82,4 +122,33 @@ export class UpdateSettingsDto {
     | 'per_user_haiku'
     | 'cohort_only'
     | 'cohort_with_opener';
+
+  // ── Email footer (added 2026-05-28; see docs/email-footer-2026-05-27.md) ──
+
+  /** Brand logo URL — absolute http(s). Null/empty clears the field. */
+  @IsOptional()
+  @IsUrl({ require_protocol: true, protocols: ['http', 'https'] })
+  @MaxLength(2048)
+  brandLogoUrl?: string | null;
+
+  /** Tagline rendered under the logo. Max 80 chars per schema CHECK constraint. */
+  @IsOptional()
+  @MaxLength(80)
+  brandTagline?: string | null;
+
+  /** Per-platform social profile URLs. See BrandSocialsDto. */
+  @IsOptional()
+  @IsObject()
+  @ValidateNested()
+  @Type(() => BrandSocialsDto)
+  brandSocials?: BrandSocialsDto | null;
+
+  /**
+   * CAN-SPAM mailing address. Required for autopilot — drafts defer at the
+   * send orchestrator gate when this is blank (see docs/email-footer
+   * spec § Compliance). Max 200 chars per schema CHECK constraint.
+   */
+  @IsOptional()
+  @MaxLength(200)
+  mailingAddress?: string | null;
 }

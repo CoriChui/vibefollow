@@ -75,12 +75,17 @@ function makeSettingOn(
     autoSendEnabled: boolean;
     quietHoursStart: number;
     quietHoursEnd: number;
+    mailingAddress: string | null;
   }> = {},
 ) {
   return {
     autoSendEnabled: true,
     quietHoursStart: 22, // outside at FIXED_NOW=14:00 UTC
     quietHoursEnd: 8,
+    // Default the mailing address so existing tests don't trip the
+    // CAN-SPAM gate added 2026-05-28. Tests that want to assert the
+    // gate behaviour explicitly pass `mailingAddress: null`.
+    mailingAddress: '123 Test Street, Test City, TC 00000',
     ...overrides,
   };
 }
@@ -543,6 +548,74 @@ describe('DraftsDeadlineProcessor', () => {
       expect(sendOrchestrator.sendDraft).not.toHaveBeenCalled();
       expect(prisma.$queryRaw).not.toHaveBeenCalled();
       expect(result.totalSent).toBe(0);
+    });
+  });
+
+  // ──────────────────────────────────────────────────────────────────────────────
+  // (f2) CAN-SPAM mailing-address gate: drafts defer when Setting.mailingAddress
+  //      is blank. Mirror of the DKIM gate one section above.
+  // ──────────────────────────────────────────────────────────────────────────────
+  describe('(f2) mailing-address gate — defers drafts when address is missing', () => {
+    it('skips send and bumps deadline_at by 24h when mailingAddress is null', async () => {
+      prisma.project.findMany.mockResolvedValue([{ id: 'proj-1', timezone: 'UTC', plan: 'trial' }]);
+      prisma.setting.findUnique.mockResolvedValue(makeSettingOn({ mailingAddress: null }));
+
+      const pastDeadline = new Date('2024-06-15T13:00:00Z');
+      prisma.draft.findMany.mockResolvedValue([
+        { id: 'draft-a', deadlineAt: pastDeadline },
+        { id: 'draft-b', deadlineAt: pastDeadline },
+      ]);
+      prisma.draft.update.mockResolvedValue({});
+
+      const result = await processor.process(makeJob());
+
+      // No email should have been sent — gate fired early.
+      expect(sendOrchestrator.sendDraft).not.toHaveBeenCalled();
+      expect(prisma.$queryRaw).not.toHaveBeenCalled();
+
+      // Both drafts have their deadlines bumped by ≥ 24h from now.
+      expect(prisma.draft.update).toHaveBeenCalledTimes(2);
+      const expectedMin = new Date(FIXED_NOW.getTime() + 24 * 60 * 60 * 1000);
+      const updateCalls = prisma.draft.update.mock.calls as Array<
+        [{ where: { id: string }; data: { deadlineAt: Date } }]
+      >;
+      for (const [args] of updateCalls) {
+        expect(args.data.deadlineAt.getTime()).toBeGreaterThanOrEqual(expectedMin.getTime());
+        // Status must NOT be touched — drafts stay pending.
+        expect(args.data).not.toHaveProperty('status');
+      }
+
+      expect(result.totalSent).toBe(0);
+      expect(result.totalExpired).toBe(0);
+    });
+
+    it('also fires when mailingAddress is whitespace-only', async () => {
+      prisma.project.findMany.mockResolvedValue([{ id: 'proj-1', timezone: 'UTC', plan: 'trial' }]);
+      prisma.setting.findUnique.mockResolvedValue(makeSettingOn({ mailingAddress: '   ' }));
+      prisma.draft.findMany.mockResolvedValue([]);
+      prisma.draft.update.mockResolvedValue({});
+
+      await processor.process(makeJob());
+
+      expect(sendOrchestrator.sendDraft).not.toHaveBeenCalled();
+      // $queryRaw is what fetches due drafts in the send path; ensure we
+      // didn't get that far.
+      expect(prisma.$queryRaw).not.toHaveBeenCalled();
+    });
+
+    it('proceeds through normal send path when mailingAddress is set', async () => {
+      // Default makeSettingOn() sets a non-blank address → gate passes →
+      // we should reach the send path ($queryRaw for due drafts is called).
+      prisma.project.findMany.mockResolvedValue([{ id: 'proj-1', timezone: 'UTC', plan: 'trial' }]);
+      prisma.setting.findUnique.mockResolvedValue(makeSettingOn());
+      prisma.draft.count.mockResolvedValue(0);
+      prisma.$queryRaw.mockResolvedValue([]);
+
+      await processor.process(makeJob());
+
+      // $queryRaw is reached only after every gate (DKIM + mailing-address +
+      // autopilot) passes.
+      expect(prisma.$queryRaw).toHaveBeenCalled();
     });
   });
 

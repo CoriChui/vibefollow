@@ -42,6 +42,7 @@ import { ExtractionReview } from '@/components/knowledge-base/extraction-review'
 import type { ExtractionResult, CommitResult } from '@/lib/kb-upload-client';
 import { McpKeysSection } from '@/components/mcp-keys-section';
 import { DevelopersSection } from '@/components/settings/developers-section';
+import { EmailFooterSection } from '@/components/settings/email-footer-section';
 import { Tabs, type TabDef } from '@/components/ui/tabs';
 import { McpActivityTimeline } from '@/components/mcp-activity-timeline';
 import { BrandProfileSection } from '@/components/brand-profile/brand-profile-section';
@@ -107,7 +108,7 @@ function settingsToForm(s: ProjectSettings): FormState {
 
 // ─── Section wrapper ──────────────────────────────────────────────────────────
 
-function SettingsSection({
+export function SettingsSection({
   eyebrow,
   title,
   description,
@@ -1446,6 +1447,13 @@ export function Settings() {
                         avatarUpdatedAt={settings.avatarUpdatedAt}
                         onChange={(next) => setSettings(next)}
                       />
+                    )}
+
+                    {/* Email footer — brand + CAN-SPAM compliance */}
+                    {projectId && settings && (
+                      <section id="email-footer">
+                        <EmailFooterSection projectId={projectId} settings={settings} />
+                      </section>
                     )}
 
                     {/* Submit */}

@@ -14,6 +14,20 @@ const TOKEN_KEY = 'arm.token';
 
 export type FrequencyPreset = 'conservative' | 'balanced' | 'aggressive';
 
+/**
+ * Per-platform social URLs rendered in the email footer. Mirrors the
+ * backend BrandSocialsDto / render-brand-footer's BrandSocials. Each
+ * field is optional; absent / empty values omit that platform.
+ */
+export interface BrandSocials {
+  facebook?: string;
+  instagram?: string;
+  x?: string;
+  linkedin?: string;
+  youtube?: string;
+  tiktok?: string;
+}
+
 /** Read-only settings shape returned by GET /api/projects/:id/settings */
 export interface ProjectSettings {
   frequencyPreset: FrequencyPreset;
@@ -36,6 +50,11 @@ export interface ProjectSettings {
     | 'cohort_with_opener';
   hasAvatar: boolean;
   avatarUpdatedAt: string | null;
+  // Email footer (see docs/email-footer-2026-05-27.md)
+  brandLogoUrl: string | null;
+  brandTagline: string | null;
+  brandSocials: BrandSocials | null;
+  mailingAddress: string | null;
 }
 
 /** Partial update DTO — all fields optional. Backend rejects any smtp_* / fromAddress keys
@@ -54,6 +73,10 @@ export interface UpdateSettingsDto {
     | 'per_user_haiku'
     | 'cohort_only'
     | 'cohort_with_opener';
+  brandLogoUrl?: string | null;
+  brandTagline?: string | null;
+  brandSocials?: BrandSocials | null;
+  mailingAddress?: string | null;
 }
 
 interface ApiErrors {
@@ -152,6 +175,23 @@ export async function removeAvatar(projectId: string): Promise<void> {
 export function getAvatarUrl(projectId: string, avatarUpdatedAt: string | null): string {
   const v = avatarUpdatedAt ? new Date(avatarUpdatedAt).getTime() : '';
   return `${API_URL}/projects/${projectId}/avatar?v=${v}`;
+}
+
+/** Footer-scrape candidates returned by GET /brand-profile/footer-suggestions. */
+export interface FooterScrapeCandidates {
+  brandLogoUrl: string | null;
+  brandTagline: string | null;
+  brandSocials: BrandSocials;
+  mailingAddress: string | null;
+}
+
+export async function getFooterSuggestions(projectId: string): Promise<FooterScrapeCandidates> {
+  const res = await fetch(`${API_URL}/projects/${projectId}/brand-profile/footer-suggestions`, {
+    method: 'GET',
+    credentials: 'include',
+    headers: makeHeaders(),
+  });
+  return handleResponse<FooterScrapeCandidates>(res);
 }
 
 export async function sendTestEmail(projectId: string): Promise<void> {

@@ -27,6 +27,7 @@ import type { DesignTokens } from '../vibe-translations.js';
 import { TemplateCompileError } from '../template-compile-error.js';
 import { canonicalOrderForVibe } from './registry.js';
 import { applyComponentStyleOverrides } from './style-overrides-applier.js';
+import { renderBrandFooter, type BrandSocials } from '../../email-sending/render-brand-footer.js';
 import type {
   BodyComponent,
   BodyWithDropCapComponent,
@@ -60,11 +61,36 @@ import type {
  */
 export interface FooterData {
   brandName: string;
+  /**
+   * Postal address rendered for CAN-SPAM compliance. Legacy callers may
+   * have populated this directly; new callers populate it via the
+   * `Setting.mailingAddress` field below, which takes precedence when
+   * both are provided.
+   */
   postalAddress?: string;
   unsubscribeUrl: string;
   /** Optional avatar URL (public GET on the API). Rendered as a circular 60×60
    *  image centered above the brand line. Omitted when undefined. */
   avatarUrl?: string;
+  /**
+   * When set, the MJML composer routes the entire footer block through
+   * `renderBrandFooter` (the same helper the legacy renderer uses), so
+   * both render paths produce equivalent visual output. When unset, the
+   * composer falls back to the minimal MJML footer for backwards compat
+   * with old callers that only pass brandName + unsubscribeUrl. The
+   * recipient email is required for the "This email was sent to {…}"
+   * row; when absent, the brand-footer path is skipped.
+   */
+  recipientEmail?: string;
+  /** See Setting.brandLogoUrl — null/undefined drops the logo block. */
+  brandLogoUrl?: string | null;
+  /** See Setting.brandTagline — null/undefined drops the tagline block. */
+  brandTagline?: string | null;
+  /** See Setting.brandSocials — null/undefined drops the social row. */
+  brandSocials?: BrandSocials | null;
+  /** Founder mailing address from Setting.mailingAddress. Takes precedence
+   *  over the legacy `postalAddress` field when both are provided. */
+  mailingAddress?: string | null;
 }
 
 // ── Public API ────────────────────────────────────────────────────────────────
@@ -568,6 +594,39 @@ function renderFooter(
   footer: FooterData,
 ): string {
   const bg = vibe === 'branded-card' ? tokens.neutral || '#F3F4F6' : tokens.bg;
+
+  // When the caller passes recipientEmail (the marker for the unified
+  // path), delegate the entire footer body to renderBrandFooter and wrap
+  // its HTML in <mj-raw> so the MJML compiler emits it verbatim. Both
+  // render paths (legacy EmailRendererService + v2 templates pipeline)
+  // then produce equivalent footers from the same helper.
+  if (footer.recipientEmail) {
+    const { html } = renderBrandFooter({
+      brandLogoUrl: footer.brandLogoUrl ?? null,
+      brandTagline: footer.brandTagline ?? null,
+      brandSocials: footer.brandSocials ?? null,
+      mailingAddress: footer.mailingAddress ?? footer.postalAddress ?? null,
+      recipientEmail: footer.recipientEmail,
+      unsubscribeUrl: footer.unsubscribeUrl,
+      brandName: footer.brandName,
+    });
+    return [
+      `    <mj-section background-color="${esc(bg)}" padding="32px 48px" css-class="role-footer c-${esc(c.id)}">`,
+      '      <mj-column>',
+      // mj-raw passes content through verbatim into the compiled HTML —
+      // exactly what we need so renderBrandFooter is the single source of
+      // truth for the footer markup.
+      '        <mj-raw>',
+      html,
+      '        </mj-raw>',
+      '      </mj-column>',
+      '    </mj-section>',
+    ].join('\n');
+  }
+
+  // Legacy fallback: callers that only supply brandName + unsubscribeUrl
+  // (+ optional postalAddress / avatarUrl) get the original minimal footer
+  // so existing templates and tests don't regress.
   const addressLine = footer.postalAddress ? `          ${esc(footer.postalAddress)}<br/>` : '';
   const avatarBlock = footer.avatarUrl
     ? [

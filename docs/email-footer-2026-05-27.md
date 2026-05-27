@@ -161,6 +161,16 @@ Single source of truth for the rendering so we never ship two versions of the fo
 
 Order 1-5 is the production-safety MVP. Order 6-8 is the founder-facing polish that makes the field set easy to populate.
 
+### Step 8 status (2026-05-28): deferred to a follow-up
+
+Steps 1-7 shipped (commits `f4c0548` and the sweep commit that lands the rest). Step 8 (a dedicated wizard step) is deferred because the same UX is already reachable in two clicks via Settings → Email footer → "Suggest from website" (added in step 7). Slotting a new wizard step requires:
+
+- a new `step-7-email-footer.tsx` route component,
+- a `_wizard-shell.tsx` step-counter bump from 6 → 7 (with all the stepper UI math), and
+- a server-side bump of `Project.onboardingCompletedStep` semantics from 0-6 to 0-7, plus a backfill so resuming founders don't get pushed back through the wizard.
+
+The cost of that touchwork didn't pencil out against the existing settings flow handling the same field set. We'll revisit if onboarding-completion telemetry shows founders skipping the footer setup (the `mailingAddress` compliance gate makes this visible — drafts deferred with reason `missing_mailing_address`).
+
 ## Open questions
 
 - **Logo hosting** — do we proxy founder logos through a CDN of ours (avoids hotlink protection, makes them image-only-safe) or trust the URL as-is? Trust for v1; revisit if we see broken-image rates climb.

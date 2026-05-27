@@ -36,6 +36,7 @@ import { ConfigService } from '@nestjs/config';
 import type { Env } from '@ai-revenue-manager/shared';
 import { TemplateRendererService } from '../templates/template-renderer.service.js';
 import { TemplateCompileError } from '../templates/template-compile-error.js';
+import type { FooterData } from '../templates/components/mjml-composer.service.js';
 import { UnsubscribeTokenService } from './unsubscribe/unsubscribe-token.service.js';
 import { ReplyDraftSendForbiddenError } from './reply-draft-send-forbidden.error.js';
 import { resolveReplyToAlias } from './reply-to-alias.util.js';
@@ -359,27 +360,39 @@ export class SendOrchestrator {
       );
     }
 
-    // Query Setting for the avatar timestamp — used to build a cache-busted
-    // public URL (`?v=<ts>`) so when the founder uploads a new photo, future
-    // emails point at the fresh resource and Gmail re-fetches it.
-    const avatarSetting = await this.prisma.setting.findUnique({
+    // Query Setting for the footer fields. The new path (post-2026-05-28)
+    // pulls brandLogoUrl/brandTagline/brandSocials/mailingAddress in addition
+    // to the legacy avatar bytes so the unified renderBrandFooter helper has
+    // everything it needs in one round-trip. recipientEmail comes from the
+    // tracked user further below.
+    const footerSetting = await this.prisma.setting.findUnique({
       where: { projectId: project.id },
-      select: { avatarData: true, avatarUpdatedAt: true },
+      select: {
+        avatarData: true,
+        avatarUpdatedAt: true,
+        brandLogoUrl: true,
+        brandTagline: true,
+        brandSocials: true,
+        mailingAddress: true,
+      },
     });
 
-    const footerData: {
-      brandName: string;
-      unsubscribeUrl: string;
-      avatarUrl?: string;
-    } = {
+    const footerData: FooterData = {
       brandName: project.name,
       unsubscribeUrl,
+      // recipientEmail is the marker that flips the MJML composer onto the
+      // unified renderBrandFooter path. Lowercase to match what we send.
+      recipientEmail: trackedUser.email?.toLowerCase() ?? '',
+      brandLogoUrl: footerSetting?.brandLogoUrl ?? null,
+      brandTagline: footerSetting?.brandTagline ?? null,
+      brandSocials: (footerSetting?.brandSocials as FooterData['brandSocials']) ?? null,
+      mailingAddress: footerSetting?.mailingAddress ?? null,
     };
 
-    if (avatarSetting?.avatarData && avatarSetting.avatarUpdatedAt) {
+    if (footerSetting?.avatarData && footerSetting.avatarUpdatedAt) {
       const publicBase = this.config.get('UNSUBSCRIBE_PUBLIC_URL_BASE', { infer: true });
       if (publicBase) {
-        const v = avatarSetting.avatarUpdatedAt.getTime();
+        const v = footerSetting.avatarUpdatedAt.getTime();
         footerData.avatarUrl = `${publicBase}/api/projects/${project.id}/avatar?v=${v}`;
       }
     }

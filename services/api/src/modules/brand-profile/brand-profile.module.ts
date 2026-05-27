@@ -28,6 +28,7 @@ import { AiEngineModule } from '../ai-engine/index.js';
 import { BrandProfileService } from './brand-profile.service.js';
 import { BrandProfileController } from './brand-profile.controller.js';
 import { BrandCaptureProcessor } from './brand-capture.processor.js';
+import { FooterScrapeService } from './footer-scrape.service.js';
 import { VoiceFineTuneService } from './voice-fine-tune.service.js';
 import { VoiceFineTuneController } from './voice-fine-tune.controller.js';
 
@@ -38,9 +39,14 @@ import { VoiceFineTuneController } from './voice-fine-tune.controller.js';
     ProjectsModule,
     AiEngineModule,
   ],
-  providers: [BrandProfileService, BrandCaptureProcessor, VoiceFineTuneService],
+  providers: [
+    BrandProfileService,
+    BrandCaptureProcessor,
+    VoiceFineTuneService,
+    FooterScrapeService,
+  ],
   controllers: [BrandProfileController, VoiceFineTuneController],
-  exports: [BrandProfileService, VoiceFineTuneService],
+  exports: [BrandProfileService, VoiceFineTuneService, FooterScrapeService],
 })
 export class BrandProfileModule implements OnApplicationBootstrap {
   private readonly logger = new Logger(BrandProfileModule.name);

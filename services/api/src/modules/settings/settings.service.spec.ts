@@ -40,6 +40,12 @@ function makeSettingRow(overrides: Partial<Record<string, unknown>> = {}): Recor
     avatarData: null,
     avatarMimeType: null,
     avatarUpdatedAt: null,
+    // Email-footer fields (added 2026-05-28). Defaults to nulls so
+    // legacy tests don't notice; specific tests override.
+    brandLogoUrl: null,
+    brandTagline: null,
+    brandSocials: null,
+    mailingAddress: null,
     createdAt: new Date(),
     updatedAt: new Date(),
     ...overrides,
@@ -220,6 +226,91 @@ describe('SettingsService', () => {
       const result = await service.getForProject(projectId);
       // The DTO surfaces only hasAvatar + timestamp — bytes are served separately.
       expect((result as unknown as Record<string, unknown>).avatarData).toBeUndefined();
+    });
+  });
+
+  // ── Email footer fields ────────────────────────────────────────────────────
+
+  describe('email-footer fields', () => {
+    it('defaults all footer fields to null when no setting row exists', async () => {
+      prisma.setting.findUnique.mockResolvedValue(null);
+      const result = await service.getForProject(projectId);
+      expect(result.brandLogoUrl).toBeNull();
+      expect(result.brandTagline).toBeNull();
+      expect(result.brandSocials).toBeNull();
+      expect(result.mailingAddress).toBeNull();
+    });
+
+    it('returns footer fields verbatim when the row has them set', async () => {
+      prisma.setting.findUnique.mockResolvedValue(
+        makeSettingRow({
+          brandLogoUrl: 'https://cdn.acme.com/logo.png',
+          brandTagline: 'Lifecycle email on autopilot.',
+          brandSocials: { facebook: 'https://facebook.com/acme' },
+          mailingAddress: '115 Main, Buford, GA',
+        }),
+      );
+      const result = await service.getForProject(projectId);
+      expect(result.brandLogoUrl).toBe('https://cdn.acme.com/logo.png');
+      expect(result.brandTagline).toBe('Lifecycle email on autopilot.');
+      expect(result.brandSocials).toEqual({ facebook: 'https://facebook.com/acme' });
+      expect(result.mailingAddress).toBe('115 Main, Buford, GA');
+    });
+
+    it('round-trips footer fields through update', async () => {
+      prisma.setting.upsert.mockResolvedValue(
+        makeSettingRow({
+          brandLogoUrl: 'https://cdn.acme.com/logo.png',
+          brandTagline: 'Tagline',
+          brandSocials: { x: 'https://x.com/acme' },
+          mailingAddress: '115 Main',
+        }),
+      );
+      const result = await service.updateForProject(projectId, {
+        brandLogoUrl: 'https://cdn.acme.com/logo.png',
+        brandTagline: 'Tagline',
+        brandSocials: { x: 'https://x.com/acme' },
+        mailingAddress: '115 Main',
+      });
+      expect(result.brandLogoUrl).toBe('https://cdn.acme.com/logo.png');
+      expect(result.brandTagline).toBe('Tagline');
+      expect(result.brandSocials).toEqual({ x: 'https://x.com/acme' });
+      expect(result.mailingAddress).toBe('115 Main');
+
+      // Upsert called with the right values in update payload.
+      const upsertArg = prisma.setting.upsert.mock.calls[0][0] as {
+        update: Record<string, unknown>;
+      };
+      expect(upsertArg.update.brandLogoUrl).toBe('https://cdn.acme.com/logo.png');
+      expect(upsertArg.update.mailingAddress).toBe('115 Main');
+    });
+
+    it('empty string clears the field (string → null normalization)', async () => {
+      prisma.setting.upsert.mockResolvedValue(
+        makeSettingRow({ mailingAddress: null, brandTagline: null }),
+      );
+      await service.updateForProject(projectId, {
+        mailingAddress: '',
+        brandTagline: '',
+      });
+      const upsertArg = prisma.setting.upsert.mock.calls[0][0] as {
+        update: Record<string, unknown>;
+      };
+      expect(upsertArg.update.mailingAddress).toBeNull();
+      expect(upsertArg.update.brandTagline).toBeNull();
+    });
+
+    it('does NOT touch fields that are undefined in the DTO (partial update)', async () => {
+      prisma.setting.upsert.mockResolvedValue(makeSettingRow());
+      await service.updateForProject(projectId, { brandTagline: 'New tagline' });
+      const upsertArg = prisma.setting.upsert.mock.calls[0][0] as {
+        update: Record<string, unknown>;
+      };
+      // Only brandTagline appears in the update payload.
+      expect(upsertArg.update.brandTagline).toBe('New tagline');
+      expect(upsertArg.update.brandLogoUrl).toBeUndefined();
+      expect(upsertArg.update.mailingAddress).toBeUndefined();
+      expect(upsertArg.update.brandSocials).toBeUndefined();
     });
   });
 });

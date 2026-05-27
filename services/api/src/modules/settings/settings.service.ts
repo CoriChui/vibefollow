@@ -1,7 +1,8 @@
 import { Injectable } from '@nestjs/common';
-import { FrequencyPreset } from '@prisma/client';
+import { FrequencyPreset, Prisma } from '@prisma/client';
 import { PrismaService } from '../../database/prisma.service.js';
 import { UpdateSettingsDto } from './dto/update-settings.dto.js';
+import type { BrandSocials } from '../email-sending/render-brand-footer.js';
 
 export interface SettingsReadDto {
   frequencyPreset: FrequencyPreset;
@@ -15,6 +16,11 @@ export interface SettingsReadDto {
   draftGenerationStrategy: string;
   hasAvatar: boolean;
   avatarUpdatedAt: string | null;
+  // Email footer (see docs/email-footer-2026-05-27.md)
+  brandLogoUrl: string | null;
+  brandTagline: string | null;
+  brandSocials: BrandSocials | null;
+  mailingAddress: string | null;
 }
 
 @Injectable()
@@ -33,6 +39,10 @@ export class SettingsService {
     draftGenerationStrategy: string;
     avatarData: Uint8Array | null;
     avatarUpdatedAt: Date | null;
+    brandLogoUrl: string | null;
+    brandTagline: string | null;
+    brandSocials: Prisma.JsonValue;
+    mailingAddress: string | null;
   }): SettingsReadDto {
     return {
       frequencyPreset: setting.frequencyPreset,
@@ -46,6 +56,10 @@ export class SettingsService {
       draftGenerationStrategy: setting.draftGenerationStrategy,
       hasAvatar: setting.avatarData !== null,
       avatarUpdatedAt: setting.avatarUpdatedAt?.toISOString() ?? null,
+      brandLogoUrl: setting.brandLogoUrl,
+      brandTagline: setting.brandTagline,
+      brandSocials: (setting.brandSocials as BrandSocials | null) ?? null,
+      mailingAddress: setting.mailingAddress,
     };
   }
 
@@ -68,6 +82,10 @@ export class SettingsService {
         draftGenerationStrategy: 'cohort_with_opener',
         hasAvatar: false,
         avatarUpdatedAt: null,
+        brandLogoUrl: null,
+        brandTagline: null,
+        brandSocials: null,
+        mailingAddress: null,
       };
     }
 
@@ -75,6 +93,12 @@ export class SettingsService {
   }
 
   async updateForProject(projectId: string, dto: UpdateSettingsDto): Promise<SettingsReadDto> {
+    // Footer fields use the same "string === '' → null" idiom as
+    // voiceInstructions so a founder can clear a previously-set value
+    // by submitting an empty string from the settings UI.
+    const normalize = (value: string | null | undefined): string | null | undefined =>
+      value === undefined ? undefined : value === null || value === '' ? null : value;
+
     const updateData: Parameters<typeof this.prisma.setting.upsert>[0]['update'] = {
       ...(dto.frequencyPreset !== undefined && { frequencyPreset: dto.frequencyPreset }),
       ...(dto.deadlineHours !== undefined && { deadlineHours: dto.deadlineHours }),
@@ -89,6 +113,15 @@ export class SettingsService {
       ...(dto.draftGenerationStrategy !== undefined && {
         draftGenerationStrategy: dto.draftGenerationStrategy,
       }),
+      ...(dto.brandLogoUrl !== undefined && { brandLogoUrl: normalize(dto.brandLogoUrl) }),
+      ...(dto.brandTagline !== undefined && { brandTagline: normalize(dto.brandTagline) }),
+      ...(dto.brandSocials !== undefined && {
+        // Prisma's nullable JSON columns use the explicit Prisma.JsonNull
+        // sentinel for "store SQL NULL" — raw `null` is rejected.
+        brandSocials:
+          dto.brandSocials === null ? Prisma.JsonNull : (dto.brandSocials as Prisma.InputJsonValue),
+      }),
+      ...(dto.mailingAddress !== undefined && { mailingAddress: normalize(dto.mailingAddress) }),
     };
 
     const setting = await this.prisma.setting.upsert({
@@ -107,6 +140,17 @@ export class SettingsService {
         ...(dto.fromLocalPart !== undefined && { fromLocalPart: dto.fromLocalPart }),
         ...(dto.draftGenerationStrategy !== undefined && {
           draftGenerationStrategy: dto.draftGenerationStrategy,
+        }),
+        ...(dto.brandLogoUrl !== undefined && { brandLogoUrl: normalize(dto.brandLogoUrl) }),
+        ...(dto.brandTagline !== undefined && { brandTagline: normalize(dto.brandTagline) }),
+        ...(dto.brandSocials !== undefined && {
+          brandSocials:
+            dto.brandSocials === null
+              ? Prisma.JsonNull
+              : (dto.brandSocials as Prisma.InputJsonValue),
+        }),
+        ...(dto.mailingAddress !== undefined && {
+          mailingAddress: normalize(dto.mailingAddress),
         }),
       },
       update: updateData,

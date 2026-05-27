@@ -1,9 +1,24 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
-import { render, screen, waitFor } from '@testing-library/react';
+import { render as rtlRender, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { MemoryRouter } from 'react-router';
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
+import type { ReactElement, ReactNode } from 'react';
+import { createTestQueryClient } from '@/test-utils/render-with-providers';
 import type { ProjectSettings } from '@/lib/settings-client';
 import type { EmailDomain } from '@/lib/email-domain-client';
+
+// Settings page mounts components that use TanStack Query (EmailFooterSection
+// in particular) — every render must run inside a QueryClientProvider. We
+// keep the existing per-test MemoryRouter blocks intact and wrap the tree in
+// a fresh QueryClient on each call.
+const render = (ui: ReactElement) => {
+  const client: QueryClient = createTestQueryClient();
+  const Wrapper = ({ children }: { children: ReactNode }) => (
+    <QueryClientProvider client={client}>{children}</QueryClientProvider>
+  );
+  return rtlRender(ui, { wrapper: Wrapper });
+};
 
 // ── localStorage shim ─────────────────────────────────────────────────────────
 const _localStorageStore: Record<string, string> = {};
@@ -120,6 +135,12 @@ function makeSettings(overrides: Partial<ProjectSettings> = {}): ProjectSettings
     draftGenerationStrategy: 'cohort_with_opener',
     hasAvatar: false,
     avatarUpdatedAt: null,
+    // Email-footer fields (added 2026-05-28). Default to nulls; specific
+    // tests override.
+    brandLogoUrl: null,
+    brandTagline: null,
+    brandSocials: null,
+    mailingAddress: null,
     ...overrides,
   };
 }
