@@ -28,6 +28,7 @@ import type { RecentEvent } from './prompts/format-recent-activity.js';
 import { DraftGenerationError } from './claude-draft.errors.js';
 import { AnthropicProvider } from './anthropic.provider.js';
 import { EmbeddingAdapter } from './embedding.adapter.js';
+import { sanitizeBodyHtmlLinks } from './sanitize-body-html-links.js';
 
 export interface DraftGenInput {
   projectId: string;
@@ -225,8 +226,31 @@ export class ClaudeDraftService {
       throw new DraftGenerationError({ code: 'SCHEMA_MISMATCH', cause: parseResult.error });
     }
 
+    // Post-validation pass: Claude's `body_html` is a raw string (Zod can't
+    // see into it), but it frequently contains inline `<a href="#">…</a>`
+    // CTAs when Claude has no real URL to point at — see the VibeSEO
+    // incident on 2026-05-27. Rewrite those broken anchors to use the
+    // validated `cta_url` instead so a broken email never ships.
+    const linkFix = sanitizeBodyHtmlLinks(parseResult.data.body_html, parseResult.data.cta_url);
+    if (linkFix.fixedCount > 0) {
+      this.logger.warn(
+        {
+          projectId: input.projectId,
+          triggerRule: input.triggerRule,
+          fixedCount: linkFix.fixedCount,
+          fixedSamples: linkFix.fixedSamples,
+          fallbackUrl: parseResult.data.cta_url,
+        },
+        'Rewrote broken hrefs in Claude-generated body_html',
+      );
+    }
+    const sanitized = {
+      ...parseResult.data,
+      body_html: linkFix.html,
+    };
+
     return {
-      parsed: parseResult.data,
+      parsed: sanitized,
       rawResponse,
       retrievedChunks,
     };
