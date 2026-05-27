@@ -1451,13 +1451,6 @@ export function Settings() {
                       />
                     )}
 
-                    {/* Email footer — brand + CAN-SPAM compliance */}
-                    {projectId && settings && (
-                      <section id="email-footer">
-                        <EmailFooterSection projectId={projectId} settings={settings} />
-                      </section>
-                    )}
-
                     {/* Submit */}
                     <div className="flex flex-wrap items-center gap-4 pt-2">
                       <Button
@@ -1512,6 +1505,12 @@ export function Settings() {
                       >
                         <BrandProfileSection projectId={projectId} />
                       </SettingsSection>
+                    </section>
+                  )}
+                  {/* Email footer — brand + CAN-SPAM compliance */}
+                  {projectId && settings && (
+                    <section id="email-footer">
+                      <EmailFooterSection projectId={projectId} settings={settings} />
                     </section>
                   )}
                   {projectId && (
@@ -1582,6 +1581,10 @@ const SETTINGS_TABS: TabDef[] = [
 const LEGACY_ANCHOR_TO_TAB: Record<string, string> = {
   'trigger-rules': 'targeting',
   'brand-profile': 'content',
+  // The Email footer section moved from Sending → Content on 2026-05-28.
+  // Anyone deep-linking to /settings#email-footer (chat suggestions,
+  // banners, support links) keeps landing on the right place.
+  'email-footer': 'content',
   'api-keys': 'integrations',
   'mcp-keys': 'integrations',
   'mcp-activity': 'integrations',
