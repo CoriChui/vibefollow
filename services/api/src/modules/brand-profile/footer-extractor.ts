@@ -53,26 +53,44 @@ export function extractFooterCandidates(html: string, baseUrl: string): FooterSc
  *   1. `<link rel="icon">` with sizes ≥ 64×64 (small favicons render as
  *      noise in email)
  *   2. `<meta property="og:logo">`
- *   3. `<meta property="og:image">`
+ *   3. `<meta property="og:image">` — typically the social-card
+ *      wordmark, the right pick for an email footer
+ *   4. `<link rel="icon">` without `sizes` — usually a favicon, low
+ *      visual quality but better than nothing
+ *
+ * Order matters: an unsized `<link rel="icon">` (often a 32×32 favicon
+ * meant for the browser tab) renders as a tiny smudge in an email
+ * footer next to a proper wordmark. og:image is almost always the
+ * social-card wordmark and visually correct at footer scale, so we
+ * prefer it whenever a sized icon isn't available. Without this
+ * ordering, getvibeseo.com served `/logo.avif` (a stylized "V" mark)
+ * over `/vibeseo/logo-full.png` (the wordmark) — see 2026-05-28.
  *
  * Returns the URL resolved against `baseUrl`.
  */
 export function extractLogoUrl(html: string, baseUrl: string): string | null {
-  // Big-icon `<link rel="icon" sizes="192x192" href="...">` first.
+  // Tier 1 — `<link rel="icon" sizes="192x192">` (or `sizes="any"`).
+  // We only return on a confirmed-large size; an unsized tag falls
+  // through to the tier 4 fallback below.
   for (const match of iterateMatches(/<link\s+[^>]*rel=["'][^"']*icon[^"']*["'][^>]*?>/gi, html)) {
     const sizes = attr(match[0], 'sizes');
-    if (sizes && !sizesMeetsMinimum(sizes, 64)) continue;
+    if (!sizes) continue; // unsized → defer to tier 4
+    if (!sizesMeetsMinimum(sizes, 64)) continue; // too small
     const href = attr(match[0], 'href');
     if (href) return resolveUrl(href, baseUrl);
   }
 
+  // Tier 2 — og:logo (rarely set in practice).
   const ogLogo = metaProperty(html, 'og:logo');
   if (ogLogo) return resolveUrl(ogLogo, baseUrl);
 
+  // Tier 3 — og:image. The social-card image is usually the full
+  // wordmark, sized for sharing previews — exactly the right
+  // proportions for an email footer.
   const ogImage = metaProperty(html, 'og:image');
   if (ogImage) return resolveUrl(ogImage, baseUrl);
 
-  // Last-resort: any `<link rel="icon">` without sizes (often a fallback PNG).
+  // Tier 4 — any `<link rel="icon">` without sizes (last resort).
   const fallback = firstMatch(/<link\s+[^>]*rel=["'][^"']*icon[^"']*["'][^>]*?>/i, html);
   if (fallback) {
     const href = attr(fallback, 'href');

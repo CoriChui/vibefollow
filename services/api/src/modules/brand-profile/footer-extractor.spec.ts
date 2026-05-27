@@ -48,6 +48,25 @@ describe('footer-extractor', () => {
         'https://example.com/foo/logo.png',
       );
     });
+
+    // Regression: getvibeseo.com (2026-05-28) — the homepage shipped
+    // `<link rel="icon" href="/logo.avif">` (no sizes, favicon-style
+    // "V" mark) alongside `<meta property="og:image" content=".../logo-
+    // full.png">` (full wordmark). Old extractor picked the unsized
+    // icon and the footer rendered a tiny smudge. og:image must win
+    // over an unsized `<link rel="icon">`.
+    it('prefers og:image over a `<link rel="icon">` without a sizes attribute', () => {
+      const html = `
+        <link rel="icon" type="image/avif+xml" href="/logo.avif">
+        <meta property="og:image" content="https://example.com/logo-full.png">
+      `;
+      expect(extractLogoUrl(html, 'https://example.com')).toBe('https://example.com/logo-full.png');
+    });
+
+    it('falls back to the unsized `<link rel="icon">` only when no og:image exists', () => {
+      const html = `<link rel="icon" href="/favicon.png">`;
+      expect(extractLogoUrl(html, 'https://example.com')).toBe('https://example.com/favicon.png');
+    });
   });
 
   describe('extractTagline', () => {
