@@ -16,7 +16,7 @@ import { useChatContext } from '@/lib/chat-context';
 import { DateTime, Duration } from 'luxon';
 import { type Draft } from '@/lib/drafts-client';
 import {
-  useDrafts,
+  useDraftsInfinite,
   useDraftCounts,
   useApproveDraft,
   useEditDraft,
@@ -1041,13 +1041,20 @@ export function Queue() {
   // The drafts query keys are scoped per (projectId, tab) so switching tabs
   // hits separate cache entries (instant on revisit) — but mutations
   // invalidate ['drafts', projectId] which covers ALL tabs in one call.
-  const draftsQuery = useDrafts(projectId, { status: activeTab });
+  const draftsQuery = useDraftsInfinite(projectId, { status: activeTab });
   const countsQuery = useDraftCounts(projectId);
   const settingsQuery = useSettings(projectId);
   const emailDomainQuery = useEmailDomain(projectId);
 
-  const tabDrafts = draftsQuery.data?.data ?? [];
-  const tabTotal = draftsQuery.data?.meta.pagination.total ?? 0;
+  // Flatten the paginated pages into a single list. The total comes from the
+  // newest page's meta (the API returns the same `total` on every page since
+  // page-size doesn't change mid-walk).
+  const tabDrafts = useMemo(
+    () => (draftsQuery.data?.pages ?? []).flatMap((page) => page.data),
+    [draftsQuery.data],
+  );
+  const tabTotal =
+    draftsQuery.data?.pages[draftsQuery.data.pages.length - 1]?.meta.pagination.total ?? 0;
   // Counts come from the dedicated /drafts/counts round-trip; fall back to
   // the active tab's total so the badge for the visible tab is never blank.
   const counts = countsQuery.data ?? {};
@@ -1397,9 +1404,21 @@ export function Queue() {
       )}
 
       {activeTotal > activeDrafts.length && (
-        <p className="text-xs text-charcoal-soft text-center font-mono">
-          Showing {activeDrafts.length} of {activeTotal}
-        </p>
+        <div className="flex flex-col items-center gap-2 pt-2">
+          <p className="text-xs text-charcoal-soft text-center font-mono">
+            Showing {activeDrafts.length} of {activeTotal}
+          </p>
+          {triggerFilter === null && draftsQuery.hasNextPage && (
+            <Button
+              variant="outline"
+              size="sm"
+              onClick={() => void draftsQuery.fetchNextPage()}
+              disabled={draftsQuery.isFetchingNextPage}
+            >
+              {draftsQuery.isFetchingNextPage ? 'Loading…' : 'Load more'}
+            </Button>
+          )}
+        </div>
       )}
     </div>
   );

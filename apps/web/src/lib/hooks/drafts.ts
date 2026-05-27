@@ -11,7 +11,7 @@
 // `invalidateQueries({ queryKey: qk.drafts(projectId) })` after a mutation
 // covers every tab + every limit variant.
 
-import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { useInfiniteQuery, useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import {
   approveDraft,
   editDraft,
@@ -20,6 +20,7 @@ import {
   postponeDraft,
   skipDraft,
   type Draft,
+  type DraftsListResponse,
 } from '@/lib/drafts-client';
 import {
   approveCohort,
@@ -57,6 +58,42 @@ export function useDrafts(projectId: string | null, options: UseDraftsOptions = 
     queryFn: () => {
       if (projectId === null) throw new Error('useDrafts called without projectId');
       return listDrafts(projectId, status === undefined ? { limit } : { status, limit });
+    },
+    enabled: enabled && projectId !== null,
+    refetchInterval,
+    refetchIntervalInBackground: false,
+  });
+}
+
+/**
+ * Paginated drafts list — used by the queue surface where a project can
+ * easily have 100+ drafts in a single status (e.g. a freshly-seeded user
+ * base hitting the welcome rule). Loads one page at a time, append-only.
+ *
+ * Page size is 50 (the API hard-caps at 100; 50 keeps the per-poll roundtrip
+ * cheap while we have the polling cadence cranked to every 10s). Each poll
+ * refetches every loaded page — fine up to a few hundred items, which is
+ * the realistic ceiling for a single status tab.
+ *
+ * Shares the `qk.drafts(projectId)` key prefix with `useDrafts` so a single
+ * `invalidateQueries({ queryKey: qk.drafts(projectId) })` reconciles every
+ * consumer including this one.
+ */
+export function useDraftsInfinite(projectId: string | null, options: UseDraftsOptions = {}) {
+  const { status, limit = 50, enabled = true, refetchInterval = QUEUE_POLL_MS } = options;
+  return useInfiniteQuery({
+    queryKey: qk.drafts(projectId ?? '__no_project__', { status, limit, infinite: true }),
+    queryFn: ({ pageParam }: { pageParam: number }) => {
+      if (projectId === null) throw new Error('useDraftsInfinite called without projectId');
+      const params =
+        status === undefined ? { limit, offset: pageParam } : { status, limit, offset: pageParam };
+      return listDrafts(projectId, params);
+    },
+    initialPageParam: 0,
+    getNextPageParam: (lastPage: DraftsListResponse) => {
+      const { total, offset, limit: pageLimit } = lastPage.meta.pagination;
+      const nextOffset = offset + pageLimit;
+      return nextOffset < total ? nextOffset : undefined;
     },
     enabled: enabled && projectId !== null,
     refetchInterval,

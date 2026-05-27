@@ -152,9 +152,10 @@ describe('Queue route', () => {
       // Pre-seed the QueryClient cache BEFORE render so useDrafts +
       // friends mount with `data` already populated and skip isPending.
       const queryClient = createTestQueryClient();
+      // Queue uses useDraftsInfinite — key + data shape are paginated.
       queryClient.setQueryData(
-        ['drafts', 'proj-1', { status: 'pending', limit: 50 }],
-        makeListResponse([draft]),
+        ['drafts', 'proj-1', { status: 'pending', limit: 50, infinite: true }],
+        { pages: [makeListResponse([draft])], pageParams: [0] },
       );
       queryClient.setQueryData(['drafts', 'counts', 'proj-1'], {
         pending: 1,

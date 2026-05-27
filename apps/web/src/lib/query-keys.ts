@@ -21,7 +21,7 @@ export const qk = {
   billingOverview: () => ['billing-overview'] as const,
 
   // ── Drafts / queue ─────────────────────────────────────────────────────────
-  drafts: (projectId: string, filters?: { status?: string; limit?: number }) =>
+  drafts: (projectId: string, filters?: { status?: string; limit?: number; infinite?: boolean }) =>
     filters === undefined
       ? (['drafts', projectId] as const)
       : (['drafts', projectId, filters] as const),
