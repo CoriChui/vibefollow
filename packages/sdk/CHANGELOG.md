@@ -2,6 +2,25 @@
 
 All notable changes to `@vibefollow/sdk` are documented here. Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). Versioning: [SemVer](https://semver.org/spec/v2.0.0.html).
 
+## [1.3.0] - 2026-05-28 — `suppressTriggers` flag on `events.batch()`
+
+### Added
+
+- `events.batch({ suppressTriggers: true })` — opt-in trigger suppression for historical seeding. Every `TrackedUser` touched by a suppressed batch gets `suppressTriggersUntil` set to a far-future date server-side, so trigger rules (welcome, onboarding_stall, etc.) won't fire retroactively for customers being migrated into Vibefollow from an existing user base. The watermark dissolves automatically the first time the user emits a normal (non-suppressed) event, so flipping back to live mode is a one-batch switch.
+- The `batch()` factory now accepts the same `suppressTriggers` option as constructing an `EventBatch` directly.
+
+### Wire-level change
+
+The SDK now sends `suppressTriggers` (default `false`) alongside `events` in every POST to `/api/v1/events/batch`. The server-side endpoint already accepts the field; older SDK versions (1.2.x and below) that omit it remain compatible because the server defaults missing values to `false`.
+
+### Why
+
+Founders importing an existing user base into Vibefollow were sometimes shipping retroactive "welcome" emails to customers who'd signed up months earlier — a real production incident on 2026-05-27 with one customer sending 145+ welcomes from a backfill. CSV import has the same semantic via `fire_welcome_emails: false`; this brings the realtime API in line.
+
+### Backwards compatibility
+
+Fully additive. Calling `events.batch()` with no options (or with the prior `{ maxSize, maxAgeMs }` shape) sends `suppressTriggers: false` and behaves identically to 1.2.x.
+
 ## [1.2.1] - 2026-05-25 — npm description + keywords cover the 10th helper
 
 ### Changed

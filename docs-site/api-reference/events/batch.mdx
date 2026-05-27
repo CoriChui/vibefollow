@@ -37,12 +37,21 @@ Idempotency-Key: 7b6c7e9e-2c2d-4a8d-9d3a-4f3d2c1b0a99
       "name": "trial_started",
       "properties": { "trialDays": 14 }
     }
-  ]
+  ],
+  "suppressTriggers": false
 }
 ```
 
 <ParamField body="events" type="Event[]" required>
   Array of events. Each event has the same shape as the [single-event endpoint](/api-reference/events/track) body (`external_user_id`, `name`, `properties`). Maximum 100 events per batch.
+</ParamField>
+
+<ParamField body="suppressTriggers" type="boolean" default="false">
+  When `true`, every tracked user touched by this batch is marked as **historical** &mdash; trigger rules (welcome, onboarding stall, etc.) will **not** fire for those users retroactively, even if the events would otherwise match. Use this when seeding your existing user base into Vibefollow so customers don't get a "welcome" email weeks or months after they actually signed up.
+
+  Mechanics: every `TrackedUser` created or first-seen by a suppressed batch gets `suppressTriggersUntil` set to a far-future date. The trigger-rules cron skips users with a non-null `suppressTriggersUntil`. The watermark dissolves automatically the first time the user emits a normal (non-suppressed) event, so going live after a backfill is a one-flip switch.
+
+  Defaults to `false` &mdash; live signups DO fire welcomes, the normal case.
 </ParamField>
 
 ## Response
@@ -81,6 +90,28 @@ for (const row of historicalEvents) {
 await batch.flush();
 ```
 
+```ts Seeding historical users (SDK)
+import { VibeFollow } from '@vibefollow/sdk';
+
+const vf = new VibeFollow({ apiKey: process.env.VIBEFOLLOW_API_KEY! });
+
+// `suppressTriggers: true` marks every user in this backfill as
+// historical — trigger rules (welcome, onboarding_stall, etc.) won't
+// fire retroactively. Once you're done seeding, flip back to the
+// default and live signups resume firing welcomes as normal.
+const backfill = vf.events.batch({
+  maxSize: 100,
+  maxAgeMs: 5_000,
+  suppressTriggers: true,
+});
+
+for (const row of existingUsers) {
+  backfill.track('user_signed_up', row.id, { signedUpAt: row.createdAt });
+}
+
+await backfill.flush();
+```
+
 ```bash cURL
 curl https://api.vibefollow.com/api/v1/events/batch \
   -X POST \
@@ -99,7 +130,25 @@ curl https://api.vibefollow.com/api/v1/events/batch \
         "name": "user_signed_up",
         "properties": { "plan": "trial" }
       }
-    ]
+    ],
+    "suppressTriggers": false
+  }'
+```
+
+```bash cURL — seeding historical users
+# `suppressTriggers: true` marks every user in this backfill as
+# historical so trigger rules don't fire retroactively.
+curl https://api.vibefollow.com/api/v1/events/batch \
+  -X POST \
+  -H "Authorization: Bearer $VIBEFOLLOW_API_KEY" \
+  -H "Content-Type: application/json" \
+  -H "Idempotency-Key: $(uuidgen)" \
+  -d '{
+    "events": [
+      { "external_user_id": "usr_old_1", "name": "user_signed_up" },
+      { "external_user_id": "usr_old_2", "name": "user_signed_up" }
+    ],
+    "suppressTriggers": true
   }'
 ```
 

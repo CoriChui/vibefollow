@@ -57,6 +57,35 @@ await batch.flush();
 <ParamField path="options.maxAgeMs" type="number" default="5000">
   Auto-flush when this many milliseconds have elapsed since the first queued event.
 </ParamField>
+<ParamField path="options.suppressTriggers" type="boolean" default="false">
+  When `true`, every user touched by the batch is marked as **historical** &mdash; the server sets `suppressTriggersUntil` on each `TrackedUser` so the trigger-rules cron skips them. Use it when seeding your existing user base into Vibefollow so customers don't get a "welcome" email months after they actually signed up. The watermark dissolves automatically the first time the user emits a normal (non-suppressed) event, so flipping back to live mode is one config change away.
+</ParamField>
+
+### Seeding historical users
+
+```ts
+import { VibeFollow } from '@vibefollow/sdk';
+
+const vf = new VibeFollow({ apiKey: process.env.VIBEFOLLOW_API_KEY! });
+
+const backfill = vf.events.batch({
+  maxSize: 100,
+  maxAgeMs: 5_000,
+  suppressTriggers: true,
+});
+
+for (const row of existingUsers) {
+  backfill.track('user_signed_up', row.id, { signedUpAt: row.createdAt });
+}
+
+await backfill.flush();
+
+// Live signups go through a normal batch (or events.track) and DO fire
+// welcomes as expected — suppression is per-batch, not per-project.
+const live = vf.events.batch();
+live.track('user_signed_up', 'usr_new', {});
+await live.flush();
+```
 
 ## `EventBatch`
 

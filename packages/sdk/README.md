@@ -105,6 +105,30 @@ await batch.flush();
 
 The batch auto-flushes when the queue reaches `maxSize` OR when `maxAgeMs` has elapsed since the first queued event. Call `flush()` explicitly to force a drain (e.g. before process exit).
 
+### Seeding historical users (`suppressTriggers`)
+
+When you're importing an existing user base into Vibefollow, you don't want lifecycle rules like `welcome` or `onboarding_stall` firing retroactively on customers who signed up months ago. Pass `suppressTriggers: true` on the batch — every user touched by it gets `suppressTriggersUntil` set server-side, the trigger-rules cron skips them, and the watermark dissolves automatically the first time the user emits a normal (non-suppressed) event:
+
+```ts
+const backfill = vf.events.batch({
+  maxSize: 100,
+  maxAgeMs: 5_000,
+  suppressTriggers: true,
+});
+
+for (const row of existingUsers) {
+  backfill.track('user_signed_up', row.id, { signedUpAt: row.createdAt });
+}
+
+await backfill.flush();
+
+// Live signups go through a normal batch and fire welcomes as expected.
+// Suppression is per-batch, not per-project.
+const live = vf.events.batch();
+live.track('user_signed_up', 'usr_new', {});
+await live.flush();
+```
+
 ## Webhooks
 
 Vibefollow sends signed webhook deliveries when emails are opened, clicked, bounced, replied to, or when users unsubscribe. Verify each delivery with `webhooks.constructEvent()`:
