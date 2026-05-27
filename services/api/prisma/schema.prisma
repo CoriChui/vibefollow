@@ -152,6 +152,15 @@ model Project {
   name      String
   timezone  String
   status    ProjectStatus @default(active)
+  /// Billing tier. Defaults to `trial` for new projects (14-day no-CC
+  /// trial); flipped to a paid tier when the founder upgrades. Read
+  /// by the deadline-cron's `computeHourlyBudget()` to size each
+  /// project's per-hour send budget — see
+  /// docs/deliverability-tier-1-2026-05-27.md. Schema mirrors
+  /// migration 20260519_billing_phase_1_metering_and_plan.
+  plan             Plan      @default(trial)
+  planExpiresAt    DateTime? @map("plan_expires_at") @db.Timestamptz
+  planAnniversary  DateTime? @map("plan_anniversary") @db.Timestamptz
   /// First event ever ingested for this project — set once by the
   /// events service hook on first ingestion, never overwritten. Drives
   /// the concierge state machine (M2 of chat-first onboarding):

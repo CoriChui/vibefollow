@@ -25,6 +25,10 @@ function makePrismaMock() {
     // checks, so the narrated table always returns an empty array.
     // The narration layer has its own dedicated tests.
     generatedInsight: { findMany: jest.fn().mockResolvedValue([]) },
+    // bounce/complaint-throttle insight queries email_send_logs via
+    // $queryRaw. Default to zero rows; per-test overrides flip
+    // mockImplementationOnce when exercising the threshold logic.
+    $queryRaw: jest.fn().mockResolvedValue([{ total: 0n, bounced: 0n, complained: 0n }]),
   };
 }
 

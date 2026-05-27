@@ -64,6 +64,28 @@ export const SOFT_THROTTLE_RATIO = 1.1;
 /** Trial length in days. Mentioned on the pricing page; gated at Phase 2. */
 export const TRIAL_DAYS = 14;
 
+/**
+ * Per-project hourly send budget, by plan tier.
+ *
+ * Bounds the deadline-cron's per-tick `auto_sent` count to protect Postmark
+ * sender reputation. Composed (in compute-budget.ts) with the per-domain
+ * Postmark warmup curve (caps to a lower number during weeks 1-3 after
+ * dkim_verified) and the dynamic bounce/complaint multiplier (halves on
+ * 5%+ bounce, pauses on 8%+).
+ *
+ * Trial keeps the original 20/h floor — new domain, no track record.
+ * Each higher tier ≈4× the previous, mirroring the activeNurturedUsers
+ * ratios. Enterprise high enough that the cap is effectively contractual,
+ * not engine-imposed.
+ */
+export const PLAN_HOURLY_SEND_BUDGET: Record<Plan, number> = {
+  trial: 20,
+  startup: 50,
+  growing: 200,
+  scale: 500,
+  enterprise: 2000,
+};
+
 /** Money-back guarantee window in days. Operational — not auto-enforced. */
 export const MONEY_BACK_GUARANTEE_DAYS = 30;
 

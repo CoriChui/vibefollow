@@ -44,6 +44,14 @@ const baseSchema = z.object({
   POSTMARK_SERVER_TOKEN: z.string().optional(),
   POSTMARK_INBOUND_TOKEN: z.string().optional(),
 
+  // Name of the Postmark Message Stream used for lifecycle / marketing
+  // sends (welcome, onboarding nudges, re-engagement, churn winback).
+  // Transactional triggers (payment_failed dunning, account
+  // verification) keep using `outbound`. Provisioned once per Postmark
+  // server via dashboard; default `broadcast` matches Postmark's UI.
+  // See docs/deliverability-tier-1-2026-05-27.md.
+  POSTMARK_BROADCAST_STREAM: z.string().min(1).default('broadcast'),
+
   // Postmark account-level token (Domains + Sender Signatures APIs). Different from POSTMARK_SERVER_TOKEN.
   POSTMARK_ACCOUNT_TOKEN: z
     .string()

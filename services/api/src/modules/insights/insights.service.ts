@@ -26,7 +26,13 @@ import { PrismaService } from '../../database/prisma.service.js';
 /** Built-in deterministic insight kinds — the LLM may propose
  *  additional free-form kebab-case slugs that flow through unchanged
  *  alongside these. */
-export type InsightKind = 'drafts_bouncing' | 'dkim_blocking' | 'rules_no_matches' | (string & {});
+export type InsightKind =
+  | 'drafts_bouncing'
+  | 'dkim_blocking'
+  | 'rules_no_matches'
+  | 'bounce_throttle'
+  | 'complaint_throttle'
+  | (string & {});
 export type InsightSeverity = 'urgent' | 'recommendation' | 'observation';
 
 export interface Insight {
@@ -91,16 +97,70 @@ export class InsightsService {
    */
   async computeDeterministic(projectId: string): Promise<Insight[]> {
     const generatedAt = DateTime.utc().toISO();
-    const [bouncing, dkimBlocking, silentRules] = await Promise.all([
+    const [bouncing, dkimBlocking, silentRules, throttled] = await Promise.all([
       this.checkDraftsBouncing(projectId),
       this.checkDkimBlocking(projectId),
       this.checkRulesWithNoMatches(projectId),
+      this.checkBounceOrComplaintThrottle(projectId),
     ]);
     const insights: Insight[] = [];
     if (bouncing) insights.push({ ...bouncing, generatedAt });
     if (dkimBlocking) insights.push({ ...dkimBlocking, generatedAt });
     if (silentRules) insights.push({ ...silentRules, generatedAt });
+    if (throttled) insights.push({ ...throttled, generatedAt });
     return insights;
+  }
+
+  /**
+   * Signal: project's trailing-24h bounce or complaint rate has crossed
+   * a reputation-protection threshold. The deadline-cron already throttles
+   * (halve at 5%/0.05%, pause at 8%/0.1%) — this insight surfaces the
+   * decision to the founder so they know WHY auto-send slowed or stopped,
+   * not just THAT it did.
+   */
+  private async checkBounceOrComplaintThrottle(
+    projectId: string,
+  ): Promise<Omit<Insight, 'generatedAt'> | null> {
+    const windowStart = new Date(Date.now() - 86_400_000);
+    const rows = await this.prisma.$queryRaw<
+      Array<{ total: bigint; bounced: bigint; complained: bigint }>
+    >`
+      SELECT
+        count(*)::bigint AS total,
+        count(*) FILTER (WHERE bounced_at IS NOT NULL)::bigint AS bounced,
+        count(*) FILTER (WHERE complained_at IS NOT NULL)::bigint AS complained
+      FROM email_send_logs
+      WHERE project_id = ${projectId}::uuid
+        AND sent_at >= ${windowStart}
+    `;
+    const row = rows[0] ?? { total: 0n, bounced: 0n, complained: 0n };
+    const total = Number(row.total);
+    // Same sample-size floor as the throttle itself — noise below 50.
+    if (total < 50) return null;
+
+    const bounceRate = Number(row.bounced) / total;
+    const complaintRate = Number(row.complained) / total;
+    if (bounceRate <= 0.05 && complaintRate <= 0.0005) return null;
+
+    const isPause = bounceRate > 0.08 || complaintRate > 0.001;
+    const which = bounceRate > complaintRate * 100 ? 'bounce' : 'complaint';
+    const pct =
+      which === 'bounce'
+        ? `${(bounceRate * 100).toFixed(2)}%`
+        : `${(complaintRate * 100).toFixed(3)}%`;
+
+    return {
+      id: `${projectId}:${which}_throttle`,
+      kind: which === 'bounce' ? 'bounce_throttle' : 'complaint_throttle',
+      severity: 'urgent',
+      title: isPause
+        ? `Autopilot paused — ${which} rate ${pct} (last 24h)`
+        : `Autopilot throttled — ${which} rate ${pct} (last 24h)`,
+      body: isPause
+        ? `Postmark suspends senders above 10% bounce or 0.1% complaint. We've hit our internal pause threshold; sending will resume automatically once the trailing-24h rate drops below the cap. Open the queue to skip risky recipients first.`
+        : `We've halved the per-hour send budget to protect your sender reputation. Sending resumes at full rate once the trailing-24h ${which} rate drops below the halve threshold.`,
+      action: { kind: 'route', label: 'Open queue', route: '/projects/queue' },
+    };
   }
 
   private async fetchNarratedInsights(projectId: string): Promise<Insight[]> {

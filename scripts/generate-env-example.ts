@@ -29,6 +29,7 @@ const envShape = {
   ENCRYPTION_KEY: z.string().regex(hexKey64),
   POSTMARK_SERVER_TOKEN: z.string().optional(),
   POSTMARK_INBOUND_TOKEN: z.string().optional(),
+  POSTMARK_BROADCAST_STREAM: z.string().min(1).default('broadcast'),
   POSTMARK_ACCOUNT_TOKEN: z.string().min(1).optional(),
   EMAIL_TRIAL_PARENT_DOMAIN: z.string().min(1).default('send.aifollowups.kaonstudio.uk'),
   RESEND_API_KEY: z.string().optional(),

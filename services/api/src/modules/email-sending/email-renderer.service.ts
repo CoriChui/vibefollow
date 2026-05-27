@@ -215,6 +215,11 @@ export class EmailRendererService {
     const metadata: Record<string, string> = {
       projectId: project.id,
       idempotencyKey: `draft-${draft.id}`,
+      // triggerRule drives Postmark MessageStream selection in
+      // PostmarkEmailSender — lifecycle/marketing → broadcast stream,
+      // transactional (payment_failed) → outbound. See
+      // docs/deliverability-tier-1-2026-05-27.md.
+      triggerRule: draft.triggerRule,
     };
 
     const message: EmailMessage = {

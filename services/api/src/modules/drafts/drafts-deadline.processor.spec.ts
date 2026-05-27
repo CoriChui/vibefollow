@@ -33,15 +33,35 @@ function makePrismaMock() {
       update: jest.fn(),
       findMany: jest.fn(),
     },
-    $queryRaw: jest.fn(),
+    // $queryRaw is called twice per project tick post-Tier-1:
+    //   1. fetchProjectHealth — counts last-24h sends + bounces + complaints
+    //   2. due-draft selection — fetches drafts eligible for this tick
+    // The default below covers the health call (zero recent sends →
+    // multiplier 1.0); tests stub the second call via stubDueDrafts().
+    $queryRaw: jest.fn().mockResolvedValue([{ total: 0n, bounced: 0n, complained: 0n }]),
   };
 }
 
-// Default: domain is DKIM-verified. All existing tests assume dkimVerified=true.
+/**
+ * Helper for tests that exercise the due-draft selection path. Stubs
+ * the FIRST $queryRaw call (health check) with healthy defaults and
+ * the SECOND ($queryRaw call) with the supplied dueDrafts array.
+ */
+function stubDueDrafts(prisma: ReturnType<typeof makePrismaMock>, dueDrafts: unknown[]) {
+  prisma.$queryRaw
+    .mockReset()
+    .mockResolvedValueOnce([{ total: 0n, bounced: 0n, complained: 0n }])
+    .mockResolvedValueOnce(dueDrafts);
+}
+
+// Default: domain is DKIM-verified for 30+ days (past warmup) so tests
+// exercise the plan ceiling, not the warmup curve. Tests covering the
+// warmup curve set this explicitly.
 function makeEmailDomainServiceMock(dkimVerified: boolean = true) {
+  const aLongTimeAgo = new Date('2024-01-01T00:00:00Z');
   const domainRow = dkimVerified
-    ? { id: 'domain-1', dkimVerified: true }
-    : { id: 'domain-1', dkimVerified: false };
+    ? { id: 'domain-1', dkimVerified: true, dkimVerifiedAt: aLongTimeAgo }
+    : { id: 'domain-1', dkimVerified: false, dkimVerifiedAt: null };
   return {
     getDomainForProject: jest.fn().mockResolvedValue(domainRow),
   };
@@ -115,7 +135,7 @@ describe('DraftsDeadlineProcessor', () => {
   // ──────────────────────────────────────────────────────────────────────────────
   describe('(a) autopilot OFF — due pending drafts are expired, not sent', () => {
     it('calls updateMany with status=expired and does NOT attempt auto_sent', async () => {
-      prisma.project.findMany.mockResolvedValue([{ id: 'proj-1', timezone: 'UTC' }]);
+      prisma.project.findMany.mockResolvedValue([{ id: 'proj-1', timezone: 'UTC', plan: 'trial' }]);
       prisma.setting.findUnique.mockResolvedValue(makeSettingOn({ autoSendEnabled: false }));
       prisma.draft.updateMany.mockResolvedValue({ count: 3 });
 
@@ -147,7 +167,7 @@ describe('DraftsDeadlineProcessor', () => {
   // ──────────────────────────────────────────────────────────────────────────────
   describe('(b) 20/hour throttle — selects up to budget by engagement score', () => {
     it('with 0 already sent this hour, budget=20; $queryRaw called with LIMIT 20', async () => {
-      prisma.project.findMany.mockResolvedValue([{ id: 'proj-1', timezone: 'UTC' }]);
+      prisma.project.findMany.mockResolvedValue([{ id: 'proj-1', timezone: 'UTC', plan: 'trial' }]);
       prisma.setting.findUnique.mockResolvedValue(makeSettingOn());
       prisma.draft.count.mockResolvedValue(0); // 0 sent in last hour
 
@@ -158,12 +178,13 @@ describe('DraftsDeadlineProcessor', () => {
         tracked_user_id: `user-${i}`,
         user_timezone: 'UTC',
       }));
-      prisma.$queryRaw.mockResolvedValue(dueDrafts);
+      stubDueDrafts(prisma, dueDrafts);
 
       await processor.process(makeJob());
 
-      // Verify $queryRaw was called (budget-based selection).
-      expect(prisma.$queryRaw).toHaveBeenCalledTimes(1);
+      // Verify $queryRaw was called twice post-Tier-1: once for
+      // fetchProjectHealth, once for the budget-based due-draft selection.
+      expect(prisma.$queryRaw).toHaveBeenCalledTimes(2);
 
       // All 20 drafts should be delegated to SendOrchestrator — FIXED_NOW=14:00 UTC
       // is outside the default quiet window 22–08 UTC.
@@ -178,7 +199,7 @@ describe('DraftsDeadlineProcessor', () => {
     });
 
     it('with 5 already sent this hour, budget=15; $queryRaw called with reduced budget', async () => {
-      prisma.project.findMany.mockResolvedValue([{ id: 'proj-1', timezone: 'UTC' }]);
+      prisma.project.findMany.mockResolvedValue([{ id: 'proj-1', timezone: 'UTC', plan: 'trial' }]);
       prisma.setting.findUnique.mockResolvedValue(makeSettingOn());
       prisma.draft.count.mockResolvedValue(5); // 5 sent in last hour → budget = 15
 
@@ -188,21 +209,24 @@ describe('DraftsDeadlineProcessor', () => {
         tracked_user_id: `user-${i}`,
         user_timezone: null,
       }));
-      prisma.$queryRaw.mockResolvedValue(dueDrafts);
+      stubDueDrafts(prisma, dueDrafts);
 
       await processor.process(makeJob());
 
       expect(sendOrchestrator.sendDraft).toHaveBeenCalledTimes(15);
     });
 
-    it('with 20 already sent this hour, budget=0; no $queryRaw call', async () => {
-      prisma.project.findMany.mockResolvedValue([{ id: 'proj-1', timezone: 'UTC' }]);
+    it('with 20 already sent this hour, budget=0; no due-draft fetch', async () => {
+      prisma.project.findMany.mockResolvedValue([{ id: 'proj-1', timezone: 'UTC', plan: 'trial' }]);
       prisma.setting.findUnique.mockResolvedValue(makeSettingOn());
       prisma.draft.count.mockResolvedValue(20); // budget exhausted
 
       await processor.process(makeJob());
 
-      expect(prisma.$queryRaw).not.toHaveBeenCalled();
+      // $queryRaw is called exactly once (for fetchProjectHealth) but
+      // NOT a second time for due-draft selection — once the budget is
+      // exhausted the processor short-circuits.
+      expect(prisma.$queryRaw).toHaveBeenCalledTimes(1);
       expect(prisma.draft.update).not.toHaveBeenCalled();
     });
   });
@@ -212,10 +236,10 @@ describe('DraftsDeadlineProcessor', () => {
   // ──────────────────────────────────────────────────────────────────────────────
   describe('(c) hour boundary — sentAt 61 min ago does NOT count', () => {
     it('draft.count is called with sentAt >= now-1h (not now-61m)', async () => {
-      prisma.project.findMany.mockResolvedValue([{ id: 'proj-1', timezone: 'UTC' }]);
+      prisma.project.findMany.mockResolvedValue([{ id: 'proj-1', timezone: 'UTC', plan: 'trial' }]);
       prisma.setting.findUnique.mockResolvedValue(makeSettingOn());
       prisma.draft.count.mockResolvedValue(0);
-      prisma.$queryRaw.mockResolvedValue([]);
+      stubDueDrafts(prisma, []);
 
       await processor.process(makeJob());
 
@@ -240,7 +264,7 @@ describe('DraftsDeadlineProcessor', () => {
     it('when inside project quiet window, updates deadline_at without flipping to auto_sent', async () => {
       // FIXED_NOW = 14:00 UTC. Project TZ = UTC, quiet 13:00–16:00 (non-wrapping).
       // So 14:00 UTC is inside quiet hours → should bump deadline_at.
-      prisma.project.findMany.mockResolvedValue([{ id: 'proj-1', timezone: 'UTC' }]);
+      prisma.project.findMany.mockResolvedValue([{ id: 'proj-1', timezone: 'UTC', plan: 'trial' }]);
       prisma.setting.findUnique.mockResolvedValue(
         makeSettingOn({ quietHoursStart: 13, quietHoursEnd: 16 }),
       );
@@ -252,7 +276,7 @@ describe('DraftsDeadlineProcessor', () => {
         tracked_user_id: 'user-1',
         user_timezone: null, // no user TZ → project only
       };
-      prisma.$queryRaw.mockResolvedValue([dueDraft]);
+      stubDueDrafts(prisma, [dueDraft]);
       prisma.draft.update.mockResolvedValue({});
 
       await processor.process(makeJob());
@@ -275,7 +299,7 @@ describe('DraftsDeadlineProcessor', () => {
       // but the row has force_send=true — set by founder-driven Send now.
       // The processor must skip the combiner and delegate to SendOrchestrator
       // immediately rather than bumping the deadline.
-      prisma.project.findMany.mockResolvedValue([{ id: 'proj-1', timezone: 'UTC' }]);
+      prisma.project.findMany.mockResolvedValue([{ id: 'proj-1', timezone: 'UTC', plan: 'trial' }]);
       prisma.setting.findUnique.mockResolvedValue(
         makeSettingOn({ quietHoursStart: 13, quietHoursEnd: 16 }),
       );
@@ -288,7 +312,7 @@ describe('DraftsDeadlineProcessor', () => {
         user_timezone: null,
         force_send: true,
       };
-      prisma.$queryRaw.mockResolvedValue([dueDraft]);
+      stubDueDrafts(prisma, [dueDraft]);
 
       await processor.process(makeJob());
 
@@ -306,7 +330,7 @@ describe('DraftsDeadlineProcessor', () => {
   // ──────────────────────────────────────────────────────────────────────────────
   describe('(e) status transition — delegates to SendOrchestrator with targetStatus=auto_sent', () => {
     it('calls SendOrchestrator.sendDraft with the draft id and targetStatus=auto_sent', async () => {
-      prisma.project.findMany.mockResolvedValue([{ id: 'proj-1', timezone: 'UTC' }]);
+      prisma.project.findMany.mockResolvedValue([{ id: 'proj-1', timezone: 'UTC', plan: 'trial' }]);
       // Default quiet 22–08 UTC; FIXED_NOW=14:00 UTC is outside this window.
       prisma.setting.findUnique.mockResolvedValue(makeSettingOn());
       prisma.draft.count.mockResolvedValue(0);
@@ -317,7 +341,7 @@ describe('DraftsDeadlineProcessor', () => {
         tracked_user_id: 'user-1',
         user_timezone: null,
       };
-      prisma.$queryRaw.mockResolvedValue([dueDraft]);
+      stubDueDrafts(prisma, [dueDraft]);
 
       await processor.process(makeJob());
 
@@ -347,7 +371,7 @@ describe('DraftsDeadlineProcessor', () => {
         dkimVerified: false,
       });
 
-      prisma.project.findMany.mockResolvedValue([{ id: 'proj-1', timezone: 'UTC' }]);
+      prisma.project.findMany.mockResolvedValue([{ id: 'proj-1', timezone: 'UTC', plan: 'trial' }]);
       prisma.setting.findUnique.mockResolvedValue(makeSettingOn());
 
       // Two drafts past deadline.
@@ -393,7 +417,7 @@ describe('DraftsDeadlineProcessor', () => {
         id: 'domain-unverified',
         dkimVerified: false,
       });
-      prisma.project.findMany.mockResolvedValue([{ id: 'proj-1', timezone: 'UTC' }]);
+      prisma.project.findMany.mockResolvedValue([{ id: 'proj-1', timezone: 'UTC', plan: 'trial' }]);
       prisma.setting.findUnique.mockResolvedValue(makeSettingOn());
       prisma.draft.findMany.mockResolvedValue([]);
       prisma.draft.update.mockResolvedValue({});
@@ -437,7 +461,7 @@ describe('DraftsDeadlineProcessor', () => {
   describe('(g) DKIM gate — sends_when_domain_verified', () => {
     it('proceeds through normal send path when domain.dkimVerified=true', async () => {
       // emailDomainService already defaults to dkimVerified=true in beforeEach.
-      prisma.project.findMany.mockResolvedValue([{ id: 'proj-1', timezone: 'UTC' }]);
+      prisma.project.findMany.mockResolvedValue([{ id: 'proj-1', timezone: 'UTC', plan: 'trial' }]);
       prisma.setting.findUnique.mockResolvedValue(makeSettingOn());
       prisma.draft.count.mockResolvedValue(0);
 
@@ -447,7 +471,7 @@ describe('DraftsDeadlineProcessor', () => {
         tracked_user_id: 'user-1',
         user_timezone: null,
       };
-      prisma.$queryRaw.mockResolvedValue([dueDraft]);
+      stubDueDrafts(prisma, [dueDraft]);
 
       const result = await processor.process(makeJob());
 

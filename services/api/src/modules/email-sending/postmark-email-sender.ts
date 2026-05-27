@@ -4,10 +4,18 @@
  * Replaces the former Nodemailer SMTP relay implementation. Uses PostmarkApiClient
  * (the `postmark` SDK ServerClient wrapper) for all outbound sends.
  *
- * MessageStream selection:
- *   - dkimVerified === true  → 'outbound' (verified sender domain stream)
- *   - transientSendActive === true (pending_dns phase) → 'outbound' (trial stream)
- *   - No domain registered → throws (callers must guard)
+ * MessageStream selection (Deliverability Tier 1, 2026-05-27):
+ *   - draft.triggerRule ∈ TRANSACTIONAL_TRIGGERS  → 'outbound'
+ *     (payment_failed dunning, account_verification, password_reset, reply)
+ *   - everything else                              → POSTMARK_BROADCAST_STREAM
+ *     (welcome, onboarding_stall, churn_signal, re_engagement, …)
+ *
+ * Why: sending lifecycle mail on the transactional stream poisons the
+ * transactional reputation pool — a single complaint on a `welcome`
+ * then degrades inbox placement for critical `payment_failed` dunning.
+ *
+ * Pre-Tier-1 behaviour hardcoded `outbound` for everything; see
+ * docs/deliverability-tier-1-2026-05-27.md for the full rationale.
  *
  * List-Unsubscribe headers from EmailRendererService are preserved verbatim (FAIL-CLOSED).
  * Tracking flags (TrackOpens + TrackLinks) are set for deliverability telemetry (REQ-066).
@@ -22,6 +30,7 @@ import type { Env } from '@ai-revenue-manager/shared';
 import type { EmailMessage, EmailSender, SendResult } from './email-sender.port.js';
 import { PostmarkApiClient } from '../email-domains/clients/postmark-api.client.js';
 import { EmailDomainService } from '../email-domains/email-domain.service.js';
+import { selectPostmarkStream } from './postmark-stream-selector.js';
 
 @Injectable()
 export class PostmarkEmailSender implements EmailSender {
@@ -29,28 +38,27 @@ export class PostmarkEmailSender implements EmailSender {
 
   constructor(
     private readonly postmarkApi: PostmarkApiClient,
-    private readonly emailDomainService: EmailDomainService,
+    // Kept in scope for future per-domain stream selection (e.g. routing
+    // a high-volume tenant to its own broadcast stream). Unused after
+    // Tier-1 simplification but cheap to keep wired.
+
+    private readonly _emailDomainService: EmailDomainService,
     private readonly config: ConfigService<Env, true>,
   ) {}
 
   async send(msg: EmailMessage): Promise<SendResult> {
-    // Determine MessageStream from the Domain status embedded in the message metadata.
-    // The orchestrator sets msg.metadata.projectId; we use it to look up the domain.
-    const projectId = msg.metadata?.['projectId'];
-    let messageStream = 'outbound';
-
-    if (projectId) {
-      const domain = await this.emailDomainService.getDomainForProject(projectId);
-      if (domain) {
-        if (domain.dkimVerified) {
-          messageStream = 'outbound';
-        } else if (domain.transientSendActive) {
-          // During DNS propagation: use trial subdomain stream.
-          messageStream = 'outbound';
-        }
-        // If neither: the orchestrator should have gated this; proceed with default.
-      }
-    }
+    // Stream selection — drives Postmark reputation isolation.
+    // The renderer threads `triggerRule` through metadata; the selector
+    // returns either `outbound` (transactional) or the configured
+    // broadcast stream (lifecycle / marketing).
+    //
+    // Note: the prior implementation used the Domain status (verified
+    // vs transient) to pick a stream and always returned `outbound`,
+    // which meant every lifecycle email shared the transactional
+    // reputation pool. See docs/deliverability-tier-1-2026-05-27.md.
+    const broadcastStream = this.config.get('POSTMARK_BROADCAST_STREAM', { infer: true });
+    const triggerRule = msg.metadata?.['triggerRule'];
+    const messageStream = selectPostmarkStream(triggerRule, broadcastStream);
 
     const result = await this.postmarkApi.sendEmail({
       from: msg.from,

@@ -38,8 +38,8 @@ import { DRAFTS_DEADLINE_JOB_NAME } from './drafts-deadline.constants.js';
 import { combineQuietHours } from './quiet-hours.combiner.js';
 import { SendOrchestrator } from '../email-sending/send-orchestrator.service.js';
 import { EmailDomainService } from '../email-domains/email-domain.service.js';
-
-const HOURLY_SEND_BUDGET = 20;
+import { computeHourlyBudget } from './throttle/compute-budget.js';
+import type { Plan } from '@ai-revenue-manager/shared';
 
 interface DueDraftRow {
   id: string;
@@ -82,9 +82,11 @@ export class DraftsDeadlineProcessor extends WorkerHost {
     // 1. Fetch all active projects.
     // Pause semantics: projects with status != 'active' are excluded. The
     // Project.status enum covers active / paused_bounce / paused_spam / paused_manual.
+    // `plan` is included so the per-project tick can resolve its tiered
+    // hourly send budget (computeHourlyBudget) without a second roundtrip.
     const projects = await this.prisma.project.findMany({
       where: { status: 'active' },
-      select: { id: true, timezone: true },
+      select: { id: true, timezone: true, plan: true },
     });
 
     this.logger.log({ count: projects.length }, 'drafts-deadline tick — projects to evaluate');
@@ -94,7 +96,7 @@ export class DraftsDeadlineProcessor extends WorkerHost {
 
     for (const project of projects) {
       try {
-        const result = await this.processProject(project.id, project.timezone);
+        const result = await this.processProject(project.id, project.timezone, project.plan);
         totalSent += result.sent;
         totalExpired += result.expired;
         this.logger.log(result, 'project tick completed');
@@ -106,7 +108,11 @@ export class DraftsDeadlineProcessor extends WorkerHost {
     return { projectsProcessed: projects.length, totalSent, totalExpired };
   }
 
-  private async processProject(projectId: string, projectTz: string): Promise<ProjectTickResult> {
+  private async processProject(
+    projectId: string,
+    projectTz: string,
+    plan: Plan,
+  ): Promise<ProjectTickResult> {
     const now = this.clock.nowUtc();
     const result: ProjectTickResult = {
       projectId,
@@ -186,7 +192,13 @@ export class DraftsDeadlineProcessor extends WorkerHost {
       return result;
     }
 
-    // 4a. Compute hourly throttle: count drafts auto_sent in the last 1 hour.
+    // 4a. Compute hourly throttle. Replaces the legacy
+    // HOURLY_SEND_BUDGET=20 const with a composed budget:
+    //   base    = plan tier (Trial 20 / Startup 50 / Growing 200 / Scale 500 / Enterprise 2000)
+    //   warmup  = Postmark warmup curve, applied while domain is < 21 days verified
+    //   health  = bounce/complaint multiplier (halves at 5% bounce / 0.05% complaint,
+    //             pauses at 8% / 0.1%) — protects sender reputation automatically.
+    // See docs/deliverability-tier-1-2026-05-27.md.
     const oneHourAgo = now.minus({ hours: 1 }).toJSDate();
     const recentlySentCount = await this.prisma.draft.count({
       where: {
@@ -196,7 +208,25 @@ export class DraftsDeadlineProcessor extends WorkerHost {
       },
     });
 
-    const budget = HOURLY_SEND_BUDGET - recentlySentCount;
+    const budgetResult = await computeHourlyBudget(
+      this.prisma,
+      { projectId, plan, dkimVerifiedAt: domain.dkimVerifiedAt ?? null },
+      now.toJSDate(),
+    );
+    if (budgetResult.reasons.length > 0) {
+      this.logger.log(
+        {
+          projectId,
+          plan,
+          budget: budgetResult.budget,
+          ceiling: budgetResult.ceiling,
+          multiplier: budgetResult.multiplier,
+          reasons: budgetResult.reasons,
+        },
+        'throttle budget composed',
+      );
+    }
+    const budget = budgetResult.budget - recentlySentCount;
 
     if (budget <= 0) {
       this.logger.log({ projectId, recentlySentCount }, 'throttle budget exhausted — skipping');
