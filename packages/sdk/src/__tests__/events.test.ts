@@ -119,4 +119,24 @@ describe('EventsAPI.batch', () => {
     await batch.flush();
     expect(fetchMock).toHaveBeenCalledTimes(1);
   });
+
+  it('defaults suppressTriggers=false in the batch body', async () => {
+    const batch = vf.events.batch({ maxSize: 100, maxAgeMs: 60_000 });
+    batch.track('e_a', 'u_1');
+    await batch.flush();
+    const body = parsedBody(fetchMock);
+    expect(body.suppressTriggers).toBe(false);
+  });
+
+  it('forwards suppressTriggers=true when configured (historical backfill)', async () => {
+    const batch = vf.events.batch({
+      maxSize: 100,
+      maxAgeMs: 60_000,
+      suppressTriggers: true,
+    });
+    batch.track('user_signed_up', 'historical-u-1');
+    await batch.flush();
+    const body = parsedBody(fetchMock);
+    expect(body.suppressTriggers).toBe(true);
+  });
 });

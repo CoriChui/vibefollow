@@ -137,7 +137,11 @@ describe('IngestService', () => {
       await service.enqueueUserUpsert(projectId, dto);
 
       expect(mockQueueAdd).toHaveBeenCalledTimes(1);
-      expect(mockQueueAdd).toHaveBeenCalledWith('user.upsert', { projectId, dto });
+      expect(mockQueueAdd).toHaveBeenCalledWith('user.upsert', {
+        projectId,
+        dto,
+        suppressTriggers: false,
+      });
     });
   });
 
@@ -207,12 +211,44 @@ describe('IngestService', () => {
             timestamp: '2024-01-01T01:00:00+00:00',
           },
         ],
+        suppressTriggers: false,
       };
 
       await service.enqueueBatch('proj-789', '5.6.7.8', dto);
 
       // Only 2 unique events should be enqueued
       expect(mockQueueAdd).toHaveBeenCalledTimes(2);
+      // Default path → suppressTriggers=false on every job payload.
+      const firstCall = mockQueueAdd.mock.calls[0] as [string, { suppressTriggers: boolean }];
+      expect(firstCall[1].suppressTriggers).toBe(false);
+    });
+
+    it('forwards suppressTriggers=true to every event job', async () => {
+      mockIdempotencyTryClaim.mockResolvedValue(true);
+
+      const dto: BatchEventCreateDto = {
+        events: [
+          {
+            external_user_id: 'historical-user-1',
+            name: 'user_signed_up',
+            timestamp: '2023-06-01T00:00:00+00:00',
+          },
+          {
+            external_user_id: 'historical-user-2',
+            name: 'user_signed_up',
+            timestamp: '2023-06-02T00:00:00+00:00',
+          },
+        ],
+        suppressTriggers: true,
+      };
+
+      await service.enqueueBatch('proj-789', null, dto);
+
+      expect(mockQueueAdd).toHaveBeenCalledTimes(2);
+      const calls = mockQueueAdd.mock.calls as Array<[string, { suppressTriggers: boolean }]>;
+      for (const call of calls) {
+        expect(call[1].suppressTriggers).toBe(true);
+      }
     });
   });
 

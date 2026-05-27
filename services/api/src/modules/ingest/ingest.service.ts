@@ -57,16 +57,35 @@ export class IngestService {
     return DateTime.utc().toISO();
   }
 
-  async enqueueUserUpsert(projectId: string, dto: TrackedUserUpsertDto): Promise<void> {
-    await this.ingestQueue.add('user.upsert', { projectId, dto });
+  async enqueueUserUpsert(
+    projectId: string,
+    dto: TrackedUserUpsertDto,
+    options: { suppressTriggers?: boolean } = {},
+  ): Promise<void> {
+    await this.ingestQueue.add('user.upsert', {
+      projectId,
+      dto,
+      suppressTriggers: options.suppressTriggers ?? false,
+    });
   }
 
-  async enqueueEvent(projectId: string, ip: string | null, dto: EventCreateDto): Promise<void> {
+  async enqueueEvent(
+    projectId: string,
+    ip: string | null,
+    dto: EventCreateDto,
+    options: { suppressTriggers?: boolean } = {},
+  ): Promise<void> {
     const occurredAtIso = this.normalizeOccurredAt(dto.timestamp);
     const dedupeHash = hashEvent(dto.external_user_id, dto.name, occurredAtIso);
     const claimed = await this.idempotency.tryClaim(projectId, dedupeHash);
     if (!claimed) return;
-    await this.ingestQueue.add('event.create', { projectId, ip, dto, occurredAtIso });
+    await this.ingestQueue.add('event.create', {
+      projectId,
+      ip,
+      dto,
+      occurredAtIso,
+      suppressTriggers: options.suppressTriggers ?? false,
+    });
   }
 
   async enqueueBatch(
@@ -75,7 +94,7 @@ export class IngestService {
     dto: BatchEventCreateDto,
   ): Promise<void> {
     for (const ev of dto.events) {
-      await this.enqueueEvent(projectId, ip, ev);
+      await this.enqueueEvent(projectId, ip, ev, { suppressTriggers: dto.suppressTriggers });
     }
   }
 
@@ -289,8 +308,13 @@ export class IngestService {
     ip: string | null,
     dto: EventCreateDto,
     occurredAtIso: string,
-    options: { fromImport?: boolean } = {},
+    options: { fromImport?: boolean; suppressTriggers?: boolean } = {},
   ): Promise<void> {
+    // Both `fromImport` (CSV processor path) and `suppressTriggers`
+    // (public API batch path) want the same effect: don't let this
+    // event wake the trigger rules for the user. Collapse to a single
+    // internal flag so the downstream code only has one branch.
+    const skipTriggerDissolution = options.fromImport === true || options.suppressTriggers === true;
     await this.prisma.$transaction(async (tx) => {
       let user = await tx.trackedUser.findUnique({
         where: { projectId_externalUserId: { projectId, externalUserId: dto.external_user_id } },
@@ -302,9 +326,24 @@ export class IngestService {
             projectId,
             externalUserId: dto.external_user_id,
             traits: toJson({}),
+            // Public-API caller asked to suppress triggers for this
+            // ingest. Set the watermark at creation time so the very
+            // first trigger-rules cron tick sees it.
+            ...(options.suppressTriggers
+              ? { suppressTriggersUntil: new Date('9999-12-31T00:00:00.000Z') }
+              : {}),
           },
         });
         createdNow = true;
+      } else if (options.suppressTriggers && !user.suppressTriggersUntil) {
+        // User already exists but the caller wants this batch to be
+        // historical-style. Set the watermark so the next cron tick
+        // skips them.
+        await tx.trackedUser.update({
+          where: { id: user.id },
+          data: { suppressTriggersUntil: new Date('9999-12-31T00:00:00.000Z') },
+        });
+        user.suppressTriggersUntil = new Date('9999-12-31T00:00:00.000Z');
       }
       if ((createdNow || !user.timezone) && ip) {
         try {
@@ -348,13 +387,15 @@ export class IngestService {
           data: { lastEventAt: occurredAt },
         });
       }
-      // Watermark dissolution — the moment a real (non-import) event
-      // lands, the user becomes a first-class citizen for trigger
-      // rules. This is what unblocks imported users who actually do
-      // something after the import. fromImport=true (CSV-synthetic
-      // events) deliberately skips this so the import itself doesn't
-      // wake up the same rows it's trying to suppress.
-      if (user.suppressTriggersUntil && !options.fromImport) {
+      // Watermark dissolution — the moment a real (non-import,
+      // non-suppressed) event lands, the user becomes a first-class
+      // citizen for trigger rules. This is what unblocks imported
+      // users who actually do something after the import. Both
+      // `fromImport: true` (CSV-synthetic) and `suppressTriggers:
+      // true` (public-API caller seeding historical data) skip this
+      // so the seed doesn't wake up the same rows it's trying to
+      // suppress.
+      if (user.suppressTriggersUntil && !skipTriggerDissolution) {
         await tx.trackedUser.update({
           where: { id: user.id },
           data: { suppressTriggersUntil: null },

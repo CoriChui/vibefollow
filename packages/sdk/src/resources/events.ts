@@ -33,7 +33,14 @@ export class EventsAPI {
    * clients that want to amortize HTTP overhead. Auto-flushes at `maxSize`
    * events or `maxAgeMs`, or on explicit `flush()`.
    */
-  batch(options: { maxSize?: number; maxAgeMs?: number } = {}): EventBatch {
+  batch(
+    options: {
+      maxSize?: number;
+      maxAgeMs?: number;
+      /** See {@link EventBatch} for semantics. Default: false. */
+      suppressTriggers?: boolean;
+    } = {},
+  ): EventBatch {
     return new EventBatch(this.http, options);
   }
 
@@ -84,13 +91,28 @@ export class EventBatch {
   private timer?: ReturnType<typeof setTimeout>;
   private readonly maxSize: number;
   private readonly maxAgeMs: number;
+  private readonly suppressTriggers: boolean;
 
   constructor(
     private readonly http: HttpClient,
-    options: { maxSize?: number; maxAgeMs?: number },
+    options: {
+      maxSize?: number;
+      maxAgeMs?: number;
+      /**
+       * When true, every event in this batch is marked as historical
+       * — tracked users touched by the batch get
+       * `suppressTriggersUntil` set, so trigger rules (welcome,
+       * onboarding_stall, etc.) won't fire for them retroactively.
+       *
+       * Use this when seeding your existing user base into Vibefollow.
+       * Switch back to `false` (the default) for real-time signups.
+       */
+      suppressTriggers?: boolean;
+    } = {},
   ) {
     this.maxSize = options.maxSize ?? 100;
     this.maxAgeMs = options.maxAgeMs ?? 5_000;
+    this.suppressTriggers = options.suppressTriggers ?? false;
   }
 
   /** Enqueue an event; auto-flushes when the buffer fills or the age timer fires. */
@@ -115,7 +137,7 @@ export class EventBatch {
     await this.http.request({
       method: 'POST',
       path: '/api/v1/events/batch',
-      body: { events },
+      body: { events, suppressTriggers: this.suppressTriggers },
     });
   }
 }
