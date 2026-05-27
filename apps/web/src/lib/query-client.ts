@@ -1,4 +1,4 @@
-// QueryClient singleton — see `.planning/tanstack-query-migration-2026-05-26.md`
+// QueryClient singleton — see `docs/tanstack-query-migration-2026-05-26.md`
 // for the migration plan + rationale behind each default below.
 
 import { QueryClient } from '@tanstack/react-query';

@@ -3,7 +3,7 @@
 Status: ready to execute Phase S1.
 Authored 2026-05-15.
 
-This is the developer-facing implementation guide for `@vibefollow/sdk` v1. The higher-level rationale and phasing lives in `.planning/vibefollow-sdk.md`; this document is what the engineer (human or agent) follows to actually write the code.
+This is the developer-facing implementation guide for `@vibefollow/sdk` v1. The higher-level rationale and phasing lives in `docs/vibefollow-sdk.md`; this document is what the engineer (human or agent) follows to actually write the code.
 
 ## 0. Locked decisions (from product review)
 

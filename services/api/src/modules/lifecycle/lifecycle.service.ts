@@ -209,7 +209,7 @@ export class LifecycleService {
 
     // Tier 1 conversion — any `subscription_changed` event promotes a
     // pre-converted user to `converted`. Honors the hybrid contract documented
-    // in `.planning/triggers-lifecycle-events-workflow.md` §1.3: canonical SDK
+    // in `docs/triggers-lifecycle-events-workflow.md` §1.3: canonical SDK
     // events drive billing-axis transitions regardless of whether the project
     // has defined conversion-flagged KeyActions. Critical for no-trial
     // products (e.g. StartClaw): users skip the `trial` stage entirely and
