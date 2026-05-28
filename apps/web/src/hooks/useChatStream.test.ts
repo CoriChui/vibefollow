@@ -342,4 +342,72 @@ describe('useChatStream', () => {
 
     expect(result.current.isStreaming).toBe(false);
   });
+
+  // Regression: 2026-05-28 — when the SSE stream emits an `error` frame
+  // before any text_delta lands, the empty assistant placeholder used to
+  // remain in the list and render as a phantom "..." bubble alongside
+  // the error banner. Now the reducer drops the pristine placeholder so
+  // only the founder's message + the error banner are visible.
+  describe('error handling drops empty assistant placeholder', () => {
+    it('drops the placeholder when the SSE stream errors before any text', async () => {
+      const events: ChatSseEvent[] = [
+        {
+          type: 'error',
+          code: 'invalid_request_error',
+          message: 'text content blocks must be non-empty',
+        },
+      ];
+      vi.stubGlobal('fetch', mockFetchStream(events));
+
+      const { result } = renderHook(() => useChatStream());
+
+      await act(async () => {
+        await result.current.send('session-1', 'А где драфт?', { kind: 'none' });
+      });
+
+      // Only the user message should remain — no phantom assistant bubble.
+      const assistantMsgs = result.current.messages.filter((m) => m.role === 'assistant');
+      expect(assistantMsgs).toHaveLength(0);
+      expect(result.current.messages).toHaveLength(1);
+      expect(result.current.messages[0]).toMatchObject({ role: 'user', text: 'А где драфт?' });
+      expect(result.current.error?.code).toBe('invalid_request_error');
+    });
+
+    it('KEEPS the placeholder when the stream errors AFTER some text streamed', async () => {
+      const events: ChatSseEvent[] = [
+        { type: 'text_delta', delta: 'I was about to ' },
+        { type: 'error', code: 'server_error', message: 'mid-stream failure' },
+      ];
+      vi.stubGlobal('fetch', mockFetchStream(events));
+
+      const { result } = renderHook(() => useChatStream());
+
+      await act(async () => {
+        await result.current.send('session-1', 'hi', { kind: 'none' });
+      });
+
+      // Partial assistant content survives — the founder can still see
+      // what was generated before the failure.
+      const assistantMsgs = result.current.messages.filter((m) => m.role === 'assistant');
+      expect(assistantMsgs).toHaveLength(1);
+      expect(assistantMsgs[0].text).toBe('I was about to ');
+      expect(result.current.error?.code).toBe('server_error');
+    });
+
+    it('drops the placeholder on network failure (catch branch)', async () => {
+      // fetch rejects → triggers the try/catch path, which also dispatches
+      // ASSISTANT_DROP_IF_EMPTY from the finally block.
+      vi.stubGlobal('fetch', vi.fn().mockRejectedValue(new Error('Network down')));
+
+      const { result } = renderHook(() => useChatStream());
+
+      await act(async () => {
+        await result.current.send('session-1', 'hi', { kind: 'none' });
+      });
+
+      const assistantMsgs = result.current.messages.filter((m) => m.role === 'assistant');
+      expect(assistantMsgs).toHaveLength(0);
+      expect(result.current.error?.code).toBe('network_error');
+    });
+  });
 });

@@ -75,6 +75,15 @@ type StreamAction =
   | { type: 'CONFIRMATION_REQUIRED'; confirmation: PendingConfirmation }
   | { type: 'CONFIRMATION_CLEAR' }
   | { type: 'CLEAR' }
+  /**
+   * Drop an in-progress assistant message that produced no usable content.
+   * Fires from the SSE error path so a 400 / 5xx / network failure mid-stream
+   * doesn't leave a phantom "..." bubble in the dock. The condition guards
+   * against deleting a partially-streamed assistant turn that already has
+   * text or completed tool calls — those stay visible alongside the error
+   * banner so the founder can see what was generated before the failure.
+   */
+  | { type: 'ASSISTANT_DROP_IF_EMPTY'; id: string }
   /** Replace state with persisted messages on session reload. */
   | { type: 'HYDRATE'; messages: ChatMessage[] };
 
@@ -101,6 +110,20 @@ function reducer(state: StreamState, action: StreamAction): StreamState {
           ...state.messages,
           { id: action.id, role: 'assistant', text: '', toolCalls: [] },
         ],
+      };
+
+    case 'ASSISTANT_DROP_IF_EMPTY':
+      return {
+        ...state,
+        messages: state.messages.filter((m) => {
+          if (m.id !== action.id) return true;
+          // Keep the message if anything substantive landed on it before the
+          // failure — even one streamed character or one tool call is worth
+          // showing the founder. Drop only the pristine placeholder.
+          const hasText = typeof m.text === 'string' && m.text.length > 0;
+          const hasTools = (m.toolCalls?.length ?? 0) > 0;
+          return hasText || hasTools;
+        }),
       };
 
     case 'TEXT_DELTA':
@@ -457,6 +480,12 @@ export function useChatStream(): UseChatStreamResult {
                 break;
               case 'error':
                 setError({ code: event.code, message: event.message });
+                // Drop the empty assistant placeholder so the dock doesn't
+                // show a phantom "..." bubble alongside the error banner.
+                // Partial assistant messages with real text/tool output
+                // stay visible — see ASSISTANT_DROP_IF_EMPTY for the
+                // exact preservation rule.
+                dispatch({ type: 'ASSISTANT_DROP_IF_EMPTY', id: assistantMsgId });
                 break;
               case 'model_switched':
                 dispatch({
@@ -492,6 +521,11 @@ export function useChatStream(): UseChatStreamResult {
       } finally {
         isStreamingRef.current = false;
         setIsStreaming(false);
+        // Mirrors the case 'error' branch — drop a still-pristine
+        // assistant placeholder so a network failure or non-2xx
+        // doesn't leave a phantom "..." bubble in the dock. No-op
+        // if the assistant message already accumulated content.
+        dispatch({ type: 'ASSISTANT_DROP_IF_EMPTY', id: assistantMsgId });
       }
     },
     [],
