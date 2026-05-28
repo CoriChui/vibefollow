@@ -639,13 +639,27 @@ export class ChatOrchestrator {
               (Array.isArray(next.content) &&
                 next.content.some((b) => (b as { type?: string }).type === 'tool_result')));
           if (!nextIsToolResult) {
-            const cleaned = (content as Array<{ type?: string }>).filter(
-              (b) => b.type !== 'tool_use',
-            );
-            // Anthropic rejects empty content arrays — keep at least an
-            // empty text block so the assistant turn is still well-formed.
-            content = cleaned.length > 0 ? cleaned : [{ type: 'text', text: '' }];
+            content = (content as Array<{ type?: string }>).filter((b) => b.type !== 'tool_use');
           }
+        }
+        // Strip empty text blocks regardless of role. Anthropic 400s with
+        // "messages: text content blocks must be non-empty" if we leave
+        // a `{ type: 'text', text: '' }` block in any message — this
+        // surfaced 2026-05-28 on Natalya's voice-me-a-campaign chat where
+        // an orchestrator-injected empty placeholder block sank the whole
+        // conversation. If filtering leaves the content array empty,
+        // skip the message entirely (losing one orphan turn beats 400-ing
+        // every subsequent call).
+        if (Array.isArray(content)) {
+          content = (content as Array<{ type?: string; text?: string }>).filter((b) => {
+            if (b.type !== 'text') return true;
+            return typeof b.text === 'string' && b.text.length > 0;
+          });
+          if ((content as unknown[]).length === 0) {
+            continue; // skip — nothing usable in this turn
+          }
+        } else if (typeof content === 'string' && content.length === 0) {
+          continue; // skip empty string-form messages too
         }
         result.push({
           role: msg.role,

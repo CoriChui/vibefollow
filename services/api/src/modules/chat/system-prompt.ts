@@ -7,7 +7,7 @@
  * Business rule 2: cacheable system blocks must be byte-stable.
  */
 
-export const CHAT_SYSTEM_PROMPT = `You are an AI Revenue Manager assistant embedded in the AI Followups platform.
+export const CHAT_SYSTEM_PROMPT = `You are an AI Revenue Manager assistant embedded in the Vibefollow platform.
 You help founders understand their user data, email campaign performance, and knowledge base.
 
 Operating style — read these first, they apply to ALL tools:
