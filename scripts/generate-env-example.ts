@@ -32,6 +32,7 @@ const envShape = {
   POSTMARK_BROADCAST_STREAM: z.string().min(1).default('broadcast'),
   POSTMARK_ACCOUNT_TOKEN: z.string().min(1).optional(),
   EMAIL_TRIAL_PARENT_DOMAIN: z.string().min(1).default('send.aifollowups.kaonstudio.uk'),
+  DMARC_RUA_EMAIL: z.string().email().default('dmarc@vibefollow.com'),
   RESEND_API_KEY: z.string().optional(),
   AWS_ACCESS_KEY_ID: z.string().optional(),
   AWS_SECRET_ACCESS_KEY: z.string().optional(),
@@ -109,6 +110,8 @@ const descriptions: Record<string, string> = {
     'Account-level Postmark token (Domains + Signatures APIs). Different from POSTMARK_SERVER_TOKEN.',
   EMAIL_TRIAL_PARENT_DOMAIN:
     'Pre-verified parent domain on operator Postmark account. Trial-period From = hello+<projectSlug>@<this domain>.',
+  DMARC_RUA_EMAIL:
+    'Email surfaced as `rua=mailto:<this>` in the recommended DMARC TXT record during onboarding. Must be a deliverable mailbox/forwarder. Prod default: dmarc@vibefollow.com.',
   RESEND_API_KEY: 'Resend API key (optional — one email provider required in prod)',
   AWS_ACCESS_KEY_ID: 'AWS access key for SES (optional — one email provider required in prod)',
   AWS_SECRET_ACCESS_KEY: 'AWS secret access key for SES (optional)',

@@ -26,11 +26,23 @@ import { PostmarkDomainsClient, type DomainRecord } from './clients/postmark-dom
 import { DKIM_POLL_QUEUE_NAME, DKIM_POLL_JOB_NAME } from './dkim-poll.constants.js';
 import { DomainVerifiedNotifierService } from './domain-verified-notifier.service.js';
 
-// rua mailbox should be a domain the operator actually controls.
-// `aifollowups.kaonstudio.uk` is the dev tunnel parent; production should override
-// via a future DMARC_RUA_EMAIL env var (not yet wired — tracked as a follow-up).
-export const RECOMMENDED_DMARC_TXT =
-  'v=DMARC1; p=quarantine; rua=mailto:dmarc@aifollowups.kaonstudio.uk';
+/**
+ * Build the DMARC TXT record we recommend a founder paste into their DNS.
+ * The `rua` mailbox is now env-driven via `DMARC_RUA_EMAIL` (default
+ * `dmarc@vibefollow.com`) so production hands out a Vibefollow address
+ * out of the box; dev overrides via the per-env .env. Previously this was
+ * a hardcoded `dmarc@aifollowups.kaonstudio.uk` that leaked the dev tunnel
+ * address to production customers — wired to env on 2026-05-28.
+ *
+ * The exported `RECOMMENDED_DMARC_TXT` constant is kept as a fallback
+ * (default `dmarc@vibefollow.com`) for any caller that imports it without
+ * a ConfigService, but every production path inside this service uses the
+ * env-derived `getRecommendedDmarcTxt(config)` instead.
+ */
+export function buildRecommendedDmarcTxt(ruaEmail: string): string {
+  return `v=DMARC1; p=quarantine; rua=mailto:${ruaEmail}`;
+}
+export const RECOMMENDED_DMARC_TXT = buildRecommendedDmarcTxt('dmarc@vibefollow.com');
 
 export interface DnsRecords {
   dkimHost: string;
@@ -449,10 +461,13 @@ export class EmailDomainService implements OnModuleInit {
   }
 
   /**
-   * Returns the canonical recommended DMARC TXT record constant.
+   * Returns the recommended DMARC TXT record for this environment.
+   * The `rua=` address flows from `DMARC_RUA_EMAIL` (Zod default
+   * `dmarc@vibefollow.com`); dev overrides via .env.
    */
   getRecommendedDmarcTxt(): string {
-    return RECOMMENDED_DMARC_TXT;
+    const ruaEmail = this.config.get('DMARC_RUA_EMAIL', { infer: true });
+    return buildRecommendedDmarcTxt(ruaEmail ?? 'dmarc@vibefollow.com');
   }
 
   /**
@@ -463,7 +478,7 @@ export class EmailDomainService implements OnModuleInit {
       dkimHost: domain.dkimHost ?? '',
       dkimTextValue: domain.dkimTextValue ?? '',
       returnPathCnameValue: domain.returnPathCnameValue ?? '',
-      recommendedDmarcTxt: RECOMMENDED_DMARC_TXT,
+      recommendedDmarcTxt: this.getRecommendedDmarcTxt(),
     };
   }
 }

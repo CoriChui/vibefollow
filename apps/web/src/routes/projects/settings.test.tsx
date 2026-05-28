@@ -156,7 +156,7 @@ function makeDomain(overrides: Partial<EmailDomain> = {}): EmailDomain {
     dkimVerified: false,
     transientSendActive: true,
     status: 'pending_dns',
-    recommendedDmarcTxt: 'v=DMARC1; p=quarantine; rua=mailto:dmarc@aifollowups.kaonstudio.uk',
+    recommendedDmarcTxt: 'v=DMARC1; p=quarantine; rua=mailto:dmarc@vibefollow.com',
     ...overrides,
   };
 }

@@ -74,6 +74,21 @@ const baseSchema = z.object({
     .describe(
       'Pre-verified parent domain on operator Postmark account. Trial-period From = hello+<projectSlug>@<this>. Dev default: send.aifollowups.kaonstudio.uk; prod: send.vibefollow.com.',
     ),
+
+  // DMARC `rua` (aggregate-report) recipient surfaced in the recommended
+  // TXT record the onboarding wizard tells founders to paste into their
+  // DNS. Defaults to dmarc@vibefollow.com so production hands out the
+  // right address out of the box; dev overrides to dmarc@aifollowups.kaonstudio.uk
+  // via the per-env .env file. Constant moved to env on 2026-05-28 — was
+  // previously hardcoded to the dev address (RECOMMENDED_DMARC_TXT in
+  // email-domain.service.ts) and shipped that to production customers.
+  DMARC_RUA_EMAIL: z
+    .string()
+    .email()
+    .default('dmarc@vibefollow.com')
+    .describe(
+      'Email address surfaced as `rua=mailto:<this>` in the recommended DMARC TXT record during onboarding. Must be a real, deliverable mailbox (or a forwarder) so DMARC aggregate XML reports land somewhere. Dev: dmarc@aifollowups.kaonstudio.uk; prod default: dmarc@vibefollow.com.',
+    ),
   RESEND_API_KEY: z.string().optional(),
   AWS_ACCESS_KEY_ID: z.string().optional(),
   AWS_SECRET_ACCESS_KEY: z.string().optional(),
