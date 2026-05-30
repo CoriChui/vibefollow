@@ -119,8 +119,17 @@ export class SequenceTickProcessor extends WorkerHost {
             sequenceStepId: step.id,
           });
 
-          if (result.action === 'persisted') {
-            totalDrafts++;
+          // `deduplicated` means an in-flight draft for (project, user,
+          // triggerRule) already exists — the orchestrator skipped its LLM
+          // call. We still advance the enrollment: the existing draft IS the
+          // step's output (the founder sees one draft, not none). Without
+          // this, the same enrollment is retried every 5 minutes forever,
+          // burning a Sonnet call each time when the catch-on-P2002 fires
+          // late (post-LLM).
+          if (result.action === 'persisted' || result.action === 'deduplicated') {
+            if (result.action === 'persisted') {
+              totalDrafts++;
+            }
 
             // Advance to next step or exit
             const nextStep = en.sequence.steps[en.currentStep + 1];
