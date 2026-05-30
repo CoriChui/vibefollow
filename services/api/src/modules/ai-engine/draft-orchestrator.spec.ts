@@ -124,6 +124,8 @@ function makePrisma(trackedUserOverrides = {}, settingOverrides = {}) {
     },
     draft: {
       create: jest.fn().mockResolvedValue({ id: 'draft-id-1' }),
+      // Pre-flight dedup probe in step 2.5 — null = no in-flight draft.
+      findFirst: jest.fn().mockResolvedValue(null),
     },
     // key_actions_done is computed by the orchestrator from
     // KeyAction.eventNames + Event group-by — see step 3b in
@@ -255,6 +257,23 @@ describe('DraftOrchestrator._run()', () => {
     expect(result.action).toBe('rejected');
     expect((result as DraftRejectedResult).violations).toHaveLength(1);
     // No Draft written
+    expect(prisma.$transaction).not.toHaveBeenCalled();
+  });
+
+  // (c.5) Pre-flight dedup → returns deduplicated, NO Claude call, NO Draft write.
+  //
+  // Regression for the May-2026 prod leak: SequenceTick was retrying stuck
+  // enrollments every 5 min, paying for a Sonnet call each time before the
+  // post-LLM P2002 catch fired. The pre-flight probe in step 2.5 must short-
+  // circuit BEFORE `claude.generateDraft()`.
+  it('(c.5) pre-flight dedup — in-flight draft exists, returns deduplicated without calling Claude', async () => {
+    prisma.draft.findFirst.mockResolvedValue({ id: 'existing-draft-id' });
+
+    const result = await orchestrator._run(input);
+
+    expect(result.action).toBe('deduplicated');
+    expect((result as { reason: string }).reason).toBe('inflight_draft_exists');
+    expect(claudeMock.generateDraft).not.toHaveBeenCalled();
     expect(prisma.$transaction).not.toHaveBeenCalled();
   });
 

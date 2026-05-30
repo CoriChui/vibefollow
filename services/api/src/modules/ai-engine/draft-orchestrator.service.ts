@@ -14,6 +14,7 @@ import { DateTime } from 'luxon';
 import { parseEnv } from '@ai-revenue-manager/shared';
 import type { TriggerRule } from '@ai-revenue-manager/shared';
 import { Prisma } from '@prisma/client';
+import type { DraftStatus } from '@prisma/client';
 import { PrismaService } from '../../database/prisma.service.js';
 import { IngestService } from '../ingest/ingest.service.js';
 import { ClaudeDraftService } from './claude-draft.service.js';
@@ -33,6 +34,19 @@ import type { TrackedUserSnapshot, SettingSnapshot } from './trigger-engine/do-n
 import { COMPETITORS } from './competitors.js';
 import { pushOutOfQuietHours } from './quiet-hours.js';
 import type { DraftOrchestrator as DraftOrchestratorContract } from './trigger-engine/trigger-rules.processor.js';
+
+/**
+ * Statuses covered by the `drafts_inflight_uniq` partial unique index
+ * (see `services/api/prisma/schema.prisma` near line 763). Keep in sync
+ * with the migration `20260525_drafts_no_duplicate_inflight`.
+ */
+const INFLIGHT_DRAFT_STATUSES: DraftStatus[] = [
+  'pending',
+  'approved',
+  'edited',
+  'postponed',
+  'escalated',
+];
 
 /** Result when the draft was persisted (pending or escalated). */
 export interface DraftPersistedResult {
@@ -193,6 +207,31 @@ export class DraftOrchestrator implements DraftOrchestratorContract {
         'do-not-send gate blocked user in orchestrator',
       );
       return { action: 'skipped', reason: dnsResult.reason ?? 'gate_blocked' };
+    }
+
+    // ── Step 2.5: Pre-flight dedup — bail out BEFORE the Sonnet call ──────────
+    // The `drafts_inflight_uniq` partial unique index (see schema.prisma line
+    // 763) already prevents a duplicate row at INSERT time, but the catch at
+    // step 7 fires *after* `claude.generateDraft()` — every retry of an
+    // enrollment whose draft already exists burns another Sonnet call. This
+    // pre-flight query short-circuits the orchestrator before any expensive
+    // work and is what stops the bleed when a sequence-tick enrollment gets
+    // stuck on an existing draft.
+    const existingInflight = await this.prisma.draft.findFirst({
+      where: {
+        projectId,
+        trackedUserId,
+        triggerRule: triggerRule as TriggerRule,
+        status: { in: INFLIGHT_DRAFT_STATUSES },
+      },
+      select: { id: true },
+    });
+    if (existingInflight) {
+      this.logger.log(
+        { projectId, trackedUserId, triggerRule, existingDraftId: existingInflight.id },
+        'Pre-flight dedup — in-flight draft exists, skipping LLM call',
+      );
+      return { action: 'deduplicated', reason: 'inflight_draft_exists' };
     }
 
     // ── Step 3: Load recent events for prompt context ─────────────────────────
@@ -491,9 +530,18 @@ export class DraftOrchestrator implements DraftOrchestratorContract {
       // (idempotency keys, foreign keys, etc.).
       if (err instanceof Prisma.PrismaClientKnownRequestError && err.code === 'P2002') {
         const target = err.meta?.target;
+        // Prisma's `meta.target` is sometimes the index name (e.g.
+        // `'drafts_inflight_uniq'`) and sometimes the snake_case column list
+        // (`['project_id','tracked_user_id','trigger_rule']`). Match both —
+        // an unhandled mismatch here re-throws the P2002 and burns another
+        // Sonnet call on the next sequence-tick retry.
         const isInflightConstraint =
           target === 'drafts_inflight_uniq' ||
-          (Array.isArray(target) && target.some((t) => String(t).includes('drafts_inflight_uniq')));
+          (Array.isArray(target) &&
+            (target.some((t) => String(t).includes('drafts_inflight_uniq')) ||
+              (target.includes('project_id') &&
+                target.includes('tracked_user_id') &&
+                target.includes('trigger_rule'))));
         if (isInflightConstraint) {
           this.logger.log(
             { projectId, trackedUserId, triggerRule },

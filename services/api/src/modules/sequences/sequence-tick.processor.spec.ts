@@ -180,6 +180,28 @@ describe('SequenceTickProcessor', () => {
     expect(updateCall.data).toMatchObject({ exitedAt: expect.any(Date), exitReason: 'completed' });
   });
 
+  it('ADVANCES enrollment when orchestrator returns deduplicated (an in-flight draft already exists)', async () => {
+    // Without this branch the same enrollment stays "due" forever and the
+    // orchestrator's pre-flight dedup still runs every 5 min. With it, the
+    // enrollment moves to the next step on the very tick that detected the
+    // existing draft — bleed stops permanently.
+    mockPrisma.project.findMany.mockResolvedValue([{ id: 'proj-1' }]);
+    mockPrisma.sequenceEnrollment.findMany.mockResolvedValue([makeEnrollment()]);
+    mockOrchestrator.run.mockResolvedValue({
+      action: 'deduplicated',
+      reason: 'inflight_draft_exists',
+    });
+    mockPrisma.sequenceEnrollment.update.mockResolvedValue({});
+    mockPrisma.reply.findFirst.mockResolvedValue(null);
+
+    const result = await processor.process({} as Job);
+
+    // No NEW draft emitted (we yielded to the existing one)…
+    expect(result.draftsEmitted).toBe(0);
+    // …but the enrollment WAS advanced.
+    expect(mockPrisma.sequenceEnrollment.update).toHaveBeenCalledTimes(1);
+  });
+
   it('does NOT advance enrollment when orchestrator returns skipped (quiet hours / DNS)', async () => {
     mockPrisma.project.findMany.mockResolvedValue([{ id: 'proj-1' }]);
     mockPrisma.sequenceEnrollment.findMany.mockResolvedValue([makeEnrollment()]);
