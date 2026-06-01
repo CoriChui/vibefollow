@@ -24,6 +24,7 @@ import { AnthropicProvider } from '../../ai-engine/anthropic.provider.js';
 import { CostTracker } from '../../brand-profile/cost-tracker.js';
 import { TemplateBudgetExceeded } from '../template-budget-exceeded.js';
 import type { DesignTokens } from '../vibe-translations.js';
+import { resolveCtaUrl } from './resolve-cta-url.js';
 import type { Component, Composition, Vibe } from './types.js';
 
 const GENERATOR_MODEL = 'claude-haiku-4-5-20251001' as const;
@@ -74,7 +75,9 @@ const TOOL_INPUT_SCHEMA = {
     },
     ctaUrl: {
       type: 'string' as const,
-      description: 'Click-through URL. Use the founder\'s site if known, else "#".',
+      description:
+        "Absolute http(s) click-through URL — the founder's site or a specific product page. " +
+        'Never emit "#", an empty string, or a relative path.',
     },
     signatureName: {
       type: 'string' as const,
@@ -249,7 +252,27 @@ export class ComponentDataGenerator {
       );
     }
 
-    // ── 6. Truncation ───────────────────────────────────────────────────────
+    // ── 6. Resolve the CTA URL ──────────────────────────────────────────────
+    // Claude's `ctaUrl` is a free string and `fallbackSlots()` emits a sentinel,
+    // so either can be "#"/""/relative — a dead same-page anchor in the inbox
+    // (the VibeSEO incident, 2026-05-20). Rewrite to the founder's homepage, then
+    // the brand-profile crawl source. The CTA component is structurally required
+    // (see registry.ts), so a null result is a hard error — fail closed rather
+    // than ship a broken link.
+    const project = await this.prisma.project.findUnique({
+      where: { id: brandProfile.projectId },
+      select: { homepageUrl: true },
+    });
+    const ctaUrl = resolveCtaUrl(slots.ctaUrl, project?.homepageUrl, brandProfile.capturedFromUrl);
+    if (!ctaUrl) {
+      throw new Error(
+        `component-data-generator: no usable CTA URL for project ${brandProfile.projectId} ` +
+          `(model gave "${slots.ctaUrl}"; no valid homepage or brand-profile URL fallback) — ` +
+          'refusing to ship a broken "#" link.',
+      );
+    }
+
+    // ── 7. Truncation ───────────────────────────────────────────────────────
     const truncated: GeneratedSlots = {
       subjectSamples: [
         slots.subjectSamples[0].slice(0, SUBJECT_MAX),
@@ -261,11 +284,11 @@ export class ComponentDataGenerator {
       greeting: slots.greeting,
       bodyParagraphs: slots.bodyParagraphs.map((p) => p.slice(0, BODY_PARA_MAX)),
       ctaLabel: slots.ctaLabel,
-      ctaUrl: slots.ctaUrl,
+      ctaUrl,
       signatureName: slots.signatureName,
     };
 
-    // ── 7. Assemble Composition for the vibe ────────────────────────────────
+    // ── 8. Assemble Composition for the vibe ────────────────────────────────
     const composition = composeFromSlots(vibe, truncated);
     return { composition, subjectSamples: truncated.subjectSamples };
   }
@@ -285,7 +308,9 @@ export class ComponentDataGenerator {
         `Here's what you can do next to get the most out of your account.`,
       ],
       ctaLabel: 'Get started',
-      ctaUrl: '#',
+      // Empty sentinel — resolveCtaUrl() rewrites this to the project's real
+      // URL. Never "#": that would survive as a dead same-page anchor.
+      ctaUrl: '',
       signatureName: 'The team',
     };
   }
