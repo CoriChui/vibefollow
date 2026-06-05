@@ -315,7 +315,12 @@ export class ComponentDataGenerator {
 
 // ── Composition assembly ─────────────────────────────────────────────────────
 
-function composeFromSlots(vibe: Vibe, slots: GeneratedSlots): Composition {
+/**
+ * Build a default Composition from flat `GeneratedSlots` for the given vibe.
+ * Exported so StarterEmailRenderer (and tests) can call it without going
+ * through the full AI generation path.
+ */
+export function composeFromSlots(vibe: Vibe, slots: GeneratedSlots): Composition {
   const newId = (): string => randomUUID();
   const optionals = VIBE_DEFAULT_OPTIONALS[vibe];
   const components: Component[] = [];
