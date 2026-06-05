@@ -104,7 +104,7 @@ const SlotsSchema = z.object({
   signatureName: z.string(),
 });
 
-type GeneratedSlots = z.infer<typeof SlotsSchema>;
+export type GeneratedSlots = z.infer<typeof SlotsSchema>;
 
 // ── Vibe → default optional component set ────────────────────────────────────
 //
