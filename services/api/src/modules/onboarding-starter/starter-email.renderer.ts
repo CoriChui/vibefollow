@@ -6,7 +6,7 @@
  *
  * Two entry points:
  *
- *   renderComposition(projectId, composition, subjectSamples)
+ *   renderComposition(projectId, composition, tokens)
  *     Called when the AI has already produced a Composition (normal path).
  *     Walks CTA components, rewrites any broken url through resolveCtaUrl,
  *     then compiles via ComponentComposerService.render.

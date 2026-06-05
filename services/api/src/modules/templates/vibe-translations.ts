@@ -7,6 +7,7 @@
  */
 
 import type { BrandProfile, BrandVibe } from '@prisma/client';
+import type { Vibe } from './components/types.js';
 
 // ---------------------------------------------------------------------------
 // Types
@@ -244,4 +245,11 @@ export function tokensFromBrandProfile(brandProfile: BrandProfile): DesignTokens
     hero_hint: heroHint,
     logo_url: '', // Logo URL not captured in feature 06; populated in a later feature.
   };
+}
+
+/** Map BrandProfile.vibe (Prisma enum) to the component-model Vibe string. */
+export function vibeFromBrandProfile(input: string): Vibe {
+  if (input === 'branded_card') return 'branded-card';
+  if (input === 'editorial' || input === 'minimal' || input === 'plain') return input;
+  return 'minimal';
 }
