@@ -131,10 +131,12 @@ export type CsvImportPreviewDto = z.infer<typeof CsvImportPreviewDto>;
 
 export const CsvImportConfirmDto = z.object({
   columnMapping: CsvColumnMapping,
-  /// When true, the import does NOT set suppress_triggers_until on the
-  /// rows it upserts — the welcome rule fires for them. Default false
-  /// (matches the schema default) so a 5,000-row import doesn't blast
-  /// emails by accident.
+  /// When false (default), imported rows are created with
+  /// `welcome_suppressed = true`: they still receive every other
+  /// lifecycle email (onboarding_stall, trial_urgency, payment_failed, …)
+  /// but the welcome rule skips them — so a 5,000-row import of an
+  /// existing list doesn't blast welcome emails by accident. When true,
+  /// imported users are treated like fresh signups and can be welcomed.
   fireWelcomeEmails: z.boolean().default(false),
 });
 

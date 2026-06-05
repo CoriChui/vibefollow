@@ -278,14 +278,23 @@ model TrackedUser {
 
   negativelyRepliedAt DateTime? @map("negatively_replied_at") @db.Timestamptz
 
-  /// Trigger-rule suppression flag — set by CSV import (and future
-  /// connectors) when the user is bulk-loaded with
-  /// fire_welcome_emails=false. Rule matchers exclude users where
-  /// this column IS NOT NULL. Cleared automatically when a real
-  /// (non-import) event arrives, so live behaviour dissolves the
-  /// suppression. The TIMESTAMPTZ value records WHEN the suppression
-  /// started for audit purposes; semantically it's a boolean flag.
+  /// ALL-trigger suppression watermark — set by the SDK/public-API
+  /// historical-backfill path (`suppressTriggers: true`, year-9999
+  /// sentinel). Every rule matcher AND the audience DSL exclude users
+  /// where this column IS NOT NULL, so nothing fires while a client
+  /// replays stale history. Cleared automatically when a real
+  /// (non-import) event arrives, so live behaviour dissolves it.
+  /// NOTE: CSV import no longer uses this — see `welcomeSuppressed`.
   suppressTriggersUntil DateTime? @map("suppress_triggers_until") @db.Timestamptz
+
+  /// Welcome-ONLY suppression — set by CSV import when the founder
+  /// imports an existing list with fire_welcome_emails=false. The user
+  /// stays eligible for every lifecycle trigger (onboarding_stall,
+  /// trial_urgency, payment_failed, …) but `welcome.rule` excludes
+  /// them, so an imported contact is nurtured without being "welcomed"
+  /// as a brand-new signup. Permanent (never auto-dissolved): an
+  /// imported list is not a stream of new registrations.
+  welcomeSuppressed Boolean @default(false) @map("welcome_suppressed")
 
   project             Project              @relation(fields: [projectId], references: [id], onDelete: Cascade)
   events              Event[]

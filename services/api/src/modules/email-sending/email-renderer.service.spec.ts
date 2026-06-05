@@ -88,6 +88,7 @@ function makeTrackedUser(): TrackedUser {
     lastEventAt: null,
     stageEnteredAt: null,
     suppressTriggersUntil: null,
+    welcomeSuppressed: false,
   };
 }
 

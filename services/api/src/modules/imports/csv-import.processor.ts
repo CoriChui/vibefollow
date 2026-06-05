@@ -6,10 +6,11 @@
  *   1. Apply the column mapping → produce a TrackedUserUpsertDto + a
  *      synthetic EventCreateDto for `user_signed_up`.
  *   2. Validate via the same Zod schemas the public /v1/* endpoints use.
- *   3. Call IngestService.applyUserUpsert (with `suppressTriggersUntil`
- *      when the founder opted OUT of firing welcome emails) and
+ *   3. Call IngestService.applyUserUpsert (with `welcomeSuppressed: true`
+ *      when the founder opted OUT of firing welcome emails — imported
+ *      contacts still receive every other lifecycle email) and
  *      IngestService.applyEventCreate (with `fromImport: true` so the
- *      synthetic event doesn't dissolve its own suppression flag).
+ *      synthetic event doesn't dissolve any suppression flag).
  *   4. On validation/insert failure, record an ImportRowError row so
  *      the founder can see what went wrong and download an error CSV.
  *
@@ -118,7 +119,13 @@ export class CsvImportProcessor extends WorkerHost {
         data: { rowsTotal: dataRows.length },
       });
 
-      const suppressTriggersUntil = row.fireWelcomeEmails ? null : new Date();
+      // CSV import is a snapshot of an EXISTING user list, not a stream of
+      // new signups. fire_welcome_emails=false means "nurture them with
+      // lifecycle emails but don't welcome them" — so we set the welcome-only
+      // flag and deliberately leave the all-trigger watermark
+      // (suppress_triggers_until) untouched. That blanket watermark is for the
+      // SDK historical-backfill path only.
+      const welcomeSuppressed = !row.fireWelcomeEmails;
 
       let rowsCreated = 0;
       let rowsUpdated = 0;
@@ -147,7 +154,7 @@ export class CsvImportProcessor extends WorkerHost {
           const outcome = await this.processOneRow(
             row.projectId,
             mapping,
-            suppressTriggersUntil,
+            welcomeSuppressed,
             rowNumber,
             rawRow,
           );
@@ -233,7 +240,7 @@ export class CsvImportProcessor extends WorkerHost {
   private async processOneRow(
     projectId: string,
     mapping: CsvColumnMapping,
-    suppressTriggersUntil: Date | null,
+    welcomeSuppressed: boolean,
     rowNumber: number,
     rawRow: Record<string, string>,
   ): Promise<RowOutcome> {
@@ -283,7 +290,7 @@ export class CsvImportProcessor extends WorkerHost {
 
     try {
       const result = await this.ingest.applyUserUpsert(projectId, userParse.data, {
-        suppressTriggersUntil,
+        welcomeSuppressed,
       });
       const occurredAtIso = this.ingest.normalizeOccurredAt(eventParse.data.timestamp);
       await this.ingest.applyEventCreate(projectId, null, eventParse.data, occurredAtIso, {

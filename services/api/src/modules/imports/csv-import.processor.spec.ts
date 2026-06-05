@@ -181,24 +181,26 @@ describe('CsvImportProcessor', () => {
       }
     });
 
-    it('propagates suppressTriggersUntil when fire_welcome_emails is false', async () => {
+    it('sets welcomeSuppressed (NOT the all-trigger watermark) when fire_welcome_emails is false', async () => {
       prisma.importJob.findUnique.mockResolvedValue(makeJobRow({ fireWelcomeEmails: false }));
       await processor.process(makeBullJob('csv-import.run', { importJobId: 'job-1' }));
       const calls = ingest.applyUserUpsert.mock.calls as Array<
-        [string, unknown, { suppressTriggersUntil: unknown }]
+        [string, unknown, { welcomeSuppressed?: unknown; suppressTriggersUntil?: unknown }]
       >;
-      const callsWithWatermark = calls.filter((c) => c[2].suppressTriggersUntil !== null);
-      expect(callsWithWatermark.length).toBe(2);
+      // Welcome is suppressed for every imported row...
+      expect(calls.filter((c) => c[2].welcomeSuppressed === true).length).toBe(2);
+      // ...but the blanket all-trigger watermark is NOT set — imported users
+      // stay eligible for onboarding_stall / trial_urgency / payment_failed.
+      expect(calls.every((c) => c[2].suppressTriggersUntil === undefined)).toBe(true);
     });
 
-    it('does NOT set the watermark when fire_welcome_emails is true', async () => {
+    it('leaves welcomeSuppressed false when fire_welcome_emails is true', async () => {
       prisma.importJob.findUnique.mockResolvedValue(makeJobRow({ fireWelcomeEmails: true }));
       await processor.process(makeBullJob('csv-import.run', { importJobId: 'job-1' }));
       const calls = ingest.applyUserUpsert.mock.calls as Array<
-        [string, unknown, { suppressTriggersUntil: unknown }]
+        [string, unknown, { welcomeSuppressed?: unknown }]
       >;
-      const callsWithoutWatermark = calls.filter((c) => c[2].suppressTriggersUntil === null);
-      expect(callsWithoutWatermark.length).toBe(2);
+      expect(calls.filter((c) => c[2].welcomeSuppressed === false).length).toBe(2);
     });
   });
 
