@@ -222,6 +222,7 @@ model Project {
   webhookEndpoints    WebhookEndpoint[]
   generatedInsights   GeneratedInsight[]
   importJobs          ImportJob[]
+  onboardingStarterEmails OnboardingStarterEmail[]
 
   @@index([founderId])
   @@map("projects")
@@ -1699,4 +1700,27 @@ model ImportRowError {
 
   @@index([importJobId, rowNumber])
   @@map("import_row_errors")
+}
+
+/// One showcase "starter email" per lifecycle moment, generated after brand
+/// capture for the onboarding reveal. status flips pending → ready as each
+/// generates; isFallback=true when generation failed/timed out and we wrote
+/// brand-agnostic default copy so the reveal never shows a broken card.
+model OnboardingStarterEmail {
+  id             String   @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  projectId      String   @map("project_id") @db.Uuid
+  moment         String   // 'welcome' | 'onboarding_stall' | 'trial_expiring'
+  status         String   @default("pending") // 'pending' | 'ready' | 'failed'
+  subjectSamples Json     @default("[]") @map("subject_samples") @db.JsonB
+  html           String   @default("")
+  text           String   @default("")
+  isFallback     Boolean  @default(false) @map("is_fallback")
+  createdAt      DateTime @default(now()) @map("created_at") @db.Timestamptz
+  updatedAt      DateTime @updatedAt @map("updated_at") @db.Timestamptz
+
+  project Project @relation(fields: [projectId], references: [id], onDelete: Cascade)
+
+  @@unique([projectId, moment])
+  @@index([projectId])
+  @@map("onboarding_starter_emails")
 }
