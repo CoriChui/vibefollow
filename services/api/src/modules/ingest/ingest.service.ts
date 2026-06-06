@@ -243,15 +243,15 @@ export class IngestService {
    * Upsert a TrackedUser by (projectId, externalUserId). Idempotent.
    * Merges traits with the existing row's traits.
    *
-   * If `suppressTriggersUntil` is provided AND the user is being created
-   * (not updated), the column is written. We deliberately do NOT touch
-   * the column on update — once a user has a watermark, a subsequent
-   * upsert from another source shouldn't clobber it.
+   * Suppression flags (`suppressTriggersUntil`, `welcomeSuppressed`) are
+   * written ONLY when the user is being created, never on update — once a
+   * user carries a flag, a subsequent upsert from another source shouldn't
+   * clobber it.
    */
   async applyUserUpsert(
     projectId: string,
     dto: TrackedUserUpsertDto,
-    options: { suppressTriggersUntil?: Date | null } = {},
+    options: { suppressTriggersUntil?: Date | null; welcomeSuppressed?: boolean } = {},
   ): Promise<{ trackedUserId: string; created: boolean }> {
     const existing = await this.prisma.trackedUser.findUnique({
       where: { projectId_externalUserId: { projectId, externalUserId: dto.external_user_id } },
@@ -266,6 +266,9 @@ export class IngestService {
           traits: toJson(dto.traits),
           ...(options.suppressTriggersUntil !== undefined
             ? { suppressTriggersUntil: options.suppressTriggersUntil }
+            : {}),
+          ...(options.welcomeSuppressed !== undefined
+            ? { welcomeSuppressed: options.welcomeSuppressed }
             : {}),
         },
       });

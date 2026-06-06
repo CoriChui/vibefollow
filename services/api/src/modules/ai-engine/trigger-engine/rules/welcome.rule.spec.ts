@@ -108,4 +108,22 @@ describe('welcomeRule', () => {
     ];
     expect(firstCallArgs[0].where.manuallyDisabled).toBe(false);
   });
+
+  // Welcome is the ONLY rule that honours welcomeSuppressed — CSV-imported
+  // contacts (fire_welcome_emails=false) get every other lifecycle email but
+  // never a welcome.
+  it('excludes welcomeSuppressed users via prisma where clause', async () => {
+    const prisma = makePrisma([{ id: 'user-1' }]);
+
+    await welcomeRule({
+      projectId: 'project-1',
+      predicate: defaultPredicate,
+      prisma: prisma as never,
+    });
+
+    const [firstCallArgs] = prisma.trackedUser.findMany.mock.calls as [
+      [{ where: { welcomeSuppressed: boolean } }],
+    ];
+    expect(firstCallArgs[0].where.welcomeSuppressed).toBe(false);
+  });
 });

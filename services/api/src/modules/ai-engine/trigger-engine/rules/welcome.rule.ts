@@ -54,11 +54,14 @@ export async function welcomeRule(ctx: WelcomeMatcherCtx): Promise<RuleMatch[]> 
       projectId,
       lifecycleStage: { in: ['signed_up', 'onboarding', 'trial', 'activated'] },
       manuallyDisabled: false,
-      // Bulk-imported users (CSV / connectors) carry a suppression flag
-      // when the founder didn't opt in to firing welcome emails. The
-      // flag is cleared automatically on the first real (non-import)
-      // event ingest — see IngestService.applyEventCreate.
+      // ALL-trigger suppression watermark (SDK historical backfill). Cleared
+      // automatically on the first real (non-import) event ingest — see
+      // IngestService.applyEventCreate.
       suppressTriggersUntil: null,
+      // Welcome-ONLY suppression: CSV-imported contacts (fire_welcome_emails=
+      // false) are nurtured by every other lifecycle rule but never welcomed.
+      // This is the ONLY matcher that honours this flag.
+      welcomeSuppressed: false,
       events: {
         some: {
           name: 'user_signed_up',
