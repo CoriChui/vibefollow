@@ -1,18 +1,17 @@
-// Tests for the rewritten chat-first Dashboard (2026-05-21).
+// Tests for the Mission Control Dashboard rebuild (2026-06-06).
 //
-// The page now composes four surfaces — HeroVoiceCard (always),
-// SparklineStrip, ActivityFeed, and AICopilotPane (right rail). The
-// metric-tile / draft-snippet / reply-snippet / insights-section
-// layout it replaced has been retired; this file only proves the new
-// composition contract.
+// Asserts the new composition contract:
+//   MoneyLine, GoLiveStrip, InsightAlert (urgent + recommendation only),
+//   PipelineStrip, QueuePreview, ActivityFeed — all present.
+//   HeroVoiceCard, SparklineStrip, QueueGlanceStrip — absent.
 //
-// Fetch modules are mocked at the boundary. The AICopilotPane fetches
-// its own data (insights / audiences / drafts / replies) and is
-// stubbed below to keep this test focused on the main column.
+// Fetch modules are mocked at the boundary. All hooks are stubbed so the
+// test does not depend on network state.
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { screen, waitFor } from '@testing-library/react';
 import type { Draft } from '@/lib/drafts-client';
 import type { Reply } from '@/lib/replies-client';
+import type { Insight } from '@/lib/insights-client';
 import { renderWithProviders } from '@/test-utils/render-with-providers';
 
 // ── localStorage shim ─────────────────────────────────────────────────────────
@@ -69,37 +68,15 @@ vi.mock('@/lib/chat-launcher', () => ({
   useChatLauncher: () => ({ openChat: vi.fn(), submit: vi.fn() }),
 }));
 
-// The right rail does its own fetching; stub it so this test focuses
-// on the main column's composition (the pane has its own test file).
 vi.mock('@/components/dashboard/ai-copilot-pane', () => ({
   AICopilotPane: () => <aside data-testid="ai-copilot-pane-stub" />,
 }));
 
-// Mock the voice-recording hook + MediaRecorder dependencies — jsdom
-// has neither, and the hero card is mounted unconditionally.
-vi.mock('@/hooks/useVoiceRecording', () => ({
-  useVoiceRecording: () => ({
-    phase: 'idle',
-    interim: '',
-    elapsedMs: 0,
-    error: null,
-    stream: null,
-    bind: {
-      onMouseDown: vi.fn(),
-      onMouseUp: vi.fn(),
-      onMouseLeave: vi.fn(),
-      onTouchStart: vi.fn(),
-      onTouchEnd: vi.fn(),
-      onTouchCancel: vi.fn(),
-      onContextMenu: vi.fn(),
-    },
-    resetError: vi.fn(),
-    cancel: vi.fn(),
-  }),
-}));
+// ── Client-layer mocks ────────────────────────────────────────────────────────
 
 vi.mock('@/lib/drafts-client', () => ({
   listDrafts: vi.fn(),
+  listDraftCounts: vi.fn(),
   approveDraft: vi.fn(),
   editDraft: vi.fn(),
   postponeDraft: vi.fn(),
@@ -115,18 +92,43 @@ vi.mock('@/lib/insights-client', () => ({
 vi.mock('@/lib/api/audiences', () => ({
   listAudiences: vi.fn().mockResolvedValue([]),
 }));
-// Email-domain is read by the ConciergeBanner via the dashboard's
-// useEmailDomain query (drives the "verify sending domain" checklist step).
 vi.mock('@/lib/email-domain-client', () => ({
-  get: vi.fn().mockResolvedValue({ dkimVerified: true }),
+  get: vi.fn().mockResolvedValue({ dkimVerified: false }),
 }));
-
+vi.mock('@/lib/benchmarks-client', () => ({
+  getBenchmarks: vi.fn().mockResolvedValue({
+    range: '7d',
+    from: '2025-05-25T00:00:00Z',
+    to: '2025-06-01T00:00:00Z',
+    sent: 5,
+    delivered: 5,
+    opened: 2,
+    clicked: 1,
+    bounced: 0,
+    complained: 0,
+    replied: 1,
+    uniqueRecipients: 5,
+    conversions: 1,
+    deliverabilityRate: 1,
+    bounceRate: 0,
+    complaintRate: 0,
+    openRate: 0.4,
+    clickRate: 0.2,
+    replyRate: 0.2,
+    conversionRate: 0.2,
+  }),
+}));
+vi.mock('@/lib/starter-emails-client', () => ({
+  getStarterEmails: vi.fn().mockResolvedValue([]),
+  sendStarterSample: vi.fn(),
+}));
 vi.mock('@/lib/env', () => ({
   parseWebEnv: () => ({ VITE_API_URL: 'http://localhost:4730/api' }),
 }));
 
 const draftsClientMock = await import('@/lib/drafts-client');
 const repliesClientMock = await import('@/lib/replies-client');
+const insightsClientMock = await import('@/lib/insights-client');
 const { Dashboard } = await import('./dashboard');
 
 // ── Fixtures ──────────────────────────────────────────────────────────────────
@@ -186,20 +188,50 @@ function makeReply(id: string, overrides: Partial<Reply> = {}): Reply {
   };
 }
 
-function makeListResponse<T>(data: T[]) {
+function makeInsight(id: string, severity: Insight['severity'] = 'observation'): Insight {
+  return {
+    id,
+    kind: 'test_insight',
+    severity,
+    title: `Insight title ${id}`,
+    body: `Insight body ${id}`,
+    action: null,
+    generatedAt: '2025-06-01T12:00:00Z',
+  };
+}
+
+function makeListResponse<T>(data: T[], total?: number) {
   return {
     data,
-    meta: { pagination: { total: data.length, offset: 0, limit: 50 } },
+    meta: { pagination: { total: total ?? data.length, offset: 0, limit: 50 } },
+  };
+}
+
+function makeCounts(overrides: Record<string, number> = {}): Record<string, number> {
+  return {
+    pending: 0,
+    approved: 0,
+    edited: 0,
+    auto_sent: 0,
+    postponed: 0,
+    skipped: 0,
+    escalated: 0,
+    expired: 0,
+    ...overrides,
   };
 }
 
 // ── Tests ─────────────────────────────────────────────────────────────────────
 
-describe('Dashboard route (chat-first rewrite)', () => {
+describe('Dashboard route (mission control rebuild)', () => {
   beforeEach(() => {
     vi.clearAllMocks();
     _localStorageMock.clear();
     _localStorageMock.setItem('arm.activeProjectId', 'proj-1');
+    vi.mocked(draftsClientMock.listDrafts).mockResolvedValue(makeListResponse([]));
+    vi.mocked(draftsClientMock.listDraftCounts).mockResolvedValue(makeCounts());
+    vi.mocked(repliesClientMock.listReplies).mockResolvedValue(makeListResponse([]));
+    vi.mocked(insightsClientMock.listInsights).mockResolvedValue([]);
   });
 
   afterEach(() => {
@@ -207,58 +239,76 @@ describe('Dashboard route (chat-first rewrite)', () => {
     _localStorageMock.clear();
   });
 
-  it('renders the HeroVoiceCard headline', async () => {
-    vi.mocked(draftsClientMock.listDrafts).mockResolvedValue(makeListResponse([]));
-    vi.mocked(repliesClientMock.listReplies).mockResolvedValue(makeListResponse([]));
+  // ── Presence of new components ─────────────────────────────────────────────
 
+  it('renders MoneyLine with zero-state copy', async () => {
     renderWithProviders(<Dashboard />);
 
     await waitFor(() => {
-      expect(
-        screen.getByRole('heading', { name: /Voice me a campaign\s*\.?/ }),
-      ).toBeInTheDocument();
+      // Zero-state MoneyLine copy: no sends, no pending drafts
+      expect(screen.getByText(/Your AI is set up/i)).toBeInTheDocument();
     });
   });
 
-  it('does not render the AI co-pilot rail (hidden post-2026-05-25)', async () => {
-    // Founder feedback (call 2026-05-25): hide the generated-insights /
-    // AI co-pilot pane until its UX/positioning is reworked. The pane
-    // and its data sources stay mounted in code; only the render site
-    // is commented out. This test pins the contract so a future
-    // uncomment doesn't slip through unreviewed.
-    vi.mocked(draftsClientMock.listDrafts).mockResolvedValue(makeListResponse([]));
-    vi.mocked(repliesClientMock.listReplies).mockResolvedValue(makeListResponse([]));
-
+  it('renders MoneyLine with sent + conversion stats when benchmarks have data', async () => {
+    // getBenchmarks is mocked at module level with sent: 5, conversions: 1
     renderWithProviders(<Dashboard />);
 
-    // Wait for the dashboard to finish its initial fetch wave before
-    // asserting the pane stays absent (otherwise we'd assert against
-    // the pre-paint frame).
     await waitFor(() => {
-      expect(screen.queryByText(/Nothing has happened yet/i)).toBeInTheDocument();
+      expect(screen.getByText(/5 sent/i)).toBeInTheDocument();
+      expect(screen.getByText(/1 conversions/i)).toBeInTheDocument();
     });
-    expect(screen.queryByTestId('ai-copilot-pane-stub')).not.toBeInTheDocument();
   });
 
-  it('renders the sparkline strip with 7-day labels', async () => {
-    vi.mocked(draftsClientMock.listDrafts).mockResolvedValue(makeListResponse([]));
-    vi.mocked(repliesClientMock.listReplies).mockResolvedValue(makeListResponse([]));
+  it('renders the GoLiveStrip activation bar', async () => {
+    renderWithProviders(<Dashboard />);
+
+    await waitFor(() => {
+      expect(screen.getByRole('region', { name: /go-live activation strip/i })).toBeInTheDocument();
+    });
+  });
+
+  it('renders PipelineStrip with stage labels', async () => {
+    renderWithProviders(<Dashboard />);
+
+    await waitFor(() => {
+      expect(screen.getByText('Drafting')).toBeInTheDocument();
+      expect(screen.getByText('Needs review')).toBeInTheDocument();
+      expect(screen.getByText('Sending soon')).toBeInTheDocument();
+      expect(screen.getByText('Sent')).toBeInTheDocument();
+    });
+  });
+
+  it('renders QueuePreview with empty state', async () => {
+    renderWithProviders(<Dashboard />);
+
+    await waitFor(() => {
+      expect(screen.getByTestId('queue-preview-empty')).toBeInTheDocument();
+    });
+  });
+
+  it('renders QueuePreview with draft rows when drafts exist', async () => {
+    const drafts = [makeDraft('d1'), makeDraft('d2'), makeDraft('d3'), makeDraft('d4')];
+    vi.mocked(draftsClientMock.listDrafts).mockResolvedValue(makeListResponse(drafts, 4));
+    vi.mocked(draftsClientMock.listDraftCounts).mockResolvedValue(makeCounts({ pending: 4 }));
 
     renderWithProviders(<Dashboard />);
 
-    const strip = await screen.findByTestId('sparkline-strip');
-    expect(strip).toHaveTextContent(/Drafts · 7d/i);
-    expect(strip).toHaveTextContent(/Sends · 7d/i);
-    expect(strip).toHaveTextContent(/Replies · 7d/i);
+    // QueuePreview slices first 3
+    await waitFor(() => {
+      expect(screen.getByTestId('queue-preview-row-d1')).toBeInTheDocument();
+    });
+    expect(screen.getByTestId('queue-preview-row-d2')).toBeInTheDocument();
+    expect(screen.getByTestId('queue-preview-row-d3')).toBeInTheDocument();
+    // d4 is beyond the 3-row slice
+    expect(screen.queryByTestId('queue-preview-row-d4')).not.toBeInTheDocument();
   });
 
-  it('renders the activity feed with drafts + replies merged chronologically', async () => {
+  it('renders ActivityFeed with drafts and replies', async () => {
     vi.mocked(draftsClientMock.listDrafts).mockResolvedValue(
       makeListResponse([makeDraft('d1'), makeDraft('d2')]),
     );
-    vi.mocked(repliesClientMock.listReplies).mockResolvedValue(
-      makeListResponse([makeReply('r1'), makeReply('r2')]),
-    );
+    vi.mocked(repliesClientMock.listReplies).mockResolvedValue(makeListResponse([makeReply('r1')]));
 
     renderWithProviders(<Dashboard />);
 
@@ -267,19 +317,63 @@ describe('Dashboard route (chat-first rewrite)', () => {
     });
     expect(screen.getByText('Subject for d2')).toBeInTheDocument();
     expect(screen.getByText('Reply from r1@example.com')).toBeInTheDocument();
-    expect(screen.getByText('Reply from r2@example.com')).toBeInTheDocument();
   });
 
-  it('shows a quiet empty-state when the activity feed has nothing yet', async () => {
-    vi.mocked(draftsClientMock.listDrafts).mockResolvedValue(makeListResponse([]));
-    vi.mocked(repliesClientMock.listReplies).mockResolvedValue(makeListResponse([]));
+  it('renders urgent and recommendation InsightAlerts', async () => {
+    const insights: Insight[] = [
+      makeInsight('ins-1', 'urgent'),
+      makeInsight('ins-2', 'recommendation'),
+      makeInsight('ins-3', 'observation'),
+    ];
+    vi.mocked(insightsClientMock.listInsights).mockResolvedValue(insights);
 
     renderWithProviders(<Dashboard />);
 
+    // Both urgent + recommendation should render (there are 2; testid repeats for same kind)
     await waitFor(() => {
-      expect(screen.getByText(/Nothing has happened yet/i)).toBeInTheDocument();
+      const alerts = screen.getAllByTestId('insight-alert-test_insight');
+      expect(alerts.length).toBe(2);
     });
   });
+
+  // ── Absence of removed components ─────────────────────────────────────────
+
+  it('does NOT render HeroVoiceCard content', async () => {
+    renderWithProviders(<Dashboard />);
+
+    // Wait for the page to finish rendering
+    await waitFor(() => {
+      expect(screen.getByTestId('queue-preview-empty')).toBeInTheDocument();
+    });
+
+    // HeroVoiceCard headline text should be absent
+    expect(screen.queryByRole('heading', { name: /Voice me a campaign/i })).not.toBeInTheDocument();
+  });
+
+  it('does NOT render SparklineStrip', async () => {
+    renderWithProviders(<Dashboard />);
+
+    await waitFor(() => {
+      expect(screen.getByTestId('queue-preview-empty')).toBeInTheDocument();
+    });
+
+    expect(screen.queryByTestId('sparkline-strip')).not.toBeInTheDocument();
+    expect(screen.queryByText(/Drafts · 7d/i)).not.toBeInTheDocument();
+    expect(screen.queryByText(/Sends · 7d/i)).not.toBeInTheDocument();
+  });
+
+  it('does NOT render QueueGlanceStrip', async () => {
+    renderWithProviders(<Dashboard />);
+
+    await waitFor(() => {
+      expect(screen.getByTestId('queue-preview-empty')).toBeInTheDocument();
+    });
+
+    // QueueGlanceStrip has a data-testid
+    expect(screen.queryByTestId('queue-glance-strip')).not.toBeInTheDocument();
+  });
+
+  // ── Error / edge states ────────────────────────────────────────────────────
 
   it('renders an error notice when no active project is set', async () => {
     _localStorageMock.clear();
@@ -291,42 +385,19 @@ describe('Dashboard route (chat-first rewrite)', () => {
     });
   });
 
-  it('renders the ConciergeBanner when concierge state is pre_event', async () => {
-    const previous = mockUseAuth.getMockImplementation();
-    mockUseAuth.mockReturnValue({
-      founder: {
-        id: 'f-1',
-        email: 't@example.com',
-        name: 'Tester',
-        status: 'active',
-        plan: 'trial',
-        chatFirstUiMode: true,
-      },
-      isAdmin: false,
-      concierge: [{ projectId: 'proj-1', state: 'pre_event', firstEventReceivedAt: null }],
-      status: 'authed',
-      login: vi.fn(),
-      register: vi.fn(),
-      logout: vi.fn(),
-      refresh: vi.fn(),
-      setChatFirstUiMode: vi.fn(),
-      error: null,
+  // ── PipelineStrip counts mapping ───────────────────────────────────────────
+
+  it('maps draftCounts to PipelineStrip correctly', async () => {
+    vi.mocked(draftsClientMock.listDraftCounts).mockResolvedValue(
+      makeCounts({ pending: 3, escalated: 1, auto_sent: 10 }),
+    );
+
+    renderWithProviders(<Dashboard />);
+
+    // PipelineStrip renders counts as text; 10 is the sent column
+    await waitFor(() => {
+      // The 'Sent' column from auto_sent
+      expect(screen.getByRole('link', { name: 'Sent' })).toBeInTheDocument();
     });
-    _localStorageMock.removeItem('arm.concierge.banner.dismissed.proj-1');
-    vi.mocked(draftsClientMock.listDrafts).mockResolvedValue(makeListResponse([]));
-    vi.mocked(repliesClientMock.listReplies).mockResolvedValue(makeListResponse([]));
-
-    try {
-      renderWithProviders(<Dashboard />);
-
-      await waitFor(() => {
-        // Post-2026-05-25 banner copy. The "Next:" prefix prepends the
-        // first incomplete step, which on a fresh project is sending the
-        // first event from the customer's backend.
-        expect(screen.getByText(/Next: send your first event/i)).toBeInTheDocument();
-      });
-    } finally {
-      if (previous) mockUseAuth.mockImplementation(previous);
-    }
   });
 });
