@@ -423,12 +423,12 @@ describe('TestEmailController (int)', () => {
     expect(body.ok).toBe(true);
     expect(body.messageId).toBeDefined();
 
-    // From address uses plus-addressing on the trial parent so we can route
-    // inbound replies via the slug. The brand flipped to vibefollow.com in
-    // commit 1e0e147. SendOrchestrator's separate resolveFromAddress path
-    // drops the slug; TestEmailService still uses it for trial sends.
+    // Trial-parent From is a bare localpart — no slug plus-addressing. The slug
+    // was dropped to match SendOrchestrator.resolveFromAddress: plus-addressing
+    // on a shared trial subdomain reads as spoofing to Gmail and hurts inbox
+    // placement, and inbound replies route via projectId metadata, not the slug.
     expect(senderCalls.length).toBe(1);
-    expect(senderCalls[0].from).toMatch(/^hello\+[a-z0-9-]+@send\.vibefollow\.com$/);
+    expect(senderCalls[0].from).toBe('hello@send.vibefollow.com');
   });
 
   // ── 3. Verified path (dkimVerified=true) → 200, From = hello@<domain.name> ─

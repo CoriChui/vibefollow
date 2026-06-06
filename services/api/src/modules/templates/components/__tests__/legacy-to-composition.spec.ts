@@ -56,6 +56,16 @@ describe('legacyToComposition', () => {
     expect(plainCta && plainCta.type === 'cta' && plainCta.variant).toBe('link');
   });
 
+  it('never lets a "#" cta_url survive as a dead anchor (VibeSEO failure mode)', () => {
+    for (const cta_url of ['#', '#start', '', '   ', '/start', 'javascript:alert(1)']) {
+      const composition = legacyToComposition({ cta_label: 'Go', cta_url }, 'minimal');
+      const cta = composition.components.find((c) => c.type === 'cta');
+      const url = cta && cta.type === 'cta' ? cta.url : undefined;
+      expect(url).not.toBe('#');
+      expect(url).toMatch(/^https?:\/\//);
+    }
+  });
+
   it('accepts both body_paragraphs (snake_case) and bodyParagraphs (camelCase)', () => {
     const snake = legacyToComposition({ body_paragraphs: ['A', 'B'] }, 'minimal');
     const camel = legacyToComposition({ bodyParagraphs: ['A', 'B'] }, 'minimal');

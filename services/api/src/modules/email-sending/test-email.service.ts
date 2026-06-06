@@ -22,6 +22,7 @@ import { PrismaService } from '../../database/prisma.service.js';
 import { EmailDomainService } from '../email-domains/email-domain.service.js';
 import { TemplateRendererService } from '../templates/template-renderer.service.js';
 import { EMAIL_SENDER, type EmailSender, type EmailMessage } from './email-sender.port.js';
+import { resolveFromAddress } from './resolve-from-address.js';
 import { UnsubscribeTokenService } from './unsubscribe/unsubscribe-token.service.js';
 
 export interface SendTestEmailInput {
@@ -81,14 +82,12 @@ export class TestEmailService {
     });
     const localpart = setting?.fromLocalPart ?? 'hello';
 
-    let from: string;
-    if (domain.dkimVerified) {
-      from = `${localpart}@${domain.name}`;
-    } else {
-      const parentDomain = this.config.get('EMAIL_TRIAL_PARENT_DOMAIN', { infer: true });
-      const slug = slugify(project.name);
-      from = `${localpart}+${slug}@${parentDomain}`;
-    }
+    const from = resolveFromAddress({
+      localpart,
+      domainName: domain.name,
+      dkimVerified: domain.dkimVerified,
+      trialParentDomain: this.config.get('EMAIL_TRIAL_PARENT_DOMAIN', { infer: true }),
+    });
 
     const toEmail = input.to ?? founderEmail;
 
@@ -179,12 +178,4 @@ function buildBoilerplate(
       `Don't want these? Unsubscribe: ${unsubscribeUrl}`,
     ].join('\n'),
   };
-}
-
-function slugify(name: string): string {
-  return name
-    .toLowerCase()
-    .replace(/[^a-z0-9]+/g, '-')
-    .replace(/^-+|-+$/g, '')
-    .slice(0, 50);
 }

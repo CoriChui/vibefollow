@@ -40,6 +40,7 @@ import type { FooterData } from '../templates/components/mjml-composer.service.j
 import { UnsubscribeTokenService } from './unsubscribe/unsubscribe-token.service.js';
 import { ReplyDraftSendForbiddenError } from './reply-draft-send-forbidden.error.js';
 import { resolveReplyToAlias } from './reply-to-alias.util.js';
+import { resolveFromAddress } from './resolve-from-address.js';
 import {
   PostmarkClientError,
   PostmarkInactiveRecipientError,
@@ -818,11 +819,11 @@ export class SendOrchestrator {
     });
     const localpart = setting?.fromLocalPart ?? 'hello';
 
-    if (domain.dkimVerified) {
-      return `${localpart}@${domain.name}`;
-    }
-
-    const parentDomain = this.config.get('EMAIL_TRIAL_PARENT_DOMAIN', { infer: true });
-    return `${localpart}@${parentDomain}`;
+    return resolveFromAddress({
+      localpart,
+      domainName: domain.name,
+      dkimVerified: domain.dkimVerified,
+      trialParentDomain: this.config.get('EMAIL_TRIAL_PARENT_DOMAIN', { infer: true }),
+    });
   }
 }

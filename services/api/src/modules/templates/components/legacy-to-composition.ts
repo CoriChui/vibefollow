@@ -31,6 +31,7 @@
  */
 
 import { randomUUID } from 'node:crypto';
+import { resolveCtaUrl } from './resolve-cta-url.js';
 import type { Component, Composition, Vibe } from './types.js';
 
 /**
@@ -117,10 +118,15 @@ export function legacyToComposition(slots: Record<string, unknown>, vibe: Vibe):
     typeof slots.cta_label === 'string' && slots.cta_label.trim().length > 0
       ? slots.cta_label
       : 'Open';
+  // Validate, don't just check non-empty: a legacy "#"/relative/empty cta_url
+  // would otherwise survive as a dead same-page anchor (the VibeSEO failure
+  // mode). No project context here, so the terminal fallback stays the generic
+  // placeholder — strictly better than shipping "#".
   const ctaUrl =
-    typeof slots.cta_url === 'string' && slots.cta_url.trim().length > 0
-      ? slots.cta_url
-      : 'https://example.com';
+    resolveCtaUrl(
+      typeof slots.cta_url === 'string' ? slots.cta_url : null,
+      'https://example.com',
+    ) ?? 'https://example.com';
   components.push({
     id: id(),
     type: 'cta',
