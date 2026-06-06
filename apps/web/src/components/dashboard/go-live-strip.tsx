@@ -1,0 +1,166 @@
+/**
+ * GoLiveStrip — compact single-next-action activation bar.
+ *
+ * Surfaces the one thing standing between the founder and autopilot going
+ * live, progressing through the same four milestones as the ConciergeBanner
+ * but collapsed into a single row rather than a full checklist:
+ *
+ *   connect  → Send your first event
+ *   domain   → Verify your sending domain
+ *   draft    → Wait for the AI to draft
+ *   send     → Approve your first send
+ *   done     → You're live (celebration state)
+ *
+ * `nextStep` is exported as a pure helper so callers can derive the
+ * current step without rendering the component (e.g. for analytics or
+ * conditional rendering decisions upstream).
+ */
+
+import { Card } from '@/components/ui/card';
+import { Eyebrow } from '@/components/ui/eyebrow';
+import { Button } from '@/components/ui/button';
+
+export interface Milestones {
+  firstEvent: boolean;
+  domainVerified: boolean;
+  firstDraft: boolean;
+  firstSent: boolean;
+}
+
+export type StepId = 'connect' | 'domain' | 'draft' | 'send' | 'done';
+
+/**
+ * Pure helper — derive the single blocking step from the milestone flags.
+ * Mirrors the ordering used by ConciergeBanner's checklist.
+ */
+export function nextStep(m: Milestones): StepId {
+  if (!m.firstEvent) return 'connect';
+  if (!m.domainVerified) return 'domain';
+  if (!m.firstDraft) return 'draft';
+  if (!m.firstSent) return 'send';
+  return 'done';
+}
+
+// ── Copy ──────────────────────────────────────────────────────────────────
+
+const ORDERED_STEPS: Array<Exclude<StepId, 'done'>> = ['connect', 'domain', 'draft', 'send'];
+
+const STEP_COPY: Record<
+  Exclude<StepId, 'done'>,
+  { title: string; hint: string; breadcrumb: string }
+> = {
+  connect: {
+    title: 'Connect your app',
+    hint: 'Send your first event so the AI can catch signups.',
+    breadcrumb: '1. Connect',
+  },
+  domain: {
+    title: 'Verify your domain',
+    hint: "Send from your own domain — we'll auto-check the DNS.",
+    breadcrumb: '2. Domain',
+  },
+  draft: {
+    title: 'Your AI is drafting',
+    hint: 'First emails are being written for your users.',
+    breadcrumb: '3. Draft',
+  },
+  send: {
+    title: 'Approve your first send',
+    hint: 'Review the queue and let the first emails go.',
+    breadcrumb: '4. Send',
+  },
+};
+
+// ── Component ─────────────────────────────────────────────────────────────
+
+interface GoLiveStripProps {
+  milestones: Milestones;
+  onSendSample: () => void;
+  sendingSample: boolean;
+}
+
+export function GoLiveStrip({ milestones, onSendSample, sendingSample }: GoLiveStripProps) {
+  const step = nextStep(milestones);
+
+  // ── Done state ────────────────────────────────────────────────────────
+  if (step === 'done') {
+    return (
+      <Card
+        variant="paper"
+        className="p-4 md:p-5 border-teal-deep/40 bg-teal/[0.06]"
+        role="region"
+        aria-label="Go-live status: you're live"
+      >
+        <Eyebrow tone="teal" prefix="rule">
+          You&apos;re live
+        </Eyebrow>
+        <p className="text-[13px] text-charcoal-soft mt-1">Your AI is sending on autopilot.</p>
+      </Card>
+    );
+  }
+
+  // ── Active step ───────────────────────────────────────────────────────
+  const copy = STEP_COPY[step];
+  const currentIndex = ORDERED_STEPS.indexOf(step);
+
+  return (
+    <Card
+      variant="paper"
+      className="p-4 md:p-5 border-rust/40 bg-rust/[0.04]"
+      role="region"
+      aria-label="Go-live activation strip"
+    >
+      {/* Eyebrow + breadcrumb trail */}
+      <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
+        <Eyebrow tone="rust" prefix="arrow">
+          Go live
+        </Eyebrow>
+        {/* Breadcrumb trail — decorative only; screen readers skip this via aria-hidden */}
+        <ol className="hidden sm:flex items-center gap-1.5 list-none" aria-hidden="true">
+          {ORDERED_STEPS.map((s, i) => {
+            const done = i < currentIndex;
+            const current = s === step;
+            return (
+              <li
+                key={s}
+                className={[
+                  'font-mono text-[10px] tracking-wide',
+                  done
+                    ? 'text-teal-deep'
+                    : current
+                      ? 'text-charcoal font-semibold'
+                      : 'text-charcoal-soft/40',
+                ].join(' ')}
+              >
+                {done ? '✓' : current ? '→' : '○'}{' '}
+                <span data-breadcrumb-step>{STEP_COPY[s].breadcrumb}</span>
+                {i < ORDERED_STEPS.length - 1 && (
+                  <span className="ml-1.5 text-charcoal-soft/30">·</span>
+                )}
+              </li>
+            );
+          })}
+        </ol>
+      </div>
+
+      {/* Current step */}
+      <h3 className="font-serif font-black text-[18px] md:text-[22px] tracking-[-0.02em] text-charcoal mt-1">
+        {copy.title}
+      </h3>
+      <p className="text-[13px] text-charcoal-soft mt-0.5">{copy.hint}</p>
+
+      {/* Send-sample CTA */}
+      <div className="mt-3">
+        <Button
+          type="button"
+          variant="default"
+          size="sm"
+          onClick={onSendSample}
+          disabled={sendingSample}
+        >
+          {sendingSample ? 'Sending…' : 'Send me a sample'}
+        </Button>
+      </div>
+    </Card>
+  );
+}
