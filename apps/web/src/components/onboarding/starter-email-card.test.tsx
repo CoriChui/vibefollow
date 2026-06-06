@@ -34,4 +34,18 @@ describe('StarterEmailCard', () => {
     expect(screen.getByTitle(/email preview/i)).toBeInTheDocument();
     expect(screen.getByText('Welcome!')).toBeInTheDocument();
   });
+  it('renders plain text fallback (not skeleton) when ready but html is empty, and disables send', () => {
+    const onSend = vi.fn();
+    render(
+      <StarterEmailCard
+        email={{ ...base, status: 'ready', html: '', text: 'Plain fallback body' }}
+        onSend={onSend}
+        sending={false}
+      />,
+    );
+    expect(screen.getByText('Plain fallback body')).toBeInTheDocument();
+    expect(screen.queryByText(/writing/i)).not.toBeInTheDocument();
+    expect(screen.queryByTitle(/email preview/i)).not.toBeInTheDocument();
+    expect(screen.getByRole('button', { name: /send/i })).toBeDisabled();
+  });
 });

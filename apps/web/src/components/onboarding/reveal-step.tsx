@@ -4,7 +4,18 @@ import { Button } from '@/components/ui/button';
 import { useStarterEmails, useSendStarterSample } from '@/lib/hooks/starter-emails';
 import { StarterEmailCard } from './starter-email-card';
 import { MOMENT_ORDER } from './moment-meta';
-import type { StarterMoment } from '@/lib/starter-emails-client';
+import type { StarterMoment, StarterEmail } from '@/lib/starter-emails-client';
+import { StepDots } from '@/routes/onboarding/_wizard-shell';
+
+const placeholder = (moment: StarterMoment): StarterEmail => ({
+  id: moment,
+  moment,
+  status: 'pending',
+  subjectSamples: [],
+  html: '',
+  text: '',
+  isFallback: false,
+});
 
 export function RevealStep({ projectId }: { projectId: string }) {
   const navigate = useNavigate();
@@ -16,7 +27,8 @@ export function RevealStep({ projectId }: { projectId: string }) {
 
   return (
     <div className="flex flex-col gap-5">
-      <header className="text-center">
+      <header className="text-center flex flex-col items-center gap-2">
+        <StepDots current={2} total={7} />
         <p className="font-mono text-[11px] uppercase tracking-wide text-rust">
           Your AI got to work
         </p>
@@ -28,8 +40,7 @@ export function RevealStep({ projectId }: { projectId: string }) {
 
       <div className="grid gap-4 md:grid-cols-3">
         {MOMENT_ORDER.map((moment) => {
-          const email = byMoment.get(moment);
-          if (!email) return null;
+          const email = byMoment.get(moment) ?? placeholder(moment);
           return (
             <StarterEmailCard
               key={moment}
@@ -46,6 +57,8 @@ export function RevealStep({ projectId }: { projectId: string }) {
       {sentMoment && (
         <p className="text-center text-sm text-teal-deep">Sent to your inbox — check your email.</p>
       )}
+
+      {send.isError && <p className="text-center text-sm text-rust">Couldn't send — try again.</p>}
 
       <div className="flex justify-center">
         <Button onClick={() => navigate('/onboarding/kb')}>Continue</Button>
