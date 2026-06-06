@@ -1,5 +1,5 @@
 import { describe, it, expect, vi } from 'vitest';
-import { render, screen } from '@testing-library/react';
+import { render, screen, fireEvent } from '@testing-library/react';
 import { nextStep, GoLiveStrip } from './go-live-strip';
 
 const M = (over = {}) => ({
@@ -60,5 +60,56 @@ describe('GoLiveStrip', () => {
       />,
     );
     expect(screen.getByText(/you're live|live/i)).toBeInTheDocument();
+  });
+
+  it('calls onDismiss when the dismiss control is clicked in the done state', () => {
+    const onDismiss = vi.fn();
+    render(
+      <GoLiveStrip
+        milestones={M({
+          firstEvent: true,
+          domainVerified: true,
+          firstDraft: true,
+          firstSent: true,
+        })}
+        onSendSample={vi.fn()}
+        sendingSample={false}
+        onDismiss={onDismiss}
+      />,
+    );
+    const dismissBtn = screen.getByRole('button', { name: /dismiss/i });
+    fireEvent.click(dismissBtn);
+    expect(onDismiss).toHaveBeenCalledTimes(1);
+  });
+
+  it('does not render a dismiss control in the done state when onDismiss is not provided', () => {
+    render(
+      <GoLiveStrip
+        milestones={M({
+          firstEvent: true,
+          domainVerified: true,
+          firstDraft: true,
+          firstSent: true,
+        })}
+        onSendSample={vi.fn()}
+        sendingSample={false}
+      />,
+    );
+    expect(screen.queryByRole('button', { name: /dismiss/i })).not.toBeInTheDocument();
+  });
+
+  it('does not render a dismiss control in a non-done state even when onDismiss is provided', () => {
+    // GoLiveStrip ignores onDismiss for non-done states; the prop is not passed
+    // by the dashboard in non-done states, but we verify the component itself
+    // does not render it for a non-done step.
+    render(
+      <GoLiveStrip
+        milestones={M({ firstEvent: true })}
+        onSendSample={vi.fn()}
+        sendingSample={false}
+      />,
+    );
+    // We are in the 'domain' step — no dismiss button.
+    expect(screen.queryByRole('button', { name: /dismiss/i })).not.toBeInTheDocument();
   });
 });

@@ -77,9 +77,16 @@ interface GoLiveStripProps {
   milestones: Milestones;
   onSendSample: () => void;
   sendingSample: boolean;
+  /** Called when the user dismisses the "You're live" done state. Only rendered in the done state. */
+  onDismiss?: () => void;
 }
 
-export function GoLiveStrip({ milestones, onSendSample, sendingSample }: GoLiveStripProps) {
+export function GoLiveStrip({
+  milestones,
+  onSendSample,
+  sendingSample,
+  onDismiss,
+}: GoLiveStripProps) {
   const step = nextStep(milestones);
 
   // ── Done state ────────────────────────────────────────────────────────
@@ -91,10 +98,24 @@ export function GoLiveStrip({ milestones, onSendSample, sendingSample }: GoLiveS
         role="region"
         aria-label="Go-live status: you're live"
       >
-        <Eyebrow tone="teal" prefix="rule">
-          You&apos;re live
-        </Eyebrow>
-        <p className="text-[13px] text-charcoal-soft mt-1">Your AI is sending on autopilot.</p>
+        <div className="flex items-start justify-between gap-2">
+          <div>
+            <Eyebrow tone="teal" prefix="rule">
+              You&apos;re live
+            </Eyebrow>
+            <p className="text-[13px] text-charcoal-soft mt-1">Your AI is sending on autopilot.</p>
+          </div>
+          {onDismiss && (
+            <button
+              type="button"
+              aria-label="Dismiss"
+              onClick={onDismiss}
+              className="font-mono text-[10px] uppercase tracking-[0.18em] text-charcoal-soft/60 hover:text-charcoal-soft transition-colors shrink-0 mt-0.5"
+            >
+              Dismiss
+            </button>
+          )}
+        </div>
       </Card>
     );
   }

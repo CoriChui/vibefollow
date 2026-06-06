@@ -129,6 +129,7 @@ vi.mock('@/lib/env', () => ({
 const draftsClientMock = await import('@/lib/drafts-client');
 const repliesClientMock = await import('@/lib/replies-client');
 const insightsClientMock = await import('@/lib/insights-client');
+const benchmarksClientMock = await import('@/lib/benchmarks-client');
 const { Dashboard } = await import('./dashboard');
 
 // ── Fixtures ──────────────────────────────────────────────────────────────────
@@ -242,6 +243,32 @@ describe('Dashboard route (mission control rebuild)', () => {
   // ── Presence of new components ─────────────────────────────────────────────
 
   it('renders MoneyLine with zero-state copy', async () => {
+    // Override the module-level getBenchmarks mock for this test so it returns
+    // genuine zeros — not a loaded state that happens to show zero before the
+    // async mock resolves. This ensures the zero-state MoneyLine path is tested
+    // unconditionally, not as a loading race.
+    vi.mocked(benchmarksClientMock.getBenchmarks).mockResolvedValueOnce({
+      range: '7d',
+      from: '2025-05-25T00:00:00Z',
+      to: '2025-06-01T00:00:00Z',
+      sent: 0,
+      delivered: 0,
+      opened: 0,
+      clicked: 0,
+      bounced: 0,
+      complained: 0,
+      replied: 0,
+      uniqueRecipients: 0,
+      conversions: 0,
+      deliverabilityRate: 0,
+      bounceRate: 0,
+      complaintRate: 0,
+      openRate: 0,
+      clickRate: 0,
+      replyRate: 0,
+      conversionRate: null,
+    });
+
     renderWithProviders(<Dashboard />);
 
     await waitFor(() => {

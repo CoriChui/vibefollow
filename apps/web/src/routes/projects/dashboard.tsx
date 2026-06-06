@@ -45,7 +45,7 @@ import { useBenchmarks } from '@/lib/hooks/benchmarks';
 import { useSendStarterSample } from '@/lib/hooks/starter-emails';
 import { useChatLauncher } from '@/lib/chat-launcher';
 import { MoneyLine } from '@/components/dashboard/money-line';
-import { GoLiveStrip } from '@/components/dashboard/go-live-strip';
+import { GoLiveStrip, nextStep } from '@/components/dashboard/go-live-strip';
 import { InsightAlert } from '@/components/dashboard/insight-alert';
 import { PipelineStrip } from '@/components/dashboard/pipeline-strip';
 import { QueuePreview } from '@/components/dashboard/queue-preview';
@@ -88,6 +88,12 @@ export function Dashboard() {
     projectId === null ? 'No active project selected. Go to Projects and select one.' : null;
 
   const [analyticsOpen, setAnalyticsOpen] = useState(false);
+
+  // GoLiveStrip done-state dismissal — persisted per project in localStorage.
+  const goliveDismissedKey = projectId ? `arm.golive.dismissed.${projectId}` : null;
+  const [goliveDismissed, setGoliveDismissed] = useState<boolean>(() =>
+    goliveDismissedKey !== null ? localStorage.getItem(goliveDismissedKey) === '1' : false,
+  );
 
   useEffect(() => {
     setChatContext({ kind: 'queue' });
@@ -187,14 +193,25 @@ export function Dashboard() {
           <MoneyLine {...moneyLineProps} />
         </div>
 
-        {/* GoLiveStrip — shown until all four milestones are complete */}
-        {projectId && (
+        {/* GoLiveStrip — shown until all four milestones are complete, or until dismissed
+            when in the done state. */}
+        {projectId && (nextStep(milestones) !== 'done' || !goliveDismissed) && (
           <GoLiveStrip
             milestones={milestones}
             onSendSample={() => {
               sendSampleMutation.mutate('welcome');
             }}
             sendingSample={sendSampleMutation.isPending}
+            onDismiss={
+              nextStep(milestones) === 'done'
+                ? () => {
+                    if (goliveDismissedKey) {
+                      localStorage.setItem(goliveDismissedKey, '1');
+                    }
+                    setGoliveDismissed(true);
+                  }
+                : undefined
+            }
           />
         )}
 
@@ -212,8 +229,11 @@ export function Dashboard() {
         {/* PipelineStrip */}
         <PipelineStrip counts={pipelineCounts} />
 
-        {/* QueuePreview */}
-        <QueuePreview drafts={drafts} total={queueTotal} />
+        {/* QueuePreview — only actionable (pending + escalated) drafts */}
+        <QueuePreview
+          drafts={drafts.filter((d) => d.status === 'pending' || d.status === 'escalated')}
+          total={queueTotal}
+        />
 
         {error && (
           <p className="text-sm text-rust" role="alert">
