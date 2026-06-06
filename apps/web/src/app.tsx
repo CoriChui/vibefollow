@@ -36,6 +36,7 @@ import { Step3EmailDomain } from './routes/onboarding/step-3-email-domain';
 import { Step4Connect } from './routes/onboarding/step-4-connect';
 import { Step5Review } from './routes/onboarding/step-5-review';
 import { Step6Import } from './routes/onboarding/step-6-import';
+import { OnboardingReveal } from './routes/onboarding/reveal';
 import { Cogs } from './routes/admin/cogs';
 
 function HomeRedirect() {
@@ -79,6 +80,7 @@ const router = createBrowserRouter([
         element: <WizardShell />,
         children: [
           { path: 'project', element: <Step1Project /> },
+          { path: 'reveal', element: <OnboardingReveal /> },
           { path: 'kb', element: <Step2Kb /> },
           { path: 'email-domain', element: <Step3EmailDomain /> },
           { path: 'connect', element: <Step4Connect /> },

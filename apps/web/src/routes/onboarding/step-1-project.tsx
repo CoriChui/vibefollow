@@ -302,7 +302,7 @@ export function Step1Project() {
       }
 
       setStep(1);
-      await navigate('/onboarding/kb');
+      await navigate('/onboarding/reveal');
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Failed to create project');
     } finally {
@@ -324,7 +324,7 @@ export function Step1Project() {
       patchScratch({ homepageUrl: normalized });
       patchScratchForProject(projectId, { homepageUrl: normalized });
       setStep(1);
-      await navigate('/onboarding/kb');
+      await navigate('/onboarding/reveal');
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Failed to create project');
     } finally {
