@@ -20,6 +20,8 @@ export enum QueueName {
   InsightsNarration = 'insights-narration',
   /** CSV import worker — streams the uploaded blob and upserts users + events. */
   CsvImport = 'csv-import',
+  /** Onboarding starter email generator — runs StarterEmailService.generateAll after first template pre-gen. */
+  OnboardingStarterEmail = 'onboarding-starter-email',
 }
 
 export const ALL_QUEUES = Object.values(QueueName);

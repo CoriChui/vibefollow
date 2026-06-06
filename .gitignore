@@ -101,3 +101,6 @@ docs/screencast.mp4
 docs-site/.mintlify/
 docs-site/.mintlify-cache/
 docs-site/.mintlify-build/
+
+# Superpowers brainstorming visual-companion scratch (mockups, server state)
+.superpowers/

@@ -9,10 +9,11 @@
  */
 
 import { Logger } from '@nestjs/common';
-import { Processor, WorkerHost } from '@nestjs/bullmq';
-import { Job } from 'bullmq';
+import { Processor, WorkerHost, InjectQueue } from '@nestjs/bullmq';
+import { Job, Queue } from 'bullmq';
 import { QueueName } from '../../queues/queue-names.js';
 import { TemplateGeneratorService } from './template-generator.service.js';
+import { STARTER_EMAIL_JOB_NAME } from '../onboarding-starter/starter-email.processor.js';
 
 export const TEMPLATE_PREGENERATE_JOB_NAME = 'template-pregenerate' as const;
 
@@ -26,7 +27,10 @@ export interface TemplatePregenerateJobPayload {
 export class TemplatePregenerateProcessor extends WorkerHost {
   private readonly logger = new Logger(TemplatePregenerateProcessor.name);
 
-  constructor(private readonly templateGeneratorService: TemplateGeneratorService) {
+  constructor(
+    private readonly templateGeneratorService: TemplateGeneratorService,
+    @InjectQueue(QueueName.OnboardingStarterEmail) private readonly starterQueue: Queue,
+  ) {
     super();
   }
 
@@ -41,5 +45,23 @@ export class TemplatePregenerateProcessor extends WorkerHost {
       { projectId, templateIds: result.templateIds },
       'template-pregenerate job completed',
     );
+
+    // Enqueue starter-email generation ONLY on first activation. A manual
+    // template regen (triggeredBy='manual_regen') must NOT re-trigger starter
+    // generation — generateAll is idempotent today, but gating here keeps the
+    // enqueue intentional and mirrors brand-capture's first-activation gate.
+    if (triggeredBy === 'first_activation') {
+      await this.starterQueue.add(
+        STARTER_EMAIL_JOB_NAME,
+        { projectId },
+        {
+          attempts: 2,
+          backoff: { type: 'exponential', delay: 5000 },
+          removeOnComplete: true,
+          removeOnFail: 50,
+        },
+      );
+      this.logger.log({ projectId }, 'onboarding-starter-email enqueued');
+    }
   }
 }

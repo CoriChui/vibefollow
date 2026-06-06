@@ -34,6 +34,7 @@ import { ComponentPatchService } from './components/component-patch.service.js';
 @Module({
   imports: [
     BullModule.registerQueue({ name: QueueName.TemplatePregenerate }),
+    BullModule.registerQueue({ name: QueueName.OnboardingStarterEmail }),
     AiEngineModule,
     BrandProfileModule,
     ProjectsModule,
@@ -51,6 +52,7 @@ import { ComponentPatchService } from './components/component-patch.service.js';
   controllers: [TemplatesController, CompositionController],
   exports: [
     ComponentComposerService,
+    ComponentDataGenerator,
     ComponentPatchService,
     TemplateGeneratorService,
     TemplateRendererService,

@@ -31,6 +31,13 @@ export interface SendTestEmailInput {
   to?: string;
   /** Used as the default recipient when `to` is not provided. */
   founderEmail: string;
+  /**
+   * When provided, the override subject/html/text are used as the email body
+   * instead of rendering the project's default template or boilerplate.
+   * All other behaviour (From construction, List-Unsubscribe headers, sender
+   * call) remains identical.
+   */
+  override?: { subject: string; html: string; text: string };
 }
 
 export interface SendTestEmailResult {
@@ -104,26 +111,32 @@ export class TestEmailService {
       return { ok: false, error: `Cannot build unsubscribe URL: ${String(err)}` };
     }
 
-    // Render via default template when available; fall back to boilerplate
-    // so deliverability tests still work pre-brand-capture.
+    // When an explicit override is supplied (e.g. a starter-email sample send),
+    // use that content directly. Otherwise render via the default template or
+    // fall back to boilerplate so deliverability tests work pre-brand-capture.
     let subject: string;
     let html: string;
     let text: string;
-    try {
-      const rendered = await this.templateRenderer.compileDefaultForProject(projectId);
-      if (rendered) {
-        subject = rendered.subject;
-        html = rendered.html;
-        text = `${rendered.text}\n\n--\nDon't want these? Unsubscribe: ${unsubscribeUrl}`;
-      } else {
+    if (input.override) {
+      ({ subject, html } = input.override);
+      text = `${input.override.text}\n\n--\nDon't want these? Unsubscribe: ${unsubscribeUrl}`;
+    } else {
+      try {
+        const rendered = await this.templateRenderer.compileDefaultForProject(projectId);
+        if (rendered) {
+          subject = rendered.subject;
+          html = rendered.html;
+          text = `${rendered.text}\n\n--\nDon't want these? Unsubscribe: ${unsubscribeUrl}`;
+        } else {
+          ({ subject, html, text } = buildBoilerplate(project.name, unsubscribeUrl));
+        }
+      } catch (err) {
+        this.logger.warn(
+          { projectId, err: String(err) },
+          'compileDefaultForProject failed for test email — falling back to boilerplate',
+        );
         ({ subject, html, text } = buildBoilerplate(project.name, unsubscribeUrl));
       }
-    } catch (err) {
-      this.logger.warn(
-        { projectId, err: String(err) },
-        'compileDefaultForProject failed for test email — falling back to boilerplate',
-      );
-      ({ subject, html, text } = buildBoilerplate(project.name, unsubscribeUrl));
     }
 
     const message: EmailMessage = {

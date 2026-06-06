@@ -29,19 +29,11 @@ import { ChatSurface } from '@prisma/client';
 import { PrismaService } from '../../database/prisma.service.js';
 import { BrandProfileService } from '../brand-profile/brand-profile.service.js';
 import { CostTracker } from '../brand-profile/cost-tracker.js';
-import { tokensFromBrandProfile } from './vibe-translations.js';
+import { tokensFromBrandProfile, vibeFromBrandProfile } from './vibe-translations.js';
 import { TemplateBudgetExceeded } from './template-budget-exceeded.js';
 import { ComponentDataGenerator } from './components/component-data-generator.service.js';
-import type { Vibe } from './components/types.js';
 
 const TEMPLATE_BUDGET_USD = 0.1;
-
-/** Map BrandProfile.vibe (Prisma enum) to the component-model Vibe string. */
-function vibeFromBrandProfile(input: string): Vibe {
-  if (input === 'branded_card') return 'branded-card';
-  if (input === 'editorial' || input === 'minimal' || input === 'plain') return input;
-  return 'minimal';
-}
 
 @Injectable()
 export class TemplateGeneratorService {

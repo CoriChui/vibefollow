@@ -26,6 +26,7 @@ import { TemplateBudgetExceeded } from '../template-budget-exceeded.js';
 import type { DesignTokens } from '../vibe-translations.js';
 import { resolveCtaUrl } from './resolve-cta-url.js';
 import type { Component, Composition, Vibe } from './types.js';
+import { momentInstruction, type StarterMoment } from './starter-email-moments.js';
 
 const GENERATOR_MODEL = 'claude-haiku-4-5-20251001' as const;
 const TOOL_NAME = 'emit_component_slots' as const;
@@ -107,7 +108,7 @@ const SlotsSchema = z.object({
   signatureName: z.string(),
 });
 
-type GeneratedSlots = z.infer<typeof SlotsSchema>;
+export type GeneratedSlots = z.infer<typeof SlotsSchema>;
 
 // ── Vibe → default optional component set ────────────────────────────────────
 //
@@ -132,6 +133,7 @@ export interface GenerateInput {
   vibe: Vibe;
   tokens: DesignTokens;
   costTracker: CostTracker;
+  moment?: StarterMoment; // omit => default welcome framing
 }
 
 export interface GenerateOutput {
@@ -147,6 +149,22 @@ const VIBE_TONE_FALLBACK: Record<Vibe, string> = {
   editorial: 'thoughtful, narrative-driven, and authoritative',
   plain: 'friendly, direct, and conversational',
 };
+
+// ── Pure prompt helpers ──────────────────────────────────────────────────────
+
+export function buildStarterUserText(
+  vibe: string,
+  primaryColor: string,
+  productFactsText: string,
+  momentInstructionText: string,
+): string {
+  const trimmed = momentInstructionText.trim();
+  const focus = trimmed.length > 0 ? trimmed : 'Focus on welcoming new users.';
+  return (
+    `Generate slot text for a welcoming lifecycle email in vibe "${vibe}".${productFactsText}\n` +
+    `Brand primary colour: ${primaryColor}. ${focus}`
+  );
+}
 
 // ── Service ──────────────────────────────────────────────────────────────────
 
@@ -193,9 +211,13 @@ export class ComponentDataGenerator {
       // Non-fatal — proceed without product facts.
     }
 
-    const userText =
-      `Generate slot text for a welcoming lifecycle email in vibe "${vibe}".${productFactsText}\n` +
-      `Brand primary colour: ${tokens.primary}. Focus on welcoming new users.`;
+    const momentInstructionText = input.moment ? momentInstruction(input.moment) : '';
+    const userText = buildStarterUserText(
+      vibe,
+      tokens.primary,
+      productFactsText,
+      momentInstructionText,
+    );
 
     // ── 3. Anthropic call ───────────────────────────────────────────────────
     const client = this.anthropic.getClient();
@@ -318,7 +340,12 @@ export class ComponentDataGenerator {
 
 // ── Composition assembly ─────────────────────────────────────────────────────
 
-function composeFromSlots(vibe: Vibe, slots: GeneratedSlots): Composition {
+/**
+ * Build a default Composition from flat `GeneratedSlots` for the given vibe.
+ * Exported so StarterEmailRenderer (and tests) can call it without going
+ * through the full AI generation path.
+ */
+export function composeFromSlots(vibe: Vibe, slots: GeneratedSlots): Composition {
   const newId = (): string => randomUUID();
   const optionals = VIBE_DEFAULT_OPTIONALS[vibe];
   const components: Component[] = [];
