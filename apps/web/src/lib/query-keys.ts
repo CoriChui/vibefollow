@@ -68,6 +68,9 @@ export const qk = {
   costSummary: (projectId: string) => ['cost-summary', projectId] as const,
   subjectAbSummary: (projectId: string) => ['subject-ab-summary', projectId] as const,
 
+  // ── Onboarding ─────────────────────────────────────────────────────────────
+  starterEmails: (projectId: string) => ['starter-emails', projectId] as const,
+
   // ── Sequences ──────────────────────────────────────────────────────────────
   sequences: (projectId: string) => ['sequences', projectId] as const,
   sequence: (projectId: string, sequenceId: string) => ['sequence', projectId, sequenceId] as const,
