@@ -98,6 +98,11 @@ export function Step1Project() {
   const [phase, setPhase] = useState<'idle' | 'creating' | 'crawling'>('idle');
   const [captionIndex, setCaptionIndex] = useState(0);
   const [error, setError] = useState<string | null>(null);
+  // Set when auto-import failed for the current URL. Keeps the founder on
+  // this step so the warning is actually visible (navigating away on failure
+  // meant the message was never seen), and flips the primary button to an
+  // explicit "Continue anyway". Cleared when the URL is edited.
+  const [importFailed, setImportFailed] = useState(false);
 
   // Hydrate name/timezone from server when re-entering with an existing project
   // but no scratch state — same fallback the legacy step-1 had.
@@ -283,22 +288,35 @@ export function Step1Project() {
     try {
       const projectId = await ensureProjectId();
 
+      // Second submit after a failed import with the same URL = the founder
+      // chose "Continue anyway". Record the URL and advance without retrying.
+      if (importFailed) {
+        patchScratch({ homepageUrl: normalized });
+        patchScratchForProject(projectId, { homepageUrl: normalized });
+        setStep(1);
+        await navigate('/onboarding/reveal');
+        return;
+      }
+
       setPhase('crawling');
       try {
         const facts = await autoImportProductFacts(projectId, normalized);
         patchScratch({ homepageUrl: normalized, productFacts: facts });
         patchScratchForProject(projectId, { homepageUrl: normalized, productFacts: facts });
       } catch (err) {
-        // Non-fatal — record the URL anyway and let the founder continue.
-        // Surface a soft warning rather than blocking the flow.
+        // Non-fatal for the flow, but KEEP the founder on this step so the
+        // warning is actually seen — previously we navigated to the reveal
+        // step immediately, the message was lost, and the founder watched
+        // skeleton cards spin forever with no idea their site wasn't read.
         patchScratch({ homepageUrl: normalized });
         patchScratchForProject(projectId, { homepageUrl: normalized });
+        setImportFailed(true);
         setError(
           err instanceof Error
-            ? `Couldn't read the homepage — you can add knowledge base docs on the next step. (${err.message})`
-            : 'Auto-import failed. You can still continue and add knowledge manually.',
+            ? `We couldn't read ${normalized.replace(/^https?:\/\//, '')} — check the URL and try again, or continue anyway and add knowledge base docs on the next step. (${err.message})`
+            : 'Auto-import failed. Check the URL and try again, or continue anyway and add knowledge manually.',
         );
-        // Don't `return` — still advance, the founder can drop docs in step 2.
+        return;
       }
 
       setStep(1);
@@ -421,7 +439,15 @@ export function Step1Project() {
             autoComplete="url"
             spellCheck={false}
             value={url}
-            onChange={(e) => setUrl(e.target.value)}
+            onChange={(e) => {
+              setUrl(e.target.value);
+              // Editing the URL invalidates the previous failure — next
+              // submit should retry the import, not skip it.
+              if (importFailed) {
+                setImportFailed(false);
+                setError(null);
+              }
+            }}
             placeholder="yourproduct.com"
             className="h-11 md:h-10"
             aria-label="Homepage URL"
@@ -478,7 +504,7 @@ export function Step1Project() {
               disabled={submitting}
               aria-label="Create project and continue"
             >
-              {submitting ? 'Creating…' : 'Save & continue →'}
+              {submitting ? 'Creating…' : importFailed ? 'Continue anyway →' : 'Save & continue →'}
             </Button>
           </div>
         </footer>

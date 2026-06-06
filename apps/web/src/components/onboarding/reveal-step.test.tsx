@@ -2,6 +2,13 @@ import { describe, it, expect, vi } from 'vitest';
 import { render, screen } from '@testing-library/react';
 import { MemoryRouter } from 'react-router';
 
+// Wizard scratch backing the useWizardState mock. Mutated per-test; read
+// lazily at render time so reassignment between tests takes effect.
+let mockScratch: Record<string, unknown> = { productFacts: { product_name: 'X' } };
+vi.mock('@/lib/use-wizard-state', () => ({
+  useWizardState: () => ({ state: { highestStep: 2, scratch: mockScratch } }),
+}));
+
 // Default mock — data present with all three moments
 vi.mock('@/lib/hooks/starter-emails', () => ({
   useStarterEmails: () => ({
@@ -133,5 +140,64 @@ describe('RevealStep — send error (Fix C)', () => {
       </MemoryRouter>,
     );
     expect(s.getByText(/couldn't send/i)).toBeInTheDocument();
+  });
+});
+
+describe('RevealStep — empty list (generation never started)', () => {
+  it('shows the empty state instead of skeletons when import did not succeed', async () => {
+    vi.resetModules();
+    mockScratch = {}; // no productFacts → auto-import failed or was skipped
+    vi.doMock('@/lib/hooks/starter-emails', () => ({
+      useStarterEmails: () => ({ data: [] }),
+      useSendStarterSample: () => ({
+        mutate: vi.fn(),
+        isPending: false,
+        isError: false,
+        variables: undefined,
+      }),
+    }));
+    vi.doMock('@/routes/onboarding/_wizard-shell', () => ({
+      StepDots: () => null,
+    }));
+
+    const { RevealStep: RS } = await import('./reveal-step');
+    const { screen: s, render: r } = await import('@testing-library/react');
+    r(
+      <MemoryRouter>
+        <RS projectId="p1" />
+      </MemoryRouter>,
+    );
+    expect(s.getByText(/previews aren't ready yet/i)).toBeInTheDocument();
+    expect(s.getByText(/couldn't read your site/i)).toBeInTheDocument();
+    expect(s.queryByText(/writing your email/i)).not.toBeInTheDocument();
+    // Continue is never blocked
+    expect(s.getByRole('button', { name: /continue/i })).toBeInTheDocument();
+  });
+
+  it('keeps skeletons during the warm-up gap when import succeeded', async () => {
+    vi.resetModules();
+    mockScratch = { productFacts: { product_name: 'X' } };
+    vi.doMock('@/lib/hooks/starter-emails', () => ({
+      useStarterEmails: () => ({ data: [] }),
+      useSendStarterSample: () => ({
+        mutate: vi.fn(),
+        isPending: false,
+        isError: false,
+        variables: undefined,
+      }),
+    }));
+    vi.doMock('@/routes/onboarding/_wizard-shell', () => ({
+      StepDots: () => null,
+    }));
+
+    const { RevealStep: RS } = await import('./reveal-step');
+    const { screen: s, render: r } = await import('@testing-library/react');
+    r(
+      <MemoryRouter>
+        <RS projectId="p1" />
+      </MemoryRouter>,
+    );
+    expect(s.getAllByText(/writing your email/i)).toHaveLength(3);
+    expect(s.queryByText(/previews aren't ready yet/i)).not.toBeInTheDocument();
   });
 });

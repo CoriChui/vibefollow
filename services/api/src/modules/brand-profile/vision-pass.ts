@@ -57,6 +57,38 @@ export type VisionResult = {
   imageHints: { hero?: 'photo' | 'illustration' | 'abstract' };
 };
 
+type SupportedImageMediaType = 'image/png' | 'image/jpeg' | 'image/gif' | 'image/webp';
+
+/**
+ * Sniffs the actual image format from the base64 payload's magic bytes.
+ * Hero images are fetched from arbitrary founder sites, so the real format
+ * is whatever the site serves (JPEG heroes are common). Claude rejects
+ * payloads whose declared media_type doesn't match the bytes, so we must
+ * label from content — never assume PNG. Returns null for formats Claude
+ * doesn't accept (e.g. AVIF, SVG, TIFF).
+ */
+export function sniffImageMediaType(base64: string): SupportedImageMediaType | null {
+  // 16 prefix bytes are enough for every signature below (WebP needs 12).
+  const header = Buffer.from(base64.slice(0, 24), 'base64');
+  if (header.length >= 4 && header[0] === 0x89 && header[1] === 0x50 && header[2] === 0x4e) {
+    return 'image/png';
+  }
+  if (header.length >= 3 && header[0] === 0xff && header[1] === 0xd8 && header[2] === 0xff) {
+    return 'image/jpeg';
+  }
+  if (header.length >= 4 && header.toString('ascii', 0, 4) === 'GIF8') {
+    return 'image/gif';
+  }
+  if (
+    header.length >= 12 &&
+    header.toString('ascii', 0, 4) === 'RIFF' &&
+    header.toString('ascii', 8, 12) === 'WEBP'
+  ) {
+    return 'image/webp';
+  }
+  return null;
+}
+
 export interface VisionPassInput {
   paletteCandidates: string[];
   heroImageBase64?: string;
@@ -73,6 +105,15 @@ export async function runVisionPass(input: VisionPassInput): Promise<VisionResul
     return { brandColorIndex: 0, vibe: 'plain', imageHints: {} };
   }
 
+  // Label the image from its actual bytes — a mismatched media_type is a hard
+  // 400 from the API. Unsupported formats degrade to the no-image path rather
+  // than failing the whole brand capture.
+  const mediaType = sniffImageMediaType(heroImageBase64);
+  if (!mediaType) {
+    cost.lastSkipReason = 'unsupported-hero-image-format';
+    return { brandColorIndex: 0, vibe: 'plain', imageHints: {} };
+  }
+
   const client = anthropic.getClient();
 
   const userContent: Anthropic.MessageParam['content'] = [
@@ -80,7 +121,7 @@ export async function runVisionPass(input: VisionPassInput): Promise<VisionResul
       type: 'image',
       source: {
         type: 'base64',
-        media_type: 'image/png',
+        media_type: mediaType,
         data: heroImageBase64,
       },
     },
