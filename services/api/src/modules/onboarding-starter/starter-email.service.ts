@@ -90,13 +90,30 @@ export class StarterEmailService {
         'starter email generation failed — writing fallback',
       );
       const slots = fallbackSlotsFor(moment);
-      const { html, text } = await this.renderer.renderFromSlots(projectId, vibe, tokens, slots);
-      await this.write(projectId, moment, {
-        subjectSamples: slots.subjectSamples,
-        html,
-        text,
-        isFallback: true,
-      });
+      try {
+        const { html, text } = await this.renderer.renderFromSlots(projectId, vibe, tokens, slots);
+        await this.write(projectId, moment, {
+          subjectSamples: slots.subjectSamples,
+          html,
+          text,
+          isFallback: true,
+        });
+      } catch (fallbackErr) {
+        this.logger.error(
+          { projectId, moment, err: String(fallbackErr) },
+          'fallback render/write failed — writing minimal ready row',
+        );
+        await this.prisma.onboardingStarterEmail.update({
+          where: { projectId_moment: { projectId, moment } },
+          data: {
+            status: 'ready',
+            subjectSamples: slots.subjectSamples,
+            html: '',
+            text: slots.bodyParagraphs.join('\n\n'),
+            isFallback: true,
+          },
+        });
+      }
     }
   }
 
@@ -125,7 +142,7 @@ export class StarterEmailService {
   async list(projectId: string) {
     return this.prisma.onboardingStarterEmail.findMany({
       where: { projectId },
-      orderBy: { moment: 'asc' },
+      orderBy: { createdAt: 'asc' },
     });
   }
 

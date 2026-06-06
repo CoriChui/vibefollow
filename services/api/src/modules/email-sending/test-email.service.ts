@@ -119,7 +119,8 @@ export class TestEmailService {
     let html: string;
     let text: string;
     if (input.override) {
-      ({ subject, html, text } = input.override);
+      ({ subject, html } = input.override);
+      text = `${input.override.text}\n\n--\nDon't want these? Unsubscribe: ${unsubscribeUrl}`;
     } else {
       try {
         const rendered = await this.templateRenderer.compileDefaultForProject(projectId);

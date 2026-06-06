@@ -1710,7 +1710,7 @@ model OnboardingStarterEmail {
   id             String   @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
   projectId      String   @map("project_id") @db.Uuid
   moment         String   // 'welcome' | 'onboarding_stall' | 'trial_expiring'
-  status         String   @default("pending") // 'pending' | 'ready' | 'failed'
+  status         String   @default("pending") // 'pending' | 'ready' ('failed' is reserved, currently unused — service always resolves to 'ready')
   subjectSamples Json     @default("[]") @map("subject_samples") @db.JsonB
   html           String   @default("")
   text           String   @default("")
