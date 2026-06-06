@@ -24,13 +24,20 @@ describe('PipelineStrip', () => {
     expect(screen.getByText(/converted/i)).toBeInTheDocument();
     expect(screen.getByText('12')).toBeInTheDocument();
   });
-  it('links the Needs review stage into the queue', () => {
+  it('deep-links each stage into the queue filtered by its status', () => {
     render(
       <MemoryRouter>
         <PipelineStrip counts={counts} />
       </MemoryRouter>,
     );
-    const link = screen.getByRole('link', { name: /needs review/i });
-    expect(link.getAttribute('href')).toContain('/projects/queue');
+    expect(screen.getByRole('link', { name: /needs review/i }).getAttribute('href')).toBe(
+      '/projects/queue?tab=escalated',
+    );
+    expect(screen.getByRole('link', { name: /drafting/i }).getAttribute('href')).toBe(
+      '/projects/queue?tab=pending',
+    );
+    expect(screen.getByRole('link', { name: /sent/i }).getAttribute('href')).toBe(
+      '/projects/queue?tab=auto_sent',
+    );
   });
 });

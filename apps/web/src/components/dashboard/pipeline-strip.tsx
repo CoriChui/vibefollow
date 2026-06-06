@@ -9,11 +9,14 @@ export interface PipelineCounts {
   converted: number;
 }
 
+// Each stage deep-links into the queue pre-filtered to the matching status tab
+// (the `tab` query param the queue reads on mount). Replies → Inbox. Converted
+// has no queue status, so it opens the queue unfiltered.
 const STAGES: Array<{ key: keyof PipelineCounts; label: string; to: string; accent?: boolean }> = [
-  { key: 'drafting', label: 'Drafting', to: '/projects/queue' },
-  { key: 'needsReview', label: 'Needs review', to: '/projects/queue' },
-  { key: 'sendingSoon', label: 'Sending soon', to: '/projects/queue' },
-  { key: 'sent', label: 'Sent', to: '/projects/queue' },
+  { key: 'drafting', label: 'Drafting', to: '/projects/queue?tab=pending' },
+  { key: 'needsReview', label: 'Needs review', to: '/projects/queue?tab=escalated' },
+  { key: 'sendingSoon', label: 'Sending soon', to: '/projects/queue?tab=approved' },
+  { key: 'sent', label: 'Sent', to: '/projects/queue?tab=auto_sent' },
   { key: 'replies', label: 'Replies', to: '/projects/replies' },
   { key: 'converted', label: 'Converted', to: '/projects/queue', accent: true },
 ];

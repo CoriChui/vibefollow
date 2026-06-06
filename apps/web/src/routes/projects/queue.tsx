@@ -11,6 +11,7 @@
 // `fetchAllCounts` / `handleDraftUpdate` ceremony is all gone — TanStack
 // owns it now.
 import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useSearchParams } from 'react-router';
 import { useQueryClient } from '@tanstack/react-query';
 import { useChatContext } from '@/lib/chat-context';
 import { DateTime, Duration } from 'luxon';
@@ -97,6 +98,13 @@ const TAB_LABELS: Record<QueueTab, string> = {
   postponed: 'Postponed',
   skipped: 'Skipped',
 };
+
+/** Resolve the `?tab=` deep-link param (from Mission Control's pipeline) to a
+ *  valid QueueTab, falling back to 'pending' for missing/unknown values. */
+export function tabFromParam(param: string | null): QueueTab {
+  const valid = Object.keys(TAB_LABELS) as QueueTab[];
+  return param !== null && (valid as string[]).includes(param) ? (param as QueueTab) : 'pending';
+}
 
 /** Maps DraftStatus to a mid-century Pill variant. */
 function statusPillVariant(status: DraftStatus): 'pending' | 'approved' | 'sent' | 'skipped' {
@@ -1021,7 +1029,10 @@ function QueueSkeleton({ activeTab = 'pending' }: { activeTab?: QueueTab } = {})
 
 export function Queue() {
   const projectId = localStorage.getItem(ACTIVE_PROJECT_KEY);
-  const [activeTab, setActiveTab] = useState<QueueTab>('pending');
+  const [searchParams] = useSearchParams();
+  // Initialize the tab from the `?tab=` deep-link (Mission Control's pipeline
+  // stages link here pre-filtered). Read once on mount.
+  const [activeTab, setActiveTab] = useState<QueueTab>(() => tabFromParam(searchParams.get('tab')));
   const [, setChatContext] = useChatContext();
   const isMobile = useIsBelow('md');
   // Filter bottom-sheet visibility — only used at <md per M2 §5.3. The
