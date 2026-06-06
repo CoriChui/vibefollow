@@ -4,11 +4,18 @@
  * Uses the full AppModule (same pattern as test-email.controller.int-spec.ts)
  * with a real PrismaService pointing at the test database.
  *
- * The suite seeds a founder + project + 3 onboarding_starter_emails rows,
- * then exercises:
- *   1. No JWT → 401
- *   2. Non-owner founder → 404
- *   3. Owner with all three moments → 200, correct statuses/isFallback
+ * The suite seeds a founder + project + 3 onboarding_starter_emails rows +
+ * a Domain row (unverified, so trial-subdomain From is used).
+ *
+ * Tests:
+ *   GET  /api/projects/:projectId/onboarding/starter-emails
+ *     1. No JWT → 401
+ *     2. Non-owner founder → 404
+ *     3. Owner with all three moments → 200, correct statuses/isFallback
+ *
+ *   POST /api/projects/:projectId/onboarding/send-sample
+ *     4. Sends the chosen starter email to the founder and returns a messageId
+ *     5. Non-owner founder → 404
  *
  * TZ=UTC enforced by jest.setup.cjs / jest-int.setup.cjs.
  *
@@ -63,6 +70,7 @@ import { DKIM_POLL_QUEUE_NAME } from '../email-domains/dkim-poll.constants.js';
 const OWNER_FOUNDER_ID = 'a0000001-0001-4001-8001-000000000001';
 const FOREIGN_FOUNDER_ID = 'a0000002-0002-4002-8002-000000000002';
 const PROJECT_ID = 'a0000003-0003-4003-8003-000000000003';
+const DOMAIN_ID = 'a0000004-0004-4004-8004-000000000004';
 
 // ── JWT helper ────────────────────────────────────────────────────────────────
 
@@ -104,6 +112,8 @@ describe('OnboardingStarterController (int)', () => {
   let prismaClient: PrismaClient;
   let redisClient: Redis;
   let realRedis: Redis;
+  let senderCalls: Array<{ from: string; to: string; subject: string; html: string }>;
+  let senderMock: { send: jest.Mock };
 
   beforeAll(async () => {
     // Real Prisma client against the test DB (DATABASE_URL set above).
@@ -112,6 +122,7 @@ describe('OnboardingStarterController (int)', () => {
 
     // Clean up any leftover rows from a previous run using the fixed IDs.
     await prismaClient.onboardingStarterEmail.deleteMany({ where: { projectId: PROJECT_ID } });
+    await prismaClient.domain.deleteMany({ where: { projectId: PROJECT_ID } });
     await prismaClient.project.deleteMany({ where: { id: PROJECT_ID } });
     await prismaClient.founder.deleteMany({
       where: { id: { in: [OWNER_FOUNDER_ID, FOREIGN_FOUNDER_ID] } },
@@ -143,7 +154,21 @@ describe('OnboardingStarterController (int)', () => {
       },
     });
 
-    // Seed 3 starter email rows in mixed states
+    // Seed an unverified Domain row so TestEmailService doesn't throw domain_not_registered.
+    // dkimVerified=false → From uses the trial-subdomain plus-addressing.
+    await prismaClient.domain.create({
+      data: {
+        id: DOMAIN_ID,
+        projectId: PROJECT_ID,
+        name: 'acme-int-test.io',
+        dkimVerified: false,
+        transientSendActive: true,
+        status: 'pending_dns',
+      },
+    });
+
+    // Seed 3 starter email rows in mixed states.
+    // The 'welcome' row has a recognizable subject/html for the send-sample test.
     await prismaClient.onboardingStarterEmail.createMany({
       data: [
         {
@@ -151,8 +176,8 @@ describe('OnboardingStarterController (int)', () => {
           moment: 'welcome',
           status: 'ready',
           subjectSamples: ['Welcome!', 'Hi there'],
-          html: '<p>Welcome</p>',
-          text: 'Welcome',
+          html: '<p>Welcome to the int-test project</p>',
+          text: 'Welcome to the int-test project',
           isFallback: false,
         },
         {
@@ -182,6 +207,16 @@ describe('OnboardingStarterController (int)', () => {
       prismaClient,
     ) as PrismaClient;
 
+    senderCalls = [];
+    senderMock = {
+      send: jest
+        .fn()
+        .mockImplementation((msg: { from: string; to: string; subject: string; html: string }) => {
+          senderCalls.push({ from: msg.from, to: msg.to, subject: msg.subject, html: msg.html });
+          return Promise.resolve({ messageId: 'mock-msg-001' });
+        }),
+    };
+
     redisClient = new IORedisMock();
     const redisUrl = new URL(process.env['REDIS_URL'] ?? 'redis://localhost:51663');
     realRedis = new IORedis({
@@ -204,7 +239,7 @@ describe('OnboardingStarterController (int)', () => {
       .overrideProvider(getQueueToken(DKIM_POLL_QUEUE_NAME))
       .useValue({ add: jest.fn().mockResolvedValue(undefined), opts: { connection: realRedis } })
       .overrideProvider(EMAIL_SENDER)
-      .useValue({ send: jest.fn().mockResolvedValue({ messageId: 'mock-msg' }) })
+      .useValue(senderMock)
       .compile();
 
     app = moduleRef.createNestApplication();
@@ -228,12 +263,25 @@ describe('OnboardingStarterController (int)', () => {
 
     // Clean up seeded rows
     await prismaClient.onboardingStarterEmail.deleteMany({ where: { projectId: PROJECT_ID } });
+    await prismaClient.domain.deleteMany({ where: { projectId: PROJECT_ID } });
     await prismaClient.project.deleteMany({ where: { id: PROJECT_ID } });
     await prismaClient.founder.deleteMany({
       where: { id: { in: [OWNER_FOUNDER_ID, FOREIGN_FOUNDER_ID] } },
     });
     await prismaClient.$disconnect();
   });
+
+  beforeEach(() => {
+    senderCalls.length = 0;
+    senderMock.send.mockImplementation(
+      (msg: { from: string; to: string; subject: string; html: string }) => {
+        senderCalls.push({ from: msg.from, to: msg.to, subject: msg.subject, html: msg.html });
+        return Promise.resolve({ messageId: 'mock-msg-001' });
+      },
+    );
+  });
+
+  // ── GET starter-emails ───────────────────────────────────────────────────────
 
   // ── 1. No JWT → 401 ─────────────────────────────────────────────────────────
 
@@ -285,7 +333,60 @@ describe('OnboardingStarterController (int)', () => {
     expect(typeof welcome.id).toBe('string');
     expect(welcome.id.length).toBeGreaterThan(0);
     expect(welcome.subjectSamples).toEqual(['Welcome!', 'Hi there']);
-    expect(welcome.html).toBe('<p>Welcome</p>');
-    expect(welcome.text).toBe('Welcome');
+    expect(welcome.html).toBe('<p>Welcome to the int-test project</p>');
+    expect(welcome.text).toBe('Welcome to the int-test project');
+  });
+
+  // ── POST send-sample ──────────────────────────────────────────────────────────
+
+  // ── 4. Sends starter email to the founder and returns messageId ──────────────
+
+  it('sends the chosen starter email to the founder and returns a messageId', async () => {
+    const res = await request(app.getHttpServer())
+      .post(`/api/projects/${PROJECT_ID}/onboarding/send-sample`)
+      .set('Authorization', `Bearer ${makeJwt(OWNER_FOUNDER_ID)}`)
+      .send({ moment: 'welcome' })
+      .expect(200);
+
+    const body = (res.body as { data: { ok: boolean; messageId?: string } }).data;
+    expect(body.ok).toBe(true);
+    expect(body.messageId).toBeDefined();
+
+    // The EMAIL_SENDER spy must have been called once with the starter email content.
+    expect(senderCalls).toHaveLength(1);
+    // Subject comes from the seeded subjectSamples[0] ('Welcome!')
+    expect(senderCalls[0].subject).toBe('Welcome!');
+    // HTML contains our recognizable seeded snippet.
+    expect(senderCalls[0].html).toContain('Welcome to the int-test project');
+    // Sample is delivered to the authenticated founder's own email.
+    expect(senderCalls[0].to).toBe('onboarding-starter-owner@int-test.example.com');
+    // From: trial subdomain plus-addressing with a mandatory slug
+    // (dkimVerified=false on seeded domain).
+    expect(senderCalls[0].from).toMatch(/^hello\+[a-z0-9-]+@/);
+  });
+
+  // ── 5. Non-owner → 404 ───────────────────────────────────────────────────────
+
+  it('returns 404 when send-sample is called by a non-owner', async () => {
+    await request(app.getHttpServer())
+      .post(`/api/projects/${PROJECT_ID}/onboarding/send-sample`)
+      .set('Authorization', `Bearer ${makeJwt(FOREIGN_FOUNDER_ID)}`)
+      .send({ moment: 'welcome' })
+      .expect(404);
+  });
+
+  // ── 6. Not-ready moment → 404 starter_email_not_ready, no send ───────────────
+
+  it('returns 404 starter_email_not_ready for a pending moment and does not send', async () => {
+    const res = await request(app.getHttpServer())
+      .post(`/api/projects/${PROJECT_ID}/onboarding/send-sample`)
+      .set('Authorization', `Bearer ${makeJwt(OWNER_FOUNDER_ID)}`)
+      .send({ moment: 'onboarding_stall' }) // seeded as status='pending' with empty html
+      .expect(404);
+
+    const body = res.body as { errors: Array<{ code: string }> };
+    expect(body.errors[0].code).toBe('starter_email_not_ready');
+    // No email is sent for a not-ready moment.
+    expect(senderCalls).toHaveLength(0);
   });
 });

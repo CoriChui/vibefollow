@@ -8,6 +8,7 @@ import {
   fallbackSlotsFor,
   type StarterMoment,
 } from '../templates/components/starter-email-moments.js';
+import type { OnboardingStarterEmail } from '@prisma/client';
 import { tokensFromBrandProfile, vibeFromBrandProfile } from '../templates/vibe-translations.js';
 import { StarterEmailRenderer } from './starter-email.renderer.js';
 import type { Vibe } from '../templates/components/types.js';
@@ -125,6 +126,15 @@ export class StarterEmailService {
     return this.prisma.onboardingStarterEmail.findMany({
       where: { projectId },
       orderBy: { moment: 'asc' },
+    });
+  }
+
+  async getByMoment(
+    projectId: string,
+    moment: StarterMoment,
+  ): Promise<OnboardingStarterEmail | null> {
+    return this.prisma.onboardingStarterEmail.findUnique({
+      where: { projectId_moment: { projectId, moment } },
     });
   }
 }
