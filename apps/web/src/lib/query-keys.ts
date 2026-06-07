@@ -71,6 +71,7 @@ export const qk = {
   // ── Onboarding ─────────────────────────────────────────────────────────────
   starterEmails: (projectId: string) => ['starter-emails', projectId] as const,
   importStatus: (projectId: string) => ['import-status', projectId] as const,
+  brandProfile: (projectId: string) => ['brand-profile', projectId] as const,
 
   // ── Sequences ──────────────────────────────────────────────────────────────
   sequences: (projectId: string) => ['sequences', projectId] as const,

@@ -1,3 +1,4 @@
+import type { ReactNode } from 'react';
 import { Button } from '@/components/ui/button';
 import type { StarterEmail } from '@/lib/starter-emails-client';
 
@@ -7,6 +8,12 @@ interface StarterEmailPaneProps {
   sending: boolean;
   /** Label shown in the pending/writing state. Defaults to 'Writing your email…'. */
   pendingLabel?: string;
+  /**
+   * Optional content rendered inside the pending branch instead of the
+   * `pendingLabel` pulse. When provided the pulse is suppressed; when absent
+   * the existing `pendingLabel` behaviour is preserved.
+   */
+  pendingContent?: ReactNode;
 }
 
 /** Replace template placeholders with a friendly sample name so the preview
@@ -24,6 +31,7 @@ export function StarterEmailPane({
   onSend,
   sending,
   pendingLabel = 'Writing your email…',
+  pendingContent,
 }: StarterEmailPaneProps) {
   const hasHtml = email.status === 'ready' && email.html.length > 0;
   const hasTextFallback = email.status === 'ready' && email.html.length === 0;
@@ -59,7 +67,11 @@ export function StarterEmailPane({
         ) : (
           /* Pending / writing state — no iframe */
           <div className="flex items-center justify-center h-[26rem]">
-            <p className="font-mono text-sm text-charcoal-soft animate-pulse">{pendingLabel}</p>
+            {pendingContent != null ? (
+              pendingContent
+            ) : (
+              <p className="font-mono text-sm text-charcoal-soft animate-pulse">{pendingLabel}</p>
+            )}
           </div>
         )}
       </div>

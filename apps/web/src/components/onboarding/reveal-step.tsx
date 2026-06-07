@@ -3,8 +3,12 @@ import { useNavigate } from 'react-router';
 import { Button } from '@/components/ui/button';
 import { useStarterEmails, useSendStarterSample } from '@/lib/hooks/starter-emails';
 import { useImportStatus } from '@/lib/hooks/import-status';
+import { useBrandProfileOnce } from '@/lib/hooks/brand-profile-once';
+import { useProductFactsOnce } from '@/lib/hooks/product-facts-once';
+import { useWizardState } from '@/lib/use-wizard-state';
 import { MomentTabs } from './moment-tabs';
 import { StarterEmailPane } from './starter-email-pane';
+import { BuildFeed } from './build-feed';
 import { MOMENT_ORDER } from './moment-meta';
 import type { StarterMoment, StarterEmail } from '@/lib/starter-emails-client';
 import { StepDots, WizardBackLink } from '@/routes/onboarding/_wizard-shell';
@@ -28,6 +32,9 @@ export function RevealStep({ projectId }: { projectId: string }) {
   const importStatus = useImportStatus(projectId);
   const { data } = useStarterEmails(projectId);
   const send = useSendStarterSample(projectId);
+  const { state: wizardState } = useWizardState(projectId);
+  const brandProfileQuery = useBrandProfileOnce(projectId);
+  const productFactsQuery = useProductFactsOnce(projectId, importStatus.data?.status);
   const [sentMoment, setSentMoment] = useState<StarterMoment | null>(null);
 
   // null = founder hasn't chosen a tab → auto-select the first ready email.
@@ -133,6 +140,15 @@ export function RevealStep({ projectId }: { projectId: string }) {
               send.mutate(displayMoment, { onSuccess: () => setSentMoment(displayMoment) });
             }}
             pendingLabel={importInFlight ? 'Reading your site…' : 'Writing your email…'}
+            pendingContent={
+              <BuildFeed
+                homepageUrl={wizardState.scratch.homepageUrl ?? null}
+                importStatus={importStatus.data?.status ?? 'queued'}
+                brandProfile={brandProfileQuery.data?.active ?? null}
+                productFacts={productFactsQuery.data ?? null}
+                starterEmails={data ?? []}
+              />
+            }
           />
         </div>
       )}

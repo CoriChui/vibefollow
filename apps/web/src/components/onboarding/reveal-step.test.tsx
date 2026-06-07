@@ -12,11 +12,21 @@ vi.mock('@/lib/hooks/import-status', () => ({
   useImportStatus: () => mockImportStatus,
 }));
 
-// Wizard scratch backing (still needed if useWizardState is used for other fields).
-// After the refactor, productFacts is no longer read here — keep the mock
-// lightweight so the component can drop useWizardState without breaking tests.
+// Wizard scratch backing (re-introduced for state.scratch.homepageUrl read).
 vi.mock('@/lib/use-wizard-state', () => ({
-  useWizardState: () => ({ state: { highestStep: 2, scratch: {} } }),
+  useWizardState: () => ({
+    state: { highestStep: 2, scratch: { homepageUrl: 'https://acme.io' } },
+  }),
+}));
+
+// Brand-profile poll — default: no profile yet (null active)
+vi.mock('@/lib/hooks/brand-profile-once', () => ({
+  useBrandProfileOnce: () => ({ data: { active: null, history: [] } }),
+}));
+
+// Product-facts poll — default: no facts yet (null)
+vi.mock('@/lib/hooks/product-facts-once', () => ({
+  useProductFactsOnce: () => ({ data: null }),
 }));
 
 // Default mock — data present with all three moments
@@ -115,8 +125,9 @@ describe('RevealStep', () => {
       </MemoryRouter>,
     );
     fireEvent.click(screen.getByRole('button', { name: /stuck in onboarding/i }));
-    // pending moment selected → writing pane, even though welcome is ready
-    expect(screen.getByText(/writing your email/i)).toBeInTheDocument();
+    // pending moment selected → BuildFeed shown in pending pane, even though welcome is ready
+    // importStatus is 'ready' so reading line shows as done ("Read acme.io")
+    expect(screen.getByText(/read acme\.io/i)).toBeInTheDocument();
     expect(screen.queryByTitle(/email preview/i)).not.toBeInTheDocument();
     expect(screen.getByRole('button', { name: /stuck in onboarding/i })).toHaveAttribute(
       'aria-pressed',
@@ -168,7 +179,15 @@ describe('RevealStep — skeleton placeholders (Fix B)', () => {
       }),
     }));
     vi.doMock('@/lib/use-wizard-state', () => ({
-      useWizardState: () => ({ state: { highestStep: 2, scratch: {} } }),
+      useWizardState: () => ({
+        state: { highestStep: 2, scratch: { homepageUrl: 'https://acme.io' } },
+      }),
+    }));
+    vi.doMock('@/lib/hooks/brand-profile-once', () => ({
+      useBrandProfileOnce: () => ({ data: { active: null, history: [] } }),
+    }));
+    vi.doMock('@/lib/hooks/product-facts-once', () => ({
+      useProductFactsOnce: () => ({ data: null }),
     }));
     vi.doMock('@/routes/onboarding/_wizard-shell', () => ({
       StepDots: () => null,
@@ -187,8 +206,8 @@ describe('RevealStep — skeleton placeholders (Fix B)', () => {
     expect(s.getByRole('button', { name: /stuck in onboarding/i })).toBeInTheDocument();
     expect(s.getByRole('button', { name: /trial ending/i })).toBeInTheDocument();
     // One reading pane in writing state (spotlight shows a single email at a time)
-    // hook data undefined → treated as queued/in-flight → "Reading your site…"
-    expect(s.getAllByText(/reading your site/i)).toHaveLength(1);
+    // hook data undefined → treated as queued/in-flight → BuildFeed shows reading line
+    expect(s.getAllByText(/reading acme\.io/i)).toHaveLength(1);
     // Must NOT show empty state
     expect(s.queryByText(/previews aren't ready yet/i)).not.toBeInTheDocument();
   });
@@ -213,7 +232,15 @@ describe('RevealStep — send error (Fix C)', () => {
       }),
     }));
     vi.doMock('@/lib/use-wizard-state', () => ({
-      useWizardState: () => ({ state: { highestStep: 2, scratch: {} } }),
+      useWizardState: () => ({
+        state: { highestStep: 2, scratch: { homepageUrl: 'https://acme.io' } },
+      }),
+    }));
+    vi.doMock('@/lib/hooks/brand-profile-once', () => ({
+      useBrandProfileOnce: () => ({ data: { active: null, history: [] } }),
+    }));
+    vi.doMock('@/lib/hooks/product-facts-once', () => ({
+      useProductFactsOnce: () => ({ data: null }),
     }));
     vi.doMock('@/routes/onboarding/_wizard-shell', () => ({
       StepDots: () => null,
@@ -235,8 +262,8 @@ describe('RevealStep — send error (Fix C)', () => {
 // Five gating states — NO starter-email rows
 // ---------------------------------------------------------------------------
 describe('RevealStep — five gating states (no rows)', () => {
-  // State 1: running → "Reading your site…" in pane, no empty state
-  it('status running → pane shows "Reading your site…", no empty state', async () => {
+  // State 1: running → BuildFeed in pane, no empty state
+  it('status running → pane shows BuildFeed in-flight lines, no empty state', async () => {
     vi.resetModules();
     vi.doMock('@/lib/hooks/import-status', () => ({
       useImportStatus: () => ({ data: { status: 'running' } }),
@@ -251,7 +278,15 @@ describe('RevealStep — five gating states (no rows)', () => {
       }),
     }));
     vi.doMock('@/lib/use-wizard-state', () => ({
-      useWizardState: () => ({ state: { highestStep: 2, scratch: {} } }),
+      useWizardState: () => ({
+        state: { highestStep: 2, scratch: { homepageUrl: 'https://acme.io' } },
+      }),
+    }));
+    vi.doMock('@/lib/hooks/brand-profile-once', () => ({
+      useBrandProfileOnce: () => ({ data: { active: null, history: [] } }),
+    }));
+    vi.doMock('@/lib/hooks/product-facts-once', () => ({
+      useProductFactsOnce: () => ({ data: null }),
     }));
     vi.doMock('@/routes/onboarding/_wizard-shell', () => ({
       StepDots: () => null,
@@ -265,13 +300,15 @@ describe('RevealStep — five gating states (no rows)', () => {
         <RS projectId="p1" />
       </MemoryRouter>,
     );
-    expect(s.getByText(/reading your site/i)).toBeInTheDocument();
+    // BuildFeed shows reading line in-flight (not empty-state)
+    expect(s.getByText(/reading acme\.io/i)).toBeInTheDocument();
     expect(s.queryByText(/previews aren't ready yet/i)).not.toBeInTheDocument();
+    // No legacy pulse text
     expect(s.queryByText(/writing your email/i)).not.toBeInTheDocument();
   });
 
   // State 1b: queued → same in-flight pane as running (pins the queued branch)
-  it('status queued → pane shows "Reading your site…", no empty state', async () => {
+  it('status queued → pane shows BuildFeed in-flight lines, no empty state', async () => {
     vi.resetModules();
     vi.doMock('@/lib/hooks/import-status', () => ({
       useImportStatus: () => ({ data: { status: 'queued' } }),
@@ -286,7 +323,15 @@ describe('RevealStep — five gating states (no rows)', () => {
       }),
     }));
     vi.doMock('@/lib/use-wizard-state', () => ({
-      useWizardState: () => ({ state: { highestStep: 2, scratch: {} } }),
+      useWizardState: () => ({
+        state: { highestStep: 2, scratch: { homepageUrl: 'https://acme.io' } },
+      }),
+    }));
+    vi.doMock('@/lib/hooks/brand-profile-once', () => ({
+      useBrandProfileOnce: () => ({ data: { active: null, history: [] } }),
+    }));
+    vi.doMock('@/lib/hooks/product-facts-once', () => ({
+      useProductFactsOnce: () => ({ data: null }),
     }));
     vi.doMock('@/routes/onboarding/_wizard-shell', () => ({
       StepDots: () => null,
@@ -300,13 +345,15 @@ describe('RevealStep — five gating states (no rows)', () => {
         <RS projectId="p1" />
       </MemoryRouter>,
     );
-    expect(s.getByText(/reading your site/i)).toBeInTheDocument();
+    // BuildFeed shows reading line in-flight (not empty-state)
+    expect(s.getByText(/reading acme\.io/i)).toBeInTheDocument();
     expect(s.queryByText(/previews aren't ready yet/i)).not.toBeInTheDocument();
+    // No legacy pulse text
     expect(s.queryByText(/writing your email/i)).not.toBeInTheDocument();
   });
 
-  // State 2: ready (warm-up gap) → "Writing your email…" in pane, no empty state
-  it('status ready with no rows → pane shows "Writing your email…", no empty state', async () => {
+  // State 2: ready (warm-up gap) → BuildFeed in pane, reading line done, no empty state
+  it('status ready with no rows → pane shows BuildFeed with reading done, no empty state', async () => {
     vi.resetModules();
     vi.doMock('@/lib/hooks/import-status', () => ({
       useImportStatus: () => ({ data: { status: 'ready' } }),
@@ -321,7 +368,15 @@ describe('RevealStep — five gating states (no rows)', () => {
       }),
     }));
     vi.doMock('@/lib/use-wizard-state', () => ({
-      useWizardState: () => ({ state: { highestStep: 2, scratch: {} } }),
+      useWizardState: () => ({
+        state: { highestStep: 2, scratch: { homepageUrl: 'https://acme.io' } },
+      }),
+    }));
+    vi.doMock('@/lib/hooks/brand-profile-once', () => ({
+      useBrandProfileOnce: () => ({ data: { active: null, history: [] } }),
+    }));
+    vi.doMock('@/lib/hooks/product-facts-once', () => ({
+      useProductFactsOnce: () => ({ data: null }),
     }));
     vi.doMock('@/routes/onboarding/_wizard-shell', () => ({
       StepDots: () => null,
@@ -335,9 +390,11 @@ describe('RevealStep — five gating states (no rows)', () => {
         <RS projectId="p1" />
       </MemoryRouter>,
     );
-    expect(s.getAllByText(/writing your email/i)).toHaveLength(1);
+    // BuildFeed replaces the pulse; reading line is now "Read acme.io" (done)
+    expect(s.getByText(/read acme\.io/i)).toBeInTheDocument();
     expect(s.queryByText(/previews aren't ready yet/i)).not.toBeInTheDocument();
-    expect(s.queryByText(/reading your site/i)).not.toBeInTheDocument();
+    // No legacy pulse text
+    expect(s.queryByText(/writing your email/i)).not.toBeInTheDocument();
   });
 
   // State 3: failed + errorMessage → "couldn't read your site" empty state with message
@@ -358,7 +415,15 @@ describe('RevealStep — five gating states (no rows)', () => {
       }),
     }));
     vi.doMock('@/lib/use-wizard-state', () => ({
-      useWizardState: () => ({ state: { highestStep: 2, scratch: {} } }),
+      useWizardState: () => ({
+        state: { highestStep: 2, scratch: { homepageUrl: 'https://acme.io' } },
+      }),
+    }));
+    vi.doMock('@/lib/hooks/brand-profile-once', () => ({
+      useBrandProfileOnce: () => ({ data: { active: null, history: [] } }),
+    }));
+    vi.doMock('@/lib/hooks/product-facts-once', () => ({
+      useProductFactsOnce: () => ({ data: null }),
     }));
     vi.doMock('@/routes/onboarding/_wizard-shell', () => ({
       StepDots: () => null,
@@ -398,7 +463,15 @@ describe('RevealStep — five gating states (no rows)', () => {
       }),
     }));
     vi.doMock('@/lib/use-wizard-state', () => ({
-      useWizardState: () => ({ state: { highestStep: 2, scratch: {} } }),
+      useWizardState: () => ({
+        state: { highestStep: 2, scratch: { homepageUrl: 'https://acme.io' } },
+      }),
+    }));
+    vi.doMock('@/lib/hooks/brand-profile-once', () => ({
+      useBrandProfileOnce: () => ({ data: { active: null, history: [] } }),
+    }));
+    vi.doMock('@/lib/hooks/product-facts-once', () => ({
+      useProductFactsOnce: () => ({ data: null }),
     }));
     vi.doMock('@/routes/onboarding/_wizard-shell', () => ({
       StepDots: () => null,
@@ -446,7 +519,15 @@ describe('RevealStep — five gating states (no rows)', () => {
       }),
     }));
     vi.doMock('@/lib/use-wizard-state', () => ({
-      useWizardState: () => ({ state: { highestStep: 2, scratch: {} } }),
+      useWizardState: () => ({
+        state: { highestStep: 2, scratch: { homepageUrl: 'https://acme.io' } },
+      }),
+    }));
+    vi.doMock('@/lib/hooks/brand-profile-once', () => ({
+      useBrandProfileOnce: () => ({ data: { active: null, history: [] } }),
+    }));
+    vi.doMock('@/lib/hooks/product-facts-once', () => ({
+      useProductFactsOnce: () => ({ data: null }),
     }));
     vi.doMock('@/routes/onboarding/_wizard-shell', () => ({
       StepDots: () => null,
@@ -486,7 +567,15 @@ describe('RevealStep — stall timer', () => {
       }),
     }));
     vi.doMock('@/lib/use-wizard-state', () => ({
-      useWizardState: () => ({ state: { highestStep: 2, scratch: {} } }),
+      useWizardState: () => ({
+        state: { highestStep: 2, scratch: { homepageUrl: 'https://acme.io' } },
+      }),
+    }));
+    vi.doMock('@/lib/hooks/brand-profile-once', () => ({
+      useBrandProfileOnce: () => ({ data: { active: null, history: [] } }),
+    }));
+    vi.doMock('@/lib/hooks/product-facts-once', () => ({
+      useProductFactsOnce: () => ({ data: null }),
     }));
     vi.doMock('@/routes/onboarding/_wizard-shell', () => ({
       StepDots: () => null,
@@ -501,9 +590,10 @@ describe('RevealStep — stall timer', () => {
       </MemoryRouter>,
     );
 
-    // Before timeout: writing pane, no empty state
+    // Before timeout: BuildFeed in pending pane, no empty state
     expect(s.queryByText(/previews aren't ready yet/i)).not.toBeInTheDocument();
-    expect(s.getAllByText(/writing your email/i)).toHaveLength(1);
+    // BuildFeed renders — reading line is done (status=ready), brand/product still in-flight
+    expect(s.getByText(/read acme\.io/i)).toBeInTheDocument();
 
     // Advance past STALL_TIMEOUT_MS (120 000 ms)
     await act(async () => {
@@ -532,7 +622,15 @@ describe('RevealStep — stall timer', () => {
       }),
     }));
     vi.doMock('@/lib/use-wizard-state', () => ({
-      useWizardState: () => ({ state: { highestStep: 2, scratch: {} } }),
+      useWizardState: () => ({
+        state: { highestStep: 2, scratch: { homepageUrl: 'https://acme.io' } },
+      }),
+    }));
+    vi.doMock('@/lib/hooks/brand-profile-once', () => ({
+      useBrandProfileOnce: () => ({ data: { active: null, history: [] } }),
+    }));
+    vi.doMock('@/lib/hooks/product-facts-once', () => ({
+      useProductFactsOnce: () => ({ data: null }),
     }));
     vi.doMock('@/routes/onboarding/_wizard-shell', () => ({
       StepDots: () => null,
@@ -575,7 +673,15 @@ describe('RevealStep — stall timer', () => {
       }),
     }));
     vi.doMock('@/lib/use-wizard-state', () => ({
-      useWizardState: () => ({ state: { highestStep: 2, scratch: {} } }),
+      useWizardState: () => ({
+        state: { highestStep: 2, scratch: { homepageUrl: 'https://acme.io' } },
+      }),
+    }));
+    vi.doMock('@/lib/hooks/brand-profile-once', () => ({
+      useBrandProfileOnce: () => ({ data: { active: null, history: [] } }),
+    }));
+    vi.doMock('@/lib/hooks/product-facts-once', () => ({
+      useProductFactsOnce: () => ({ data: null }),
     }));
     vi.doMock('@/routes/onboarding/_wizard-shell', () => ({
       StepDots: () => null,
@@ -600,5 +706,72 @@ describe('RevealStep — stall timer', () => {
     expect(s.queryByText(/taking longer than usual/i)).not.toBeInTheDocument();
 
     vi.useRealTimers();
+  });
+});
+
+// ---------------------------------------------------------------------------
+// Build feed wiring tests
+// ---------------------------------------------------------------------------
+describe('RevealStep — build feed wiring', () => {
+  it('renders BuildFeed in the pending branch (rows present, pending email)', () => {
+    render(
+      <MemoryRouter>
+        <RevealStep projectId="p1" />
+      </MemoryRouter>,
+    );
+    // Click the pending "stuck in onboarding" tab to trigger the pending pane
+    fireEvent.click(screen.getByRole('button', { name: /stuck in onboarding/i }));
+    // BuildFeed reading line done (importStatus='ready'), brand/product in-flight
+    expect(screen.getByText(/read acme\.io/i)).toBeInTheDocument();
+    // brand and product lines in-flight
+    expect(screen.getByText(/learning your brand/i)).toBeInTheDocument();
+    expect(screen.getByText(/reading your product/i)).toBeInTheDocument();
+    // emails counter: 2 of 3 ready (welcome + trial_expiring are ready)
+    expect(screen.getByText(/of 3 ready/i)).toBeInTheDocument();
+  });
+
+  it('does NOT render BuildFeed in the empty state (import failed)', async () => {
+    vi.resetModules();
+    vi.doMock('@/lib/hooks/import-status', () => ({
+      useImportStatus: () => ({
+        data: { status: 'failed', errorMessage: 'Network error' },
+      }),
+    }));
+    vi.doMock('@/lib/hooks/starter-emails', () => ({
+      useStarterEmails: () => ({ data: [] }),
+      useSendStarterSample: () => ({
+        mutate: vi.fn(),
+        isPending: false,
+        isError: false,
+        variables: undefined,
+      }),
+    }));
+    vi.doMock('@/lib/use-wizard-state', () => ({
+      useWizardState: () => ({
+        state: { highestStep: 2, scratch: { homepageUrl: 'https://acme.io' } },
+      }),
+    }));
+    vi.doMock('@/lib/hooks/brand-profile-once', () => ({
+      useBrandProfileOnce: () => ({ data: { active: null, history: [] } }),
+    }));
+    vi.doMock('@/lib/hooks/product-facts-once', () => ({
+      useProductFactsOnce: () => ({ data: null }),
+    }));
+    vi.doMock('@/routes/onboarding/_wizard-shell', () => ({
+      StepDots: () => null,
+      WizardBackLink: () => null,
+    }));
+
+    const { RevealStep: RS } = await import('./reveal-step');
+    const { screen: s, render: r } = await import('@testing-library/react');
+    r(
+      <MemoryRouter>
+        <RS projectId="p1" />
+      </MemoryRouter>,
+    );
+    // Empty state shown, not the feed
+    expect(s.getByText(/previews aren't ready yet/i)).toBeInTheDocument();
+    expect(s.queryByText(/reading acme\.io/i)).not.toBeInTheDocument();
+    expect(s.queryByText(/learning your brand/i)).not.toBeInTheDocument();
   });
 });

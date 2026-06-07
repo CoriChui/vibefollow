@@ -108,4 +108,46 @@ describe('StarterEmailPane', () => {
     );
     expect(screen.getByText('Writing your email…')).toBeInTheDocument();
   });
+
+  it('renders pendingContent instead of pendingLabel when provided in pending state', () => {
+    render(
+      <StarterEmailPane
+        email={{ ...base, status: 'pending', html: '', text: '' }}
+        onSend={vi.fn()}
+        sending={false}
+        pendingContent={<div data-testid="custom-feed">My build feed</div>}
+      />,
+    );
+    expect(screen.getByTestId('custom-feed')).toBeInTheDocument();
+    expect(screen.getByText('My build feed')).toBeInTheDocument();
+    expect(screen.queryByText(/writing your email/i)).not.toBeInTheDocument();
+  });
+
+  it('pendingContent does not suppress pendingLabel when the email is ready', () => {
+    // pendingContent only affects the pending branch — ready emails render normally
+    render(
+      <StarterEmailPane
+        email={base}
+        onSend={vi.fn()}
+        sending={false}
+        pendingContent={<div data-testid="should-not-render">feed</div>}
+      />,
+    );
+    // Ready email shows subject + iframe, not the pendingContent
+    expect(screen.getByTitle(/email preview/i)).toBeInTheDocument();
+    expect(screen.queryByTestId('should-not-render')).not.toBeInTheDocument();
+  });
+
+  it('falls back to pendingLabel pulse when pendingContent is undefined', () => {
+    render(
+      <StarterEmailPane
+        email={{ ...base, status: 'pending', html: '', text: '' }}
+        onSend={vi.fn()}
+        sending={false}
+        pendingLabel="Custom label"
+        pendingContent={undefined}
+      />,
+    );
+    expect(screen.getByText('Custom label')).toBeInTheDocument();
+  });
 });

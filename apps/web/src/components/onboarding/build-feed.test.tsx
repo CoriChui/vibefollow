@@ -1,0 +1,313 @@
+import { describe, it, expect } from 'vitest';
+import { render, screen } from '@testing-library/react';
+import { BuildFeed } from './build-feed';
+import type { BrandProfile } from '@/lib/brand-profile-client';
+import type { ProductFacts } from '@/lib/onboarding-client';
+import type { StarterEmail } from '@/lib/starter-emails-client';
+
+// ── fixtures ──────────────────────────────────────────────────────────────────
+
+const palette = {
+  primary: '#1a1a2e',
+  secondary: '#16213e',
+  accent: '#0f3460',
+  neutral: '#e94560',
+};
+
+const brandProfile: BrandProfile = {
+  id: 'bp-1',
+  projectId: 'proj-1',
+  capturedVersion: 1,
+  palette,
+  typography: {},
+  voiceTokens: { tone: ['friendly', 'direct', 'warm'], voiceSamples: [] },
+  vibe: 'minimal',
+  imageHints: {},
+  capturedFromUrl: 'https://acme.io',
+  capturedAt: null,
+  triggeredBy: 'auto',
+  createdAt: '2026-01-01T00:00:00Z',
+  updatedAt: '2026-01-01T00:00:00Z',
+};
+
+const productFacts: ProductFacts = {
+  product_name: 'Acme SaaS',
+  value_prop: 'The best SaaS ever',
+  tariffs: [
+    { name: 'Starter', summary: 'Basic plan' },
+    { name: 'Pro', summary: 'Pro plan' },
+  ],
+  features: [
+    { name: 'Feature A', summary: 'Does A' },
+    { name: 'Feature B', summary: 'Does B' },
+    { name: 'Feature C', summary: 'Does C' },
+    { name: 'Feature D', summary: 'Does D' },
+    { name: 'Feature E', summary: 'Does E' },
+    { name: 'Feature F', summary: 'Does F' },
+    { name: 'Feature G', summary: 'Does G' },
+    { name: 'Feature H', summary: 'Does H' },
+  ],
+};
+
+const readyEmail = (moment: string): StarterEmail => ({
+  id: moment,
+  moment: moment as StarterEmail['moment'],
+  status: 'ready',
+  subjectSamples: ['Subject'],
+  html: '<p>hi</p>',
+  text: 'hi',
+  isFallback: false,
+});
+
+const pendingEmail = (moment: string): StarterEmail => ({
+  id: moment,
+  moment: moment as StarterEmail['moment'],
+  status: 'pending',
+  subjectSamples: [],
+  html: '',
+  text: '',
+  isFallback: false,
+});
+
+// ── all in-flight ─────────────────────────────────────────────────────────────
+
+describe('BuildFeed — all in-flight (nothing ready)', () => {
+  it('shows all four lines in in-flight state', () => {
+    render(
+      <BuildFeed
+        homepageUrl="https://acme.io"
+        importStatus="running"
+        brandProfile={null}
+        productFacts={null}
+        starterEmails={[pendingEmail('welcome')]}
+      />,
+    );
+    expect(screen.getByText(/reading acme\.io/i)).toBeInTheDocument();
+    expect(screen.getByText(/learning your brand/i)).toBeInTheDocument();
+    expect(screen.getByText(/reading your product/i)).toBeInTheDocument();
+    expect(screen.getByText(/0 of 3 ready/i)).toBeInTheDocument();
+  });
+
+  it('strips https:// scheme from homepageUrl', () => {
+    render(
+      <BuildFeed
+        homepageUrl="https://acme.io/page/"
+        importStatus="running"
+        brandProfile={null}
+        productFacts={null}
+        starterEmails={[]}
+      />,
+    );
+    // Should show domain without scheme or trailing slash
+    expect(screen.getByText(/reading acme\.io\/page/i)).toBeInTheDocument();
+  });
+
+  it('falls back to "your site" when homepageUrl is null', () => {
+    render(
+      <BuildFeed
+        homepageUrl={null}
+        importStatus="running"
+        brandProfile={null}
+        productFacts={null}
+        starterEmails={[]}
+      />,
+    );
+    expect(screen.getByText(/reading your site/i)).toBeInTheDocument();
+  });
+});
+
+// ── brand profile arrives ─────────────────────────────────────────────────────
+
+describe('BuildFeed — brand profile present', () => {
+  it('shows "Learned your brand" when brandProfile is present', () => {
+    render(
+      <BuildFeed
+        homepageUrl="https://acme.io"
+        importStatus="running"
+        brandProfile={brandProfile}
+        productFacts={null}
+        starterEmails={[]}
+      />,
+    );
+    expect(screen.getByText(/learned your brand/i)).toBeInTheDocument();
+  });
+
+  it('renders 4 palette swatches with actual hex as background-color', () => {
+    render(
+      <BuildFeed
+        homepageUrl="https://acme.io"
+        importStatus="running"
+        brandProfile={brandProfile}
+        productFacts={null}
+        starterEmails={[]}
+      />,
+    );
+    const swatch = screen.getByLabelText('#1a1a2e');
+    expect(swatch).toHaveStyle({ backgroundColor: '#1a1a2e' });
+    expect(screen.getByLabelText('#16213e')).toHaveStyle({ backgroundColor: '#16213e' });
+    expect(screen.getByLabelText('#0f3460')).toHaveStyle({ backgroundColor: '#0f3460' });
+    expect(screen.getByLabelText('#e94560')).toHaveStyle({ backgroundColor: '#e94560' });
+  });
+
+  it('renders up to 3 tone words joined with " · "', () => {
+    render(
+      <BuildFeed
+        homepageUrl="https://acme.io"
+        importStatus="running"
+        brandProfile={brandProfile}
+        productFacts={null}
+        starterEmails={[]}
+      />,
+    );
+    expect(screen.getByText('friendly · direct · warm')).toBeInTheDocument();
+  });
+
+  it('caps tone words at 3 even when more are in the array', () => {
+    const manyTones: BrandProfile = {
+      ...brandProfile,
+      voiceTokens: { tone: ['a', 'b', 'c', 'd', 'e'], voiceSamples: [] },
+    };
+    render(
+      <BuildFeed
+        homepageUrl="https://acme.io"
+        importStatus="running"
+        brandProfile={manyTones}
+        productFacts={null}
+        starterEmails={[]}
+      />,
+    );
+    expect(screen.getByText('a · b · c')).toBeInTheDocument();
+    // 'd' and 'e' should not appear in the tone words output
+    expect(screen.queryByText('a · b · c · d')).not.toBeInTheDocument();
+  });
+});
+
+// ── product facts arrive ──────────────────────────────────────────────────────
+
+describe('BuildFeed — product facts present', () => {
+  it('shows "Read your product" when productFacts is present', () => {
+    render(
+      <BuildFeed
+        homepageUrl="https://acme.io"
+        importStatus="running"
+        brandProfile={null}
+        productFacts={productFacts}
+        starterEmails={[]}
+      />,
+    );
+    expect(screen.getByText(/read your product/i)).toBeInTheDocument();
+  });
+
+  it('renders product_name and pluralized feature/plan counts', () => {
+    render(
+      <BuildFeed
+        homepageUrl="https://acme.io"
+        importStatus="running"
+        brandProfile={null}
+        productFacts={productFacts}
+        starterEmails={[]}
+      />,
+    );
+    // 8 features, 2 plans (plural)
+    expect(screen.getByText(/Acme SaaS · 8 features · 2 plans/)).toBeInTheDocument();
+  });
+
+  it('uses singular "feature" and "plan" for counts of 1', () => {
+    render(
+      <BuildFeed
+        homepageUrl="https://acme.io"
+        importStatus="running"
+        brandProfile={null}
+        productFacts={{
+          ...productFacts,
+          features: [productFacts.features[0]],
+          tariffs: [productFacts.tariffs[0]],
+        }}
+        starterEmails={[]}
+      />,
+    );
+    expect(screen.getByText(/1 feature · 1 plan/)).toBeInTheDocument();
+  });
+
+  it('marks reading line done when productFacts is present (even if importStatus is running)', () => {
+    render(
+      <BuildFeed
+        homepageUrl="https://acme.io"
+        importStatus="running"
+        brandProfile={null}
+        productFacts={productFacts}
+        starterEmails={[]}
+      />,
+    );
+    expect(screen.getByText(/read acme\.io/i)).toBeInTheDocument();
+    expect(screen.queryByText(/reading acme\.io/i)).not.toBeInTheDocument();
+  });
+});
+
+// ── reading line done states ──────────────────────────────────────────────────
+
+describe('BuildFeed — reading line', () => {
+  it('marks reading done when importStatus is "ready"', () => {
+    render(
+      <BuildFeed
+        homepageUrl="https://acme.io"
+        importStatus="ready"
+        brandProfile={null}
+        productFacts={null}
+        starterEmails={[]}
+      />,
+    );
+    expect(screen.getByText(/read acme\.io/i)).toBeInTheDocument();
+  });
+
+  it('stays in-flight when importStatus is "queued" and no facts', () => {
+    render(
+      <BuildFeed
+        homepageUrl="https://acme.io"
+        importStatus="queued"
+        brandProfile={null}
+        productFacts={null}
+        starterEmails={[]}
+      />,
+    );
+    expect(screen.getByText(/reading acme\.io/i)).toBeInTheDocument();
+  });
+});
+
+// ── emails count ──────────────────────────────────────────────────────────────
+
+describe('BuildFeed — emails line', () => {
+  it('shows "1 of 3 ready" when one starter email is ready', () => {
+    render(
+      <BuildFeed
+        homepageUrl="https://acme.io"
+        importStatus="running"
+        brandProfile={null}
+        productFacts={null}
+        starterEmails={[
+          readyEmail('welcome'),
+          pendingEmail('onboarding_stall'),
+          pendingEmail('trial_expiring'),
+        ]}
+      />,
+    );
+    expect(screen.getByText('1 of 3 ready')).toBeInTheDocument();
+  });
+
+  it('shows "3 of 3 ready" and marks done when all 3 ready', () => {
+    render(
+      <BuildFeed
+        homepageUrl="https://acme.io"
+        importStatus="ready"
+        brandProfile={null}
+        productFacts={null}
+        starterEmails={[
+          readyEmail('welcome'),
+          readyEmail('onboarding_stall'),
+          readyEmail('trial_expiring'),
+        ]}
+      />,
+    );
+    expect(screen.getByText('3 of 3 ready')).toBeInTheDocument();
+  });
+});
