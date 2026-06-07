@@ -80,20 +80,33 @@ export interface ProductFacts {
   features: FeatureSummary[];
 }
 
-/** Auto-import product facts from a homepage URL.
- *  Endpoint: POST /api/projects/:id/onboarding/auto-import
- *  Body: { homepageUrl } — camelCase per AutoImportDto. */
-export async function autoImportProductFacts(
+export type ImportStatus = {
+  status: 'none' | 'queued' | 'running' | 'ready' | 'failed';
+  errorMessage?: string;
+};
+
+/** Kick off the async site import. Returns immediately (202). */
+export async function startAutoImport(
   projectId: string,
   homepageUrl: string,
-): Promise<ProductFacts> {
+): Promise<{ status: string }> {
   const res = await fetch(`${API_URL}/projects/${projectId}/onboarding/auto-import`, {
     method: 'POST',
     credentials: 'include',
     headers: makeHeaders(),
     body: JSON.stringify({ homepageUrl }),
   });
-  return handleResponse<ProductFacts>(res);
+  return handleResponse<{ status: string }>(res);
+}
+
+/** Poll the import job's status for the reveal progress surface. */
+export async function fetchImportStatus(projectId: string): Promise<ImportStatus> {
+  const res = await fetch(`${API_URL}/projects/${projectId}/onboarding/import-status`, {
+    method: 'GET',
+    credentials: 'include',
+    headers: makeHeaders(),
+  });
+  return handleResponse<ImportStatus>(res);
 }
 
 /** Read persisted product facts for an existing project.

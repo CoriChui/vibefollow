@@ -1,24 +1,15 @@
 import { useEffect, useState } from 'react';
 import { useNavigate, useSearchParams } from 'react-router';
 import { createProject, getProjects, updateProjectDetails } from '@/lib/auth-client';
-import { autoImportProductFacts } from '@/lib/onboarding-client';
+import { startAutoImport } from '@/lib/onboarding-client';
 import { useWizardState } from '@/lib/use-wizard-state';
 import { Eyebrow } from '@/components/ui/eyebrow';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { TimezoneCombobox } from '@/components/ui/timezone-combobox';
-import { DotsLoader } from '@/components/icons/dots-loader';
 import { StepDots, WizardBackLink } from './_wizard-shell';
 
 const ACTIVE_PROJECT_KEY = 'arm.activeProjectId';
-
-const IMPORT_CAPTIONS = [
-  'Reading your homepage…',
-  'Skimming the hero…',
-  'Finding pricing…',
-  'Pulling features…',
-  'Almost there…',
-];
 
 const TIMEZONES: string[] = (() => {
   try {
@@ -32,8 +23,8 @@ const TIMEZONES: string[] = (() => {
  * Step 1 of the 5-step onboarding flow — collects project name + timezone +
  * homepage URL on a single screen. On submit:
  *   1. Creates the project (or no-ops if one already exists for this session)
- *   2. Kicks off `autoImportProductFacts` against the homepage URL
- *   3. Navigates to step 2 (knowledge base)
+ *   2. Fires `startAutoImport` (fast — returns 202 immediately)
+ *   3. Navigates to /onboarding/reveal right away (the reveal is the progress surface)
  *
  * Founders who don't have a crawlable public site can skip the import — we'll
  * still create the project; the AI suggester later falls back to KB-only context.
@@ -95,8 +86,6 @@ export function Step1Project() {
   );
   const [url, setUrl] = useState(isCreatingNew ? '' : (state.scratch.homepageUrl ?? ''));
   const [submitting, setSubmitting] = useState(false);
-  const [phase, setPhase] = useState<'idle' | 'creating' | 'crawling'>('idle');
-  const [captionIndex, setCaptionIndex] = useState(0);
   const [error, setError] = useState<string | null>(null);
   // Set when auto-import failed for the current URL. Keeps the founder on
   // this step so the warning is actually visible (navigating away on failure
@@ -126,18 +115,6 @@ export function Step1Project() {
       cancelled = true;
     };
   }, [existingProjectId, state.scratch.projectName, patchScratch]);
-
-  // Cycle the loading caption every ~2.5s while crawling.
-  useEffect(() => {
-    if (phase !== 'crawling') {
-      setCaptionIndex(0);
-      return;
-    }
-    const id = setInterval(() => {
-      setCaptionIndex((i) => Math.min(i + 1, IMPORT_CAPTIONS.length - 1));
-    }, 2500);
-    return () => clearInterval(id);
-  }, [phase]);
 
   /**
    * Accept bare domains ("startclaw.ai") in addition to full URLs. The browser's
@@ -188,7 +165,6 @@ export function Step1Project() {
       }
       return existingProjectId;
     }
-    setPhase('creating');
     const project = await createProject({ name: name.trim(), timezone });
     localStorage.setItem(ACTIVE_PROJECT_KEY, project.id);
     // Migrate the TEMP scratch (where step-1 has been writing since mount)
@@ -298,23 +274,19 @@ export function Step1Project() {
         return;
       }
 
-      setPhase('crawling');
       try {
-        const facts = await autoImportProductFacts(projectId, normalized);
-        patchScratch({ homepageUrl: normalized, productFacts: facts });
-        patchScratchForProject(projectId, { homepageUrl: normalized, productFacts: facts });
+        await startAutoImport(projectId, normalized);
+        patchScratch({ homepageUrl: normalized });
+        patchScratchForProject(projectId, { homepageUrl: normalized });
       } catch (err) {
-        // Non-fatal for the flow, but KEEP the founder on this step so the
-        // warning is actually seen — previously we navigated to the reveal
-        // step immediately, the message was lost, and the founder watched
-        // skeleton cards spin forever with no idea their site wasn't read.
+        // POST itself failed (network / validation) — keep the founder here.
         patchScratch({ homepageUrl: normalized });
         patchScratchForProject(projectId, { homepageUrl: normalized });
         setImportFailed(true);
         setError(
           err instanceof Error
-            ? `We couldn't read ${normalized.replace(/^https?:\/\//, '')} — check the URL and try again, or continue anyway and add knowledge base docs on the next step. (${err.message})`
-            : 'Auto-import failed. Check the URL and try again, or continue anyway and add knowledge manually.',
+            ? `We couldn't start reading ${normalized.replace(/^https?:\/\//, '')} — try again, or continue anyway and add knowledge base docs later. (${err.message})`
+            : 'Import failed to start. Try again, or continue anyway.',
         );
         return;
       }
@@ -325,7 +297,6 @@ export function Step1Project() {
       setError(err instanceof Error ? err.message : 'Failed to create project');
     } finally {
       setSubmitting(false);
-      setPhase('idle');
     }
   }
 
@@ -347,43 +318,7 @@ export function Step1Project() {
       setError(err instanceof Error ? err.message : 'Failed to create project');
     } finally {
       setSubmitting(false);
-      setPhase('idle');
     }
-  }
-
-  if (phase === 'crawling') {
-    return (
-      <div>
-        <div className="mb-8">
-          <WizardBackLink to="/projects" label="Projects" />
-        </div>
-        <Eyebrow tone="rust" prefix="arrow" className="mb-3">
-          Step 01 / 05 — Project
-        </Eyebrow>
-        <h2 className="font-serif font-black text-[32px] sm:text-[42px] leading-none tracking-tight mt-3 mb-3 font-fraunces-display">
-          Reading <em className="font-fraunces-display-soft italic text-orange">your site…</em>
-        </h2>
-        <div
-          className="flex flex-col items-center text-center py-10"
-          role="status"
-          aria-live="polite"
-        >
-          <DotsLoader size={14} className="mb-8" aria-label="Reading homepage" />
-          <p
-            key={captionIndex}
-            className="font-serif text-[22px] text-charcoal [font-variation-settings:'opsz'_22,'SOFT'_30] motion-safe:animate-in motion-safe:fade-in motion-safe:duration-500"
-          >
-            {IMPORT_CAPTIONS[captionIndex]}
-          </p>
-          <p className="mt-3 text-[12px] font-mono uppercase tracking-[0.18em] text-charcoal-soft">
-            Reading {normalizeUrl(url).replace(/^https?:\/\//, '')}
-          </p>
-        </div>
-        <footer className="flex items-center pt-6 mt-8 border-t-[1.5px] border-line">
-          <StepDots current={1} total={5} />
-        </footer>
-      </div>
-    );
   }
 
   return (

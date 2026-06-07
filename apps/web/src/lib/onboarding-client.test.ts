@@ -24,8 +24,14 @@ const localStorageMock = (() => {
 
 vi.stubGlobal('localStorage', localStorageMock);
 
-const { autoImportProductFacts, saveProductFacts, addKbSource, createKeyAction, createApiKey } =
-  await import('./onboarding-client');
+const {
+  startAutoImport,
+  fetchImportStatus,
+  saveProductFacts,
+  addKbSource,
+  createKeyAction,
+  createApiKey,
+} = await import('./onboarding-client');
 
 const API = 'http://localhost:4730/api';
 
@@ -60,16 +66,9 @@ describe('onboarding-client', () => {
   describe('Authorization header', () => {
     it('attaches Authorization: Bearer header when token exists', async () => {
       localStorageMock.setItem('arm.token', 'test-token');
-      fetchMock.mockResolvedValueOnce(
-        makeOkResponse({
-          product_name: 'MyApp',
-          value_prop: 'v',
-          tariffs: 't',
-          features: 'f',
-        }),
-      );
+      fetchMock.mockResolvedValueOnce(makeOkResponse({ status: 'queued' }));
 
-      await autoImportProductFacts('proj-1', 'https://example.com');
+      await startAutoImport('proj-1', 'https://example.com');
 
       const [, init] = fetchMock.mock.calls[0] as [string, RequestInit];
       const headers = init.headers as Record<string, string>;
@@ -77,16 +76,9 @@ describe('onboarding-client', () => {
     });
 
     it('omits Authorization header when no token is stored', async () => {
-      fetchMock.mockResolvedValueOnce(
-        makeOkResponse({
-          product_name: 'MyApp',
-          value_prop: 'v',
-          tariffs: 't',
-          features: 'f',
-        }),
-      );
+      fetchMock.mockResolvedValueOnce(makeOkResponse({ status: 'queued' }));
 
-      await autoImportProductFacts('proj-1', 'https://example.com');
+      await startAutoImport('proj-1', 'https://example.com');
 
       const [, init] = fetchMock.mock.calls[0] as [string, RequestInit];
       const headers = init.headers as Record<string, string>;
@@ -94,26 +86,25 @@ describe('onboarding-client', () => {
     });
   });
 
-  describe('autoImportProductFacts()', () => {
-    it('POSTs to /projects/:id/onboarding/auto-import and unwraps data', async () => {
-      const facts = { product_name: 'MyApp', value_prop: 'v', tariffs: 't', features: 'f' };
-      fetchMock.mockResolvedValueOnce(makeOkResponse(facts));
+  describe('startAutoImport()', () => {
+    it('POSTs to /projects/:id/onboarding/auto-import and returns status', async () => {
+      fetchMock.mockResolvedValueOnce(makeOkResponse({ status: 'queued' }));
 
-      const result = await autoImportProductFacts('proj-1', 'https://example.com');
+      const result = await startAutoImport('proj-1', 'https://example.com');
 
       const [url, init] = fetchMock.mock.calls[0] as [string, RequestInit];
       expect(url).toBe(`${API}/projects/proj-1/onboarding/auto-import`);
       expect(init.method).toBe('POST');
       const body = JSON.parse(init.body as string) as Record<string, unknown>;
       expect(body).toEqual({ homepageUrl: 'https://example.com' });
-      expect(result).toMatchObject(facts);
+      expect(result).toEqual({ status: 'queued' });
     });
 
     it('throws error from error envelope on failure', async () => {
       fetchMock.mockResolvedValueOnce(
         makeErrorResponse([{ code: 'IMPORT_FAILED', message: 'Could not fetch URL' }], 422),
       );
-      await expect(autoImportProductFacts('proj-1', 'https://bad.com')).rejects.toThrow(
+      await expect(startAutoImport('proj-1', 'https://bad.com')).rejects.toThrow(
         'Could not fetch URL',
       );
     });
@@ -122,7 +113,39 @@ describe('onboarding-client', () => {
       fetchMock.mockResolvedValueOnce(
         new Response('error', { status: 503, headers: { 'Content-Type': 'text/plain' } }),
       );
-      await expect(autoImportProductFacts('proj-1', 'https://bad.com')).rejects.toThrow('HTTP 503');
+      await expect(startAutoImport('proj-1', 'https://bad.com')).rejects.toThrow('HTTP 503');
+    });
+  });
+
+  describe('fetchImportStatus()', () => {
+    it('GETs /projects/:id/onboarding/import-status and returns ImportStatus', async () => {
+      fetchMock.mockResolvedValueOnce(makeOkResponse({ status: 'running' }));
+
+      const result = await fetchImportStatus('proj-1');
+
+      const [url, init] = fetchMock.mock.calls[0] as [string, RequestInit];
+      expect(url).toBe(`${API}/projects/proj-1/onboarding/import-status`);
+      expect(init.method).toBe('GET');
+      expect(result).toEqual({ status: 'running' });
+    });
+
+    it('returns errorMessage when present', async () => {
+      fetchMock.mockResolvedValueOnce(
+        makeOkResponse({ status: 'failed', errorMessage: 'URL returned HTTP 404' }),
+      );
+
+      const result = await fetchImportStatus('proj-1');
+
+      expect(result.status).toBe('failed');
+      expect(result.errorMessage).toBe('URL returned HTTP 404');
+    });
+
+    it('returns status none when no import row exists', async () => {
+      fetchMock.mockResolvedValueOnce(makeOkResponse({ status: 'none' }));
+
+      const result = await fetchImportStatus('proj-1');
+
+      expect(result.status).toBe('none');
     });
   });
 

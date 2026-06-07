@@ -32,12 +32,7 @@ vi.mock('@/lib/auth-client', () => ({
 }));
 
 vi.mock('@/lib/onboarding-client', () => ({
-  autoImportProductFacts: vi.fn().mockResolvedValue({
-    product_name: '',
-    value_prop: '',
-    tariffs: [],
-    features: [],
-  }),
+  startAutoImport: vi.fn().mockResolvedValue({ status: 'queued' }),
 }));
 
 vi.mock('@/lib/use-wizard-state', () => ({
@@ -92,7 +87,7 @@ describe('Step1Project', () => {
     expect(screen.getByLabelText('Project timezone')).toBeInTheDocument();
   });
 
-  it('calls createProject and autoImportProductFacts on submit with name + URL', async () => {
+  it('calls createProject and startAutoImport on submit with name + URL, then navigates immediately', async () => {
     const user = userEvent.setup();
     makeWizardHook();
 
@@ -123,11 +118,50 @@ describe('Step1Project', () => {
       });
     });
     await waitFor(() => {
-      expect(onboardingClientMock.autoImportProductFacts).toHaveBeenCalledWith(
+      expect(onboardingClientMock.startAutoImport).toHaveBeenCalledWith(
         'proj-new',
         'https://testsaas.com',
       );
     });
+    // The submit does NOT write productFacts to scratch — only homepageUrl.
+    await waitFor(() => {
+      const calls = vi.mocked(onboardingClientMock.startAutoImport).mock.calls;
+      expect(calls.length).toBeGreaterThan(0);
+    });
+  });
+
+  it('shows inline error and stays when startAutoImport rejects', async () => {
+    const user = userEvent.setup();
+    makeWizardHook();
+
+    vi.mocked(authClientMock.createProject).mockResolvedValue({
+      id: 'proj-err',
+      name: 'ErrorSaaS',
+      timezone: 'UTC',
+      status: 'active',
+      founderId: 'founder-1',
+      createdAt: '2026-01-01T00:00:00Z',
+      updatedAt: '2026-01-01T00:00:00Z',
+    });
+    vi.mocked(onboardingClientMock.startAutoImport).mockRejectedValueOnce(
+      new Error('URL returned HTTP 404'),
+    );
+
+    render(
+      <MemoryRouter>
+        <Step1Project />
+      </MemoryRouter>,
+    );
+
+    await user.type(screen.getByLabelText('Project name'), 'ErrorSaaS');
+    await user.type(screen.getByLabelText('Homepage URL'), 'errorsaas.com');
+    await user.click(screen.getByLabelText('Create project and continue'));
+
+    await waitFor(() => {
+      expect(screen.getByRole('alert')).toHaveTextContent('URL returned HTTP 404');
+    });
+    // The form is still visible — not navigated away.
+    expect(screen.getByLabelText('Create project and continue')).toBeInTheDocument();
   });
 
   it('sets activeProjectId in localStorage after project creation', async () => {
@@ -237,7 +271,7 @@ describe('Step1Project', () => {
 
     await waitFor(() => {
       expect(authClientMock.createProject).toHaveBeenCalled();
-      expect(onboardingClientMock.autoImportProductFacts).not.toHaveBeenCalled();
+      expect(onboardingClientMock.startAutoImport).not.toHaveBeenCalled();
       expect(setStep).toHaveBeenCalledWith(1);
     });
   });

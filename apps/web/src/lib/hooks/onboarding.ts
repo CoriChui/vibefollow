@@ -18,7 +18,6 @@ import {
 import {
   fetchProductFacts,
   saveProductFacts,
-  autoImportProductFacts,
   addKbSource,
   listKeyActions,
   createKeyAction,
@@ -84,16 +83,6 @@ export function useSaveProductFacts(projectId: string) {
       void qc.invalidateQueries({ queryKey: qk.productFacts(projectId) });
       // KB suggestions depend on product facts — cascade the refresh.
       void qc.invalidateQueries({ queryKey: qk.knowledgeSources(projectId) });
-    },
-  });
-}
-
-export function useAutoImportProductFacts(projectId: string) {
-  const qc = useQueryClient();
-  return useMutation({
-    mutationFn: (homepageUrl: string) => autoImportProductFacts(projectId, homepageUrl),
-    onSuccess: () => {
-      void qc.invalidateQueries({ queryKey: qk.productFacts(projectId) });
     },
   });
 }
