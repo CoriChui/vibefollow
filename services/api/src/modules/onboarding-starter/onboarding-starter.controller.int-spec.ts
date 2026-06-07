@@ -154,8 +154,9 @@ describe('OnboardingStarterController (int)', () => {
       },
     });
 
-    // Seed an unverified Domain row so TestEmailService doesn't throw domain_not_registered.
-    // dkimVerified=false → From uses the trial-subdomain plus-addressing.
+    // Seed an unverified Domain row (the common post-domain-step state).
+    // dkimVerified=false → From uses the bare local-part on the trial parent.
+    // The no-row case is covered separately (trial-parent fallback test below).
     await prismaClient.domain.create({
       data: {
         id: DOMAIN_ID,
@@ -388,5 +389,38 @@ describe('OnboardingStarterController (int)', () => {
     expect(body.errors[0].code).toBe('starter_email_not_ready');
     // No email is sent for a not-ready moment.
     expect(senderCalls).toHaveLength(0);
+  });
+
+  // ── 7. No Domain row → trial-parent fallback (prod regression 2026-06-07) ────
+  // The reveal step precedes domain setup (wizard step 2 vs step 4), so a
+  // founder sending a sample has NO Domain row yet. TestEmailService must fall
+  // back to the trial parent instead of 400 domain_not_registered.
+
+  it('sends via the trial parent when the project has no Domain row', async () => {
+    await prismaClient.domain.delete({ where: { id: DOMAIN_ID } });
+    try {
+      const res = await request(app.getHttpServer())
+        .post(`/api/projects/${PROJECT_ID}/onboarding/send-sample`)
+        .set('Authorization', `Bearer ${makeJwt(OWNER_FOUNDER_ID)}`)
+        .send({ moment: 'welcome' })
+        .expect(200);
+
+      const body = (res.body as { data: { ok: boolean; messageId?: string } }).data;
+      expect(body.ok).toBe(true);
+      expect(senderCalls).toHaveLength(1);
+      expect(senderCalls[0].from).toMatch(/^hello@/);
+    } finally {
+      // Restore the row so this test stays order-independent.
+      await prismaClient.domain.create({
+        data: {
+          id: DOMAIN_ID,
+          projectId: PROJECT_ID,
+          name: 'acme-int-test.io',
+          dkimVerified: false,
+          transientSendActive: true,
+          status: 'pending_dns',
+        },
+      });
+    }
   });
 });

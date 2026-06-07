@@ -9,7 +9,7 @@
  *  1. No JWT → 401
  *  2. Trial path (dkimVerified=false) → 200 + messageId, From = hello@<parent> (no plus-slug)
  *  3. Verified path (dkimVerified=true) → 200 + messageId, From uses founder domain
- *  4. No Domain row → 400 domain_not_registered
+ *  4. No Domain row → trial-parent fallback (200) — reveal precedes domain setup
  *  5. Foreign founder → 404
  */
 
@@ -469,9 +469,14 @@ describe('TestEmailController (int)', () => {
     expect(senderCalls[0].from).toBe('hello@acme.io');
   });
 
-  // ── 4. No Domain row → 400 domain_not_registered ─────────────────────────
+  // ── 4. No Domain row → trial-parent fallback (200) ───────────────────────
+  // The reveal step's starter-email sample sends happen BEFORE domain setup
+  // (wizard step 2 vs step 4), so a missing Domain row must not block test
+  // sends — resolveFromAddress ignores the domain name on the unverified
+  // path anyway. Founder test-sends via the trial parent are explicitly
+  // allowed pre-verification (draft-lifecycle contract).
 
-  it('returns 400 domain_not_registered when no Domain row exists', async () => {
+  it('returns 200 via the trial parent when no Domain row exists', async () => {
     domainStore.clear();
 
     const token = makeJwt(OWNER_FOUNDER_ID);
@@ -479,10 +484,14 @@ describe('TestEmailController (int)', () => {
     const res = await request(app.getHttpServer())
       .post(`/api/projects/${PROJECT_ID}/settings/test-email`)
       .set('Authorization', `Bearer ${token}`)
-      .expect(400);
+      .expect(200);
 
-    const body = res.body as { errors: Array<{ code: string }> };
-    expect(body.errors[0].code).toBe('domain_not_registered');
+    const body = (res.body as { data: { ok: boolean; messageId?: string } }).data;
+    expect(body.ok).toBe(true);
+    expect(body.messageId).toBeDefined();
+
+    expect(senderCalls.length).toBe(1);
+    expect(senderCalls[0].from).toBe('hello@send.vibefollow.com');
   });
 
   // ── 5. Foreign founder → 404 ─────────────────────────────────────────────

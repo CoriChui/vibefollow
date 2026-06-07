@@ -69,19 +69,13 @@ export class TestEmailService {
       });
     }
 
+    // No Domain row is NOT an error here: the reveal step's starter-email
+    // sample sends happen before domain setup (wizard step 2 vs step 4).
+    // resolveFromAddress ignores the domain name on the unverified path, so
+    // a missing row simply means "trial parent" — the same address every
+    // pre-verification send uses. Founder test-sends via the trial parent
+    // are explicitly allowed (draft-lifecycle contract).
     const domain = await this.emailDomainService.getDomainForProject(projectId);
-    if (!domain) {
-      throw new BadRequestException({
-        errors: [
-          {
-            code: 'domain_not_registered',
-            message:
-              'No email domain is registered for this project. ' +
-              'Complete the domain setup in onboarding before sending a test email.',
-          },
-        ],
-      });
-    }
 
     const setting = await this.prisma.setting.findUnique({
       where: { projectId },
@@ -91,8 +85,8 @@ export class TestEmailService {
 
     const from = resolveFromAddress({
       localpart,
-      domainName: domain.name,
-      dkimVerified: domain.dkimVerified,
+      domainName: domain?.name ?? '',
+      dkimVerified: domain?.dkimVerified ?? false,
       trialParentDomain: this.config.get('EMAIL_TRIAL_PARENT_DOMAIN', { infer: true }),
     });
 
