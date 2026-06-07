@@ -139,6 +139,21 @@ const config: Config = {
           '0%': { transform: 'scale(0.95)', opacity: '0.55' },
           '100%': { transform: 'scale(1.6)', opacity: '0' },
         },
+        // Gentle breathing for an in-progress label — softer than the default
+        // opacity pulse (which dips to .5 and reads as a blink). Stays in the
+        // 0.65–1 band so the text never looks disabled.
+        breathe: {
+          '0%, 100%': { opacity: '0.65' },
+          '50%': { opacity: '1' },
+        },
+        // Quick "tick" when a live counter increments (e.g. n-of-3 ready):
+        // a brief fade-through + tiny scale so progress registers without
+        // jumping the layout.
+        'count-tick': {
+          '0%': { opacity: '0.4', transform: 'scale(0.9)' },
+          '60%': { opacity: '1', transform: 'scale(1.08)' },
+          '100%': { opacity: '1', transform: 'scale(1)' },
+        },
       },
       animation: {
         orbit: 'orbit 4s linear infinite',
@@ -151,6 +166,8 @@ const config: Config = {
         'dot-fade': 'dot-fade 1.4s ease-in-out infinite',
         'mic-breathe': 'mic-breathe 1.5s ease-in-out infinite',
         'mic-halo': 'mic-halo 1.8s ease-out infinite',
+        breathe: 'breathe 2s ease-in-out infinite',
+        'count-tick': 'count-tick 0.35s ease-out',
       },
     },
   },

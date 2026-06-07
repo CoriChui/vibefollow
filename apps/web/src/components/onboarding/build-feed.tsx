@@ -41,101 +41,133 @@ function pluralize(n: number, singular: string, plural: string): string {
 
 // ── sub-components ────────────────────────────────────────────────────────────
 
-/**
- * Active indicator: a spinning ring that feels alive without being frantic.
- * Uses the existing `orbit` keyframe (4s linear infinite) at a small size.
- * Respects prefers-reduced-motion via Tailwind `motion-reduce:` variant.
- */
-function ActiveDot() {
-  return (
-    <span
-      data-testid="active-indicator"
-      aria-hidden="true"
-      className={['relative inline-flex w-4 h-4 flex-shrink-0 items-center justify-center'].join(
-        ' ',
-      )}
-    >
-      {/* Static centre dot */}
-      <span className="absolute w-1.5 h-1.5 rounded-full bg-rust" />
-      {/* Spinning ring — orbit is 4s linear, motion-reduce collapses to static */}
-      <span
-        className={[
-          'absolute inset-0 rounded-full border border-rust/50',
-          'motion-safe:animate-orbit',
-          'motion-safe:[clip-path:inset(0_50%_0_0)]',
-        ].join(' ')}
-      />
-    </span>
-  );
-}
-
-/** Hollow circle for upcoming steps. */
-function UpcomingDot() {
-  return (
-    <span
-      aria-hidden="true"
-      className="w-4 h-4 flex-shrink-0 rounded-full border border-charcoal-soft/30 inline-block"
-    />
-  );
-}
-
-/** Solid checkmark for done steps. Animates in with a gentle scale. */
-function DoneCheck() {
-  return (
-    <span
-      aria-hidden="true"
-      className={[
-        'w-4 h-4 flex-shrink-0 inline-flex items-center justify-center',
-        'text-teal-deep font-mono text-xs leading-none',
-        'motion-safe:animate-in motion-safe:zoom-in-75 motion-safe:duration-200',
-      ].join(' ')}
-    >
-      ✓
-    </span>
-  );
-}
-
 type StepState = 'done' | 'active' | 'upcoming';
 
+/**
+ * Step indicator with a cross-fade between states. A single fixed-size box
+ * stacks three layers (hollow dot / active ring+dot / ✓); we fade the
+ * non-current layers out and the current one in so a state flip reads as a
+ * soft cross-fade rather than a hard swap. The active ring still spins via
+ * the existing `orbit` keyframe. All motion is behind `motion-safe:`; under
+ * reduced motion the layers snap (opacity has no transition class then).
+ */
+function StepIndicator({ state }: { state: StepState }) {
+  const isDone = state === 'done';
+  const isActive = state === 'active';
+  const isUpcoming = state === 'upcoming';
+
+  // Base layer styling: each layer is absolutely positioned and cross-fades.
+  const layer = 'absolute inset-0 transition-opacity motion-safe:duration-150';
+
+  return (
+    <span
+      aria-hidden="true"
+      className="relative inline-flex h-4 w-4 flex-shrink-0 items-center justify-center"
+      {...(isActive ? { 'data-testid': 'active-indicator' } : {})}
+    >
+      {/* Upcoming: hollow circle */}
+      <span
+        className={[
+          layer,
+          'rounded-full border border-charcoal-soft/30',
+          isUpcoming ? 'opacity-100' : 'opacity-0',
+        ].join(' ')}
+      />
+
+      {/* Active: spinning ring + static centre dot */}
+      <span
+        className={[
+          layer,
+          'inline-flex items-center justify-center',
+          isActive ? 'opacity-100' : 'opacity-0',
+        ].join(' ')}
+      >
+        <span className="absolute h-1.5 w-1.5 rounded-full bg-rust" />
+        <span
+          className={[
+            'absolute inset-0 rounded-full border border-rust/50',
+            'motion-safe:animate-orbit',
+            'motion-safe:[clip-path:inset(0_50%_0_0)]',
+          ].join(' ')}
+        />
+      </span>
+
+      {/* Done: checkmark — fades + zooms in as the active layer fades out */}
+      <span
+        className={[
+          layer,
+          'inline-flex items-center justify-center font-mono text-xs leading-none text-teal-deep',
+          'motion-safe:transition-transform',
+          isDone ? 'opacity-100 scale-100' : 'opacity-0 motion-safe:scale-75',
+        ].join(' ')}
+      >
+        ✓
+      </span>
+    </span>
+  );
+}
+
+/** Per-line mount-entrance delay classes (line i fades in ~i*100ms later). */
+const ENTRANCE_DELAY = [
+  '',
+  'motion-safe:delay-100',
+  'motion-safe:delay-200',
+  'motion-safe:delay-300',
+];
+
 function FeedLine({
+  index,
   state,
   inFlightLabel,
   doneLabel,
   artifact,
+  label,
 }: {
+  index: number;
   state: StepState;
   inFlightLabel: string;
   doneLabel: string;
   artifact?: React.ReactNode;
+  /** Optional custom label node (e.g. an animated counter). Falls back to text. */
+  label?: React.ReactNode;
 }) {
   const isDone = state === 'done';
+  const isActive = state === 'active';
   const isUpcoming = state === 'upcoming';
 
   return (
     <div
       className={[
-        'flex flex-col gap-1',
+        'flex flex-col gap-2',
+        // Whole-line opacity (upcoming dim) cross-fades smoothly.
         'transition-opacity duration-300',
         isUpcoming ? 'opacity-40' : 'opacity-100',
+        // Staggered mount entrance — feed fills in, doesn't pop as a block.
+        'motion-safe:animate-in motion-safe:fade-in motion-safe:slide-in-from-bottom-1',
+        'motion-safe:duration-500',
+        ENTRANCE_DELAY[index] ?? '',
       ].join(' ')}
     >
-      <div className="flex items-center gap-2">
-        {isDone ? <DoneCheck /> : state === 'active' ? <ActiveDot /> : <UpcomingDot />}
+      <div className="flex items-center gap-3">
+        <StepIndicator state={state} />
         <span
           className={[
-            'font-mono text-[11px] uppercase tracking-wide',
+            'font-mono text-sm uppercase tracking-wide',
             isDone ? 'text-charcoal' : 'text-charcoal-soft',
+            // Active label breathes gently (custom keyframe, 0.65→1→0.65).
+            isActive ? 'motion-safe:animate-breathe' : '',
           ].join(' ')}
         >
-          {isDone ? doneLabel : inFlightLabel}
+          {isDone ? doneLabel : (label ?? inFlightLabel)}
         </span>
       </div>
 
       {/* Artifact row: only visible when done; animates in without layout jump.
-          We use a grid-rows trick so height transitions from 0→auto smoothly. */}
+          grid-rows transitions height 0→auto; the inner content gets a softer,
+          slightly longer fade+rise on top. */}
       <div
         className={[
-          'grid overflow-hidden pl-6',
+          'grid overflow-hidden pl-7',
           'transition-[grid-template-rows] duration-300 ease-out',
           isDone && artifact ? 'grid-rows-[1fr]' : 'grid-rows-[0fr]',
         ].join(' ')}
@@ -145,8 +177,8 @@ function FeedLine({
             <div
               className={[
                 'pb-0.5',
-                'motion-safe:animate-in motion-safe:fade-in motion-safe:slide-in-from-bottom-1',
-                'motion-safe:duration-300',
+                'motion-safe:animate-in motion-safe:fade-in motion-safe:slide-in-from-bottom-2',
+                'motion-safe:duration-[400ms] motion-safe:ease-out',
               ].join(' ')}
             >
               {artifact}
@@ -161,12 +193,12 @@ function FeedLine({
 function PaletteSwatches({ palette }: { palette: BrandProfile['palette'] }) {
   const swatches = [palette.primary, palette.secondary, palette.accent, palette.neutral];
   return (
-    <div className="flex gap-1 items-center">
+    <div className="flex gap-1.5 items-center">
       {swatches.map((hex, i) => (
         <span
           key={hex}
           className={[
-            'inline-block w-4 h-4 rounded-chip border border-line',
+            'inline-block w-5 h-5 rounded-chip border border-line',
             // Staggered fade-in for each swatch
             'motion-safe:animate-in motion-safe:fade-in motion-safe:zoom-in-75',
             i === 0 && 'motion-safe:duration-200',
@@ -187,7 +219,7 @@ function PaletteSwatches({ palette }: { palette: BrandProfile['palette'] }) {
 function ToneWords({ tone }: { tone: string[] }) {
   const words = tone.slice(0, 3).join(' · ');
   if (!words) return null;
-  return <span className="font-mono text-[11px] text-charcoal-soft">{words}</span>;
+  return <span className="font-mono text-xs text-charcoal-soft">{words}</span>;
 }
 
 function BrandArtifact({ profile }: { profile: BrandProfile }) {
@@ -203,8 +235,27 @@ function ProductArtifact({ facts }: { facts: ProductFacts }) {
   const featureCount = pluralize(facts.features.length, 'feature', 'features');
   const planCount = pluralize(facts.tariffs.length, 'plan', 'plans');
   return (
-    <span className="font-mono text-[11px] text-charcoal-soft">
+    <span className="font-mono text-xs text-charcoal-soft">
       {facts.product_name} · {featureCount} · {planCount}
+    </span>
+  );
+}
+
+/**
+ * Live "n of 3 ready" counter for the emails line. Keying the count span by
+ * `ready` re-mounts it each increment so the `count-tick` keyframe replays —
+ * a quick fade-through + scale tick so progress feels live.
+ */
+function EmailsCounterLabel({ ready }: { ready: number }) {
+  // A literal space sits BETWEEN the spans so the accessible/queryable text
+  // reads "n of 3 ready" as one phrase even though the number is its own
+  // animatable element.
+  return (
+    <span>
+      <span key={ready} className="inline-block tabular-nums motion-safe:animate-count-tick">
+        {ready}
+      </span>{' '}
+      of 3 ready
     </span>
   );
 }
@@ -282,28 +333,37 @@ export function BuildFeed({
   const emailsState = stepStateAt(3);
 
   return (
-    <div className="flex flex-col gap-3 px-2 py-1">
+    // The pane centers this content inside its ~26rem pending box (flex
+    // items-center justify-center), so we only need internal rhythm here:
+    // generous gap between lines + comfortable padding so nothing hugs the
+    // edges. We do NOT touch the pane's container.
+    <div className="flex flex-col gap-5 px-6 py-6">
       <FeedLine
+        index={0}
         state={readingState}
         inFlightLabel={`Reading ${domain}`}
         doneLabel={`Read ${domain}`}
       />
       <FeedLine
+        index={1}
         state={brandState}
         inFlightLabel="Learning your brand"
         doneLabel="Learned your brand"
         artifact={brandProfile ? <BrandArtifact profile={brandProfile} /> : undefined}
       />
       <FeedLine
+        index={2}
         state={productState}
         inFlightLabel="Reading your product"
         doneLabel="Read your product"
         artifact={productFacts ? <ProductArtifact facts={productFacts} /> : undefined}
       />
       <FeedLine
+        index={3}
         state={emailsState}
         inFlightLabel={`${readyEmails} of 3 ready`}
         doneLabel="3 of 3 ready"
+        label={<EmailsCounterLabel ready={readyEmails} />}
       />
     </div>
   );

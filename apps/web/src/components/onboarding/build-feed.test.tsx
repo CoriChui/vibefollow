@@ -5,6 +5,22 @@ import type { BrandProfile } from '@/lib/brand-profile-client';
 import type { ProductFacts } from '@/lib/onboarding-client';
 import type { StarterEmail } from '@/lib/starter-emails-client';
 
+// The in-flight emails counter renders the live count in its own span (so it
+// can micro-animate on increment), which splits "n of 3 ready" across
+// elements. This matcher checks the normalized text content of an element that
+// owns the full phrase, regardless of internal wrapping.
+const hasNormalizedText = (text: string) => (_content: string, node: Element | null) => {
+  if (!node) return false;
+  const normalized = node.textContent?.replace(/\s+/g, ' ').trim() ?? '';
+  if (normalized !== text) return false;
+  // Match the innermost element that contains the full phrase (avoid matching
+  // every ancestor up the tree).
+  const childIsMatch = Array.from(node.children).some(
+    (child) => child.textContent?.replace(/\s+/g, ' ').trim() === text,
+  );
+  return !childIsMatch;
+};
+
 // ── fixtures ──────────────────────────────────────────────────────────────────
 
 const palette = {
@@ -85,7 +101,7 @@ describe('BuildFeed — all in-flight (nothing ready)', () => {
     expect(screen.getByText(/reading acme\.io/i)).toBeInTheDocument();
     expect(screen.getByText(/learning your brand/i)).toBeInTheDocument();
     expect(screen.getByText(/reading your product/i)).toBeInTheDocument();
-    expect(screen.getByText(/0 of 3 ready/i)).toBeInTheDocument();
+    expect(screen.getByText(hasNormalizedText('0 of 3 ready'))).toBeInTheDocument();
   });
 
   it('strips https:// scheme from homepageUrl', () => {
@@ -294,7 +310,7 @@ describe('BuildFeed — emails line', () => {
         ]}
       />,
     );
-    expect(screen.getByText('1 of 3 ready')).toBeInTheDocument();
+    expect(screen.getByText(hasNormalizedText('1 of 3 ready'))).toBeInTheDocument();
   });
 
   it('shows "3 of 3 ready" and marks done when all 3 ready', () => {
@@ -311,7 +327,7 @@ describe('BuildFeed — emails line', () => {
         ]}
       />,
     );
-    expect(screen.getByText('3 of 3 ready')).toBeInTheDocument();
+    expect(screen.getByText(hasNormalizedText('3 of 3 ready'))).toBeInTheDocument();
   });
 });
 
