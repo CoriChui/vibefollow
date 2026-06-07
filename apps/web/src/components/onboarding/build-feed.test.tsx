@@ -311,3 +311,37 @@ describe('BuildFeed — emails line', () => {
     expect(screen.getByText('3 of 3 ready')).toBeInTheDocument();
   });
 });
+
+// ── stepper state logic ───────────────────────────────────────────────────────
+
+describe('BuildFeed — stepper: active indicator and upcoming dimming', () => {
+  it('shows the active indicator on the first incomplete line when nothing is done', () => {
+    render(
+      <BuildFeed
+        homepageUrl="https://acme.io"
+        importStatus="running"
+        brandProfile={null}
+        productFacts={null}
+        starterEmails={[]}
+      />,
+    );
+    // Only one active indicator should exist (the first incomplete line)
+    expect(screen.getAllByTestId('active-indicator')).toHaveLength(1);
+  });
+
+  it('moves the active indicator to the brand line once reading is done', () => {
+    render(
+      <BuildFeed
+        homepageUrl="https://acme.io"
+        importStatus="ready"
+        brandProfile={null}
+        productFacts={null}
+        starterEmails={[]}
+      />,
+    );
+    // Reading is done, brand is now active — still exactly one indicator
+    expect(screen.getAllByTestId('active-indicator')).toHaveLength(1);
+    // Brand is in active (present-tense) state
+    expect(screen.getByText(/learning your brand/i)).toBeInTheDocument();
+  });
+});

@@ -2,7 +2,8 @@
  * BuildFeed — live build checklist shown while the reveal pane is pending.
  *
  * Pure presentational: all polling lives in reveal-step. Each of the four
- * lines ticks independently as its data arrives.
+ * lines ticks independently as its data arrives. Displayed as an ordered
+ * stepper: done → active (first incomplete) → upcoming.
  */
 import type { BrandProfile } from '@/lib/brand-profile-client';
 import type { ProductFacts, ImportStatus } from '@/lib/onboarding-client';
@@ -29,30 +30,119 @@ function pluralize(n: number, singular: string, plural: string): string {
 
 // ── sub-components ────────────────────────────────────────────────────────────
 
+/**
+ * Active indicator: a spinning ring that feels alive without being frantic.
+ * Uses the existing `orbit` keyframe (4s linear infinite) at a small size.
+ * Respects prefers-reduced-motion via Tailwind `motion-reduce:` variant.
+ */
+function ActiveDot() {
+  return (
+    <span
+      data-testid="active-indicator"
+      aria-hidden="true"
+      className={['relative inline-flex w-4 h-4 flex-shrink-0 items-center justify-center'].join(
+        ' ',
+      )}
+    >
+      {/* Static centre dot */}
+      <span className="absolute w-1.5 h-1.5 rounded-full bg-rust" />
+      {/* Spinning ring — orbit is 4s linear, motion-reduce collapses to static */}
+      <span
+        className={[
+          'absolute inset-0 rounded-full border border-rust/50',
+          'motion-safe:animate-orbit',
+          'motion-safe:[clip-path:inset(0_50%_0_0)]',
+        ].join(' ')}
+      />
+    </span>
+  );
+}
+
+/** Hollow circle for upcoming steps. */
+function UpcomingDot() {
+  return (
+    <span
+      aria-hidden="true"
+      className="w-4 h-4 flex-shrink-0 rounded-full border border-charcoal-soft/30 inline-block"
+    />
+  );
+}
+
+/** Solid checkmark for done steps. Animates in with a gentle scale. */
+function DoneCheck() {
+  return (
+    <span
+      aria-hidden="true"
+      className={[
+        'w-4 h-4 flex-shrink-0 inline-flex items-center justify-center',
+        'text-teal-deep font-mono text-xs leading-none',
+        'motion-safe:animate-in motion-safe:zoom-in-75 motion-safe:duration-200',
+      ].join(' ')}
+    >
+      ✓
+    </span>
+  );
+}
+
+type StepState = 'done' | 'active' | 'upcoming';
+
 function FeedLine({
-  done,
+  state,
   inFlightLabel,
   doneLabel,
   artifact,
 }: {
-  done: boolean;
+  state: StepState;
   inFlightLabel: string;
   doneLabel: string;
   artifact?: React.ReactNode;
 }) {
+  const isDone = state === 'done';
+  const isUpcoming = state === 'upcoming';
+
   return (
-    <div className="flex flex-col gap-1">
+    <div
+      className={[
+        'flex flex-col gap-1',
+        'transition-opacity duration-300',
+        isUpcoming ? 'opacity-40' : 'opacity-100',
+      ].join(' ')}
+    >
       <div className="flex items-center gap-2">
-        {done ? (
-          <span className="text-teal-deep font-mono text-sm">✓</span>
-        ) : (
-          <span className="w-2 h-2 rounded-full bg-rust animate-pulse inline-block" />
-        )}
-        <span className="font-mono text-[11px] uppercase tracking-wide text-charcoal-soft">
-          {done ? doneLabel : inFlightLabel}
+        {isDone ? <DoneCheck /> : state === 'active' ? <ActiveDot /> : <UpcomingDot />}
+        <span
+          className={[
+            'font-mono text-[11px] uppercase tracking-wide',
+            isDone ? 'text-charcoal' : 'text-charcoal-soft',
+          ].join(' ')}
+        >
+          {isDone ? doneLabel : inFlightLabel}
         </span>
       </div>
-      {done && artifact && <div className="pl-4">{artifact}</div>}
+
+      {/* Artifact row: only visible when done; animates in without layout jump.
+          We use a grid-rows trick so height transitions from 0→auto smoothly. */}
+      <div
+        className={[
+          'grid overflow-hidden pl-6',
+          'transition-[grid-template-rows] duration-300 ease-out',
+          isDone && artifact ? 'grid-rows-[1fr]' : 'grid-rows-[0fr]',
+        ].join(' ')}
+      >
+        <div className="min-h-0">
+          {isDone && artifact && (
+            <div
+              className={[
+                'pb-0.5',
+                'motion-safe:animate-in motion-safe:fade-in motion-safe:slide-in-from-bottom-1',
+                'motion-safe:duration-300',
+              ].join(' ')}
+            >
+              {artifact}
+            </div>
+          )}
+        </div>
+      </div>
     </div>
   );
 }
@@ -61,10 +151,20 @@ function PaletteSwatches({ palette }: { palette: BrandProfile['palette'] }) {
   const swatches = [palette.primary, palette.secondary, palette.accent, palette.neutral];
   return (
     <div className="flex gap-1 items-center">
-      {swatches.map((hex) => (
+      {swatches.map((hex, i) => (
         <span
           key={hex}
-          className="inline-block w-4 h-4 rounded-chip border border-line"
+          className={[
+            'inline-block w-4 h-4 rounded-chip border border-line',
+            // Staggered fade-in for each swatch
+            'motion-safe:animate-in motion-safe:fade-in motion-safe:zoom-in-75',
+            i === 0 && 'motion-safe:duration-200',
+            i === 1 && 'motion-safe:duration-300 motion-safe:delay-75',
+            i === 2 && 'motion-safe:duration-300 motion-safe:delay-100',
+            i === 3 && 'motion-safe:duration-300 motion-safe:delay-150',
+          ]
+            .filter(Boolean)
+            .join(' ')}
           style={{ backgroundColor: hex }}
           aria-label={hex}
         />
@@ -116,27 +216,47 @@ export function BuildFeed({
   const readyEmails = starterEmails.filter((e) => e.status === 'ready').length;
   const emailsDone = readyEmails >= 3;
 
+  // Derive stepper state: the first incomplete line is "active"; all after
+  // it are "upcoming". Lines that complete out-of-order (e.g. brand before
+  // reading) still show ✓ immediately.
+  const doneFlags = [readingDone, brandDone, productDone, emailsDone];
+  let activeAssigned = false;
+
+  function stepState(done: boolean): StepState {
+    if (done) return 'done';
+    if (!activeAssigned) {
+      activeAssigned = true;
+      return 'active';
+    }
+    return 'upcoming';
+  }
+
+  const readingState = stepState(doneFlags[0]);
+  const brandState = stepState(doneFlags[1]);
+  const productState = stepState(doneFlags[2]);
+  const emailsState = stepState(doneFlags[3]);
+
   return (
     <div className="flex flex-col gap-3 px-2 py-1">
       <FeedLine
-        done={readingDone}
+        state={readingState}
         inFlightLabel={`Reading ${domain}`}
         doneLabel={`Read ${domain}`}
       />
       <FeedLine
-        done={brandDone}
+        state={brandState}
         inFlightLabel="Learning your brand"
         doneLabel="Learned your brand"
         artifact={brandProfile ? <BrandArtifact profile={brandProfile} /> : undefined}
       />
       <FeedLine
-        done={productDone}
+        state={productState}
         inFlightLabel="Reading your product"
         doneLabel="Read your product"
         artifact={productFacts ? <ProductArtifact facts={productFacts} /> : undefined}
       />
       <FeedLine
-        done={emailsDone}
+        state={emailsState}
         inFlightLabel={`${readyEmails} of 3 ready`}
         doneLabel="3 of 3 ready"
       />
