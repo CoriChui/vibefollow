@@ -29,6 +29,7 @@ Object.defineProperty(globalThis, 'localStorage', {
 vi.mock('@/lib/onboarding-client', () => ({
   saveProductFacts: vi.fn(),
   addKbSource: vi.fn(),
+  fetchProductFacts: vi.fn(),
 }));
 
 vi.mock('@/lib/use-wizard-state', () => ({
@@ -98,6 +99,36 @@ describe('Step2Kb', () => {
     expect((screen.getByLabelText('Value proposition') as HTMLTextAreaElement).value).toBe(
       'Great value',
     );
+  });
+
+  it('hydrates facts from GET /product-facts when scratch has none (the new normal after async import)', async () => {
+    // After the async-import change step 1 no longer writes productFacts to
+    // scratch, so reaching step 2 with empty scratch is the NORMAL path — the
+    // component must fall back to fetchProductFacts and populate the form.
+    makeWizardHook({
+      product_name: '',
+      value_prop: '',
+      tariffs: [],
+      features: [],
+    });
+    vi.mocked(onboardingClientMock.fetchProductFacts).mockResolvedValue({ ...preloadedFacts });
+
+    render(
+      <MemoryRouter>
+        <Step2Kb />
+      </MemoryRouter>,
+    );
+
+    await waitFor(() => {
+      expect(onboardingClientMock.fetchProductFacts).toHaveBeenCalledWith('proj-1');
+    });
+
+    await waitFor(() => {
+      expect((screen.getByLabelText('Product name') as HTMLInputElement).value).toBe('MyApp');
+      expect((screen.getByLabelText('Value proposition') as HTMLTextAreaElement).value).toBe(
+        'Great value',
+      );
+    });
   });
 
   it('calls saveProductFacts and patchScratch on submit', async () => {

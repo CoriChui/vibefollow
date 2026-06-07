@@ -270,6 +270,41 @@ describe('RevealStep — five gating states (no rows)', () => {
     expect(s.queryByText(/writing your email/i)).not.toBeInTheDocument();
   });
 
+  // State 1b: queued → same in-flight pane as running (pins the queued branch)
+  it('status queued → pane shows "Reading your site…", no empty state', async () => {
+    vi.resetModules();
+    vi.doMock('@/lib/hooks/import-status', () => ({
+      useImportStatus: () => ({ data: { status: 'queued' } }),
+    }));
+    vi.doMock('@/lib/hooks/starter-emails', () => ({
+      useStarterEmails: () => ({ data: [] }),
+      useSendStarterSample: () => ({
+        mutate: vi.fn(),
+        isPending: false,
+        isError: false,
+        variables: undefined,
+      }),
+    }));
+    vi.doMock('@/lib/use-wizard-state', () => ({
+      useWizardState: () => ({ state: { highestStep: 2, scratch: {} } }),
+    }));
+    vi.doMock('@/routes/onboarding/_wizard-shell', () => ({
+      StepDots: () => null,
+      WizardBackLink: () => null,
+    }));
+
+    const { RevealStep: RS } = await import('./reveal-step');
+    const { screen: s, render: r } = await import('@testing-library/react');
+    r(
+      <MemoryRouter>
+        <RS projectId="p1" />
+      </MemoryRouter>,
+    );
+    expect(s.getByText(/reading your site/i)).toBeInTheDocument();
+    expect(s.queryByText(/previews aren't ready yet/i)).not.toBeInTheDocument();
+    expect(s.queryByText(/writing your email/i)).not.toBeInTheDocument();
+  });
+
   // State 2: ready (warm-up gap) → "Writing your email…" in pane, no empty state
   it('status ready with no rows → pane shows "Writing your email…", no empty state', async () => {
     vi.resetModules();
