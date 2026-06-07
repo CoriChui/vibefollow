@@ -2,7 +2,7 @@ import { useEffect, useState } from 'react';
 import { useNavigate } from 'react-router';
 import { Button } from '@/components/ui/button';
 import { useStarterEmails, useSendStarterSample } from '@/lib/hooks/starter-emails';
-import { useWizardState } from '@/lib/use-wizard-state';
+import { useImportStatus } from '@/lib/hooks/import-status';
 import { MomentTabs } from './moment-tabs';
 import { StarterEmailPane } from './starter-email-pane';
 import { MOMENT_ORDER } from './moment-meta';
@@ -25,7 +25,7 @@ const STALL_TIMEOUT_MS = 120_000;
 
 export function RevealStep({ projectId }: { projectId: string }) {
   const navigate = useNavigate();
-  const { state } = useWizardState(projectId);
+  const importStatus = useImportStatus(projectId);
   const { data } = useStarterEmails(projectId);
   const send = useSendStarterSample(projectId);
   const [sentMoment, setSentMoment] = useState<StarterMoment | null>(null);
@@ -38,12 +38,16 @@ export function RevealStep({ projectId }: { projectId: string }) {
   // Zero rows means generation hasn't STARTED — distinct from rows in
   // `pending` (generation in flight). Rows are upserted at the top of
   // generateAll, so an empty list only ever means the brand-capture chain
-  // hasn't reached starter emails (warm-up) or never will (import failed).
+  // hasn't reached starter emails (warm-up) or never will (import failed/skipped).
   const noRows = data !== undefined && data.length === 0;
 
-  // Import success leaves productFacts in the wizard scratch; without it the
-  // generation chain never starts and the skeletons would spin forever.
-  const importSucceeded = Boolean(state.scratch.productFacts);
+  // Derive import state from live status poll. Treat undefined (loading) as
+  // queued/in-flight — never show the failed empty state while the hook is
+  // still fetching.
+  const status = importStatus.data?.status ?? 'queued';
+  const importInFlight = status === 'queued' || status === 'running';
+  const importFailed = status === 'failed';
+  const importSkipped = status === 'none';
 
   const [stalled, setStalled] = useState(false);
   useEffect(() => {
@@ -52,12 +56,47 @@ export function RevealStep({ projectId }: { projectId: string }) {
     return () => clearTimeout(t);
   }, [noRows]);
 
-  const showEmptyState = noRows && (!importSucceeded || stalled);
+  // Show empty state only when we know generation will never start
+  // (import failed/skipped) or when the stall timer fires.
+  const showEmptyState = noRows && (importFailed || importSkipped || stalled);
 
   const byMoment = new Map((data ?? []).map((e) => [e.moment, e]));
   const firstReady = MOMENT_ORDER.find((m) => byMoment.get(m)?.status === 'ready');
   const displayMoment: StarterMoment = activeMoment ?? firstReady ?? MOMENT_ORDER[0];
   const email = byMoment.get(displayMoment) ?? placeholder(displayMoment);
+
+  // Empty-state copy: three-way selection
+  function renderEmptyStateCopy() {
+    if (stalled) {
+      return (
+        <p className="text-sm text-charcoal-soft max-w-[440px]">
+          Generation is taking longer than usual — keep going, your starter emails will be waiting
+          in Templates.
+        </p>
+      );
+    }
+    if (importFailed) {
+      return (
+        <>
+          <p className="text-sm text-charcoal-soft max-w-[440px]">
+            We couldn&apos;t read your site, so there&apos;s nothing to ground the emails in yet.
+            Add knowledge base docs on the next step and your starter emails will be generated from
+            those.
+          </p>
+          {importStatus.data?.errorMessage && (
+            <p className="text-xs font-mono text-charcoal-soft">{importStatus.data.errorMessage}</p>
+          )}
+        </>
+      );
+    }
+    // importSkipped (status 'none' — founder skipped the import step)
+    return (
+      <p className="text-sm text-charcoal-soft max-w-[440px]">
+        No site was imported. Add knowledge base docs on the next step and your starter emails will
+        be generated from those.
+      </p>
+    );
+  }
 
   return (
     <div className="flex flex-col gap-5">
@@ -78,11 +117,7 @@ export function RevealStep({ projectId }: { projectId: string }) {
       {showEmptyState ? (
         <div className="rounded-card border-[1.5px] border-line bg-paper px-6 py-10 text-center flex flex-col items-center gap-3">
           <p className="font-serif text-lg text-charcoal">Previews aren't ready yet</p>
-          <p className="text-sm text-charcoal-soft max-w-[440px]">
-            {importSucceeded
-              ? 'Generation is taking longer than usual — keep going, your starter emails will be waiting in Templates.'
-              : "We couldn't read your site, so there's nothing to ground the emails in yet. Add knowledge base docs on the next step and your starter emails will be generated from those."}
-          </p>
+          {renderEmptyStateCopy()}
         </div>
       ) : (
         <div className="flex flex-col gap-4">
@@ -93,6 +128,7 @@ export function RevealStep({ projectId }: { projectId: string }) {
             onSend={() => {
               send.mutate(displayMoment, { onSuccess: () => setSentMoment(displayMoment) });
             }}
+            pendingLabel={importInFlight ? 'Reading your site…' : 'Writing your email…'}
           />
         </div>
       )}

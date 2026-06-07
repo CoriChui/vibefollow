@@ -5,6 +5,8 @@ interface StarterEmailPaneProps {
   email: StarterEmail;
   onSend: () => void;
   sending: boolean;
+  /** Label shown in the pending/writing state. Defaults to 'Writing your email…'. */
+  pendingLabel?: string;
 }
 
 /** Replace template placeholders with a friendly sample name so the preview
@@ -17,7 +19,12 @@ function fillSample(value: string): string {
 /** Email-client style reading pane for one starter email: labeled subject row,
  *  the branded email at its natural width (the wizard card fits the 600px
  *  template — no scaling), a labeled alternate-subjects list, one send button. */
-export function StarterEmailPane({ email, onSend, sending }: StarterEmailPaneProps) {
+export function StarterEmailPane({
+  email,
+  onSend,
+  sending,
+  pendingLabel = 'Writing your email…',
+}: StarterEmailPaneProps) {
   const hasHtml = email.status === 'ready' && email.html.length > 0;
   const hasTextFallback = email.status === 'ready' && email.html.length === 0;
 
@@ -52,9 +59,7 @@ export function StarterEmailPane({ email, onSend, sending }: StarterEmailPanePro
         ) : (
           /* Pending / writing state — no iframe */
           <div className="flex items-center justify-center h-[26rem]">
-            <p className="font-mono text-sm text-charcoal-soft animate-pulse">
-              Writing your email…
-            </p>
+            <p className="font-mono text-sm text-charcoal-soft animate-pulse">{pendingLabel}</p>
           </div>
         )}
       </div>

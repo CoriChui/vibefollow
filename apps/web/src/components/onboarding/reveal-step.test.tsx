@@ -1,12 +1,22 @@
-import { describe, it, expect, vi } from 'vitest';
-import { render, screen, fireEvent } from '@testing-library/react';
+import { describe, it, expect, vi, beforeEach } from 'vitest';
+import { render, screen, fireEvent, act } from '@testing-library/react';
 import { MemoryRouter } from 'react-router';
 
-// Wizard scratch backing the useWizardState mock. Mutated per-test; read
-// lazily at render time so reassignment between tests takes effect.
-let mockScratch: Record<string, unknown> = { productFacts: { product_name: 'X' } };
+// ---------------------------------------------------------------------------
+// Mutable import-status backing — mutated per-test, read lazily at render.
+// ---------------------------------------------------------------------------
+let mockImportStatus: { data?: { status: string; errorMessage?: string } } = {
+  data: { status: 'ready' },
+};
+vi.mock('@/lib/hooks/import-status', () => ({
+  useImportStatus: () => mockImportStatus,
+}));
+
+// Wizard scratch backing (still needed if useWizardState is used for other fields).
+// After the refactor, productFacts is no longer read here — keep the mock
+// lightweight so the component can drop useWizardState without breaking tests.
 vi.mock('@/lib/use-wizard-state', () => ({
-  useWizardState: () => ({ state: { highestStep: 2, scratch: mockScratch } }),
+  useWizardState: () => ({ state: { highestStep: 2, scratch: {} } }),
 }));
 
 // Default mock — data present with all three moments
@@ -63,7 +73,14 @@ vi.mock('@/routes/onboarding/_wizard-shell', () => ({
 
 import { RevealStep } from './reveal-step';
 
+// ---------------------------------------------------------------------------
+// Core spotlight tests (rows exist → normal spotlight regardless of status)
+// ---------------------------------------------------------------------------
 describe('RevealStep', () => {
+  beforeEach(() => {
+    mockImportStatus = { data: { status: 'ready' } };
+  });
+
   it('renders three moment tabs and a continue action', () => {
     render(
       <MemoryRouter>
@@ -132,9 +149,15 @@ describe('RevealStep', () => {
   });
 });
 
+// ---------------------------------------------------------------------------
+// Skeleton / loading state (hook data undefined → treat as in-flight, not failed)
+// ---------------------------------------------------------------------------
 describe('RevealStep — skeleton placeholders (Fix B)', () => {
   it('renders tabs plus a single writing pane when data is undefined', async () => {
     vi.resetModules();
+    vi.doMock('@/lib/hooks/import-status', () => ({
+      useImportStatus: () => ({ data: undefined }),
+    }));
     vi.doMock('@/lib/hooks/starter-emails', () => ({
       useStarterEmails: () => ({ data: undefined }),
       useSendStarterSample: () => ({
@@ -143,6 +166,9 @@ describe('RevealStep — skeleton placeholders (Fix B)', () => {
         isError: false,
         variables: undefined,
       }),
+    }));
+    vi.doMock('@/lib/use-wizard-state', () => ({
+      useWizardState: () => ({ state: { highestStep: 2, scratch: {} } }),
     }));
     vi.doMock('@/routes/onboarding/_wizard-shell', () => ({
       StepDots: () => null,
@@ -161,13 +187,22 @@ describe('RevealStep — skeleton placeholders (Fix B)', () => {
     expect(s.getByRole('button', { name: /stuck in onboarding/i })).toBeInTheDocument();
     expect(s.getByRole('button', { name: /trial ending/i })).toBeInTheDocument();
     // One reading pane in writing state (spotlight shows a single email at a time)
-    expect(s.getAllByText(/writing your email/i)).toHaveLength(1);
+    // hook data undefined → treated as queued/in-flight → "Reading your site…"
+    expect(s.getAllByText(/reading your site/i)).toHaveLength(1);
+    // Must NOT show empty state
+    expect(s.queryByText(/previews aren't ready yet/i)).not.toBeInTheDocument();
   });
 });
 
+// ---------------------------------------------------------------------------
+// Send error (Fix C)
+// ---------------------------------------------------------------------------
 describe('RevealStep — send error (Fix C)', () => {
   it('shows error message when send mutation errors', async () => {
     vi.resetModules();
+    vi.doMock('@/lib/hooks/import-status', () => ({
+      useImportStatus: () => ({ data: { status: 'ready' } }),
+    }));
     vi.doMock('@/lib/hooks/starter-emails', () => ({
       useStarterEmails: () => ({ data: [] }),
       useSendStarterSample: () => ({
@@ -176,6 +211,9 @@ describe('RevealStep — send error (Fix C)', () => {
         isError: true,
         variables: undefined,
       }),
+    }));
+    vi.doMock('@/lib/use-wizard-state', () => ({
+      useWizardState: () => ({ state: { highestStep: 2, scratch: {} } }),
     }));
     vi.doMock('@/routes/onboarding/_wizard-shell', () => ({
       StepDots: () => null,
@@ -193,10 +231,16 @@ describe('RevealStep — send error (Fix C)', () => {
   });
 });
 
-describe('RevealStep — empty list (generation never started)', () => {
-  it('shows the empty state instead of skeletons when import did not succeed', async () => {
+// ---------------------------------------------------------------------------
+// Five gating states — NO starter-email rows
+// ---------------------------------------------------------------------------
+describe('RevealStep — five gating states (no rows)', () => {
+  // State 1: running → "Reading your site…" in pane, no empty state
+  it('status running → pane shows "Reading your site…", no empty state', async () => {
     vi.resetModules();
-    mockScratch = {}; // no productFacts → auto-import failed or was skipped
+    vi.doMock('@/lib/hooks/import-status', () => ({
+      useImportStatus: () => ({ data: { status: 'running' } }),
+    }));
     vi.doMock('@/lib/hooks/starter-emails', () => ({
       useStarterEmails: () => ({ data: [] }),
       useSendStarterSample: () => ({
@@ -205,6 +249,9 @@ describe('RevealStep — empty list (generation never started)', () => {
         isError: false,
         variables: undefined,
       }),
+    }));
+    vi.doMock('@/lib/use-wizard-state', () => ({
+      useWizardState: () => ({ state: { highestStep: 2, scratch: {} } }),
     }));
     vi.doMock('@/routes/onboarding/_wizard-shell', () => ({
       StepDots: () => null,
@@ -218,16 +265,17 @@ describe('RevealStep — empty list (generation never started)', () => {
         <RS projectId="p1" />
       </MemoryRouter>,
     );
-    expect(s.getByText(/previews aren't ready yet/i)).toBeInTheDocument();
-    expect(s.getByText(/couldn't read your site/i)).toBeInTheDocument();
+    expect(s.getByText(/reading your site/i)).toBeInTheDocument();
+    expect(s.queryByText(/previews aren't ready yet/i)).not.toBeInTheDocument();
     expect(s.queryByText(/writing your email/i)).not.toBeInTheDocument();
-    // Continue is never blocked
-    expect(s.getByRole('button', { name: /continue/i })).toBeInTheDocument();
   });
 
-  it('keeps skeletons during the warm-up gap when import succeeded', async () => {
+  // State 2: ready (warm-up gap) → "Writing your email…" in pane, no empty state
+  it('status ready with no rows → pane shows "Writing your email…", no empty state', async () => {
     vi.resetModules();
-    mockScratch = { productFacts: { product_name: 'X' } };
+    vi.doMock('@/lib/hooks/import-status', () => ({
+      useImportStatus: () => ({ data: { status: 'ready' } }),
+    }));
     vi.doMock('@/lib/hooks/starter-emails', () => ({
       useStarterEmails: () => ({ data: [] }),
       useSendStarterSample: () => ({
@@ -236,6 +284,9 @@ describe('RevealStep — empty list (generation never started)', () => {
         isError: false,
         variables: undefined,
       }),
+    }));
+    vi.doMock('@/lib/use-wizard-state', () => ({
+      useWizardState: () => ({ state: { highestStep: 2, scratch: {} } }),
     }));
     vi.doMock('@/routes/onboarding/_wizard-shell', () => ({
       StepDots: () => null,
@@ -251,5 +302,223 @@ describe('RevealStep — empty list (generation never started)', () => {
     );
     expect(s.getAllByText(/writing your email/i)).toHaveLength(1);
     expect(s.queryByText(/previews aren't ready yet/i)).not.toBeInTheDocument();
+    expect(s.queryByText(/reading your site/i)).not.toBeInTheDocument();
+  });
+
+  // State 3: failed + errorMessage → "couldn't read your site" empty state with message
+  it('status failed + errorMessage → empty state with error message; Continue present', async () => {
+    vi.resetModules();
+    vi.doMock('@/lib/hooks/import-status', () => ({
+      useImportStatus: () => ({
+        data: { status: 'failed', errorMessage: 'URL returned HTTP 404' },
+      }),
+    }));
+    vi.doMock('@/lib/hooks/starter-emails', () => ({
+      useStarterEmails: () => ({ data: [] }),
+      useSendStarterSample: () => ({
+        mutate: vi.fn(),
+        isPending: false,
+        isError: false,
+        variables: undefined,
+      }),
+    }));
+    vi.doMock('@/lib/use-wizard-state', () => ({
+      useWizardState: () => ({ state: { highestStep: 2, scratch: {} } }),
+    }));
+    vi.doMock('@/routes/onboarding/_wizard-shell', () => ({
+      StepDots: () => null,
+      WizardBackLink: () => null,
+    }));
+
+    const { RevealStep: RS } = await import('./reveal-step');
+    const { screen: s, render: r } = await import('@testing-library/react');
+    r(
+      <MemoryRouter>
+        <RS projectId="p1" />
+      </MemoryRouter>,
+    );
+    expect(s.getByText(/previews aren't ready yet/i)).toBeInTheDocument();
+    expect(s.getByText(/couldn't read your site/i)).toBeInTheDocument();
+    expect(s.getByText('URL returned HTTP 404')).toBeInTheDocument();
+    // Continue is never blocked
+    expect(s.getByRole('button', { name: /continue/i })).toBeInTheDocument();
+    // No pane writing state
+    expect(s.queryByText(/writing your email/i)).not.toBeInTheDocument();
+    expect(s.queryByText(/reading your site/i)).not.toBeInTheDocument();
+  });
+
+  // State 4: none (import skipped) → "add knowledge docs" empty state
+  it('status none → "add knowledge docs" empty state', async () => {
+    vi.resetModules();
+    vi.doMock('@/lib/hooks/import-status', () => ({
+      useImportStatus: () => ({ data: { status: 'none' } }),
+    }));
+    vi.doMock('@/lib/hooks/starter-emails', () => ({
+      useStarterEmails: () => ({ data: [] }),
+      useSendStarterSample: () => ({
+        mutate: vi.fn(),
+        isPending: false,
+        isError: false,
+        variables: undefined,
+      }),
+    }));
+    vi.doMock('@/lib/use-wizard-state', () => ({
+      useWizardState: () => ({ state: { highestStep: 2, scratch: {} } }),
+    }));
+    vi.doMock('@/routes/onboarding/_wizard-shell', () => ({
+      StepDots: () => null,
+      WizardBackLink: () => null,
+    }));
+
+    const { RevealStep: RS } = await import('./reveal-step');
+    const { screen: s, render: r } = await import('@testing-library/react');
+    r(
+      <MemoryRouter>
+        <RS projectId="p1" />
+      </MemoryRouter>,
+    );
+    expect(s.getByText(/previews aren't ready yet/i)).toBeInTheDocument();
+    expect(s.getByText(/add knowledge base docs/i)).toBeInTheDocument();
+    expect(s.queryByText(/couldn't read your site/i)).not.toBeInTheDocument();
+    expect(s.queryByText(/writing your email/i)).not.toBeInTheDocument();
+  });
+
+  // State 5: rows exist → normal spotlight (status irrelevant)
+  it('rows exist → normal spotlight regardless of status', async () => {
+    vi.resetModules();
+    vi.doMock('@/lib/hooks/import-status', () => ({
+      useImportStatus: () => ({ data: { status: 'running' } }),
+    }));
+    vi.doMock('@/lib/hooks/starter-emails', () => ({
+      useStarterEmails: () => ({
+        data: [
+          {
+            id: '1',
+            moment: 'welcome',
+            status: 'ready',
+            subjectSamples: ['W'],
+            html: '<p>w</p>',
+            text: 'w',
+            isFallback: false,
+          },
+        ],
+      }),
+      useSendStarterSample: () => ({
+        mutate: vi.fn(),
+        isPending: false,
+        isError: false,
+        variables: undefined,
+      }),
+    }));
+    vi.doMock('@/lib/use-wizard-state', () => ({
+      useWizardState: () => ({ state: { highestStep: 2, scratch: {} } }),
+    }));
+    vi.doMock('@/routes/onboarding/_wizard-shell', () => ({
+      StepDots: () => null,
+      WizardBackLink: () => null,
+    }));
+
+    const { RevealStep: RS } = await import('./reveal-step');
+    const { screen: s, render: r } = await import('@testing-library/react');
+    r(
+      <MemoryRouter>
+        <RS projectId="p1" />
+      </MemoryRouter>,
+    );
+    // Spotlight shown — tabs + email pane with subject
+    expect(s.getByText('W')).toBeInTheDocument();
+    expect(s.queryByText(/previews aren't ready yet/i)).not.toBeInTheDocument();
+  });
+});
+
+// ---------------------------------------------------------------------------
+// Stall timer: arms on noRows regardless of status; fires at 120 s
+// ---------------------------------------------------------------------------
+describe('RevealStep — stall timer', () => {
+  it('arms the stall timer when noRows; shows stall copy after 120 s (status ready)', async () => {
+    vi.useFakeTimers();
+    vi.resetModules();
+    vi.doMock('@/lib/hooks/import-status', () => ({
+      useImportStatus: () => ({ data: { status: 'ready' } }),
+    }));
+    vi.doMock('@/lib/hooks/starter-emails', () => ({
+      useStarterEmails: () => ({ data: [] }),
+      useSendStarterSample: () => ({
+        mutate: vi.fn(),
+        isPending: false,
+        isError: false,
+        variables: undefined,
+      }),
+    }));
+    vi.doMock('@/lib/use-wizard-state', () => ({
+      useWizardState: () => ({ state: { highestStep: 2, scratch: {} } }),
+    }));
+    vi.doMock('@/routes/onboarding/_wizard-shell', () => ({
+      StepDots: () => null,
+      WizardBackLink: () => null,
+    }));
+
+    const { RevealStep: RS } = await import('./reveal-step');
+    const { screen: s, render: r } = await import('@testing-library/react');
+    r(
+      <MemoryRouter>
+        <RS projectId="p1" />
+      </MemoryRouter>,
+    );
+
+    // Before timeout: writing pane, no empty state
+    expect(s.queryByText(/previews aren't ready yet/i)).not.toBeInTheDocument();
+    expect(s.getAllByText(/writing your email/i)).toHaveLength(1);
+
+    // Advance past STALL_TIMEOUT_MS (120 000 ms)
+    await act(async () => {
+      vi.advanceTimersByTime(120_001);
+    });
+
+    expect(s.getByText(/previews aren't ready yet/i)).toBeInTheDocument();
+    expect(s.getByText(/taking longer than usual/i)).toBeInTheDocument();
+
+    vi.useRealTimers();
+  });
+
+  it('stall timer also arms when status is running', async () => {
+    vi.useFakeTimers();
+    vi.resetModules();
+    vi.doMock('@/lib/hooks/import-status', () => ({
+      useImportStatus: () => ({ data: { status: 'running' } }),
+    }));
+    vi.doMock('@/lib/hooks/starter-emails', () => ({
+      useStarterEmails: () => ({ data: [] }),
+      useSendStarterSample: () => ({
+        mutate: vi.fn(),
+        isPending: false,
+        isError: false,
+        variables: undefined,
+      }),
+    }));
+    vi.doMock('@/lib/use-wizard-state', () => ({
+      useWizardState: () => ({ state: { highestStep: 2, scratch: {} } }),
+    }));
+    vi.doMock('@/routes/onboarding/_wizard-shell', () => ({
+      StepDots: () => null,
+      WizardBackLink: () => null,
+    }));
+
+    const { RevealStep: RS } = await import('./reveal-step');
+    const { screen: s, render: r } = await import('@testing-library/react');
+    r(
+      <MemoryRouter>
+        <RS projectId="p1" />
+      </MemoryRouter>,
+    );
+
+    await act(async () => {
+      vi.advanceTimersByTime(120_001);
+    });
+
+    expect(s.getByText(/previews aren't ready yet/i)).toBeInTheDocument();
+    expect(s.getByText(/taking longer than usual/i)).toBeInTheDocument();
+
+    vi.useRealTimers();
   });
 });

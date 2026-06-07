@@ -84,4 +84,28 @@ describe('StarterEmailPane', () => {
     expect(screen.queryByTitle(/email preview/i)).not.toBeInTheDocument();
     expect(screen.getByRole('button', { name: /send this email/i })).toBeDisabled();
   });
+
+  it('renders a custom pendingLabel when provided', () => {
+    render(
+      <StarterEmailPane
+        email={{ ...base, status: 'pending', html: '', text: '' }}
+        onSend={vi.fn()}
+        sending={false}
+        pendingLabel="Reading your site…"
+      />,
+    );
+    expect(screen.getByText('Reading your site…')).toBeInTheDocument();
+    expect(screen.queryByText(/writing your email/i)).not.toBeInTheDocument();
+  });
+
+  it('defaults to "Writing your email…" when pendingLabel is omitted', () => {
+    render(
+      <StarterEmailPane
+        email={{ ...base, status: 'pending', html: '', text: '' }}
+        onSend={vi.fn()}
+        sending={false}
+      />,
+    );
+    expect(screen.getByText('Writing your email…')).toBeInTheDocument();
+  });
 });
