@@ -82,8 +82,8 @@ export function RevealStep({ projectId }: { projectId: string }) {
         <>
           <p className="text-sm text-charcoal-soft max-w-[440px]">
             We couldn&apos;t read your site, so there&apos;s nothing to ground the emails in yet.
-            Add knowledge base docs on the next step and your starter emails will be generated from
-            those.
+            Add knowledge base docs later in Settings → Knowledge and your starter emails will be
+            generated from those.
           </p>
           {importStatus.data?.errorMessage && (
             <p className="text-xs font-mono text-charcoal-soft">{importStatus.data.errorMessage}</p>
@@ -95,8 +95,8 @@ export function RevealStep({ projectId }: { projectId: string }) {
       // status 'none' — founder skipped the import step
       return (
         <p className="text-sm text-charcoal-soft max-w-[440px]">
-          No site was imported. Add knowledge base docs on the next step and your starter emails
-          will be generated from those.
+          No site was imported. Add knowledge base docs later in Settings → Knowledge and your
+          starter emails will be generated from those.
         </p>
       );
     }

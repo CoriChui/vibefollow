@@ -60,6 +60,8 @@ vi.mock('@/lib/settings-client', () => ({
 
 vi.mock('@/lib/email-domain-client', () => ({
   get: vi.fn(),
+  register: vi.fn(),
+  recheck: vi.fn(),
 }));
 
 vi.mock('@/lib/onboarding-client', () => ({
@@ -345,7 +347,27 @@ describe('Settings route', () => {
       });
     });
 
-    it('renders empty state when no domain registered', async () => {
+    it('renders the self-serve domain registration form when no domain registered', async () => {
+      vi.mocked(settingsClientMock.getSettings).mockResolvedValue(makeSettings());
+      vi.mocked(emailDomainClientMock.get).mockResolvedValue(null as unknown as EmailDomain);
+
+      render(
+        <MemoryRouter>
+          <Settings />
+        </MemoryRouter>,
+      );
+
+      // The embedded ScreenDomain form renders — assert the input, not the old
+      // static "contact support" message (which was a product dead-end).
+      await waitFor(() => {
+        expect(screen.getByLabelText(/^sending domain$/i)).toBeInTheDocument();
+      });
+      expect(
+        screen.getByRole('button', { name: /register domain and continue/i }),
+      ).toBeInTheDocument();
+    });
+
+    it("does not render the embedded form's back-link into the retired wizard step", async () => {
       vi.mocked(settingsClientMock.getSettings).mockResolvedValue(makeSettings());
       vi.mocked(emailDomainClientMock.get).mockResolvedValue(null as unknown as EmailDomain);
 
@@ -356,7 +378,41 @@ describe('Settings route', () => {
       );
 
       await waitFor(() => {
-        expect(screen.getByText(/No domain configured/i)).toBeInTheDocument();
+        expect(screen.getByLabelText(/^sending domain$/i)).toBeInTheDocument();
+      });
+      // showBackLink={false} — no dead link to /onboarding/kb inside Settings.
+      expect(screen.queryByRole('link', { name: /knowledge base/i })).not.toBeInTheDocument();
+    });
+
+    it('registers a domain and flips to the domain display on success', async () => {
+      const user = userEvent.setup();
+      vi.mocked(settingsClientMock.getSettings).mockResolvedValue(makeSettings());
+      vi.mocked(emailDomainClientMock.get).mockResolvedValue(null as unknown as EmailDomain);
+      vi.mocked(emailDomainClientMock.register).mockResolvedValue(
+        makeDomain({ name: 'acme.io', status: 'pending_dns' }),
+      );
+
+      render(
+        <MemoryRouter>
+          <Settings />
+        </MemoryRouter>,
+      );
+
+      await waitFor(() => {
+        expect(screen.getByLabelText(/^sending domain$/i)).toBeInTheDocument();
+      });
+
+      await user.type(screen.getByLabelText(/^sending domain$/i), 'acme.io');
+      await user.click(screen.getByRole('button', { name: /register domain and continue/i }));
+
+      // After register resolves, onSuccess sets the domain → display renders.
+      await waitFor(() => {
+        expect(emailDomainClientMock.register).toHaveBeenCalledWith('proj-1', {
+          domain: 'acme.io',
+        });
+      });
+      await waitFor(() => {
+        expect(screen.getByText(/DKIM pending verification/i)).toBeInTheDocument();
       });
     });
   });

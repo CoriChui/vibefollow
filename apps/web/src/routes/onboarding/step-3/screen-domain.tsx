@@ -26,6 +26,13 @@ interface Props {
   defaultDomain?: string;
   onSuccess: (domain: EmailDomain) => void;
   onAlreadyRegistered: () => void;
+  /**
+   * Render the wizard back-link to /onboarding/kb (default true). The form is
+   * now also embedded in Settings → Sending, where the wizard step no longer
+   * exists; that surface passes `false` so we don't render a dead link into a
+   * retired onboarding route.
+   */
+  showBackLink?: boolean;
 }
 
 export function ScreenDomain({
@@ -33,6 +40,7 @@ export function ScreenDomain({
   defaultDomain = '',
   onSuccess,
   onAlreadyRegistered,
+  showBackLink = true,
 }: Props) {
   const [domain, setDomain] = useState(defaultDomain);
   const [fromLocalPart, setFromLocalPart] = useState('hello');
@@ -182,9 +190,11 @@ export function ScreenDomain({
 
   return (
     <div>
-      <div className="mb-8">
-        <WizardBackLink to="/onboarding/kb" label="Knowledge base" />
-      </div>
+      {showBackLink && (
+        <div className="mb-8">
+          <WizardBackLink to="/onboarding/kb" label="Knowledge base" />
+        </div>
+      )}
       <Eyebrow tone="rust" prefix="arrow" className="mb-3">
         Step 03 / 05 — Sending domain
       </Eyebrow>

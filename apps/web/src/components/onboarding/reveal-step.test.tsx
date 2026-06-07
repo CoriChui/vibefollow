@@ -466,6 +466,9 @@ describe('RevealStep — five gating states (no rows)', () => {
     );
     expect(s.getByText(/previews aren't ready yet/i)).toBeInTheDocument();
     expect(s.getByText(/couldn't read your site/i)).toBeInTheDocument();
+    // Post-collapse copy points at Settings → Knowledge, not a "next step".
+    expect(s.getByText(/add\s+knowledge base docs later in settings/i)).toBeInTheDocument();
+    expect(s.queryByText(/on the next step/i)).not.toBeInTheDocument();
     expect(s.getByText('URL returned HTTP 404')).toBeInTheDocument();
     // Continue is never blocked
     expect(s.getByRole('button', { name: /go to your dashboard/i })).toBeInTheDocument();
@@ -514,7 +517,9 @@ describe('RevealStep — five gating states (no rows)', () => {
       </MemoryRouter>,
     );
     expect(s.getByText(/previews aren't ready yet/i)).toBeInTheDocument();
-    expect(s.getByText(/add knowledge base docs/i)).toBeInTheDocument();
+    // Post-collapse copy points at Settings → Knowledge, not a "next step".
+    expect(s.getByText(/add knowledge base docs later in settings/i)).toBeInTheDocument();
+    expect(s.queryByText(/on the next step/i)).not.toBeInTheDocument();
     expect(s.queryByText(/couldn't read your site/i)).not.toBeInTheDocument();
     expect(s.queryByText(/writing your email/i)).not.toBeInTheDocument();
   });

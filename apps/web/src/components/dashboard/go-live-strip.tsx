@@ -16,6 +16,7 @@
  * conditional rendering decisions upstream).
  */
 
+import { Link } from 'react-router';
 import { Card } from '@/components/ui/card';
 import { Eyebrow } from '@/components/ui/eyebrow';
 import { Button } from '@/components/ui/button';
@@ -170,8 +171,9 @@ export function GoLiveStrip({
       </h3>
       <p className="text-[13px] text-charcoal-soft mt-0.5">{copy.hint}</p>
 
-      {/* Send-sample CTA */}
-      <div className="mt-3">
+      {/* Send-sample CTA + (for the domain step) a link to the settings
+          Sending section where the founder self-serves domain registration. */}
+      <div className="mt-3 flex flex-wrap items-center gap-3">
         <Button
           type="button"
           variant="default"
@@ -181,6 +183,11 @@ export function GoLiveStrip({
         >
           {sendingSample ? 'Sending…' : 'Send me a sample'}
         </Button>
+        {step === 'domain' && (
+          <Button asChild variant="orange" size="sm">
+            <Link to="/projects/settings#sending">Verify your domain →</Link>
+          </Button>
+        )}
       </div>
     </Card>
   );

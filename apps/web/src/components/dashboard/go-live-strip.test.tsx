@@ -1,6 +1,12 @@
 import { describe, it, expect, vi } from 'vitest';
-import { render, screen, fireEvent } from '@testing-library/react';
+import { render as rtlRender, screen, fireEvent } from '@testing-library/react';
+import type { ReactElement } from 'react';
+import { MemoryRouter } from 'react-router';
 import { nextStep, GoLiveStrip } from './go-live-strip';
+
+// GoLiveStrip now renders a react-router <Link> in the domain step, so every
+// render must run inside a router.
+const render = (ui: ReactElement) => rtlRender(<MemoryRouter>{ui}</MemoryRouter>);
 
 const M = (over = {}) => ({
   firstEvent: false,
@@ -40,10 +46,30 @@ describe('GoLiveStrip', () => {
         sendingSample={false}
       />,
     );
-    // current step is "domain"
-    expect(screen.getByText(/verify your domain/i)).toBeInTheDocument();
+    // current step is "domain" — the heading (the link with the same text is
+    // asserted separately below)
+    expect(screen.getByRole('heading', { name: /verify your domain/i })).toBeInTheDocument();
     screen.getByRole('button', { name: /send me a sample/i }).click();
     expect(onSendSample).toHaveBeenCalled();
+  });
+
+  it('links the domain step to the settings sending section', () => {
+    render(
+      <GoLiveStrip
+        milestones={M({ firstEvent: true })}
+        onSendSample={vi.fn()}
+        sendingSample={false}
+      />,
+    );
+    // current step is "domain" — a CTA must lead to the self-serve domain form.
+    const link = screen.getByRole('link', { name: /verify your domain/i });
+    expect(link).toHaveAttribute('href', '/projects/settings#sending');
+  });
+
+  it('does not render the settings domain link outside the domain step', () => {
+    render(<GoLiveStrip milestones={M()} onSendSample={vi.fn()} sendingSample={false} />);
+    // current step is "connect" — no domain link.
+    expect(screen.queryByRole('link', { name: /verify your domain/i })).not.toBeInTheDocument();
   });
 
   it('renders a live confirmation when all milestones done', () => {

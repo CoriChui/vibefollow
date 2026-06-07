@@ -19,6 +19,7 @@ import {
   recheck as recheckEmailDomain,
   type EmailDomain,
 } from '@/lib/email-domain-client';
+import { ScreenDomain } from '@/routes/onboarding/step-3/screen-domain';
 import {
   listKeyActions,
   createKeyAction,
@@ -382,6 +383,9 @@ function SendingDomainSection({ projectId }: { projectId: string }) {
   }
 
   if (!domain) {
+    // No domain registered yet — embed the self-serve registration form
+    // (the same one the retired onboarding step-3 hosted). `showBackLink` is
+    // false because there is no wizard step to go back to from Settings.
     return (
       <Card variant="paper" className="p-4 md:p-8 space-y-4">
         <Eyebrow tone="rust" prefix="arrow">
@@ -391,8 +395,17 @@ function SendingDomainSection({ projectId }: { projectId: string }) {
           No domain configured
         </h2>
         <p className="text-[13px] text-charcoal-soft">
-          You haven&apos;t configured a sending domain yet. Contact support to get started.
+          Register the domain you&apos;ll send emails from. We&apos;ll generate the DNS records you
+          need to add.
         </p>
+        <ScreenDomain
+          projectId={projectId}
+          showBackLink={false}
+          onSuccess={(d) => setDomain(d)}
+          onAlreadyRegistered={() => {
+            void getEmailDomain(projectId).then(setDomain);
+          }}
+        />
         {error && (
           <p className="text-xs text-rust" role="alert">
             {error}
