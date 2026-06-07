@@ -43,8 +43,10 @@ Migration hand-authored under `services/api/prisma/migrations/` (same approach a
 
 - `POST /auto-import` becomes enqueue-and-return:
   - `getOwned` guard unchanged.
-  - If an `OnboardingImport` row exists with status `queued`/`running` → do NOT enqueue again; return current status (idempotent double-submit).
-  - Otherwise upsert the row to `{ status: 'queued', homepageUrl, errorMessage: null }` and enqueue. Re-submission after `failed` or `ready` re-runs the import (URL may have been corrected; `autoImport` is already upsert-safe end to end).
+  - If an `OnboardingImport` row exists with status `queued`/`running` AND is younger than `STALE_IMPORT_MS` (10 min) → do NOT enqueue again; return current status (idempotent double-submit). A stale `queued`/`running` row means the job was lost (worker crash, redis flush) and a resubmit re-enqueues over it.
+  - Otherwise upsert the row to `{ status: 'queued', homepageUrl, errorMessage: null }` and enqueue. Re-submission after `failed` or `ready` re-runs the import (URL may have been corrected; `autoImport` is already upsert-safe end to end — note: KB sources from a previous URL accumulate, no cleanup in MVP).
+  - Enqueue uses `jobId: projectId` + `removeOnComplete: true` + `removeOnFail: true` so concurrent double-POSTs cannot create duplicate jobs (and finished jobIds don't linger to swallow future re-imports).
+  - If `queue.add()` itself fails (redis down), the row is flipped to `failed` ("Could not start the import — please try again.") and the error rethrown — the POST 500s and a resubmit takes the failed→re-enqueue path. No permanently stuck `queued` rows.
   - Response: HTTP 202, `{ data: { status: 'queued' | 'running' } }`. The extraction payload is no longer returned (breaking change for the SPA — handled in Frontend §3; no other consumers: verified the wizard is the only `autoImportProductFacts` caller).
 - New `GET /import-status`: `{ data: { status: 'none' | 'queued' | 'running' | 'ready' | 'failed', errorMessage?: string } }`. `none` when no row exists (skip-import path). 200 always.
 - `GET /product-facts` and `PATCH /product-facts` unchanged.
@@ -110,7 +112,7 @@ The facts-editing surface already falls back to `GET /product-facts` when scratc
 ## Failure paths
 
 - Homepage unreachable / 4xx / SSRF-blocked → job `failed` with message → reveal failure state with back link; resubmitting from step 1 re-enqueues.
-- API restart mid-job → BullMQ re-delivers (single attempt active job) or job is lost: status stuck `running` — the reveal's existing 120 s stall timeout surfaces the "taking longer than usual" copy, and resubmitting from step 1 re-enqueues over it. Acceptable for MVP; no watchdog in this iteration.
+- API restart mid-job → job is lost: status stuck `running` — the reveal's existing 120 s stall timeout surfaces the "taking longer than usual" copy, and resubmitting from step 1 re-enqueues over it once the row is older than `STALE_IMPORT_MS` (10 min). No watchdog beyond that in this iteration.
 - Redis down at enqueue time → POST fails → step 1 inline error (same as today's import failure UX).
 
 ## Testing
