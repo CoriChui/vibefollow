@@ -29,6 +29,12 @@ Object.defineProperty(globalThis, 'localStorage', {
 vi.mock('@/lib/auth-client', () => ({
   createProject: vi.fn(),
   getProjects: vi.fn().mockResolvedValue([]),
+  updateProjectDetails: vi.fn().mockResolvedValue({
+    id: 'proj-new',
+    name: 'Test SaaS',
+    timezone: 'UTC',
+    homepageUrl: null,
+  }),
 }));
 
 vi.mock('@/lib/onboarding-client', () => ({
@@ -55,7 +61,7 @@ vi.mock('react-router', async () => {
 const authClientMock = await import('@/lib/auth-client');
 const onboardingClientMock = await import('@/lib/onboarding-client');
 const useWizardStateMock = await import('@/lib/use-wizard-state');
-const { Step1Project } = await import('./step-1-project');
+const { Step1Project, deriveProjectName } = await import('./step-1-project');
 
 function makeWizardHook() {
   const patchScratch = vi.fn();
@@ -71,6 +77,54 @@ function makeWizardHook() {
   return { patchScratch, setStep };
 }
 
+// ── deriveProjectName unit tests ──────────────────────────────────────────────
+describe('deriveProjectName', () => {
+  it('strips scheme and www, drops TLD, capitalizes: https://www.vibereception.com/', () => {
+    expect(deriveProjectName('https://www.vibereception.com/')).toBe('Vibereception');
+  });
+
+  it('handles multi-label host — uses registrable label: app.foo.io → Foo', () => {
+    expect(deriveProjectName('app.foo.io')).toBe('Foo');
+  });
+
+  it('strips bare domain without www: testsaas.com → Testsaas', () => {
+    expect(deriveProjectName('testsaas.com')).toBe('Testsaas');
+  });
+
+  it('handles https:// without www: https://startclaw.ai', () => {
+    expect(deriveProjectName('https://startclaw.ai')).toBe('Startclaw');
+  });
+
+  it('handles http:// scheme', () => {
+    expect(deriveProjectName('http://myapp.co')).toBe('Myapp');
+  });
+
+  it('falls back to raw host for IP address', () => {
+    expect(deriveProjectName('http://192.168.1.1')).toBe('192.168.1.1');
+  });
+
+  it('falls back to raw host for garbage/localhost', () => {
+    expect(deriveProjectName('localhost')).toBe('localhost');
+  });
+
+  it('returns empty string for empty input', () => {
+    expect(deriveProjectName('')).toBe('');
+  });
+
+  it('returns empty string for whitespace', () => {
+    expect(deriveProjectName('   ')).toBe('');
+  });
+
+  it('handles subdomain.example.co.uk → Example', () => {
+    expect(deriveProjectName('subdomain.example.co.uk')).toBe('Example');
+  });
+
+  it('handles path after domain: https://app.stripe.com/dashboard → Stripe', () => {
+    expect(deriveProjectName('https://app.stripe.com/dashboard')).toBe('Stripe');
+  });
+});
+// ─────────────────────────────────────────────────────────────────────────────
+
 describe('Step1Project', () => {
   beforeEach(() => {
     vi.clearAllMocks();
@@ -83,7 +137,7 @@ describe('Step1Project', () => {
     _localStorageMock.clear();
   });
 
-  it('renders project name, homepage URL, and timezone inputs', () => {
+  it('renders homepage URL as lead field and project name as secondary input; no timezone selector', () => {
     makeWizardHook();
 
     render(
@@ -92,9 +146,103 @@ describe('Step1Project', () => {
       </MemoryRouter>,
     );
 
-    expect(screen.getByLabelText('Project name')).toBeInTheDocument();
     expect(screen.getByLabelText('Homepage URL')).toBeInTheDocument();
-    expect(screen.getByLabelText('Project timezone')).toBeInTheDocument();
+    expect(screen.getByLabelText('Project name')).toBeInTheDocument();
+    // Timezone selector MUST NOT appear on this screen
+    expect(screen.queryByLabelText('Project timezone')).not.toBeInTheDocument();
+  });
+
+  it('auto-fills project name when URL is typed', async () => {
+    const user = userEvent.setup();
+    makeWizardHook();
+
+    render(
+      <MemoryRouter>
+        <Step1Project />
+      </MemoryRouter>,
+    );
+
+    const urlInput = screen.getByLabelText('Homepage URL');
+    await user.type(urlInput, 'https://www.vibereception.com/');
+
+    expect(screen.getByLabelText('Project name')).toHaveValue('Vibereception');
+  });
+
+  it('auto-fills name for multi-label host: app.foo.io → Foo', async () => {
+    const user = userEvent.setup();
+    makeWizardHook();
+
+    render(
+      <MemoryRouter>
+        <Step1Project />
+      </MemoryRouter>,
+    );
+
+    await user.type(screen.getByLabelText('Homepage URL'), 'app.foo.io');
+    expect(screen.getByLabelText('Project name')).toHaveValue('Foo');
+  });
+
+  it('stops auto-syncing name once the founder manually edits it', async () => {
+    const user = userEvent.setup();
+    makeWizardHook();
+
+    render(
+      <MemoryRouter>
+        <Step1Project />
+      </MemoryRouter>,
+    );
+
+    // Type URL → name auto-fills
+    await user.type(screen.getByLabelText('Homepage URL'), 'testsaas.com');
+    expect(screen.getByLabelText('Project name')).toHaveValue('Testsaas');
+
+    // Founder manually edits the name
+    const nameInput = screen.getByLabelText('Project name');
+    await user.clear(nameInput);
+    await user.type(nameInput, 'My Custom Name');
+
+    // Now change the URL — name must NOT be overwritten
+    const urlInput = screen.getByLabelText('Homepage URL');
+    await user.clear(urlInput);
+    await user.type(urlInput, 'otherdomain.com');
+
+    expect(screen.getByLabelText('Project name')).toHaveValue('My Custom Name');
+  });
+
+  it('clears auto-filled name when URL is cleared (no touch)', async () => {
+    const user = userEvent.setup();
+    makeWizardHook();
+
+    render(
+      <MemoryRouter>
+        <Step1Project />
+      </MemoryRouter>,
+    );
+
+    await user.type(screen.getByLabelText('Homepage URL'), 'testsaas.com');
+    expect(screen.getByLabelText('Project name')).toHaveValue('Testsaas');
+
+    await user.clear(screen.getByLabelText('Homepage URL'));
+    expect(screen.getByLabelText('Project name')).toHaveValue('');
+  });
+
+  it('skip-import path requires a typed name (no URL to derive from)', async () => {
+    const user = userEvent.setup();
+    makeWizardHook();
+
+    render(
+      <MemoryRouter>
+        <Step1Project />
+      </MemoryRouter>,
+    );
+
+    // Click skip without typing a name
+    await user.click(screen.getByLabelText('Skip site import'));
+
+    await waitFor(() => {
+      expect(screen.getByRole('alert')).toHaveTextContent(/name.*required|required/i);
+    });
+    expect(authClientMock.createProject).not.toHaveBeenCalled();
   });
 
   it('calls createProject and startAutoImport on submit with name + URL, then navigates immediately', async () => {
@@ -117,14 +265,14 @@ describe('Step1Project', () => {
       </MemoryRouter>,
     );
 
-    await user.type(screen.getByLabelText('Project name'), 'Test SaaS');
     await user.type(screen.getByLabelText('Homepage URL'), 'testsaas.com');
+    // Name auto-fills; submit with auto-derived name
     await user.click(screen.getByLabelText('Create project and continue'));
 
     await waitFor(() => {
       expect(authClientMock.createProject).toHaveBeenCalledWith({
-        name: 'Test SaaS',
-        timezone: 'UTC',
+        name: 'Testsaas',
+        timezone: expect.any(String),
       });
     });
     await waitFor(() => {
@@ -133,17 +281,15 @@ describe('Step1Project', () => {
         'https://testsaas.com',
       );
     });
-    // The submit fires-and-navigates to the reveal surface immediately —
-    // no blocking "Reading your site" screen.
+    // The submit fires-and-navigates to the reveal surface immediately.
     await waitFor(() => {
       expect(mockNavigate).toHaveBeenCalledWith('/onboarding/reveal');
     });
-    // The submit does NOT write productFacts to scratch — only homepageUrl.
+    // The submit does NOT write productFacts to scratch.
     expect(patchScratch).not.toHaveBeenCalledWith(
       expect.objectContaining({ productFacts: expect.anything() }),
     );
-    // The per-project scratch (written straight to localStorage by
-    // patchScratchForProject) must also be free of productFacts.
+    // The per-project scratch must also be free of productFacts.
     const storedRaw = _localStorageMock.getItem('arm.onboarding.proj-new');
     expect(storedRaw).not.toBeNull();
     const stored = JSON.parse(storedRaw as string) as { scratch?: Record<string, unknown> };
@@ -173,7 +319,6 @@ describe('Step1Project', () => {
       </MemoryRouter>,
     );
 
-    await user.type(screen.getByLabelText('Project name'), 'ErrorSaaS');
     await user.type(screen.getByLabelText('Homepage URL'), 'errorsaas.com');
     await user.click(screen.getByLabelText('Create project and continue'));
 
@@ -204,7 +349,6 @@ describe('Step1Project', () => {
       </MemoryRouter>,
     );
 
-    await user.type(screen.getByLabelText('Project name'), 'My Project');
     await user.type(screen.getByLabelText('Homepage URL'), 'myproject.io');
     await user.click(screen.getByLabelText('Create project and continue'));
 
@@ -225,7 +369,6 @@ describe('Step1Project', () => {
       </MemoryRouter>,
     );
 
-    await user.type(screen.getByLabelText('Project name'), 'Duplicate');
     await user.type(screen.getByLabelText('Homepage URL'), 'duplicate.com');
     await user.click(screen.getByLabelText('Create project and continue'));
 
@@ -234,7 +377,7 @@ describe('Step1Project', () => {
     });
   });
 
-  it('persists scratch state with project name and timezone', async () => {
+  it('persists scratch state with project name', async () => {
     const user = userEvent.setup();
     const { patchScratch, setStep } = makeWizardHook();
 
@@ -254,8 +397,11 @@ describe('Step1Project', () => {
       </MemoryRouter>,
     );
 
-    await user.type(screen.getByLabelText('Project name'), 'Scratch Project');
     await user.type(screen.getByLabelText('Homepage URL'), 'scratch.co');
+    // Name auto-fills from URL; override it to force the exact name
+    const nameInput = screen.getByLabelText('Project name');
+    await user.clear(nameInput);
+    await user.type(nameInput, 'Scratch Project');
     await user.click(screen.getByLabelText('Create project and continue'));
 
     await waitFor(() => {
@@ -286,6 +432,7 @@ describe('Step1Project', () => {
       </MemoryRouter>,
     );
 
+    // Must type a name since no URL to derive from
     await user.type(screen.getByLabelText('Project name'), 'Headless');
     await user.click(screen.getByLabelText('Skip site import'));
 
@@ -294,5 +441,19 @@ describe('Step1Project', () => {
       expect(onboardingClientMock.startAutoImport).not.toHaveBeenCalled();
       expect(setStep).toHaveBeenCalledWith(1);
     });
+  });
+
+  it('headline copy contains URL-first framing ("What do you sell")', () => {
+    makeWizardHook();
+
+    render(
+      <MemoryRouter>
+        <Step1Project />
+      </MemoryRouter>,
+    );
+
+    // The heading must lead with a "What do you sell?" framing
+    const heading = screen.getByRole('heading');
+    expect(heading.textContent?.toLowerCase()).toMatch(/sell|product|what/);
   });
 });
