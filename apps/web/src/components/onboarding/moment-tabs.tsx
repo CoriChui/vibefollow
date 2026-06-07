@@ -27,6 +27,7 @@ export function MomentTabs({ byMoment, active, onSelect }: MomentTabsProps) {
             className={cn(
               'inline-flex items-center gap-1.5 rounded-pill border-[1.5px] px-3 py-1.5',
               'text-xs font-medium transition-colors',
+              'focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-orange',
               isActive
                 ? 'border-charcoal bg-charcoal text-cream'
                 : 'border-line bg-paper text-charcoal-soft hover:border-line-strong hover:text-charcoal',
@@ -37,10 +38,11 @@ export function MomentTabs({ byMoment, active, onSelect }: MomentTabsProps) {
             ) : (
               <span
                 className="inline-block w-1.5 h-1.5 rounded-full bg-current animate-pulse"
-                aria-label="writing"
+                aria-hidden="true"
               />
             )}
             {MOMENT_META[moment].eyebrow}
+            {!isReady && <span className="sr-only">, writing</span>}
           </button>
         );
       })}

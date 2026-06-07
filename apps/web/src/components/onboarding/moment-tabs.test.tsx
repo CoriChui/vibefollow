@@ -50,12 +50,16 @@ describe('MomentTabs', () => {
     render(<MomentTabs byMoment={byMoment} active="welcome" onSelect={vi.fn()} />);
     const ready = screen.getByRole('button', { name: /when someone signs up/i });
     expect(ready).toHaveTextContent('✓');
-    // pending AND failed both render the writing dot, not a check
-    expect(screen.getAllByLabelText(/writing/i)).toHaveLength(2);
+    // pending AND failed both surface "writing" in the accessible name, not a check
+    expect(
+      screen.getByRole('button', { name: /stuck in onboarding.*writing/i }),
+    ).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: /trial ending.*writing/i })).toBeInTheDocument();
+    expect(ready).not.toHaveAccessibleName(expect.stringMatching(/writing/i));
   });
 
   it('treats a missing row as writing (no crash, no check)', () => {
     render(<MomentTabs byMoment={new Map()} active="welcome" onSelect={vi.fn()} />);
-    expect(screen.getAllByLabelText(/writing/i)).toHaveLength(3);
+    expect(screen.getAllByRole('button', { name: /writing/i })).toHaveLength(3);
   });
 });
