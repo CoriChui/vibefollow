@@ -44,6 +44,7 @@ import { AudiencesModule } from './modules/audiences/index.js';
 import { SequencesModule } from './modules/sequences/index.js';
 import { WebhooksModule } from './modules/webhooks/index.js';
 import { OnboardingStarterModule } from './modules/onboarding-starter/onboarding-starter.module.js';
+import { StripeConnectorModule } from './modules/stripe-connector/stripe-connector.module.js';
 
 @Module({
   imports: [
@@ -89,6 +90,7 @@ import { OnboardingStarterModule } from './modules/onboarding-starter/onboarding
     TrackedUsersModule,
     WebhooksModule,
     OnboardingStarterModule,
+    StripeConnectorModule,
   ],
   providers: [
     EnvelopeInterceptor,
