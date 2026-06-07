@@ -140,9 +140,12 @@ export async function crawlSite(
   const ranked = rankCrawlCandidates(candidates);
 
   // 3. Fetch up to maxPages, honoring the combined byte budget.
+  //    Batched 4-wide: inner pages are independent, and serial fetching made
+  //    the founder-facing import crawl take 10-20s on real sites.
+  const CRAWL_CONCURRENCY = 4;
   const pages: CrawledPage[] = [];
   let bytesUsed = Buffer.byteLength(rootMarkdown, 'utf-8');
-  for (const url of ranked) {
+  for (let i = 0; i < ranked.length; i += CRAWL_CONCURRENCY) {
     if (pages.length >= opts.maxPages) break;
     if (bytesUsed >= opts.maxTotalBytes) {
       logger.log(
@@ -151,23 +154,35 @@ export async function crawlSite(
       );
       break;
     }
-    try {
-      const md = await extractFromUrl(
-        url,
-        { timeoutMs: opts.timeoutMs, maxBytes: opts.maxBytes },
-        client,
-      );
-      const size = Buffer.byteLength(md, 'utf-8');
+    const batch = ranked.slice(i, i + CRAWL_CONCURRENCY);
+    const results = await Promise.all(
+      batch.map(async (url) => {
+        try {
+          const md = await extractFromUrl(
+            url,
+            { timeoutMs: opts.timeoutMs, maxBytes: opts.maxBytes },
+            client,
+          );
+          return { url, md };
+        } catch (err) {
+          logger.warn({ url, err: String(err) }, 'crawl: inner page fetch failed; skipping');
+          return null;
+        }
+      }),
+    );
+    for (const r of results) {
+      if (!r) continue;
+      if (pages.length >= opts.maxPages) break;
+      if (bytesUsed >= opts.maxTotalBytes) break;
+      const size = Buffer.byteLength(r.md, 'utf-8');
       // Skip pages whose extracted body is too thin to be useful —
       // mostly empty layouts or boilerplate-only routes.
       if (size < 200) {
-        logger.log({ url, size }, 'crawl: page too thin; skipping');
+        logger.log({ url: r.url, size }, 'crawl: page too thin; skipping');
         continue;
       }
-      pages.push({ url, markdown: md });
+      pages.push({ url: r.url, markdown: r.md });
       bytesUsed += size;
-    } catch (err) {
-      logger.warn({ url, err: String(err) }, 'crawl: inner page fetch failed; skipping');
     }
   }
 

@@ -1,13 +1,71 @@
 /**
- * Unit tests for the pure helpers in site-crawler.
+ * Unit tests for the pure helpers in site-crawler, plus crawlSite
+ * integration tests that exercise the batched-fetch loop.
  *
- * The integration (network-level) is exercised in the homepage-pricing
- * fetcher's own spec since this module wraps `extractFromUrl`. Here
- * we lock down the link-extraction + ranking invariants that don't
- * need any I/O.
+ * extractInternalLinks + rankCrawlCandidates: pure functions, no I/O.
+ * crawlSite: mocks extractFromUrl (module mock) + dns/promises + global.fetch
+ * (for the internal fetchHtml root HTML call).
  */
 
-import { extractInternalLinks, rankCrawlCandidates } from './site-crawler.js';
+import { extractInternalLinks, rankCrawlCandidates, crawlSite } from './site-crawler.js';
+import type { MarkitdownClient } from './markitdown.client.js';
+
+// ── Module mocks (must be before imports that use them) ──────────────────────
+
+jest.mock('./url.extractor.js', () => ({
+  extractFromUrl: jest.fn(),
+}));
+
+jest.mock('dns/promises', () => ({
+  lookup: jest.fn(),
+}));
+
+import { extractFromUrl } from './url.extractor.js';
+import { lookup } from 'dns/promises';
+
+const mockExtractFromUrl = extractFromUrl as jest.MockedFunction<typeof extractFromUrl>;
+const mockLookup = lookup as jest.MockedFunction<typeof lookup>;
+
+// ── Helpers ──────────────────────────────────────────────────────────────────
+
+/** Build a fake MarkitdownClient (crawlSite passes it through to extractFromUrl). */
+function makeClient(): jest.Mocked<MarkitdownClient> {
+  return { extract: jest.fn() } as unknown as jest.Mocked<MarkitdownClient>;
+}
+
+/**
+ * Create a global.fetch mock that returns the given HTML body for
+ * any URL. Used to satisfy the internal fetchHtml call (root link discovery).
+ */
+function mockFetchHtml(html: string): void {
+  const encoder = new TextEncoder();
+  const data = encoder.encode(html);
+  let consumed = false;
+  const reader = {
+    read: jest.fn(() => {
+      if (!consumed) {
+        consumed = true;
+        return Promise.resolve({ done: false, value: data });
+      }
+      return Promise.resolve({ done: true, value: undefined });
+    }),
+    cancel: jest.fn().mockResolvedValue(undefined),
+    releaseLock: jest.fn(),
+  };
+  (global.fetch as jest.Mock).mockResolvedValue({
+    ok: true,
+    status: 200,
+    body: { getReader: () => reader },
+  });
+}
+
+/** Minimal crawl options for tests. */
+const BASE_OPTS = {
+  maxPages: 12,
+  timeoutMs: 5_000,
+  maxBytes: 1_000_000,
+  maxTotalBytes: 600_000,
+} as const;
 
 const ROOT = 'https://acme.io/';
 
@@ -136,5 +194,149 @@ describe('rankCrawlCandidates', () => {
   it('preserves order when no high/low patterns match', () => {
     const input = ['https://acme.io/a', 'https://acme.io/b', 'https://acme.io/c'];
     expect(rankCrawlCandidates(input)).toEqual(input);
+  });
+});
+
+// ── crawlSite — batched inner-page fetch ─────────────────────────────────────
+
+describe('crawlSite', () => {
+  const ROOT = 'https://acme.io/';
+
+  /**
+   * Minimal HTML that exposes the given page paths as same-host links.
+   * crawlSite calls fetchHtml internally (separate from extractFromUrl)
+   * to get this HTML for link discovery.
+   */
+  function buildHtml(paths: string[]): string {
+    const links = paths.map((p) => `<a href="${p}">link</a>`).join('\n');
+    return `<html><body>${links}</body></html>`;
+  }
+
+  /**
+   * Produce a markdown string that is guaranteed to be >= 200 bytes
+   * (above the thin-page threshold) so pages are not skipped.
+   */
+  function fatMarkdown(tag: string): string {
+    return `# ${tag}\n\n${'x'.repeat(250)}`;
+  }
+
+  beforeEach(() => {
+    jest.clearAllMocks();
+    global.fetch = jest.fn();
+    // Allow the SSRF check inside fetchHtml to pass for acme.io.
+    mockLookup.mockResolvedValue({ address: '93.184.216.34', family: 4 });
+  });
+
+  afterEach(() => {
+    jest.restoreAllMocks();
+  });
+
+  // ── (a) 8 candidates, maxPages:12 — all fetches complete ─────────────────
+
+  it('(a) fetches all 8 candidates when maxPages allows', async () => {
+    const client = makeClient();
+    const paths = Array.from({ length: 8 }, (_, i) => `/page-${i + 1}`);
+    const htmlWithLinks = buildHtml(paths);
+
+    // extractFromUrl call 1 = root, then one per inner page (8 more).
+    mockExtractFromUrl.mockResolvedValueOnce(fatMarkdown('root'));
+    paths.forEach((_, i) => {
+      mockExtractFromUrl.mockResolvedValueOnce(fatMarkdown(`page-${i + 1}`));
+    });
+    mockFetchHtml(htmlWithLinks);
+
+    const result = await crawlSite(ROOT, { ...BASE_OPTS, maxPages: 12 }, client);
+
+    expect(result.rootMarkdown).toContain('root');
+    // All 8 inner pages should be present (set equality — batch order within
+    // the returned pages preserves ranked insertion order, but assert by set
+    // to remain resilient to future ordering changes).
+    const resultUrls = new Set(result.pages.map((p) => p.url));
+    const expectedUrls = new Set(paths.map((p) => `https://acme.io${p}`));
+    expect(resultUrls).toEqual(expectedUrls);
+    expect(result.pages).toHaveLength(8);
+  });
+
+  // ── (b) one rejection in a batch doesn't lose its batch-mates ────────────
+
+  it('(b) one rejection in a batch does not lose the other pages in that batch', async () => {
+    const client = makeClient();
+    // Four candidates → one batch of 4. Second URL will reject.
+    const paths = ['/page-1', '/page-2', '/page-3', '/page-4'];
+    mockFetchHtml(buildHtml(paths));
+
+    // Root call succeeds.
+    mockExtractFromUrl.mockResolvedValueOnce(fatMarkdown('root'));
+    // Batch of 4: page-1 ok, page-2 rejects, page-3 ok, page-4 ok.
+    mockExtractFromUrl
+      .mockResolvedValueOnce(fatMarkdown('page-1'))
+      .mockRejectedValueOnce(new Error('HTTP 500'))
+      .mockResolvedValueOnce(fatMarkdown('page-3'))
+      .mockResolvedValueOnce(fatMarkdown('page-4'));
+
+    const result = await crawlSite(ROOT, { ...BASE_OPTS, maxPages: 12 }, client);
+
+    const resultUrls = new Set(result.pages.map((p) => p.url));
+    expect(resultUrls).toContain('https://acme.io/page-1');
+    expect(resultUrls).not.toContain('https://acme.io/page-2'); // rejected
+    expect(resultUrls).toContain('https://acme.io/page-3');
+    expect(resultUrls).toContain('https://acme.io/page-4');
+    expect(result.pages).toHaveLength(3);
+  });
+
+  // ── (c) maxPages:2 caps result set even when batch is larger ─────────────
+
+  it('(c) maxPages:2 returns exactly 2 pages even though a 4-wide batch was launched', async () => {
+    const client = makeClient();
+    // Five candidates to ensure multiple batches exist.
+    const paths = ['/p1', '/p2', '/p3', '/p4', '/p5'];
+    mockFetchHtml(buildHtml(paths));
+
+    mockExtractFromUrl.mockResolvedValueOnce(fatMarkdown('root'));
+    // All inner pages resolve; assembly stops after maxPages.
+    paths.forEach((_, i) => {
+      mockExtractFromUrl.mockResolvedValueOnce(fatMarkdown(`p${i + 1}`));
+    });
+
+    const result = await crawlSite(ROOT, { ...BASE_OPTS, maxPages: 2 }, client);
+
+    expect(result.pages).toHaveLength(2);
+  });
+
+  // ── (d) byte budget: crossing page IS included, then loop stops ───────────
+
+  it('(d) includes the page that crosses maxTotalBytes, then stops accumulating', async () => {
+    const client = makeClient();
+    // Three candidates. Each page markdown is ~300 bytes.
+    const paths = ['/p1', '/p2', '/p3'];
+    mockFetchHtml(buildHtml(paths));
+
+    // root markdown: ~300 bytes
+    const rootMd = 'r'.repeat(300);
+    mockExtractFromUrl.mockResolvedValueOnce(rootMd);
+
+    // page-1 fills 280 bytes (bytesUsed = 300+280 = 580).
+    // maxTotalBytes = 600 → not yet exceeded after page-1.
+    // page-2 adds 300 bytes (bytesUsed = 880 > 600) → crosses budget;
+    //   current semantics: this page IS added, then the loop checks and stops.
+    // page-3 should never be added.
+    const page1Md = 'a'.repeat(280);
+    const page2Md = 'b'.repeat(300);
+    const page3Md = 'c'.repeat(300);
+    mockExtractFromUrl
+      .mockResolvedValueOnce(page1Md)
+      .mockResolvedValueOnce(page2Md)
+      .mockResolvedValueOnce(page3Md);
+
+    const result = await crawlSite(
+      ROOT,
+      { ...BASE_OPTS, maxPages: 12, maxTotalBytes: 600 },
+      client,
+    );
+
+    const urls = result.pages.map((p) => p.url);
+    expect(urls).toContain('https://acme.io/p1');
+    expect(urls).toContain('https://acme.io/p2'); // crosses budget but IS included
+    expect(urls).not.toContain('https://acme.io/p3'); // stopped after budget crossed
   });
 });
