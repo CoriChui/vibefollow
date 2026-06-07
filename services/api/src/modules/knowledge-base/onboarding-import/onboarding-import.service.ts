@@ -55,7 +55,7 @@ export class OnboardingImportService {
   async autoImport(
     projectId: string,
     homepageUrl: string,
-    founderId?: string,
+    _founderId?: string,
   ): Promise<AutoImportResult> {
     this.logger.log({ projectId, homepageUrl }, 'Starting onboarding auto-import');
 
@@ -153,24 +153,6 @@ export class OnboardingImportService {
       );
     }
 
-    // 5. First-activation brand capture: enqueue if no BrandProfile exists yet.
-    //    Idempotent — enqueueCaptureIfNeeded guards on findActive(projectId) === null.
-    if (this.brandProfile && founderId) {
-      this.brandProfile
-        .enqueueCaptureIfNeeded(projectId, homepageUrl, founderId)
-        .then((enqueued) => {
-          if (enqueued) {
-            this.logger.log({ projectId }, 'first-activation brand capture job enqueued');
-          }
-        })
-        .catch((err: unknown) => {
-          this.logger.error(
-            { projectId, err: String(err) },
-            'Failed to enqueue first-activation brand capture',
-          );
-        });
-    }
-
     return { extraction, productFactsId: productFacts.id, sourceIds };
   }
 
@@ -248,6 +230,25 @@ export class OnboardingImportService {
     }
 
     this.logger.log({ projectId, homepageUrl }, 'onboarding import enqueued');
+
+    // Fire-and-forget brand capture at t=0 — no need to wait for the import job.
+    // Idempotent: enqueueCaptureIfNeeded guards on findActive(projectId) === null.
+    if (this.brandProfile && founderId) {
+      this.brandProfile
+        .enqueueCaptureIfNeeded(projectId, homepageUrl, founderId)
+        .then((enqueued) => {
+          if (enqueued) {
+            this.logger.log({ projectId }, 'first-activation brand capture job enqueued');
+          }
+        })
+        .catch((err: unknown) => {
+          this.logger.error(
+            { projectId, err: String(err) },
+            'Failed to enqueue first-activation brand capture',
+          );
+        });
+    }
+
     return { status: 'queued' };
   }
 

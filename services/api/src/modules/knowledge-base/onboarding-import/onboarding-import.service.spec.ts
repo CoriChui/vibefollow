@@ -235,17 +235,10 @@ describe('OnboardingImportService', () => {
     });
   });
 
-  // ── brand capture hook ──────────────────────────────────────────────────────
+  // ── brand capture hook — now fires from startImport, NOT autoImport ──────────
 
-  describe('first-activation brand capture hook', () => {
-    it('does NOT call enqueueCaptureIfNeeded when no BrandProfileService is injected', async () => {
-      // service built with brandProfile=null in beforeEach — no BrandProfileService
-      // This verifies that bare create() (no brand service) does not throw
-      const result = await service.autoImport(PROJECT_ID, HOMEPAGE_URL, FOUNDER_ID);
-      expect(result.extraction).toEqual(VALID_EXTRACTION);
-    });
-
-    it('calls enqueueCaptureIfNeeded when BrandProfileService is injected and founderId is provided', async () => {
+  describe('first-activation brand capture hook (startImport path)', () => {
+    it('autoImport does NOT call enqueueCaptureIfNeeded (brand capture moved to startImport)', async () => {
       mockBrandProfile = {
         enqueueCaptureIfNeeded: jest.fn().mockResolvedValue(true),
       };
@@ -254,6 +247,21 @@ describe('OnboardingImportService', () => {
       const svc = module.get(OnboardingImportService);
 
       await svc.autoImport(PROJECT_ID, HOMEPAGE_URL, FOUNDER_ID);
+      await Promise.resolve();
+
+      expect(mockBrandProfile.enqueueCaptureIfNeeded).not.toHaveBeenCalled();
+    });
+
+    it('startImport calls enqueueCaptureIfNeeded when BrandProfileService is injected and founderId is provided', async () => {
+      mockBrandProfile = {
+        enqueueCaptureIfNeeded: jest.fn().mockResolvedValue(true),
+      };
+
+      const module = await buildService(mockBrandProfile);
+      const svc = module.get(OnboardingImportService);
+
+      mockPrisma.onboardingImport.findUnique.mockResolvedValueOnce(null);
+      await svc.startImport(PROJECT_ID, HOMEPAGE_URL, FOUNDER_ID);
 
       // Fire-and-forget — give microtasks a chance to settle
       await Promise.resolve();
@@ -265,7 +273,15 @@ describe('OnboardingImportService', () => {
       );
     });
 
-    it('does NOT call enqueueCaptureIfNeeded when founderId is omitted', async () => {
+    it('startImport does NOT call enqueueCaptureIfNeeded when no BrandProfileService is injected (null)', async () => {
+      // service built with brandProfile=null in beforeEach
+      mockPrisma.onboardingImport.findUnique.mockResolvedValueOnce(null);
+      const result = await service.startImport(PROJECT_ID, HOMEPAGE_URL, FOUNDER_ID);
+      // No throw — idempotent, just no brand capture enqueue
+      expect(result).toEqual({ status: 'queued' });
+    });
+
+    it('startImport does NOT call enqueueCaptureIfNeeded on idempotent return (fresh queued row)', async () => {
       mockBrandProfile = {
         enqueueCaptureIfNeeded: jest.fn().mockResolvedValue(true),
       };
@@ -273,28 +289,42 @@ describe('OnboardingImportService', () => {
       const module = await buildService(mockBrandProfile);
       const svc = module.get(OnboardingImportService);
 
-      await svc.autoImport(PROJECT_ID, HOMEPAGE_URL); // no founderId
+      // Fresh queued row → early return, no enqueue at all
+      mockPrisma.onboardingImport.findUnique.mockResolvedValueOnce({
+        projectId: PROJECT_ID,
+        status: 'queued',
+        homepageUrl: HOMEPAGE_URL,
+        errorMessage: null,
+        updatedAt: new Date(),
+      });
 
+      await svc.startImport(PROJECT_ID, HOMEPAGE_URL, FOUNDER_ID);
       await Promise.resolve();
 
       expect(mockBrandProfile.enqueueCaptureIfNeeded).not.toHaveBeenCalled();
     });
 
-    it('does not re-enqueue when enqueueCaptureIfNeeded returns false (idempotent)', async () => {
+    it('startImport does NOT call enqueueCaptureIfNeeded on idempotent return (fresh running row)', async () => {
       mockBrandProfile = {
-        enqueueCaptureIfNeeded: jest.fn().mockResolvedValue(false), // already has profile
+        enqueueCaptureIfNeeded: jest.fn().mockResolvedValue(true),
       };
 
       const module = await buildService(mockBrandProfile);
       const svc = module.get(OnboardingImportService);
 
-      await svc.autoImport(PROJECT_ID, HOMEPAGE_URL, FOUNDER_ID);
-      await svc.autoImport(PROJECT_ID, HOMEPAGE_URL, FOUNDER_ID);
+      // Fresh running row → early return, no enqueue at all
+      mockPrisma.onboardingImport.findUnique.mockResolvedValueOnce({
+        projectId: PROJECT_ID,
+        status: 'running',
+        homepageUrl: HOMEPAGE_URL,
+        errorMessage: null,
+        updatedAt: new Date(),
+      });
 
+      await svc.startImport(PROJECT_ID, HOMEPAGE_URL, FOUNDER_ID);
       await Promise.resolve();
 
-      // Called twice (each autoImport tries), but returns false each time (no second enqueue)
-      expect(mockBrandProfile.enqueueCaptureIfNeeded).toHaveBeenCalledTimes(2);
+      expect(mockBrandProfile.enqueueCaptureIfNeeded).not.toHaveBeenCalled();
     });
   });
 

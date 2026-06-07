@@ -250,21 +250,25 @@ export class BrandProfileService {
       }
     }
 
-    // ── 4. Vision pass ────────────────────────────────────────────────────
-    const visionResult = await runVisionPass({
-      paletteCandidates,
-      heroImageBase64,
-      anthropic: this.anthropic,
-      cost,
-    });
-
-    // ── 5. Copy extraction + voice pass ───────────────────────────────────
+    // ── 4. Vision pass + voice pass (concurrent) ──────────────────────────
+    // extractCopy is sync — run it before Promise.all so both async passes
+    // can start simultaneously. CostTracker.add() uses plain += on a single
+    // JS object; JS is single-threaded so interleaved microtask resolutions
+    // still accumulate cost correctly — no atomicity issue.
     const copy = extractCopy(html);
-    const voiceResult = await runVoicePass({
-      copy,
-      anthropic: this.anthropic,
-      cost,
-    });
+    const [visionResult, voiceResult] = await Promise.all([
+      runVisionPass({
+        paletteCandidates,
+        heroImageBase64,
+        anthropic: this.anthropic,
+        cost,
+      }),
+      runVoicePass({
+        copy,
+        anthropic: this.anthropic,
+        cost,
+      }),
+    ]);
 
     // ── 6. Budget check ───────────────────────────────────────────────────
     try {
