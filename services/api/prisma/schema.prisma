@@ -1712,6 +1712,9 @@ model ImportRowError {
   @@map("import_row_errors")
 }
 
+/// One-row-per-project status tracker for the async onboarding auto-import.
+/// status: 'queued' → 'running' → 'ready' | 'failed'. Polled by the
+/// onboarding reveal until status reaches a terminal state.
 model OnboardingImport {
   id           String   @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
   projectId    String   @unique @map("project_id") @db.Uuid
