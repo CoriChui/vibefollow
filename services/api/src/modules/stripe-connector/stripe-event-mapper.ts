@@ -26,6 +26,12 @@ import { type StandardEventName } from '@ai-revenue-manager/shared';
  * `name` is constrained to the canonical names defined in
  * `packages/shared/src/lifecycle.ts` — a compile-time guarantee that no
  * unmapped string can slip through.
+ *
+ * NOTE: there is intentionally no user identifier on this shape. The
+ * identifier (`external_user_id` = the Stripe customer id) is supplied by the
+ * caller — the T4 processor must use `customerToCanonicalEvents` (which holds
+ * the customer) as its assembly path and thread `customer.id` into each
+ * resulting `EventCreateDto`.
  */
 export interface CanonicalEventInput {
   name: StandardEventName;
@@ -181,28 +187,44 @@ export function subscriptionToEvents(sub: Stripe.Subscription): CanonicalEventIn
 
   // ── trial_started ─────────────────────────────────────────────────────────
   // Emit when the subscription is/was in trial.
+  //
+  // The live `trial_expiring` trigger (TrialUrgencyRule /
+  // trial-urgency.rule.ts) reads `properties.trialDays` (an integer number of
+  // days) and derives trial_ends_at = event.occurredAt + trialDays. It DROPS
+  // any trial_started event whose trialDays is not a number — so emitting only
+  // `trial_end_date` (a Unix timestamp) silently disables trial_expiring for
+  // every Stripe-imported customer. We therefore emit `trialDays` as the
+  // rule-read property, computed as the integer days between trial_start and
+  // trial_end. `trial_end_date` is kept alongside as a harmless extra.
+  //
+  // Guard: trialDays can only be derived when BOTH trial_start and trial_end
+  // are present. If either is missing we cannot compute a valid trial window,
+  // so we omit the trial_started event entirely (never emit NaN trialDays).
   const trialStart = sub.trial_start;
-  if (sub.status === 'trialing' || trialStart != null) {
+  const trialEnd = sub.trial_end;
+  if ((sub.status === 'trialing' || trialStart != null) && trialStart != null && trialEnd != null) {
+    const trialDays = Math.round((trialEnd - trialStart) / 86_400);
     events.push({
       name: 'trial_started',
-      // Use trial_start if available; fall back to start_date.
-      occurredAtUnix: trialStart ?? sub.start_date,
+      occurredAtUnix: trialStart,
       properties: {
         plan,
-        // trial_end feeds the `trial_expiring` trigger — null is valid when
-        // trial has no end (unlikely) but we normalise to undefined so the
-        // property is simply absent rather than null.
-        ...(sub.trial_end != null ? { trial_end_date: sub.trial_end } : {}),
+        // trialDays is the property the trial_expiring rule actually reads.
+        trialDays,
+        // trial_end_date kept as a harmless extra (raw Stripe trial_end Unix ts).
+        trial_end_date: trialEnd,
       },
     });
   }
 
   // ── subscription_changed ─────────────────────────────────────────────────
-  // Emit for any active (or past-active) subscription.  The statuses that
-  // indicate an active/converting paid relationship are: active, past_due,
-  // unpaid (still paid at some point), incomplete_expired — but for MVP we
-  // keep it simple: emit for any status that is NOT purely 'trialing' or
-  // 'incomplete' (which never had a successful payment).
+  // Emit for any subscription that reached (or passed through) a paid/active
+  // relationship: active, past_due, unpaid (paid at some point), canceled
+  // (was active before cancellation), paused.
+  //
+  // Deliberately EXCLUDED for MVP: 'trialing' (no payment yet — handled by
+  // trial_started above), 'incomplete' and 'incomplete_expired' (the initial
+  // payment never succeeded, so there was never a real conversion to report).
   const activeStatuses: Array<Stripe.Subscription.Status> = [
     'active',
     'past_due',

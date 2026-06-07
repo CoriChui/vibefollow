@@ -342,7 +342,11 @@ describe('subscriptionToEvents', () => {
       expect(trial!.occurredAtUnix).toBe(BASE);
     });
 
-    it('includes trial_end_date in trial_started properties', () => {
+    // CRITICAL: the live trial_expiring rule (trial-urgency.rule.ts) reads
+    // `properties.trialDays` (an integer) and derives trial_ends_at =
+    // occurredAt + trialDays. It DROPS the event when trialDays is not a
+    // number. These tests assert the property the rule actually reads.
+    it('emits trialDays = integer days from trial_start to trial_end (14-day trial → 14)', () => {
       const sub = makeSubscription({
         status: 'trialing',
         trial_start: BASE,
@@ -350,29 +354,75 @@ describe('subscriptionToEvents', () => {
       });
       const events = subscriptionToEvents(sub);
       const trial = events.find((e) => e.name === 'trial_started')!;
-      expect(trial.properties).toMatchObject({ trial_end_date: BASE + 14 * DAY });
+      expect(trial.properties.trialDays).toBe(14);
+      expect(typeof trial.properties.trialDays).toBe('number');
     });
 
-    it('omits trial_end_date property when trial_end is null', () => {
+    it('computes trialDays correctly for a 7-day trial', () => {
+      const sub = makeSubscription({
+        status: 'trialing',
+        trial_start: BASE,
+        trial_end: BASE + 7 * DAY,
+      });
+      const trial = subscriptionToEvents(sub).find((e) => e.name === 'trial_started')!;
+      expect(trial.properties.trialDays).toBe(7);
+    });
+
+    it('rounds trialDays to the nearest integer for sub-day remainders', () => {
+      const sub = makeSubscription({
+        status: 'trialing',
+        trial_start: BASE,
+        // 30 days + 10 hours → rounds to 30
+        trial_end: BASE + 30 * DAY + 10 * 3600,
+      });
+      const trial = subscriptionToEvents(sub).find((e) => e.name === 'trial_started')!;
+      expect(trial.properties.trialDays).toBe(30);
+    });
+
+    it('keeps trial_end_date alongside trialDays as a harmless extra', () => {
+      const sub = makeSubscription({
+        status: 'trialing',
+        trial_start: BASE,
+        trial_end: BASE + 14 * DAY,
+      });
+      const trial = subscriptionToEvents(sub).find((e) => e.name === 'trial_started')!;
+      expect(trial.properties).toMatchObject({
+        trialDays: 14,
+        trial_end_date: BASE + 14 * DAY,
+      });
+    });
+
+    it('omits the trial_started event entirely when trial_end is null (cannot compute trialDays)', () => {
       const sub = makeSubscription({
         status: 'trialing',
         trial_start: BASE,
         trial_end: null,
       });
       const events = subscriptionToEvents(sub);
-      const trial = events.find((e) => e.name === 'trial_started')!;
-      expect(Object.prototype.hasOwnProperty.call(trial.properties, 'trial_end_date')).toBe(false);
+      expect(events.find((e) => e.name === 'trial_started')).toBeUndefined();
     });
 
-    it('falls back to start_date when trial_start is null but status is trialing', () => {
+    it('omits the trial_started event when trial_start is null even if status is trialing', () => {
       const sub = makeSubscription({
         status: 'trialing',
         trial_start: null,
+        trial_end: BASE + 14 * DAY,
         start_date: BASE + 2 * DAY,
       });
       const events = subscriptionToEvents(sub);
-      const trial = events.find((e) => e.name === 'trial_started')!;
-      expect(trial.occurredAtUnix).toBe(BASE + 2 * DAY);
+      expect(events.find((e) => e.name === 'trial_started')).toBeUndefined();
+    });
+
+    it('never emits a NaN trialDays', () => {
+      const sub = makeSubscription({
+        status: 'trialing',
+        trial_start: null,
+        trial_end: null,
+      });
+      const events = subscriptionToEvents(sub);
+      for (const ev of events) {
+        expect(Number.isNaN(ev.properties.trialDays as number)).toBe(false);
+      }
     });
 
     it('does NOT emit subscription_changed for a purely trialing sub', () => {
@@ -550,6 +600,24 @@ describe('subscriptionToEvents', () => {
       expect(changed.properties.mrr).toBe(4000); // 48000/12
     });
 
+    it('normalises a quarterly price (month interval, count 3) to monthly MRR', () => {
+      const price = makePrice({
+        unit_amount: 9000, // $90 every 3 months → $30/month
+        recurring: {
+          interval: 'month',
+          interval_count: 3,
+          trial_period_days: null,
+          usage_type: 'licensed',
+          aggregate_usage: null,
+          meter: null,
+        },
+      });
+      const sub = makeSubscription({ items: apiList([makeSubItem(price)]) });
+      const events = subscriptionToEvents(sub);
+      const changed = events.find((e) => e.name === 'subscription_changed')!;
+      expect(changed.properties.mrr).toBe(3000); // 9000/3
+    });
+
     it('returns 0 when unit_amount is null', () => {
       const price = makePrice({ unit_amount: null });
       const sub = makeSubscription({ items: apiList([makeSubItem(price)]) });
@@ -595,6 +663,11 @@ describe('invoiceToEvents', () => {
 
   it('does NOT emit for a draft invoice', () => {
     const inv = makeInvoice({ status: 'draft', attempt_count: 0 });
+    expect(invoiceToEvents(inv)).toHaveLength(0);
+  });
+
+  it('does NOT emit for a void invoice even with attempts', () => {
+    const inv = makeInvoice({ status: 'void', attempt_count: 3 });
     expect(invoiceToEvents(inv)).toHaveLength(0);
   });
 
