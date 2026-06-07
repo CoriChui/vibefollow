@@ -167,6 +167,142 @@ describe('StarterEmailService.generateAll', () => {
   });
 });
 
+// ── Welcome-first ordering specs ─────────────────────────────────────────────
+//
+// Proves that welcome's generator.generate RESOLVES before the other two
+// moments' generator.generate calls BEGIN.
+//
+// Mechanism: welcome's generate returns a deferred promise; it also records
+// its own resolution by setting `welcomeResolved = true` on the `.then` chain.
+// The remaining moments record whether `welcomeResolved` was already true when
+// they were called. After generateAll settles, every non-welcome moment must
+// have seen `welcomeResolved === true` — which is only possible if the
+// implementation awaited welcome before starting them.
+
+describe('StarterEmailService.generateAll — welcome-first ordering', () => {
+  it('resolves welcome before the other moments begin', async () => {
+    let welcomeResolved = false;
+    const nonWelcomeSeenResolved: boolean[] = [];
+
+    // Deferred barrier: welcome's generate will not resolve until we call this.
+    let resolveWelcomeBarrier!: () => void;
+    const welcomeBarrier = new Promise<void>((res) => {
+      resolveWelcomeBarrier = res;
+    });
+
+    const rows = new Map<
+      string,
+      {
+        projectId: string;
+        moment: string;
+        status: string;
+        isFallback: boolean;
+        subjectSamples: string[];
+        html: string;
+        text: string;
+      }
+    >();
+
+    const prisma = {
+      onboardingStarterEmail: {
+        upsert: jest.fn(
+          ({
+            where,
+            create,
+          }: {
+            where: { projectId_moment: { projectId: string; moment: string } };
+            create: { projectId: string; moment: string; status: string };
+          }) => {
+            if (!rows.has(where.projectId_moment.moment)) {
+              rows.set(where.projectId_moment.moment, {
+                ...(create as {
+                  projectId: string;
+                  moment: string;
+                  status: string;
+                  isFallback: boolean;
+                  subjectSamples: string[];
+                  html: string;
+                  text: string;
+                }),
+              });
+            }
+            return Promise.resolve();
+          },
+        ),
+        update: jest.fn(
+          ({
+            where,
+            data,
+          }: {
+            where: { projectId_moment: { projectId: string; moment: string } };
+            data: Record<string, unknown>;
+          }) => {
+            const existing = rows.get(where.projectId_moment.moment);
+            if (existing) {
+              rows.set(where.projectId_moment.moment, { ...existing, ...data });
+            }
+            return Promise.resolve();
+          },
+        ),
+        findMany: jest.fn(() => Promise.resolve([...rows.values()])),
+      },
+      productFacts: {
+        findUnique: jest.fn(() => Promise.resolve({ id: 'pf1' })),
+      },
+    };
+
+    const brandProfileService = {
+      findActive: jest.fn(() =>
+        Promise.resolve({ id: 'bp1', vibe: 'minimal', projectId: 'p1' } as BrandProfile),
+      ),
+    };
+
+    const generator = {
+      generate: jest.fn(({ moment }: { moment: string }) => {
+        if (moment === 'welcome') {
+          // Block until the test explicitly unblocks; mark resolved only after
+          // the barrier is lifted.
+          return welcomeBarrier.then(() => {
+            welcomeResolved = true;
+            return MOCK_GENERATE_OUTPUT;
+          });
+        }
+        // Non-welcome: record whether welcome had already resolved when we started.
+        nonWelcomeSeenResolved.push(welcomeResolved);
+        return Promise.resolve(MOCK_GENERATE_OUTPUT);
+      }),
+    };
+
+    const renderer = {
+      renderComposition: jest.fn(() => Promise.resolve({ html: '<x>', text: 'x' })),
+      renderFromSlots: jest.fn(() => Promise.resolve({ html: '<f>', text: 'f' })),
+    };
+
+    const svc = new StarterEmailService(
+      prisma as unknown as PrismaService,
+      brandProfileService as unknown as BrandProfileService,
+      generator as unknown as ComponentDataGenerator,
+      renderer as unknown as StarterEmailRenderer,
+    );
+
+    // Start generateAll but DO NOT await yet; welcome is blocked at the barrier.
+    const allDone = svc.generateAll('p1');
+
+    // Unblock welcome — its generate resolves and sets welcomeResolved = true.
+    resolveWelcomeBarrier();
+    await allDone;
+
+    // Each non-welcome moment must have seen welcomeResolved === true when called.
+    expect(nonWelcomeSeenResolved).toHaveLength(STARTER_MOMENTS.length - 1);
+    expect(nonWelcomeSeenResolved.every(Boolean)).toBe(true);
+
+    // All three rows must be ready.
+    const out = await prisma.onboardingStarterEmail.findMany();
+    expect(out).toHaveLength(STARTER_MOMENTS.length);
+    expect(out.every((r: { status: string }) => r.status === 'ready')).toBe(true);
+  });
+});
+
 // ── waitForProductFacts specs ─────────────────────────────────────────────────
 //
 // Uses jest fake timers to control the poll loop.

@@ -79,10 +79,13 @@ export class StarterEmailService {
     const tokens = tokensFromBrandProfile(brandProfile);
     const vibe = vibeFromBrandProfile(brandProfile.vibe);
 
-    // 5. Generate all moments in parallel; each moment is independently
-    //    fallback-safe — a single failure never blocks the others.
+    // 5. welcome first — the reveal auto-selects the first ready moment, so
+    //    this cuts time-to-first-content by one generation (~3 s).
+    //    Each moment is independently fallback-safe — a single failure never
+    //    blocks the others.
+    await this.generateOne(projectId, STARTER_MOMENTS[0], brandProfile, vibe, tokens, costTracker);
     await Promise.all(
-      STARTER_MOMENTS.map((m) =>
+      STARTER_MOMENTS.slice(1).map((m) =>
         this.generateOne(projectId, m, brandProfile, vibe, tokens, costTracker),
       ),
     );
