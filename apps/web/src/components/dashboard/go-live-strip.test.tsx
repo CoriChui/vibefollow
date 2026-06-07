@@ -76,6 +76,21 @@ describe('GoLiveStrip', () => {
     expect(screen.queryByRole('link', { name: /verify your domain/i })).not.toBeInTheDocument();
   });
 
+  it('offers a no-code CSV import escape on the connect step', () => {
+    render(<GoLiveStrip milestones={M()} onSendSample={vi.fn()} sendingSample={false} />);
+    // A founder who can't wire the SDK must have a no-code path to first event.
+    const importLink = screen.getByRole('link', { name: /import users instead/i });
+    expect(importLink).toHaveAttribute('href', '/projects/import');
+  });
+
+  it('does not offer the CSV import escape outside the connect step', () => {
+    // current step is "domain" (firstEvent done) — import escape is connect-only.
+    render(
+      <GoLiveStrip milestones={M({ firstEvent: true })} onSendSample={vi.fn()} sendingSample={false} />,
+    );
+    expect(screen.queryByRole('link', { name: /import users instead/i })).not.toBeInTheDocument();
+  });
+
   it('renders a live confirmation when all milestones done', () => {
     render(
       <GoLiveStrip

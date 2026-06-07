@@ -48,16 +48,26 @@ const ORDERED_STEPS: Array<Exclude<StepId, 'done'>> = ['connect', 'domain', 'dra
 
 const STEP_COPY: Record<
   Exclude<StepId, 'done'>,
-  { title: string; hint: string; breadcrumb: string; action?: { label: string; to: string } }
+  {
+    title: string;
+    hint: string;
+    breadcrumb: string;
+    action?: { label: string; to: string };
+    altAction?: { label: string; to: string };
+  }
 > = {
   connect: {
     title: 'Connect your app',
-    hint: 'Send your first event so the AI can catch signups.',
+    hint: 'Send your first event — wire the SDK, or import a CSV. No code required.',
     breadcrumb: '1. Connect',
     // Self-serve home for the API key + SDK snippet that fires the first
     // event (Settings → Integrations). "Send me a sample" only previews an
     // email — it does not create an event, so this is the real next action.
     action: { label: 'Connect your app →', to: '/projects/settings#integrations' },
+    // No-code escape: CSV import synthesizes a user_signed_up event per row,
+    // which also advances this step — so a founder who can't wire an SDK is
+    // never blocked.
+    altAction: { label: 'Import users instead →', to: '/projects/import' },
   },
   domain: {
     title: 'Verify your domain',
@@ -195,6 +205,14 @@ export function GoLiveStrip({
         >
           {sendingSample ? 'Sending…' : 'Send me a sample'}
         </Button>
+        {copy.altAction && (
+          <Link
+            to={copy.altAction.to}
+            className="font-mono text-[11px] tracking-wide text-charcoal-soft underline-offset-4 hover:text-charcoal hover:underline transition-colors"
+          >
+            {copy.altAction.label}
+          </Link>
+        )}
       </div>
     </Card>
   );
