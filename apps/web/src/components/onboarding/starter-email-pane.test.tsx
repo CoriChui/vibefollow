@@ -1,5 +1,5 @@
 import { describe, it, expect, vi } from 'vitest';
-import { render, screen } from '@testing-library/react';
+import { render, screen, fireEvent } from '@testing-library/react';
 import { StarterEmailPane } from './starter-email-pane';
 import type { StarterEmail } from '@/lib/starter-emails-client';
 
@@ -55,7 +55,7 @@ describe('StarterEmailPane', () => {
     const onSend = vi.fn();
     render(<StarterEmailPane email={base} onSend={onSend} sending={false} />);
     const btn = screen.getByRole('button', { name: /send this email to my inbox/i });
-    btn.click();
+    fireEvent.click(btn);
     expect(onSend).toHaveBeenCalled();
   });
 

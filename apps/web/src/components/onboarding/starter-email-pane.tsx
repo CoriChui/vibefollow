@@ -31,7 +31,7 @@ export function StarterEmailPane({ email, onSend, sending }: StarterEmailPanePro
                 Subject
               </p>
               <p className="font-serif text-base text-charcoal">
-                {fillSample(email.subjectSamples[0])}
+                {fillSample(email.subjectSamples[0] ?? '')}
               </p>
             </div>
             {/* Sandboxed, scrolls internally; the email's own max-width centers it */}
@@ -61,10 +61,13 @@ export function StarterEmailPane({ email, onSend, sending }: StarterEmailPanePro
 
       {hasHtml && email.subjectSamples.length > 1 && (
         <div>
-          <p className="font-mono text-[10px] uppercase tracking-wide text-charcoal-soft mb-1">
+          <p
+            id="alt-subjects-label"
+            className="font-mono text-[10px] uppercase tracking-wide text-charcoal-soft mb-1"
+          >
             It also rotates these subject lines
           </p>
-          <ul>
+          <ul aria-labelledby="alt-subjects-label">
             {email.subjectSamples.slice(1).map((s) => (
               <li
                 key={s}

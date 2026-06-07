@@ -3,7 +3,8 @@ import { useNavigate } from 'react-router';
 import { Button } from '@/components/ui/button';
 import { useStarterEmails, useSendStarterSample } from '@/lib/hooks/starter-emails';
 import { useWizardState } from '@/lib/use-wizard-state';
-import { StarterEmailCard } from './starter-email-card';
+import { MomentTabs } from './moment-tabs';
+import { StarterEmailPane } from './starter-email-pane';
 import { MOMENT_ORDER } from './moment-meta';
 import type { StarterMoment, StarterEmail } from '@/lib/starter-emails-client';
 import { StepDots, WizardBackLink } from '@/routes/onboarding/_wizard-shell';
@@ -29,6 +30,11 @@ export function RevealStep({ projectId }: { projectId: string }) {
   const send = useSendStarterSample(projectId);
   const [sentMoment, setSentMoment] = useState<StarterMoment | null>(null);
 
+  // null = founder hasn't chosen a tab → auto-select the first ready email.
+  // Once they click, the choice is pinned (no yanked selection when an
+  // earlier moment finishes writing in the background).
+  const [activeMoment, setActiveMoment] = useState<StarterMoment | null>(null);
+
   // Zero rows means generation hasn't STARTED — distinct from rows in
   // `pending` (generation in flight). Rows are upserted at the top of
   // generateAll, so an empty list only ever means the brand-capture chain
@@ -49,6 +55,9 @@ export function RevealStep({ projectId }: { projectId: string }) {
   const showEmptyState = noRows && (!importSucceeded || stalled);
 
   const byMoment = new Map((data ?? []).map((e) => [e.moment, e]));
+  const firstReady = MOMENT_ORDER.find((m) => byMoment.get(m)?.status === 'ready');
+  const displayMoment: StarterMoment = activeMoment ?? firstReady ?? MOMENT_ORDER[0];
+  const email = byMoment.get(displayMoment) ?? placeholder(displayMoment);
 
   return (
     <div className="flex flex-col gap-5">
@@ -76,20 +85,15 @@ export function RevealStep({ projectId }: { projectId: string }) {
           </p>
         </div>
       ) : (
-        <div className="grid gap-4 md:grid-cols-3">
-          {MOMENT_ORDER.map((moment) => {
-            const email = byMoment.get(moment) ?? placeholder(moment);
-            return (
-              <StarterEmailCard
-                key={moment}
-                email={email}
-                sending={send.isPending && send.variables === moment}
-                onSend={() => {
-                  send.mutate(moment, { onSuccess: () => setSentMoment(moment) });
-                }}
-              />
-            );
-          })}
+        <div className="flex flex-col gap-4">
+          <MomentTabs byMoment={byMoment} active={displayMoment} onSelect={setActiveMoment} />
+          <StarterEmailPane
+            email={email}
+            sending={send.isPending && send.variables === displayMoment}
+            onSend={() => {
+              send.mutate(displayMoment, { onSuccess: () => setSentMoment(displayMoment) });
+            }}
+          />
         </div>
       )}
 

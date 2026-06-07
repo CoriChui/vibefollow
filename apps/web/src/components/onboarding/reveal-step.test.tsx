@@ -1,5 +1,5 @@
 import { describe, it, expect, vi } from 'vitest';
-import { render, screen } from '@testing-library/react';
+import { render, screen, fireEvent } from '@testing-library/react';
 import { MemoryRouter } from 'react-router';
 
 // Wizard scratch backing the useWizardState mock. Mutated per-test; read
@@ -64,16 +64,47 @@ vi.mock('@/routes/onboarding/_wizard-shell', () => ({
 import { RevealStep } from './reveal-step';
 
 describe('RevealStep', () => {
-  it('renders all three moment cards and a continue action', () => {
+  it('renders three moment tabs and a continue action', () => {
     render(
       <MemoryRouter>
         <RevealStep projectId="p1" />
       </MemoryRouter>,
     );
-    expect(screen.getByText(/when someone signs up/i)).toBeInTheDocument();
-    expect(screen.getByText(/stuck in onboarding/i)).toBeInTheDocument();
-    expect(screen.getByText(/trial ending/i)).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: /when someone signs up/i })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: /stuck in onboarding/i })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: /trial ending/i })).toBeInTheDocument();
     expect(screen.getByRole('button', { name: /continue|go live/i })).toBeInTheDocument();
+  });
+
+  it('auto-selects the first ready moment and shows its email in the pane', () => {
+    render(
+      <MemoryRouter>
+        <RevealStep projectId="p1" />
+      </MemoryRouter>,
+    );
+    // welcome is first in MOMENT_ORDER and ready → its subject is in the pane
+    expect(screen.getByText('W')).toBeInTheDocument();
+    expect(screen.getByTitle(/email preview/i).getAttribute('srcdoc')).toContain('w');
+    expect(screen.getByRole('button', { name: /when someone signs up/i })).toHaveAttribute(
+      'aria-pressed',
+      'true',
+    );
+  });
+
+  it('pins a manually selected tab even while it is still writing', () => {
+    render(
+      <MemoryRouter>
+        <RevealStep projectId="p1" />
+      </MemoryRouter>,
+    );
+    fireEvent.click(screen.getByRole('button', { name: /stuck in onboarding/i }));
+    // pending moment selected → writing pane, even though welcome is ready
+    expect(screen.getByText(/writing your email/i)).toBeInTheDocument();
+    expect(screen.queryByTitle(/email preview/i)).not.toBeInTheDocument();
+    expect(screen.getByRole('button', { name: /stuck in onboarding/i })).toHaveAttribute(
+      'aria-pressed',
+      'true',
+    );
   });
 
   it('has a back link to the project step', () => {
@@ -102,7 +133,7 @@ describe('RevealStep', () => {
 });
 
 describe('RevealStep — skeleton placeholders (Fix B)', () => {
-  it('renders three skeleton cards when data is undefined', async () => {
+  it('renders tabs plus a single writing pane when data is undefined', async () => {
     vi.resetModules();
     vi.doMock('@/lib/hooks/starter-emails', () => ({
       useStarterEmails: () => ({ data: undefined }),
@@ -125,12 +156,12 @@ describe('RevealStep — skeleton placeholders (Fix B)', () => {
         <RS projectId="p1" />
       </MemoryRouter>,
     );
-    // All three eyebrows must appear (placeholders are rendered for every moment)
-    expect(s.getByText(/when someone signs up/i)).toBeInTheDocument();
-    expect(s.getByText(/stuck in onboarding/i)).toBeInTheDocument();
-    expect(s.getByText(/trial ending/i)).toBeInTheDocument();
-    // All three should be in skeleton state
-    expect(s.getAllByText(/writing your email/i)).toHaveLength(3);
+    // All three moment tabs render even with no data
+    expect(s.getByRole('button', { name: /when someone signs up/i })).toBeInTheDocument();
+    expect(s.getByRole('button', { name: /stuck in onboarding/i })).toBeInTheDocument();
+    expect(s.getByRole('button', { name: /trial ending/i })).toBeInTheDocument();
+    // One reading pane in writing state (spotlight shows a single email at a time)
+    expect(s.getAllByText(/writing your email/i)).toHaveLength(1);
   });
 });
 
@@ -218,7 +249,7 @@ describe('RevealStep — empty list (generation never started)', () => {
         <RS projectId="p1" />
       </MemoryRouter>,
     );
-    expect(s.getAllByText(/writing your email/i)).toHaveLength(3);
+    expect(s.getAllByText(/writing your email/i)).toHaveLength(1);
     expect(s.queryByText(/previews aren't ready yet/i)).not.toBeInTheDocument();
   });
 });
