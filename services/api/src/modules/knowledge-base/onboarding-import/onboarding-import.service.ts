@@ -6,6 +6,7 @@ import type { Queue } from 'bullmq';
 import { PrismaService } from '../../../database/prisma.service.js';
 import { KnowledgeBaseService } from '../knowledge-base.service.js';
 import { HomepagePricingFetcher } from './homepage-pricing.fetcher.js';
+import type { CrawledPage } from './homepage-pricing.fetcher.js';
 import { ClaudeExtractionClient } from './claude-extraction.client.js';
 import { FounderProfileSynthesisService } from '../synthesis/founder-profile.service.js';
 import type { OnboardingImportExtraction } from '@ai-revenue-manager/shared';
@@ -14,11 +15,23 @@ import { BrandProfileService } from '../../brand-profile/brand-profile.service.j
 import { QueueName } from '../../../queues/queue-names.js';
 import { ONBOARDING_IMPORT_JOB_NAME } from './onboarding-import.constants.js';
 
-export interface AutoImportResult {
+/**
+ * The result of the critical path: facts + raw content needed by seedKnowledge.
+ * Returned by importCriticalPath() and consumed by seedKnowledge().
+ */
+export interface CriticalPathResult {
+  extraction: OnboardingImportExtraction;
+  homepageText: string;
+  pricingText?: string;
+  crawledPages: CrawledPage[];
+}
+
+/** @deprecated Use CriticalPathResult — kept for test compatibility only. */
+export type AutoImportResult = {
   extraction: OnboardingImportExtraction;
   productFactsId: string;
   sourceIds: string[];
-}
+};
 
 /** A queued/running row older than this is considered lost (worker crash,
  *  redis flush) and may be re-enqueued by a founder resubmit. Imports
@@ -44,37 +57,44 @@ export class OnboardingImportService {
   ) {}
 
   /**
-   * Full onboarding auto-import flow:
-   *  1. Fetch homepage (hard) + /pricing (soft).
-   *  2. Send text to Claude for extraction.
-   *  3. Persist ProductFacts.
-   *  4. Seed KnowledgeSources (status=auto_imported) for each fetched page.
-   *  5. Kick off chunk+embed via KnowledgeBaseService.
+   * Critical path of the onboarding import job:
+   *  1. Fetch homepage (hard) + /pricing (soft) via fetchCore().
+   *  2. Run extraction and inner crawl concurrently (Promise.all).
+   *     - Extraction failure throws (critical — caller sets failed status).
+   *     - Crawl failure is non-fatal (empty crawledPages; root-only import still works).
+   *  3. Persist ProductFacts (upsert).
+   *  4. Return { extraction, homepageText, pricingText, crawledPages } for seedKnowledge().
    *
-   * Brand capture is NOT enqueued here — it's fired from startImport() at POST
-   * time so it runs in parallel with the import job rather than after it.
+   * The processor calls this, then sets status=ready, then calls seedKnowledge().
    */
-  async autoImport(
-    projectId: string,
-    homepageUrl: string,
-    _founderId?: string,
-  ): Promise<AutoImportResult> {
-    this.logger.log({ projectId, homepageUrl }, 'Starting onboarding auto-import');
+  async importCriticalPath(projectId: string, homepageUrl: string): Promise<CriticalPathResult> {
+    this.logger.log({ projectId, homepageUrl }, 'Starting import critical path');
 
-    // 1. Fetch pages — homepage + pricing + same-host crawl
-    const { homepageText, pricingText, crawledPages } = await this.fetcher.fetch(homepageUrl);
+    // 1. Fetch homepage + pricing (critical path only — no inner crawl yet).
+    const { homepageText, pricingText } = await this.fetcher.fetchCore(homepageUrl);
 
-    // 2. Extract via Claude
-    const extraction = await this.extractor.extract({ homepageText, pricingText });
+    // 2. Run extraction and inner crawl concurrently.
+    //    Extraction is critical: its failure propagates to the caller.
+    //    Crawl is non-fatal: a failure yields an empty array.
+    const [extraction, crawledPages] = await Promise.all([
+      this.extractor.extract({ homepageText, pricingText }),
+      this.fetcher.crawlInner(homepageUrl).catch((err: unknown) => {
+        this.logger.warn(
+          { projectId, homepageUrl, err: String(err) },
+          'Inner crawl failed — continuing with empty crawledPages',
+        );
+        return [] as CrawledPage[];
+      }),
+    ]);
 
     this.logger.log(
       { projectId, productName: extraction.product_name },
-      'Extraction successful — persisting',
+      'Extraction successful — persisting ProductFacts',
     );
 
-    // 3. Persist ProductFacts (upsert: one row per project)
+    // 3. Persist ProductFacts (upsert: one row per project).
     const now = DateTime.utc().toJSDate();
-    const productFacts = await this.prisma.productFacts.upsert({
+    await this.prisma.productFacts.upsert({
       where: { projectId },
       create: {
         projectId,
@@ -87,20 +107,46 @@ export class OnboardingImportService {
       },
     });
 
-    // 4. Seed KnowledgeSources for each fetched page
+    return { extraction, homepageText, pricingText, crawledPages };
+  }
+
+  /**
+   * Background knowledge seeding — runs after importCriticalPath() and after
+   * the import status has been set to 'ready'. Failures are logged but never
+   * thrown: the site was already read (facts persisted), so a seeding error
+   * only means the KB is thinner, not that the import itself failed.
+   *
+   *  4a. Seed homepage source.
+   *  4b. Seed pricing source (if present).
+   *  4c. Seed crawled inner pages in parallel.
+   *  4d. Synthesize a founder profile and seed it.
+   */
+  async seedKnowledge(projectId: string, payload: CriticalPathResult): Promise<void> {
+    const { extraction, homepageText, pricingText, crawledPages } = payload;
+    const homepageUrl = await this.getHomepageUrl(projectId);
+
     const sourceIds: string[] = [];
 
-    const homepageSource = await this.seedAutoImportedSource(projectId, homepageUrl, homepageText);
-    sourceIds.push(homepageSource);
-
-    if (pricingText) {
-      const pricingUrl = buildPricingUrl(homepageUrl);
-      const pricingSource = await this.seedAutoImportedSource(projectId, pricingUrl, pricingText);
-      sourceIds.push(pricingSource);
+    // 4a. Homepage source
+    try {
+      const id = await this.seedAutoImportedSource(projectId, homepageUrl, homepageText);
+      sourceIds.push(id);
+    } catch (err: unknown) {
+      this.logger.warn({ projectId, err: String(err) }, 'Failed to seed homepage source');
     }
 
-    // 4b. Seed each crawled inner page (/features, /docs, /faq, …).
-    //     Seeded in parallel since each one is independent.
+    // 4b. Pricing source
+    if (pricingText) {
+      const pricingUrl = buildPricingUrl(homepageUrl);
+      try {
+        const id = await this.seedAutoImportedSource(projectId, pricingUrl, pricingText);
+        sourceIds.push(id);
+      } catch (err: unknown) {
+        this.logger.warn({ projectId, err: String(err) }, 'Failed to seed pricing source');
+      }
+    }
+
+    // 4c. Inner pages (parallel, each failure logged individually)
     if (crawledPages.length > 0) {
       this.logger.log(
         { projectId, count: crawledPages.length },
@@ -122,12 +168,7 @@ export class OnboardingImportService {
       }
     }
 
-    // 4c. Synthesize a founder profile from everything we just crawled.
-    //     Best-effort: a thin or unavailable synthesis is non-fatal —
-    //     the rest of onboarding (extraction, product facts, brand
-    //     capture) doesn't depend on it. The profile gives the
-    //     `topic_not_in_kb` gate something to retrieve against when
-    //     the founder's own site is light on substance.
+    // 4d. Founder profile synthesis — best-effort
     const synthSource = [homepageText, pricingText ?? '', ...crawledPages.map((p) => p.markdown)]
       .filter((s) => s.length > 0)
       .join('\n\n---\n\n');
@@ -155,7 +196,7 @@ export class OnboardingImportService {
       );
     }
 
-    return { extraction, productFactsId: productFacts.id, sourceIds };
+    this.logger.log({ projectId, sourceCount: sourceIds.length }, 'Knowledge seeding complete');
   }
 
   /** Enqueue an async auto-import. Idempotent while a run is in flight. */
@@ -335,6 +376,16 @@ export class OnboardingImportService {
       });
 
     return source.id;
+  }
+
+  /**
+   * Retrieves the homepageUrl for a project from the onboardingImport row.
+   * Used by seedKnowledge() to reconstruct the URL for source seeding.
+   */
+  private async getHomepageUrl(projectId: string): Promise<string> {
+    const row = await this.prisma.onboardingImport.findUnique({ where: { projectId } });
+    if (!row) throw new Error(`No onboarding import row found for project ${projectId}`);
+    return row.homepageUrl;
   }
 }
 

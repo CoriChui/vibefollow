@@ -15,6 +15,7 @@ process.env['NODE_ENV'] = 'test';
 import { Test, TestingModule } from '@nestjs/testing';
 import { getQueueToken } from '@nestjs/bullmq';
 import { OnboardingImportService } from './onboarding-import.service.js';
+import type { CriticalPathResult } from './onboarding-import.service.js';
 import { QueueName } from '../../../queues/queue-names.js';
 import type { HomepagePricingFetcher } from './homepage-pricing.fetcher.js';
 import type { ClaudeExtractionClient } from './claude-extraction.client.js';
@@ -41,6 +42,11 @@ const VALID_EXTRACTION: OnboardingImportExtraction = {
 
 function makeMockFetcher(): jest.Mocked<HomepagePricingFetcher> {
   return {
+    fetchCore: jest.fn().mockResolvedValue({
+      homepageText: 'Homepage content',
+      pricingText: 'Pricing content',
+    }),
+    crawlInner: jest.fn().mockResolvedValue([]),
     fetch: jest.fn().mockResolvedValue({
       homepageText: 'Homepage content',
       pricingText: 'Pricing content',
@@ -103,7 +109,13 @@ function makeMockPrisma() {
       ),
     },
     onboardingImport: {
-      findUnique: jest.fn().mockResolvedValue(null),
+      findUnique: jest.fn().mockResolvedValue({
+        projectId: PROJECT_ID,
+        homepageUrl: HOMEPAGE_URL,
+        status: 'running',
+        errorMessage: null,
+        updatedAt: new Date(),
+      }),
       upsert: jest.fn().mockResolvedValue({}),
       update: jest.fn().mockResolvedValue({}),
     },
@@ -165,19 +177,108 @@ describe('OnboardingImportService', () => {
     service = module.get(OnboardingImportService);
   });
 
-  // ── autoImport ──────────────────────────────────────────────────────────────
+  // ── importCriticalPath ──────────────────────────────────────────────────────
 
-  describe('autoImport()', () => {
-    it('returns extraction, productFactsId and sourceIds on success', async () => {
-      const result = await service.autoImport(PROJECT_ID, HOMEPAGE_URL);
+  describe('importCriticalPath()', () => {
+    it('returns extraction and crawledPages on success', async () => {
+      const result = await service.importCriticalPath(PROJECT_ID, HOMEPAGE_URL);
 
       expect(result.extraction).toEqual(VALID_EXTRACTION);
-      expect(result.productFactsId).toBe('product-facts-id');
-      expect(result.sourceIds).toHaveLength(2); // homepage + pricing
+      expect(result.homepageText).toBe('Homepage content');
+      expect(result.pricingText).toBe('Pricing content');
+      expect(result.crawledPages).toEqual([]);
     });
 
-    it('creates KnowledgeSources with status auto_imported', async () => {
-      await service.autoImport(PROJECT_ID, HOMEPAGE_URL);
+    it('calls fetchCore first, then runs extraction and crawlInner concurrently', async () => {
+      // Deferred-promise test: both extraction and crawlInner are started
+      // before either resolves.
+      let extractResolve!: (v: OnboardingImportExtraction) => void;
+      let crawlResolve!: (v: []) => void;
+      const callOrder: string[] = [];
+
+      mockExtractor.extract.mockImplementation(() => {
+        callOrder.push('extract-started');
+        return new Promise<OnboardingImportExtraction>((resolve) => {
+          extractResolve = resolve;
+        });
+      });
+      mockFetcher.crawlInner.mockImplementation(() => {
+        callOrder.push('crawl-started');
+        return new Promise<[]>((resolve) => {
+          crawlResolve = resolve;
+        });
+      });
+
+      // Start the critical path but don't await yet
+      const promise = service.importCriticalPath(PROJECT_ID, HOMEPAGE_URL);
+
+      // Yield to the microtask queue so both concurrent calls are initiated
+      await Promise.resolve();
+      await Promise.resolve();
+
+      // Both should have started before either resolved
+      expect(callOrder).toContain('extract-started');
+      expect(callOrder).toContain('crawl-started');
+
+      // Now resolve both to let the test finish
+      extractResolve(VALID_EXTRACTION);
+      crawlResolve([]);
+      await promise;
+    });
+
+    it('persists ProductFacts after extraction (upsert with lastEditedAt)', async () => {
+      await service.importCriticalPath(PROJECT_ID, HOMEPAGE_URL);
+
+      const upsertCall = mockPrisma.productFacts.upsert.mock.calls[0] as [
+        { create: { lastEditedAt: Date } },
+      ];
+      const lastEditedAt = upsertCall[0].create.lastEditedAt;
+      expect(lastEditedAt).toBeInstanceOf(Date);
+      const nowMs = Date.now();
+      expect(Math.abs(nowMs - lastEditedAt.getTime())).toBeLessThan(5000);
+    });
+
+    it('crawl rejection → extraction result still returned, crawledPages = []', async () => {
+      mockFetcher.crawlInner.mockRejectedValueOnce(new Error('crawl DNS failed'));
+
+      const result = await service.importCriticalPath(PROJECT_ID, HOMEPAGE_URL);
+
+      expect(result.extraction).toEqual(VALID_EXTRACTION);
+      expect(result.crawledPages).toEqual([]);
+      // ProductFacts should still be persisted
+      expect(mockPrisma.productFacts.upsert).toHaveBeenCalledTimes(1);
+    });
+
+    it('extraction rejection → throws (critical path failure)', async () => {
+      mockExtractor.extract.mockRejectedValueOnce(new Error('EXTRACTION_FAILED'));
+
+      await expect(service.importCriticalPath(PROJECT_ID, HOMEPAGE_URL)).rejects.toThrow(
+        'EXTRACTION_FAILED',
+      );
+    });
+
+    it('fetchCore (homepage) rejection → throws (hard requirement)', async () => {
+      mockFetcher.fetchCore.mockRejectedValueOnce(new Error('DNS failed'));
+
+      await expect(service.importCriticalPath(PROJECT_ID, HOMEPAGE_URL)).rejects.toThrow(
+        'DNS failed',
+      );
+    });
+  });
+
+  // ── seedKnowledge ───────────────────────────────────────────────────────────
+
+  describe('seedKnowledge()', () => {
+    const makeCriticalPayload = (overrides?: Partial<CriticalPathResult>): CriticalPathResult => ({
+      extraction: VALID_EXTRACTION,
+      homepageText: 'Homepage content',
+      pricingText: 'Pricing content',
+      crawledPages: [],
+      ...overrides,
+    });
+
+    it('seeds homepage and pricing sources (KnowledgeSources with status auto_imported)', async () => {
+      await service.seedKnowledge(PROJECT_ID, makeCriticalPayload());
 
       const createCalls = mockPrisma.knowledgeSource.create.mock.calls as Array<
         [{ data: { status: string } }]
@@ -188,57 +289,52 @@ describe('OnboardingImportService', () => {
       }
     });
 
-    it('seeds only homepage source when /pricing fetch returns undefined', async () => {
-      mockFetcher.fetch.mockResolvedValueOnce({
-        homepageText: 'Homepage only',
-        pricingText: undefined,
-        crawledPages: [],
-      });
+    it('seeds only homepage source when pricingText is undefined', async () => {
+      await service.seedKnowledge(PROJECT_ID, makeCriticalPayload({ pricingText: undefined }));
 
-      const result = await service.autoImport(PROJECT_ID, HOMEPAGE_URL);
-
-      expect(result.sourceIds).toHaveLength(1);
+      // Only homepage seeded (no pricing create call)
+      expect(mockPrisma.knowledgeSource.create).toHaveBeenCalledTimes(1);
     });
 
-    it('persists ProductFacts with lastEditedAt set via Luxon (UTC Date)', async () => {
-      await service.autoImport(PROJECT_ID, HOMEPAGE_URL);
-
-      const upsertCall = mockPrisma.productFacts.upsert.mock.calls[0] as [
-        { create: { lastEditedAt: Date } },
+    it('seeds inner pages when crawledPages is non-empty', async () => {
+      const crawledPages = [
+        { url: 'https://acme.example.com/features', markdown: 'Features content' },
+        { url: 'https://acme.example.com/about', markdown: 'About content' },
       ];
-      const lastEditedAt = upsertCall[0].create.lastEditedAt;
-      expect(lastEditedAt).toBeInstanceOf(Date);
-      // Should be a recent timestamp
-      const nowMs = Date.now();
-      expect(Math.abs(nowMs - lastEditedAt.getTime())).toBeLessThan(5000);
+
+      await service.seedKnowledge(PROJECT_ID, makeCriticalPayload({ crawledPages }));
+
+      // homepage + pricing + 2 inner pages = 4 creates
+      expect(mockPrisma.knowledgeSource.create).toHaveBeenCalledTimes(4);
     });
 
     it('calls KnowledgeBaseService.runIngest for each seeded source', async () => {
-      await service.autoImport(PROJECT_ID, HOMEPAGE_URL);
+      await service.seedKnowledge(PROJECT_ID, makeCriticalPayload());
 
-      // Two sources → two runIngest calls (fire-and-forget, but mock is synchronous)
+      // homepage + pricing = 2 sources → 2 runIngest calls
       expect(mockKb.runIngest).toHaveBeenCalledTimes(2);
     });
 
-    it('propagates homepage fetch errors', async () => {
-      mockFetcher.fetch.mockRejectedValueOnce(new Error('DNS failed'));
+    it('resolves even when an inner page create throws (non-fatal per-page failure)', async () => {
+      const crawledPages = [
+        { url: 'https://acme.example.com/features', markdown: 'Features content' },
+      ];
+      mockPrisma.knowledgeSource.create
+        .mockResolvedValueOnce({ id: 'src-homepage', status: 'auto_imported' }) // homepage ok
+        .mockResolvedValueOnce({ id: 'src-pricing', status: 'auto_imported' }) // pricing ok
+        .mockRejectedValueOnce(new Error('DB constraint')); // features page fails
 
-      await expect(service.autoImport(PROJECT_ID, HOMEPAGE_URL)).rejects.toThrow('DNS failed');
-    });
-
-    it('propagates extraction errors', async () => {
-      mockExtractor.extract.mockRejectedValueOnce(
-        Object.assign(new Error('EXTRACTION_FAILED'), { response: { statusCode: 500 } }),
-      );
-
-      await expect(service.autoImport(PROJECT_ID, HOMEPAGE_URL)).rejects.toThrow();
+      // Should not throw
+      await expect(
+        service.seedKnowledge(PROJECT_ID, makeCriticalPayload({ crawledPages })),
+      ).resolves.toBeUndefined();
     });
   });
 
-  // ── brand capture hook — now fires from startImport, NOT autoImport ──────────
+  // ── brand capture hook — now fires from startImport, NOT importCriticalPath ──
 
   describe('first-activation brand capture hook (startImport path)', () => {
-    it('autoImport does NOT call enqueueCaptureIfNeeded (brand capture moved to startImport)', async () => {
+    it('importCriticalPath does NOT call enqueueCaptureIfNeeded', async () => {
       mockBrandProfile = {
         enqueueCaptureIfNeeded: jest.fn().mockResolvedValue(true),
       };
@@ -246,7 +342,7 @@ describe('OnboardingImportService', () => {
       const module = await buildService(mockBrandProfile);
       const svc = module.get(OnboardingImportService);
 
-      await svc.autoImport(PROJECT_ID, HOMEPAGE_URL, FOUNDER_ID);
+      await svc.importCriticalPath(PROJECT_ID, HOMEPAGE_URL);
       await Promise.resolve();
 
       expect(mockBrandProfile.enqueueCaptureIfNeeded).not.toHaveBeenCalled();

@@ -18,6 +18,15 @@ export interface HomepagePricingResult {
   crawledPages: CrawledPage[];
 }
 
+/** Result of the critical-path fetch: homepage + best-effort pricing only.
+ *  Does NOT include crawled inner pages — those arrive via crawlInner(). */
+export interface CoreFetchResult {
+  homepageText: string;
+  pricingText?: string;
+}
+
+export { type CrawledPage };
+
 @Injectable()
 export class HomepagePricingFetcher {
   private readonly logger = new Logger(HomepagePricingFetcher.name);
@@ -28,18 +37,59 @@ export class HomepagePricingFetcher {
   ) {}
 
   /**
-   * Fetches homepage + pricing + up to ~12 inner same-host pages so
-   * the auto-imported KB has enough content to ground welcome and
-   * follow-up emails. Homepage is a hard requirement; pricing and
-   * inner-page failures are soft misses.
+   * Critical-path fetch: homepage (hard requirement) + best-effort /pricing.
+   * Returns only the root and pricing texts so the caller can immediately
+   * start Claude extraction without waiting for the inner crawl.
+   *
+   * NOTE: crawlInner() also calls crawlSite(), which re-fetches the root URL
+   * (one markitdown pass for content + one raw HTML pass for link discovery).
+   * That extra root fetch is the intentional price of running extraction and
+   * the inner crawl in parallel — correctness over micro-optimization.
    */
-  async fetch(homepageUrl: string): Promise<HomepagePricingResult> {
+  async fetchCore(homepageUrl: string): Promise<CoreFetchResult> {
     const timeoutMs = this.config.get('KB_FETCH_TIMEOUT_MS', { infer: true });
     const maxBytes = this.config.get('KB_FETCH_MAX_BYTES', { infer: true });
 
-    // Deep crawl: homepage + ranked inner pages. Homepage failure
-    // propagates so the onboarding flow surfaces an error rather
-    // than silently importing an empty project.
+    // Homepage is a hard requirement — propagate its failure so the caller
+    // can surface an error rather than silently producing an empty import.
+    const homepageText = await extractFromUrl(
+      homepageUrl,
+      { timeoutMs, maxBytes },
+      this.markitdown,
+    );
+
+    // Pricing page is best-effort — a 404 or network error is non-fatal.
+    const explicitPricingUrl = buildPricingUrl(homepageUrl);
+    let pricingText: string | undefined;
+    try {
+      pricingText = await extractFromUrl(
+        explicitPricingUrl,
+        { timeoutMs, maxBytes },
+        this.markitdown,
+      );
+    } catch (err: unknown) {
+      this.logger.warn(
+        { pricingUrl: explicitPricingUrl, error: String(err) },
+        'Pricing page fetch failed — continuing without it',
+      );
+      pricingText = undefined;
+    }
+
+    return { homepageText, pricingText };
+  }
+
+  /**
+   * Background crawl: same-host inner pages discovered from the homepage.
+   * Runs concurrently with extraction — the caller starts both in parallel.
+   *
+   * NOTE: crawlSite() internally re-fetches the root URL (for markdown + HTML
+   * link discovery). This is a deliberate duplicate of the fetchCore() root
+   * fetch, accepted so that extraction can start without waiting for the crawl.
+   */
+  async crawlInner(homepageUrl: string): Promise<CrawledPage[]> {
+    const timeoutMs = this.config.get('KB_FETCH_TIMEOUT_MS', { infer: true });
+    const maxBytes = this.config.get('KB_FETCH_MAX_BYTES', { infer: true });
+
     const crawl = await crawlSite(
       homepageUrl,
       {
@@ -51,41 +101,32 @@ export class HomepagePricingFetcher {
       this.markitdown,
     );
 
-    // Pricing page lives in its own slot in the Claude extraction
-    // prompt downstream. If the crawl already grabbed it, reuse;
-    // otherwise fire one explicit fetch so older projects whose
-    // homepage has no /pricing link still get pricing context.
+    // Strip the explicit pricing URL from the crawled pages so the caller
+    // doesn't seed it twice (once as pricingText, once as a generic page).
     const explicitPricingUrl = buildPricingUrl(homepageUrl);
-    let pricingText: string | undefined;
-    const alreadyCrawled = crawl.pages.find(
-      (p) => normalize(p.url) === normalize(explicitPricingUrl),
-    );
-    if (alreadyCrawled) {
-      pricingText = alreadyCrawled.markdown;
-    } else {
-      try {
-        pricingText = await extractFromUrl(
-          explicitPricingUrl,
-          { timeoutMs, maxBytes },
-          this.markitdown,
-        );
-      } catch (err: unknown) {
+    return crawl.pages.filter((p) => normalize(p.url) !== normalize(explicitPricingUrl));
+  }
+
+  /**
+   * Full fetch: homepage + pricing + inner crawl in one call.
+   * Kept for callers that don't need the critical-path / background split.
+   * Internally calls fetchCore() then crawlInner() sequentially.
+   *
+   * @deprecated Prefer fetchCore() + crawlInner() run in parallel via Promise.all.
+   */
+  async fetch(homepageUrl: string): Promise<HomepagePricingResult> {
+    const [{ homepageText, pricingText }, crawledPages] = await Promise.all([
+      this.fetchCore(homepageUrl),
+      this.crawlInner(homepageUrl).catch((err: unknown) => {
         this.logger.warn(
-          { pricingUrl: explicitPricingUrl, error: String(err) },
-          'Pricing page fetch failed — continuing without it',
+          { homepageUrl, error: String(err) },
+          'Inner crawl failed in fetch() — returning empty crawledPages',
         );
-        pricingText = undefined;
-      }
-    }
+        return [] as CrawledPage[];
+      }),
+    ]);
 
-    // Strip the pricing URL out of the crawled-pages list so the
-    // caller doesn't seed it twice (once as pricingText, once as a
-    // generic crawled page).
-    const crawledPages = crawl.pages.filter(
-      (p) => normalize(p.url) !== normalize(explicitPricingUrl),
-    );
-
-    return { homepageText: crawl.rootMarkdown, pricingText, crawledPages };
+    return { homepageText, pricingText, crawledPages };
   }
 }
 
