@@ -98,7 +98,7 @@ describe('parseEnv', () => {
       expect(env.KB_FETCH_TIMEOUT_MS).toBe(10000);
       expect(env.KB_FETCH_MAX_BYTES).toBe(5000000);
       expect(env.KB_RAG_TOP_K).toBe(5);
-      expect(env.ANTHROPIC_EXTRACTION_MODEL).toBe('claude-sonnet-4-5-20250929');
+      expect(env.ANTHROPIC_EXTRACTION_MODEL).toBe('claude-haiku-4-5-20251001');
     });
 
     it('accepts explicitly supplied KB vars', () => {

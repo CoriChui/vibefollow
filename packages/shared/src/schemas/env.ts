@@ -170,7 +170,7 @@ const baseSchema = z.object({
   KB_FETCH_TIMEOUT_MS: z.coerce.number().int().min(1).default(10000),
   KB_FETCH_MAX_BYTES: z.coerce.number().int().min(1).default(5000000),
   KB_RAG_TOP_K: z.coerce.number().int().min(1).default(5),
-  ANTHROPIC_EXTRACTION_MODEL: z.string().default('claude-sonnet-4-5-20250929'),
+  ANTHROPIC_EXTRACTION_MODEL: z.string().default('claude-haiku-4-5-20251001'),
 
   // AI engine — draft generation
   ANTHROPIC_DRAFT_MODEL: z.string().default('claude-sonnet-4-5-20250929'),
