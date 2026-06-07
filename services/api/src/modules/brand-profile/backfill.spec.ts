@@ -100,6 +100,10 @@ async function buildModule(
         provide: getQueueToken(QueueName.TemplatePregenerate),
         useValue: { add: jest.fn().mockResolvedValue({ id: 'job-id' }) },
       },
+      {
+        provide: getQueueToken(QueueName.OnboardingStarterEmail),
+        useValue: { add: jest.fn().mockResolvedValue({ id: 'job-id' }) },
+      },
     ],
   }).compile();
 

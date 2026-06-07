@@ -26,6 +26,7 @@ import { runVisionPass } from './vision-pass.js';
 import { runVoicePass } from './voice-pass.js';
 import { CostTracker, BrandCaptureBudgetExceeded } from './cost-tracker.js';
 import { BRAND_CAPTURE_JOB_NAME, type BrandCaptureJobPayload } from './brand-capture.types.js';
+import { STARTER_EMAIL_JOB_NAME } from '../onboarding-starter/onboarding-starter.constants.js';
 
 // ── Constants ──────────────────────────────────────────────────────────────────
 
@@ -208,6 +209,7 @@ export class BrandProfileService {
     private readonly anthropic: AnthropicProvider,
     @InjectQueue(QueueName.BrandCapture) private readonly brandCaptureQueue: Queue,
     @InjectQueue(QueueName.TemplatePregenerate) private readonly pregenerateQueue: Queue,
+    @InjectQueue(QueueName.OnboardingStarterEmail) private readonly starterEmailQueue: Queue,
   ) {}
 
   /**
@@ -384,6 +386,8 @@ export class BrandProfileService {
     const projectTemplateCount = await this.prisma.template.count({ where: { projectId } });
     const shouldEnqueue = brandProfile.capturedVersion === 1 || projectTemplateCount === 0;
     if (shouldEnqueue) {
+      // template-pregen runs as a background sibling — NOT a prerequisite for starters (spec §4).
+      // Starters depend only on BrandProfile and are enqueued directly here on first activation.
       await this.pregenerateQueue.add(
         'template-pregenerate',
         {
@@ -407,6 +411,25 @@ export class BrandProfileService {
         },
         'template-pregenerate enqueued (capture path)',
       );
+
+      // Enqueue starter-email generation on first activation ONLY (capturedVersion === 1).
+      // The auto_recovery/self-heal path (capturedVersion > 1, zero templates) must NOT
+      // re-send starter samples — those were already delivered on the original first activation
+      // or will be delivered by the still-pending first-activation job.
+      // Single enqueue authority: this is the ONLY site that enqueues OnboardingStarterEmail.
+      if (brandProfile.capturedVersion === 1) {
+        await this.starterEmailQueue.add(
+          STARTER_EMAIL_JOB_NAME,
+          { projectId },
+          {
+            attempts: 3,
+            backoff: { type: 'exponential', delay: 5000 },
+            removeOnComplete: 100,
+            removeOnFail: 100,
+          },
+        );
+        this.logger.log({ projectId }, 'onboarding-starter-email enqueued (capture path)');
+      }
     }
 
     return brandProfile;

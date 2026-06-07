@@ -10,6 +10,10 @@ import { STARTER_MOMENTS } from '../templates/components/starter-email-moments.j
 import type { BrandProfile } from '@prisma/client';
 import type { GenerateOutput } from '../templates/components/component-data-generator.service.js';
 import type { Composition } from '../templates/components/types.js';
+import type { PrismaService } from '../../database/prisma.service.js';
+import type { BrandProfileService } from '../brand-profile/brand-profile.service.js';
+import type { ComponentDataGenerator } from '../templates/components/component-data-generator.service.js';
+import type { StarterEmailRenderer } from './starter-email.renderer.js';
 
 // ── Types mirroring the DB row shape we care about in assertions ─────────────
 
@@ -40,7 +44,11 @@ const MOCK_GENERATE_OUTPUT: GenerateOutput = {
 
 // ── Mock factory ──────────────────────────────────────────────────────────────
 
-function makeDeps(genThrows = false, renderFromSlotsThrows = false) {
+function makeDeps(
+  genThrows = false,
+  renderFromSlotsThrows = false,
+  productFactsRow: Record<string, unknown> | null = { id: 'pf1' },
+) {
   const rows = new Map<string, StarterEmailRow>();
 
   const prisma = {
@@ -76,6 +84,9 @@ function makeDeps(genThrows = false, renderFromSlotsThrows = false) {
       ),
       findMany: jest.fn(() => Promise.resolve([...rows.values()])),
     },
+    productFacts: {
+      findUnique: jest.fn(() => Promise.resolve(productFactsRow)),
+    },
   };
 
   const brandProfileService = {
@@ -98,17 +109,21 @@ function makeDeps(genThrows = false, renderFromSlotsThrows = false) {
   return { prisma, brandProfileService, generator, renderer };
 }
 
+function buildSvc(d: ReturnType<typeof makeDeps>): StarterEmailService {
+  return new StarterEmailService(
+    d.prisma as unknown as PrismaService,
+    d.brandProfileService as unknown as BrandProfileService,
+    d.generator as unknown as ComponentDataGenerator,
+    d.renderer as unknown as StarterEmailRenderer,
+  );
+}
+
 // ── Tests ─────────────────────────────────────────────────────────────────────
 
 describe('StarterEmailService.generateAll', () => {
   it('writes a ready row for every moment', async () => {
     const d = makeDeps();
-    const svc = new StarterEmailService(
-      d.prisma as unknown as import('../../database/prisma.service.js').PrismaService,
-      d.brandProfileService as unknown as import('../brand-profile/brand-profile.service.js').BrandProfileService,
-      d.generator as unknown as import('../templates/components/component-data-generator.service.js').ComponentDataGenerator,
-      d.renderer as unknown as import('./starter-email.renderer.js').StarterEmailRenderer,
-    );
+    const svc = buildSvc(d);
     await svc.generateAll('p1');
     const out = await d.prisma.onboardingStarterEmail.findMany();
     expect(out.map((r) => r.moment).sort()).toEqual([...STARTER_MOMENTS].sort());
@@ -117,12 +132,7 @@ describe('StarterEmailService.generateAll', () => {
 
   it('falls back (ready + isFallback) when a moment generation throws', async () => {
     const d = makeDeps(true);
-    const svc = new StarterEmailService(
-      d.prisma as unknown as import('../../database/prisma.service.js').PrismaService,
-      d.brandProfileService as unknown as import('../brand-profile/brand-profile.service.js').BrandProfileService,
-      d.generator as unknown as import('../templates/components/component-data-generator.service.js').ComponentDataGenerator,
-      d.renderer as unknown as import('./starter-email.renderer.js').StarterEmailRenderer,
-    );
+    const svc = buildSvc(d);
     await svc.generateAll('p1');
     const out = await d.prisma.onboardingStarterEmail.findMany();
     expect(out).toHaveLength(STARTER_MOMENTS.length);
@@ -132,12 +142,7 @@ describe('StarterEmailService.generateAll', () => {
 
   it('is idempotent — second run does not regenerate when all ready', async () => {
     const d = makeDeps();
-    const svc = new StarterEmailService(
-      d.prisma as unknown as import('../../database/prisma.service.js').PrismaService,
-      d.brandProfileService as unknown as import('../brand-profile/brand-profile.service.js').BrandProfileService,
-      d.generator as unknown as import('../templates/components/component-data-generator.service.js').ComponentDataGenerator,
-      d.renderer as unknown as import('./starter-email.renderer.js').StarterEmailRenderer,
-    );
+    const svc = buildSvc(d);
     await svc.generateAll('p1');
     d.generator.generate.mockClear();
     await svc.generateAll('p1');
@@ -146,12 +151,7 @@ describe('StarterEmailService.generateAll', () => {
 
   it('writes a minimal ready row when both generator AND renderer.renderFromSlots throw', async () => {
     const d = makeDeps(true, true);
-    const svc = new StarterEmailService(
-      d.prisma as unknown as import('../../database/prisma.service.js').PrismaService,
-      d.brandProfileService as unknown as import('../brand-profile/brand-profile.service.js').BrandProfileService,
-      d.generator as unknown as import('../templates/components/component-data-generator.service.js').ComponentDataGenerator,
-      d.renderer as unknown as import('./starter-email.renderer.js').StarterEmailRenderer,
-    );
+    const svc = buildSvc(d);
 
     // Must not reject — the double-fallback guarantees no row stays pending.
     await expect(svc.generateAll('p1')).resolves.toBeUndefined();
@@ -164,5 +164,90 @@ describe('StarterEmailService.generateAll', () => {
     expect(out.every((r) => r.isFallback === true)).toBe(true);
     // The minimal path writes subjectSamples from fallbackSlotsFor (3 samples per moment).
     expect(out.every((r) => r.subjectSamples.length === 3)).toBe(true);
+  });
+});
+
+// ── waitForProductFacts specs ─────────────────────────────────────────────────
+//
+// Uses jest fake timers to control the poll loop.
+// Pattern: jest.useFakeTimers() + jest.runAllTimersAsync() to flush the setTimeout
+// in each poll iteration.
+
+describe('StarterEmailService.waitForProductFacts (via generateAll)', () => {
+  afterEach(() => {
+    jest.useRealTimers();
+  });
+
+  it('proceeds immediately when ProductFacts is already present (zero waits)', async () => {
+    jest.useFakeTimers();
+    // productFactsRow present on first poll
+    const d = makeDeps(false, false, { id: 'pf1' });
+    const svc = buildSvc(d);
+
+    const generatePromise = svc.generateAll('p1');
+    // Run any pending timers; since facts are present immediately, there should be
+    // no setTimeout delay registered.
+    await jest.runAllTimersAsync();
+    await generatePromise;
+
+    // findUnique called exactly once (first poll found the row, no retry)
+    expect(d.prisma.productFacts.findUnique).toHaveBeenCalledTimes(1);
+  });
+
+  it('polls until facts appear and then proceeds (facts absent on first 2 polls, present on 3rd)', async () => {
+    jest.useFakeTimers();
+
+    const d = makeDeps(false, false, null);
+    // Override: first two calls return null, third returns the row
+    d.prisma.productFacts.findUnique
+      .mockResolvedValueOnce(null)
+      .mockResolvedValueOnce(null)
+      .mockResolvedValueOnce({ id: 'pf1' });
+
+    const svc = buildSvc(d);
+    const generatePromise = svc.generateAll('p1');
+
+    // Advance time enough to flush poll iterations (each poll sleeps FACTS_POLL_MS = 1000ms)
+    await jest.runAllTimersAsync();
+    await generatePromise;
+
+    // 3 polls: null, null, present
+    expect(d.prisma.productFacts.findUnique).toHaveBeenCalledTimes(3);
+    // generateAll should have completed (all moments written)
+    const out = await d.prisma.onboardingStarterEmail.findMany();
+    expect(out).toHaveLength(STARTER_MOMENTS.length);
+  });
+
+  it('proceeds after FACTS_WAIT_MS timeout and logs a warning when facts never appear', async () => {
+    jest.useFakeTimers();
+
+    const d = makeDeps(false, false, null);
+    // Facts never arrive
+    d.prisma.productFacts.findUnique.mockResolvedValue(null);
+
+    const svc = buildSvc(d);
+    const loggerWarnSpy = jest.spyOn(
+      (svc as unknown as { logger: { warn: jest.Mock } }).logger,
+      'warn',
+    );
+
+    const generatePromise = svc.generateAll('p1');
+
+    // Advance past the 10s deadline (FACTS_WAIT_MS) to exhaust all poll iterations
+    await jest.runAllTimersAsync();
+    await generatePromise;
+
+    // Should have polled ~10 times (10s / 1s intervals), then proceeded
+    expect(d.prisma.productFacts.findUnique.mock.calls.length).toBeGreaterThanOrEqual(1);
+
+    // Warning logged
+    expect(loggerWarnSpy).toHaveBeenCalledWith(
+      expect.objectContaining({ projectId: 'p1' }),
+      'product facts not ready after wait — generating without them',
+    );
+
+    // generateAll still completed successfully
+    const out = await d.prisma.onboardingStarterEmail.findMany();
+    expect(out).toHaveLength(STARTER_MOMENTS.length);
   });
 });

@@ -198,6 +198,8 @@ describe('BrandProfileService', () => {
   let prisma: ReturnType<typeof makePrismaMock>;
   let anthropicMock: ReturnType<typeof makeAnthropicMock>;
   let brandCaptureQueue: { add: jest.Mock };
+  let pregenerateQueue: { add: jest.Mock };
+  let starterEmailQueue: { add: jest.Mock };
 
   // Patch dns.lookup and fetch at module level
   const originalFetch = global.fetch;
@@ -268,6 +270,8 @@ describe('BrandProfileService', () => {
     }));
 
     brandCaptureQueue = { add: jest.fn().mockResolvedValue({ id: 'job-id' }) };
+    pregenerateQueue = { add: jest.fn().mockResolvedValue({ id: 'job-id' }) };
+    starterEmailQueue = { add: jest.fn().mockResolvedValue({ id: 'job-id' }) };
 
     const module: TestingModule = await Test.createTestingModule({
       providers: [
@@ -280,7 +284,11 @@ describe('BrandProfileService', () => {
         },
         {
           provide: getQueueToken(QueueName.TemplatePregenerate),
-          useValue: { add: jest.fn().mockResolvedValue({ id: 'job-id' }) },
+          useValue: pregenerateQueue,
+        },
+        {
+          provide: getQueueToken(QueueName.OnboardingStarterEmail),
+          useValue: starterEmailQueue,
         },
       ],
     }).compile();
@@ -373,6 +381,76 @@ describe('BrandProfileService', () => {
       for (const sample of voiceTokens.voiceSamples) {
         expect(sample.length).toBeLessThanOrEqual(120);
       }
+    });
+
+    describe('enqueue wiring (single authority)', () => {
+      it('enqueues BOTH template-pregenerate and starter-email exactly once on capturedVersion 1', async () => {
+        setupMocks({ initialVersion: 0 });
+        await buildService();
+
+        await service.capture(PROJECT_ID, FAKE_URL, {
+          triggeredBy: 'auto',
+          founderId: FOUNDER_ID,
+        });
+
+        // template-pregenerate enqueued once
+        expect(pregenerateQueue.add).toHaveBeenCalledTimes(1);
+        expect(pregenerateQueue.add).toHaveBeenCalledWith(
+          'template-pregenerate',
+          expect.objectContaining({ projectId: PROJECT_ID, triggeredBy: 'first_activation' }),
+          expect.objectContaining({ attempts: 3 }),
+        );
+
+        // starter-email enqueued once with exact options
+        expect(starterEmailQueue.add).toHaveBeenCalledTimes(1);
+        expect(starterEmailQueue.add).toHaveBeenCalledWith(
+          'onboarding-starter-email',
+          { projectId: PROJECT_ID },
+          {
+            attempts: 3,
+            backoff: { type: 'exponential', delay: 5000 },
+            removeOnComplete: 100,
+            removeOnFail: 100,
+          },
+        );
+      });
+
+      it('enqueues template-pregenerate but NOT starter-email on auto_recovery (capturedVersion > 1, zero templates)', async () => {
+        setupMocks({ initialVersion: 1 });
+        await buildService();
+        // template.count defaults to 0 (zero templates → self-heal)
+        // capturedVersion will be 2
+
+        await service.capture(PROJECT_ID, FAKE_URL, {
+          triggeredBy: 'auto',
+          founderId: FOUNDER_ID,
+        });
+
+        expect(pregenerateQueue.add).toHaveBeenCalledTimes(1);
+        expect(pregenerateQueue.add).toHaveBeenCalledWith(
+          'template-pregenerate',
+          expect.objectContaining({ triggeredBy: 'auto_recovery' }),
+          expect.objectContaining({ attempts: 3 }),
+        );
+
+        // Starter NOT enqueued on auto_recovery
+        expect(starterEmailQueue.add).not.toHaveBeenCalled();
+      });
+
+      it('enqueues NEITHER job when capturedVersion > 1 and templates exist', async () => {
+        setupMocks({ initialVersion: 1 });
+        await buildService();
+        // Override template count to non-zero so shouldEnqueue is false
+        prisma.template.count.mockResolvedValue(2);
+
+        await service.capture(PROJECT_ID, FAKE_URL, {
+          triggeredBy: 'auto',
+          founderId: FOUNDER_ID,
+        });
+
+        expect(pregenerateQueue.add).not.toHaveBeenCalled();
+        expect(starterEmailQueue.add).not.toHaveBeenCalled();
+      });
     });
 
     it('invokes both vision pass and voice pass via Promise.all; voiceTokens reflect the voice pass output', async () => {

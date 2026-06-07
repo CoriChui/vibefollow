@@ -1,14 +1,15 @@
 /**
  * TemplatePregenerateProcessor unit tests.
  * TZ=UTC enforced by jest.setup.cjs.
+ *
+ * Since T3 (single enqueue authority): this processor no longer enqueues
+ * onboarding-starter-email. That responsibility moved to BrandProfileService.capture().
+ * Tests here verify the processor completes without enqueuing starters (inverted from prior spec).
  */
 
 import { Test, TestingModule } from '@nestjs/testing';
-import { getQueueToken } from '@nestjs/bullmq';
 import { TemplatePregenerateProcessor } from '../template-pregenerate.processor.js';
 import { TemplateGeneratorService } from '../template-generator.service.js';
-import { QueueName } from '../../../queues/queue-names.js';
-import { STARTER_EMAIL_JOB_NAME } from '../../onboarding-starter/starter-email.processor.js';
 import type { Job } from 'bullmq';
 import type { TemplatePregenerateJobPayload } from '../template-pregenerate.processor.js';
 
@@ -23,14 +24,11 @@ function makeJob(payload: TemplatePregenerateJobPayload): Job<TemplatePregenerat
 
 // ── Tests ─────────────────────────────────────────────────────────────────────
 
-const starterQueueMock = { add: jest.fn().mockResolvedValue({}) };
-
 describe('TemplatePregenerateProcessor', () => {
   let processor: TemplatePregenerateProcessor;
   let generatorMock: jest.Mocked<Pick<TemplateGeneratorService, 'preGenerateForProject'>>;
 
   beforeEach(async () => {
-    starterQueueMock.add.mockClear();
     generatorMock = {
       preGenerateForProject: jest.fn(),
     };
@@ -39,10 +37,6 @@ describe('TemplatePregenerateProcessor', () => {
       providers: [
         TemplatePregenerateProcessor,
         { provide: TemplateGeneratorService, useValue: generatorMock },
-        {
-          provide: getQueueToken(QueueName.OnboardingStarterEmail),
-          useValue: starterQueueMock,
-        },
       ],
     }).compile();
 
@@ -92,7 +86,9 @@ describe('TemplatePregenerateProcessor', () => {
     expect(generatorMock.preGenerateForProject).toHaveBeenCalledWith(PROJECT_ID);
   });
 
-  it('enqueues the starter-email job on first_activation', async () => {
+  it('completes without enqueuing starter-email on first_activation (single authority: BrandProfileService)', async () => {
+    // Since T3: onboarding-starter-email is enqueued by BrandProfileService.capture() only.
+    // The processor completing successfully is all that's needed — no queue injection required.
     generatorMock.preGenerateForProject.mockResolvedValue({ templateIds: ['id-1'] });
 
     const job = makeJob({
@@ -101,17 +97,12 @@ describe('TemplatePregenerateProcessor', () => {
       triggeredBy: 'first_activation',
     });
 
-    await processor.process(job);
-
-    expect(starterQueueMock.add).toHaveBeenCalledTimes(1);
-    expect(starterQueueMock.add).toHaveBeenCalledWith(
-      STARTER_EMAIL_JOB_NAME,
-      { projectId: PROJECT_ID },
-      expect.objectContaining({ attempts: 2 }),
-    );
+    await expect(processor.process(job)).resolves.toBeUndefined();
+    // Processor has no queue injection — simply asserts the job runs to completion.
+    expect(generatorMock.preGenerateForProject).toHaveBeenCalledWith(PROJECT_ID);
   });
 
-  it('does NOT enqueue the starter-email job on manual_regen', async () => {
+  it('completes without enqueuing starter-email on manual_regen', async () => {
     generatorMock.preGenerateForProject.mockResolvedValue({ templateIds: ['id-1'] });
 
     const job = makeJob({
@@ -120,8 +111,7 @@ describe('TemplatePregenerateProcessor', () => {
       triggeredBy: 'manual_regen',
     });
 
-    await processor.process(job);
-
-    expect(starterQueueMock.add).not.toHaveBeenCalled();
+    await expect(processor.process(job)).resolves.toBeUndefined();
+    expect(generatorMock.preGenerateForProject).toHaveBeenCalledWith(PROJECT_ID);
   });
 });

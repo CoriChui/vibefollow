@@ -3,8 +3,9 @@ import { Logger } from '@nestjs/common';
 import type { Job } from 'bullmq';
 import { QueueName } from '../../queues/queue-names.js';
 import { StarterEmailService } from './starter-email.service.js';
+import { STARTER_EMAIL_JOB_NAME } from './onboarding-starter.constants.js';
 
-export const STARTER_EMAIL_JOB_NAME = 'onboarding-starter-email' as const;
+export { STARTER_EMAIL_JOB_NAME };
 
 type StarterJob = { projectId: string };
 

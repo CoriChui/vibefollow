@@ -6,11 +6,15 @@
  *
  * This processor is used by task 3's backfill and future auto-capture hooks.
  * Task 2's synchronous recapture endpoint calls BrandProfileService.capture() directly.
+ *
+ * Enqueue authority: BrandProfileService.capture() is the single enqueue site for both
+ * template-pregenerate and onboarding-starter-email. This processor does NOT enqueue
+ * either — doing so was a duplicate site that caused double-pregen jobs in prod logs.
  */
 
 import { Inject, Logger } from '@nestjs/common';
-import { Processor, WorkerHost, InjectQueue } from '@nestjs/bullmq';
-import { Job, Queue } from 'bullmq';
+import { Processor, WorkerHost } from '@nestjs/bullmq';
+import { Job } from 'bullmq';
 import { QueueName } from '../../queues/queue-names.js';
 import { BrandProfileService } from './brand-profile.service.js';
 import { BRAND_CAPTURE_JOB_NAME, type BrandCaptureJobPayload } from './brand-capture.types.js';
@@ -23,7 +27,6 @@ export class BrandCaptureProcessor extends WorkerHost {
 
   constructor(
     @Inject(BrandProfileService) private readonly brandProfileService: BrandProfileService,
-    @InjectQueue(QueueName.TemplatePregenerate) private readonly pregenerateQueue: Queue,
   ) {
     super();
   }
@@ -33,35 +36,13 @@ export class BrandCaptureProcessor extends WorkerHost {
 
     this.logger.log({ projectId, url, triggeredBy }, 'brand-capture job started');
 
-    const brandProfile = await this.brandProfileService.capture(projectId, url, {
+    await this.brandProfileService.capture(projectId, url, {
       triggeredBy,
       founderId,
     });
 
     this.logger.log({ projectId }, 'brand-capture job completed');
-
-    // Enqueue Template-Pregenerate ONLY on first activation (capturedVersion === 1).
-    // Re-captures do not trigger template regeneration unless explicitly requested via
-    // the POST /api/projects/:projectId/templates/regenerate endpoint.
-    if (brandProfile.capturedVersion === 1) {
-      await this.pregenerateQueue.add(
-        'template-pregenerate',
-        {
-          projectId,
-          brandProfileId: brandProfile.id,
-          triggeredBy: 'first_activation',
-        },
-        {
-          attempts: 3,
-          backoff: { type: 'exponential', delay: 5000 },
-          removeOnComplete: 100,
-          removeOnFail: 100,
-        },
-      );
-      this.logger.log(
-        { projectId, brandProfileId: brandProfile.id },
-        'template-pregenerate enqueued',
-      );
-    }
+    // template-pregenerate and onboarding-starter-email are enqueued by
+    // BrandProfileService.capture() — no enqueue here (single authority).
   }
 }

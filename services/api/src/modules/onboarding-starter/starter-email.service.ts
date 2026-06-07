@@ -20,6 +20,14 @@ const STARTER_BUDGET_USD = 0.1;
 export class StarterEmailService {
   private readonly logger = new Logger(StarterEmailService.name);
 
+  /** Starters are grounded in ProductFacts when available. Facts are written
+   *  by the import critical path (~6-8s) and usually beat brand capture
+   *  (~7-8s), but on a race loss we wait briefly rather than generating
+   *  ungrounded copy. After the timeout we proceed without facts — the
+   *  generator already treats them as optional. */
+  private static readonly FACTS_WAIT_MS = 10_000;
+  private static readonly FACTS_POLL_MS = 1_000;
+
   constructor(
     private readonly prisma: PrismaService,
     private readonly brandProfileService: BrandProfileService,
@@ -27,7 +35,21 @@ export class StarterEmailService {
     private readonly renderer: StarterEmailRenderer,
   ) {}
 
+  private async waitForProductFacts(projectId: string): Promise<void> {
+    const deadline = Date.now() + StarterEmailService.FACTS_WAIT_MS;
+    while (Date.now() < deadline) {
+      const row = await this.prisma.productFacts.findUnique({ where: { projectId } });
+      if (row) return;
+      await new Promise((r) => setTimeout(r, StarterEmailService.FACTS_POLL_MS));
+    }
+    this.logger.warn({ projectId }, 'product facts not ready after wait — generating without them');
+  }
+
   async generateAll(projectId: string): Promise<void> {
+    // Wait briefly for ProductFacts — usually a no-op (facts beat brand capture),
+    // but guards against the race where brand capture finishes first.
+    await this.waitForProductFacts(projectId);
+
     // 1. Load active brand profile — defensive no-op when absent.
     const brandProfile = await this.brandProfileService.findActive(projectId);
     if (!brandProfile) {
