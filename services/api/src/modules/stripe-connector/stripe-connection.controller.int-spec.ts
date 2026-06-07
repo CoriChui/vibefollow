@@ -242,11 +242,25 @@ describe('StripeConnectionController (int)', () => {
 
   // ── 2. Foreign founder → 404 ─────────────────────────────────────────────────
 
-  it('returns 404 when called by a founder who does not own the project', async () => {
+  it('returns 404 when POST called by a founder who does not own the project', async () => {
     await request(app.getHttpServer())
       .post(`/api/projects/${PROJECT_ID}/stripe-connection`)
       .set('Authorization', `Bearer ${makeJwt(FOREIGN_FOUNDER_ID)}`)
       .send({ restrictedKey: RESTRICTED_KEY })
+      .expect(404);
+  });
+
+  it('returns 404 when GET called by a founder who does not own the project', async () => {
+    await request(app.getHttpServer())
+      .get(`/api/projects/${PROJECT_ID}/stripe-connection`)
+      .set('Authorization', `Bearer ${makeJwt(FOREIGN_FOUNDER_ID)}`)
+      .expect(404);
+  });
+
+  it('returns 404 when DELETE called by a founder who does not own the project', async () => {
+    await request(app.getHttpServer())
+      .delete(`/api/projects/${PROJECT_ID}/stripe-connection`)
+      .set('Authorization', `Bearer ${makeJwt(FOREIGN_FOUNDER_ID)}`)
       .expect(404);
   });
 

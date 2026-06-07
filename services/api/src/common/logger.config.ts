@@ -14,6 +14,7 @@ export function getLoggerConfig(): Params {
           'req.body.password',
           'req.body.smtp_password',
           'req.body.api_key',
+          'req.body.restrictedKey',
           // Top-level sensitive fields
           'password',
           'smtp_password',
