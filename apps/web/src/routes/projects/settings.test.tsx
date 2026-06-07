@@ -345,7 +345,7 @@ describe('Settings route', () => {
       });
     });
 
-    it('renders an empty-state link to /onboarding/email-domain when no domain registered', async () => {
+    it('renders empty state when no domain registered', async () => {
       vi.mocked(settingsClientMock.getSettings).mockResolvedValue(makeSettings());
       vi.mocked(emailDomainClientMock.get).mockResolvedValue(null as unknown as EmailDomain);
 
@@ -356,7 +356,7 @@ describe('Settings route', () => {
       );
 
       await waitFor(() => {
-        expect(screen.getByText(/Set one up/)).toBeInTheDocument();
+        expect(screen.getByText(/No domain configured/i)).toBeInTheDocument();
       });
     });
   });

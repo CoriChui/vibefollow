@@ -391,10 +391,7 @@ function SendingDomainSection({ projectId }: { projectId: string }) {
           No domain configured
         </h2>
         <p className="text-[13px] text-charcoal-soft">
-          You haven&apos;t configured a sending domain yet.{' '}
-          <a href="/onboarding/email-domain" className="text-teal-deep underline">
-            Set one up →
-          </a>
+          You haven&apos;t configured a sending domain yet. Contact support to get started.
         </p>
         {error && (
           <p className="text-xs text-rust" role="alert">

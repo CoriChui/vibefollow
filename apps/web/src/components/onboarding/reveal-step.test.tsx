@@ -2,6 +2,12 @@ import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { render, screen, fireEvent, act } from '@testing-library/react';
 import { MemoryRouter } from 'react-router';
 
+const mockNavigate = vi.fn();
+vi.mock('react-router', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('react-router')>();
+  return { ...actual, useNavigate: () => mockNavigate };
+});
+
 // ---------------------------------------------------------------------------
 // Mutable import-status backing — mutated per-test, read lazily at render.
 // ---------------------------------------------------------------------------
@@ -13,9 +19,11 @@ vi.mock('@/lib/hooks/import-status', () => ({
 }));
 
 // Wizard scratch backing (re-introduced for state.scratch.homepageUrl read).
+const mockSetStep = vi.fn();
 vi.mock('@/lib/use-wizard-state', () => ({
   useWizardState: () => ({
     state: { highestStep: 2, scratch: { homepageUrl: 'https://acme.io' } },
+    setStep: mockSetStep,
   }),
 }));
 
@@ -89,6 +97,8 @@ import { RevealStep } from './reveal-step';
 describe('RevealStep', () => {
   beforeEach(() => {
     mockImportStatus = { data: { status: 'ready' } };
+    mockNavigate.mockReset();
+    mockSetStep.mockReset();
   });
 
   it('renders three moment tabs and a continue action', () => {
@@ -100,7 +110,7 @@ describe('RevealStep', () => {
     expect(screen.getByRole('button', { name: /when someone signs up/i })).toBeInTheDocument();
     expect(screen.getByRole('button', { name: /stuck in onboarding/i })).toBeInTheDocument();
     expect(screen.getByRole('button', { name: /trial ending/i })).toBeInTheDocument();
-    expect(screen.getByRole('button', { name: /continue|go live/i })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: /go to your dashboard/i })).toBeInTheDocument();
   });
 
   it('auto-selects the first ready moment and shows its email in the pane', () => {
@@ -147,7 +157,7 @@ describe('RevealStep', () => {
     );
   });
 
-  it('shows the StepDots indicator at step 2 of 7 (Fix D)', () => {
+  it('shows the StepDots indicator at step 2 of 2 (two-step wizard)', () => {
     render(
       <MemoryRouter>
         <RevealStep projectId="p1" />
@@ -156,7 +166,18 @@ describe('RevealStep', () => {
     const dots = screen.getByTestId('step-dots');
     expect(dots).toBeInTheDocument();
     expect(dots).toHaveAttribute('data-current', '2');
-    expect(dots).toHaveAttribute('data-total', '7');
+    expect(dots).toHaveAttribute('data-total', '2');
+  });
+
+  it('Continue button advances wizard step to 2 and navigates to dashboard', () => {
+    render(
+      <MemoryRouter>
+        <RevealStep projectId="p1" />
+      </MemoryRouter>,
+    );
+    fireEvent.click(screen.getByRole('button', { name: /go to your dashboard/i }));
+    expect(mockSetStep).toHaveBeenCalledWith(2);
+    expect(mockNavigate).toHaveBeenCalledWith('/projects/dashboard');
   });
 });
 
@@ -181,6 +202,7 @@ describe('RevealStep — skeleton placeholders (Fix B)', () => {
     vi.doMock('@/lib/use-wizard-state', () => ({
       useWizardState: () => ({
         state: { highestStep: 2, scratch: { homepageUrl: 'https://acme.io' } },
+        setStep: vi.fn(),
       }),
     }));
     vi.doMock('@/lib/hooks/brand-profile-once', () => ({
@@ -234,6 +256,7 @@ describe('RevealStep — send error (Fix C)', () => {
     vi.doMock('@/lib/use-wizard-state', () => ({
       useWizardState: () => ({
         state: { highestStep: 2, scratch: { homepageUrl: 'https://acme.io' } },
+        setStep: vi.fn(),
       }),
     }));
     vi.doMock('@/lib/hooks/brand-profile-once', () => ({
@@ -280,6 +303,7 @@ describe('RevealStep — five gating states (no rows)', () => {
     vi.doMock('@/lib/use-wizard-state', () => ({
       useWizardState: () => ({
         state: { highestStep: 2, scratch: { homepageUrl: 'https://acme.io' } },
+        setStep: vi.fn(),
       }),
     }));
     vi.doMock('@/lib/hooks/brand-profile-once', () => ({
@@ -325,6 +349,7 @@ describe('RevealStep — five gating states (no rows)', () => {
     vi.doMock('@/lib/use-wizard-state', () => ({
       useWizardState: () => ({
         state: { highestStep: 2, scratch: { homepageUrl: 'https://acme.io' } },
+        setStep: vi.fn(),
       }),
     }));
     vi.doMock('@/lib/hooks/brand-profile-once', () => ({
@@ -370,6 +395,7 @@ describe('RevealStep — five gating states (no rows)', () => {
     vi.doMock('@/lib/use-wizard-state', () => ({
       useWizardState: () => ({
         state: { highestStep: 2, scratch: { homepageUrl: 'https://acme.io' } },
+        setStep: vi.fn(),
       }),
     }));
     vi.doMock('@/lib/hooks/brand-profile-once', () => ({
@@ -417,6 +443,7 @@ describe('RevealStep — five gating states (no rows)', () => {
     vi.doMock('@/lib/use-wizard-state', () => ({
       useWizardState: () => ({
         state: { highestStep: 2, scratch: { homepageUrl: 'https://acme.io' } },
+        setStep: vi.fn(),
       }),
     }));
     vi.doMock('@/lib/hooks/brand-profile-once', () => ({
@@ -441,7 +468,7 @@ describe('RevealStep — five gating states (no rows)', () => {
     expect(s.getByText(/couldn't read your site/i)).toBeInTheDocument();
     expect(s.getByText('URL returned HTTP 404')).toBeInTheDocument();
     // Continue is never blocked
-    expect(s.getByRole('button', { name: /continue/i })).toBeInTheDocument();
+    expect(s.getByRole('button', { name: /go to your dashboard/i })).toBeInTheDocument();
     // No pane writing state
     expect(s.queryByText(/writing your email/i)).not.toBeInTheDocument();
     expect(s.queryByText(/reading your site/i)).not.toBeInTheDocument();
@@ -465,6 +492,7 @@ describe('RevealStep — five gating states (no rows)', () => {
     vi.doMock('@/lib/use-wizard-state', () => ({
       useWizardState: () => ({
         state: { highestStep: 2, scratch: { homepageUrl: 'https://acme.io' } },
+        setStep: vi.fn(),
       }),
     }));
     vi.doMock('@/lib/hooks/brand-profile-once', () => ({
@@ -521,6 +549,7 @@ describe('RevealStep — five gating states (no rows)', () => {
     vi.doMock('@/lib/use-wizard-state', () => ({
       useWizardState: () => ({
         state: { highestStep: 2, scratch: { homepageUrl: 'https://acme.io' } },
+        setStep: vi.fn(),
       }),
     }));
     vi.doMock('@/lib/hooks/brand-profile-once', () => ({
@@ -569,6 +598,7 @@ describe('RevealStep — stall timer', () => {
     vi.doMock('@/lib/use-wizard-state', () => ({
       useWizardState: () => ({
         state: { highestStep: 2, scratch: { homepageUrl: 'https://acme.io' } },
+        setStep: vi.fn(),
       }),
     }));
     vi.doMock('@/lib/hooks/brand-profile-once', () => ({
@@ -624,6 +654,7 @@ describe('RevealStep — stall timer', () => {
     vi.doMock('@/lib/use-wizard-state', () => ({
       useWizardState: () => ({
         state: { highestStep: 2, scratch: { homepageUrl: 'https://acme.io' } },
+        setStep: vi.fn(),
       }),
     }));
     vi.doMock('@/lib/hooks/brand-profile-once', () => ({
@@ -675,6 +706,7 @@ describe('RevealStep — stall timer', () => {
     vi.doMock('@/lib/use-wizard-state', () => ({
       useWizardState: () => ({
         state: { highestStep: 2, scratch: { homepageUrl: 'https://acme.io' } },
+        setStep: vi.fn(),
       }),
     }));
     vi.doMock('@/lib/hooks/brand-profile-once', () => ({
@@ -749,6 +781,7 @@ describe('RevealStep — build feed wiring', () => {
     vi.doMock('@/lib/use-wizard-state', () => ({
       useWizardState: () => ({
         state: { highestStep: 2, scratch: { homepageUrl: 'https://acme.io' } },
+        setStep: vi.fn(),
       }),
     }));
     vi.doMock('@/lib/hooks/brand-profile-once', () => ({

@@ -31,11 +31,6 @@ import { Billing } from './routes/projects/billing';
 import { Unsubscribe } from './routes/unsubscribe';
 import { WizardShell } from './routes/onboarding/_wizard-shell';
 import { Step1Project } from './routes/onboarding/step-1-project';
-import { Step2Kb } from './routes/onboarding/step-2-kb';
-import { Step3EmailDomain } from './routes/onboarding/step-3-email-domain';
-import { Step4Connect } from './routes/onboarding/step-4-connect';
-import { Step5Review } from './routes/onboarding/step-5-review';
-import { Step6Import } from './routes/onboarding/step-6-import';
 import { OnboardingReveal } from './routes/onboarding/reveal';
 import { Cogs } from './routes/admin/cogs';
 
@@ -81,11 +76,11 @@ const router = createBrowserRouter([
         children: [
           { path: 'project', element: <Step1Project /> },
           { path: 'reveal', element: <OnboardingReveal /> },
-          { path: 'kb', element: <Step2Kb /> },
-          { path: 'email-domain', element: <Step3EmailDomain /> },
-          { path: 'connect', element: <Step4Connect /> },
-          { path: 'review', element: <Step5Review /> },
-          { path: 'import', element: <Step6Import /> },
+          { path: 'kb', element: <Navigate to="/projects/dashboard" replace /> },
+          { path: 'email-domain', element: <Navigate to="/projects/dashboard" replace /> },
+          { path: 'connect', element: <Navigate to="/projects/dashboard" replace /> },
+          { path: 'review', element: <Navigate to="/projects/dashboard" replace /> },
+          { path: 'import', element: <Navigate to="/projects/dashboard" replace /> },
         ],
       },
     ],

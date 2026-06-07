@@ -32,7 +32,7 @@ export function RevealStep({ projectId }: { projectId: string }) {
   const importStatus = useImportStatus(projectId);
   const { data } = useStarterEmails(projectId);
   const send = useSendStarterSample(projectId);
-  const { state: wizardState } = useWizardState(projectId);
+  const { state: wizardState, setStep } = useWizardState(projectId);
   const brandProfileQuery = useBrandProfileOnce(projectId);
   const productFactsQuery = useProductFactsOnce(projectId, importStatus.data?.status);
   const [sentMoment, setSentMoment] = useState<StarterMoment | null>(null);
@@ -115,7 +115,7 @@ export function RevealStep({ projectId }: { projectId: string }) {
         <WizardBackLink to="/onboarding/project" label="Project" />
       </div>
       <header className="text-center flex flex-col items-center gap-2">
-        <StepDots current={2} total={7} />
+        <StepDots current={2} total={2} />
         <p className="font-mono text-[11px] uppercase tracking-wide text-rust">
           Your AI got to work
         </p>
@@ -160,7 +160,14 @@ export function RevealStep({ projectId }: { projectId: string }) {
       {send.isError && <p className="text-center text-sm text-rust">Couldn't send — try again.</p>}
 
       <div className="flex justify-center">
-        <Button onClick={() => navigate('/onboarding/kb')}>Continue</Button>
+        <Button
+          onClick={() => {
+            setStep(2);
+            void navigate('/projects/dashboard');
+          }}
+        >
+          Go to your dashboard
+        </Button>
       </div>
     </div>
   );
