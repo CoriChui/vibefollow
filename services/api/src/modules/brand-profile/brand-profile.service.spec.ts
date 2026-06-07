@@ -123,6 +123,12 @@ function makePrismaMock(initialVersion = 0) {
       // Tests that need a populated count override via prismaMock.template.count.mockResolvedValue.
       count: jest.fn().mockResolvedValue(0),
     },
+    onboardingStarterEmail: {
+      // Default: zero starter rows (first-activation / self-heal case).
+      // Tests that need existing rows override via
+      // prismaMock.onboardingStarterEmail.count.mockResolvedValue.
+      count: jest.fn().mockResolvedValue(0),
+    },
     $transaction: jest.fn().mockImplementation(async (fn: (tx: unknown) => Promise<unknown>) => {
       // Pass a mock tx that proxies to the store
       const tx = {
@@ -415,10 +421,11 @@ describe('BrandProfileService', () => {
         );
       });
 
-      it('enqueues template-pregenerate but NOT starter-email on auto_recovery (capturedVersion > 1, zero templates)', async () => {
+      it('self-heals: enqueues starter-email on capturedVersion > 1 when zero starter rows exist (crash-retry / deploy-window recovery)', async () => {
         setupMocks({ initialVersion: 1 });
         await buildService();
-        // template.count defaults to 0 (zero templates → self-heal)
+        // template.count defaults to 0 (zero templates → shouldEnqueue true via pregen gate)
+        // onboardingStarterEmail.count defaults to 0 (zero starter rows → self-heal)
         // capturedVersion will be 2
 
         await service.capture(PROJECT_ID, FAKE_URL, {
@@ -426,6 +433,7 @@ describe('BrandProfileService', () => {
           founderId: FOUNDER_ID,
         });
 
+        // pregen still enqueued (auto_recovery)
         expect(pregenerateQueue.add).toHaveBeenCalledTimes(1);
         expect(pregenerateQueue.add).toHaveBeenCalledWith(
           'template-pregenerate',
@@ -433,7 +441,35 @@ describe('BrandProfileService', () => {
           expect.objectContaining({ attempts: 3 }),
         );
 
-        // Starter NOT enqueued on auto_recovery
+        // Starter IS enqueued — recovery path (zero starter rows).
+        expect(starterEmailQueue.add).toHaveBeenCalledTimes(1);
+        expect(starterEmailQueue.add).toHaveBeenCalledWith(
+          'onboarding-starter-email',
+          { projectId: PROJECT_ID },
+          {
+            attempts: 3,
+            backoff: { type: 'exponential', delay: 5000 },
+            removeOnComplete: 100,
+            removeOnFail: 100,
+          },
+        );
+      });
+
+      it('does NOT re-enqueue starter-email on capturedVersion > 1 when starter rows already exist', async () => {
+        setupMocks({ initialVersion: 1 });
+        await buildService();
+        // Zero templates → shouldEnqueue true (pregen self-heals), but starter rows
+        // exist → starter must NOT re-send.
+        prisma.onboardingStarterEmail.count.mockResolvedValue(4);
+
+        await service.capture(PROJECT_ID, FAKE_URL, {
+          triggeredBy: 'auto',
+          founderId: FOUNDER_ID,
+        });
+
+        // pregen still enqueued (templates absent)
+        expect(pregenerateQueue.add).toHaveBeenCalledTimes(1);
+        // Starter NOT enqueued — rows already present.
         expect(starterEmailQueue.add).not.toHaveBeenCalled();
       });
 

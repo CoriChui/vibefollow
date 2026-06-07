@@ -386,6 +386,17 @@ export class BrandProfileService {
     const projectTemplateCount = await this.prisma.template.count({ where: { projectId } });
     const shouldEnqueue = brandProfile.capturedVersion === 1 || projectTemplateCount === 0;
     if (shouldEnqueue) {
+      // Self-healing (mirrors the template gate): a crash between profile-save and
+      // enqueue, or the old-pipeline deploy window, can leave a project with a
+      // brand profile but zero starter rows — recapture must recover it. A
+      // redundant enqueue is harmless: generateAll() early-returns when every
+      // moment already has a ready row (verified — no extra LLM cost). Kept
+      // inside this shouldEnqueue block so the common no-enqueue path pays nothing.
+      const starterCount = await this.prisma.onboardingStarterEmail.count({
+        where: { projectId },
+      });
+      const shouldEnqueueStarters = brandProfile.capturedVersion === 1 || starterCount === 0;
+
       // The two enqueues are independent and failure-isolated: a throw from one
       // add() must NOT prevent the other. capturedVersion has already advanced
       // past 1 by the time we get here, so a swallowed enqueue error has no
@@ -393,12 +404,11 @@ export class BrandProfileService {
 
       // 1. Starter-email FIRST — this is the founder-facing critical path
       //    (the samples they see in onboarding). Enqueued on first activation
-      //    ONLY (capturedVersion === 1). The auto_recovery/self-heal path
-      //    (capturedVersion > 1, zero templates) must NOT re-send starter
-      //    samples — those were already delivered on the original first
-      //    activation or will be delivered by the still-pending job.
+      //    (capturedVersion === 1) OR self-heal (zero starter rows). A
+      //    capturedVersion > 1 with starter rows already present does NOT
+      //    re-send — those were already delivered on the original activation.
       //    Single enqueue authority: this is the ONLY site that enqueues it.
-      if (brandProfile.capturedVersion === 1) {
+      if (shouldEnqueueStarters) {
         try {
           await this.starterEmailQueue.add(
             STARTER_EMAIL_JOB_NAME,
