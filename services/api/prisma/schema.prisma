@@ -168,13 +168,13 @@ model Project {
   ///   - within 7 days → `first_event_seen` (celebration banner + voice CTA)
   ///   - older         → `active`           (no banner)
   firstEventReceivedAt DateTime? @map("first_event_received_at") @db.Timestamptz
-  /// Server-side onboarding progress. Replaces the per-device
-  /// localStorage scratch the SPA used to keep (`arm.onboarding.{id}`).
-  /// 0 = step 1 not done; 5 = wizard complete. Bumped atomically by
-  /// each step's POST/PATCH endpoint on success. Drives the
-  /// `/projects` router's resume-vs-dashboard decision so a returning
-  /// founder on a fresh browser doesn't get pushed back through the
-  /// wizard.
+  /// Server-side onboarding progress. Drives the `/projects` router's
+  /// resume-vs-dashboard decision. Collapsed wizard semantics (2026-06-07):
+  /// 0 = project not created / step-1 incomplete;
+  /// 1 = project created (resume at reveal);
+  /// >=2 = onboarding complete (legacy wizard wrote up to 6).
+  /// Bumped atomically by each step's endpoint on success; monotonically
+  /// increasing (never decremented).
   onboardingCompletedStep Int      @default(0) @map("onboarding_completed_step")
   /// Founder-entered homepage URL captured during step 1 and reused
   /// downstream (step 2's auto-import status line, step 3's domain

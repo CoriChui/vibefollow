@@ -26,45 +26,36 @@ const ACTIVE_PROJECT_KEY = 'arm.activeProjectId';
 /**
  * Return true if the wizard hasn't completed for a project.
  *
- * Flipped 2026-05-26 (founder bug report): default to FALSE when
- * localStorage has no marker. The previous "missing means incomplete"
- * default was correct in theory but wrong in practice — founders who
- * came back from a new device, cleared their cache, or simply lost
- * scratch state were repeatedly thrown back into onboarding even
- * though their project had been live for weeks. The cost of the new
- * default (a freshly-cleared founder briefly seeing an empty dashboard
- * for a project that genuinely was mid-onboarding) is much smaller
- * than the cost of pestering returning founders.
+ * Collapsed wizard semantics (2026-06-07):
+ *   0 = step-1 not done
+ *   1 = project created (reveal not visited yet)
+ *   >=2 = onboarding complete (legacy wizard wrote up to 6 — all treated
+ *         as complete so mid-flow founders land on the dashboard where the
+ *         Go-live strip picks up remaining activation tasks, never on a
+ *         deleted route).
  *
- * A project is "incomplete" only when localStorage explicitly records
- * highestStep < 5. Missing or unparsable scratch is treated as
- * "complete enough to land on the dashboard."
+ * Missing field → treated as complete (same conservative default as before;
+ * pestering a returning founder is worse than rarely under-showing the wizard).
  */
-/**
- * Server-side onboarding-progress check (2026-05-26 refactor away from
- * per-device localStorage scratch). The projects list response now
- * carries `onboardingCompletedStep` on every row; we just read it.
- * Missing field (legacy backfill) is treated as complete — same
- * conservative default as before; pestering a returning founder is
- * worse than rarely under-showing the wizard.
- */
-function isWizardIncompleteForProject(project: Project): boolean {
+export function isWizardIncompleteForProject(project: Project): boolean {
   const step = project.onboardingCompletedStep;
   if (typeof step !== 'number') return false;
-  return step < 5;
+  return step < 2;
 }
 
-/** Resume route based on server `onboardingCompletedStep`. */
-function resumeStepPathForProject(project: Project): string {
-  const nextStep = (project.onboardingCompletedStep ?? 0) + 1;
-  const paths: Record<number, string> = {
-    1: '/onboarding/project',
-    2: '/onboarding/kb',
-    3: '/onboarding/email-domain',
-    4: '/onboarding/connect',
-    5: '/onboarding/review',
-  };
-  return paths[nextStep] ?? '/onboarding/project';
+/**
+ * Resume route based on server `onboardingCompletedStep`.
+ *
+ * New mapping (collapsed wizard):
+ *   0 → /onboarding/project   (start fresh)
+ *   1 → /onboarding/reveal    (project exists, resume at reveal)
+ *   >=2 → /projects/dashboard (complete, incl. all legacy mid-wizard values)
+ */
+export function resumeStepPathForProject(project: Project): string {
+  const step = project.onboardingCompletedStep ?? 2;
+  if (step === 0) return '/onboarding/project';
+  if (step === 1) return '/onboarding/reveal';
+  return '/projects/dashboard';
 }
 
 function formatProjectDate(isoString: string): string {

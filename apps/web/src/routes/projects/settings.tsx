@@ -19,7 +19,7 @@ import {
   recheck as recheckEmailDomain,
   type EmailDomain,
 } from '@/lib/email-domain-client';
-import { ScreenDomain } from '@/routes/onboarding/step-3/screen-domain';
+import { ScreenDomain } from '@/components/onboarding/screen-domain';
 import {
   listKeyActions,
   createKeyAction,

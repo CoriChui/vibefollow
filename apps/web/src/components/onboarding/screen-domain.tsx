@@ -5,7 +5,7 @@ import { getSettings, updateSettings } from '@/lib/settings-client';
 import { Eyebrow } from '@/components/ui/eyebrow';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
-import { StepDots, WizardBackLink } from '../_wizard-shell';
+import { StepDots, WizardBackLink } from '@/routes/onboarding/_wizard-shell';
 
 const FQDN_REGEX = /^([a-z0-9]([a-z0-9-]*[a-z0-9])?\.)+[a-z]{2,}$/i;
 // Local-part RFC 5321 §4.1.2: dot-separated atoms, no leading/trailing dot,

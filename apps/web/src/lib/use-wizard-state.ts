@@ -7,38 +7,27 @@
  * "Project not found" after a project deletion, server/client divergence
  * after a direct API edit). This hook now reads/writes the server
  * (`/projects/:id/onboarding-state` + `/onboarding/advance`) and the
- * surface kept the same name to minimise blast radius across the five
+ * surface kept the same name to minimise blast radius across the surviving
  * onboarding step components.
  *
  *   state.highestStep        → server `onboardingCompletedStep`
  *   state.scratch.projectName, .projectTimezone → `project.name/timezone`
  *   state.scratch.homepageUrl                   → `project.homepageUrl`
- *   state.scratch.productFacts                  → `productFacts.facts`
- *   state.scratch.apiKeyToken, .uploadedFiles   → kept in-memory only
- *                                                  (one-time / session-scoped)
  *
  * The hook still exposes `setStep` and `patchScratch` for API
  * compatibility with the existing step components, but `setStep` now
  * fires a POST to the advance endpoint, and `patchScratch` only mutates
  * the in-memory cache (the real persistence happens via each step's
- * existing main write endpoint — `createProject`, `saveProductFacts`,
- * `registerDomain`, etc.).
+ * existing main write endpoint — `createProject`, `registerDomain`, etc.).
  */
 
 import { useCallback, useEffect, useRef, useState } from 'react';
-import type { ProductFacts } from './onboarding-client';
 import {
   advanceOnboarding,
   getOnboardingState,
   isProjectNotFoundError,
   type OnboardingProject,
 } from './onboarding-state-client';
-
-export interface WizardUploadedFile {
-  filename: string;
-  chunksCreated: number;
-  ingestedAt: string;
-}
 
 export interface WizardScratch {
   /** Project name — server-backed (project.name). */
@@ -47,16 +36,6 @@ export interface WizardScratch {
   projectTimezone?: string;
   /** Homepage URL — server-backed (project.homepageUrl). */
   homepageUrl?: string;
-  /** Product facts — server-backed (productFacts.facts). */
-  productFacts?: ProductFacts;
-  /**
-   * One-time API key token shown to the founder in step 4. The backend
-   * never returns this again after the create call, so it lives only
-   * in-memory for the session — never persisted client- or server-side.
-   */
-  apiKeyToken?: string;
-  /** KB sources uploaded during step 2; mirrors KnowledgeSource rows. */
-  uploadedFiles?: WizardUploadedFile[];
 }
 
 export interface WizardState {
@@ -95,30 +74,22 @@ export interface UseWizardStateReturn {
 
 /**
  * Map the server's onboarding-state response into the scratch-shaped
- * structure the step components read. Keeps the old shape so the
- * step components don't need to be rewritten.
+ * structure the step components read.
  */
-function projectToScratch(
-  project: OnboardingProject,
-  productFacts: { facts: Record<string, unknown> | null } | null,
-): WizardScratch {
+function projectToScratch(project: OnboardingProject): WizardScratch {
   const scratch: WizardScratch = {
     projectName: project.name,
     projectTimezone: project.timezone,
   };
   if (project.homepageUrl) scratch.homepageUrl = project.homepageUrl;
-  if (productFacts?.facts != null) {
-    scratch.productFacts = productFacts.facts as unknown as ProductFacts;
-  }
   return scratch;
 }
 
 export function useWizardState(projectId: string): UseWizardStateReturn {
   const [state, setState] = useState<WizardState>(DEFAULT_STATE);
   const [loading, setLoading] = useState(true);
-  // Session-scoped scratch fields that don't live on the server
-  // (apiKeyToken, uploadedFiles). Held in a ref so refetch doesn't
-  // clobber them.
+  // Session-scoped scratch overrides. Held in a ref so refetch doesn't
+  // clobber values patched mid-session.
   const sessionScratchRef = useRef<Partial<WizardScratch>>({});
   // Track the latest committed state for use in side-effect callbacks
   // (setStep needs to read the post-update highestStep without going
@@ -136,7 +107,7 @@ export function useWizardState(projectId: string): UseWizardStateReturn {
     setLoading(true);
     try {
       const data = await getOnboardingState(projectId);
-      const scratch = projectToScratch(data.project, data.productFacts);
+      const scratch = projectToScratch(data.project);
       setState({
         highestStep: data.onboardingCompletedStep,
         scratch: { ...scratch, ...sessionScratchRef.current },
@@ -181,8 +152,8 @@ export function useWizardState(projectId: string): UseWizardStateReturn {
   );
 
   const patchScratch = useCallback((patch: Partial<WizardScratch>) => {
-    // Mirror into the session ref so refetch doesn't clobber transient
-    // fields (apiKeyToken, uploadedFiles) that don't live server-side.
+    // Mirror into the session ref so refetch doesn't clobber values
+    // patched during the current session.
     sessionScratchRef.current = { ...sessionScratchRef.current, ...patch };
     setState((prev) => ({
       ...prev,

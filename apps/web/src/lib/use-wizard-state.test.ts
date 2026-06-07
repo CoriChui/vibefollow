@@ -36,7 +36,6 @@ const SAMPLE_STATE = {
     onboardingCompletedStep: 2,
   },
   onboardingCompletedStep: 2,
-  productFacts: { facts: { product_name: 'Acme' } },
   domain: null,
 };
 
@@ -55,7 +54,6 @@ describe('useWizardState (server-backed)', () => {
     expect(result.current.state.scratch.projectName).toBe('Acme');
     expect(result.current.state.scratch.projectTimezone).toBe('Asia/Tashkent');
     expect(result.current.state.scratch.homepageUrl).toBe('https://acme.io');
-    expect(result.current.state.scratch.productFacts).toEqual({ product_name: 'Acme' });
   });
 
   it('does NOT touch localStorage for scratch persistence', async () => {
@@ -100,22 +98,21 @@ describe('useWizardState (server-backed)', () => {
     expect(result.current.state.highestStep).toBe(4);
   });
 
-  it('patchScratch keeps session-only fields (apiKeyToken) across refetch', async () => {
+  it('patchScratch keeps patched values across refetch', async () => {
     getOnboardingState.mockResolvedValue(SAMPLE_STATE);
     const { result } = renderHook(() => useWizardState('proj-1'));
     await waitFor(() => {
       expect(result.current.state.scratch.projectName).toBe('Acme');
     });
     act(() => {
-      result.current.patchScratch({ apiKeyToken: 'tok_one_time_42' });
+      result.current.patchScratch({ projectName: 'Acme (edited)' });
     });
-    expect(result.current.state.scratch.apiKeyToken).toBe('tok_one_time_42');
-    // Re-fetch (e.g. step navigation): server doesn't return apiKeyToken
-    // (it's one-time / never persisted), but the hook keeps it.
+    expect(result.current.state.scratch.projectName).toBe('Acme (edited)');
+    // Re-fetch: session patch is preserved in the ref and merged back.
     await act(async () => {
       await result.current.refetch();
     });
-    expect(result.current.state.scratch.apiKeyToken).toBe('tok_one_time_42');
+    expect(result.current.state.scratch.projectName).toBe('Acme (edited)');
   });
 
   it('surfaces projectMissing when the backend returns project_not_found', async () => {

@@ -340,15 +340,11 @@ describe('Step1Project', () => {
     await waitFor(() => {
       expect(mockNavigate).toHaveBeenCalledWith('/onboarding/reveal');
     });
-    // The submit does NOT write productFacts to scratch.
-    expect(patchScratch).not.toHaveBeenCalledWith(
-      expect.objectContaining({ productFacts: expect.anything() }),
+    // Step-1 only writes projectName and homepageUrl to scratch (productFacts
+    // was removed from WizardScratch when retired step-2 was deleted).
+    expect(patchScratch).toHaveBeenCalledWith(
+      expect.objectContaining({ homepageUrl: expect.any(String) }),
     );
-    // The per-project scratch must also be free of productFacts.
-    const storedRaw = _localStorageMock.getItem('arm.onboarding.proj-new');
-    expect(storedRaw).not.toBeNull();
-    const stored = JSON.parse(storedRaw as string) as { scratch?: Record<string, unknown> };
-    expect(stored.scratch ?? {}).not.toHaveProperty('productFacts');
   });
 
   it('shows inline error and stays when startAutoImport rejects', async () => {

@@ -42,7 +42,7 @@ vi.mock('@/lib/projects-stats-client', () => ({
 import * as authClientMock from '../../lib/auth-client';
 import * as statsClientMock from '@/lib/projects-stats-client';
 import { AuthProvider } from '@/lib/auth-context';
-import { ProjectsPicker } from './index';
+import { ProjectsPicker, isWizardIncompleteForProject, resumeStepPathForProject } from './index';
 
 const mockGetProjects = vi.mocked(authClientMock.getProjects);
 const mockCreateProject = vi.mocked(authClientMock.createProject);
@@ -123,12 +123,9 @@ describe('ProjectsPicker', () => {
 
   it('persists selected project id to localStorage and navigates to dashboard', async () => {
     const user = userEvent.setup();
+    // sampleProject has no onboardingCompletedStep → undefined → treated as
+    // complete → navigates to dashboard, not onboarding.
     mockGetProjects.mockResolvedValueOnce([sampleProject]);
-    // Explicitly mark this project as fully onboarded so the click goes to
-    // /dashboard, not /onboarding (picker treats missing markers as "needs
-    // onboarding"). R16 changed the post-pick landing surface from queue to
-    // the unified dashboard.
-    localStorageMock.setItem('arm.onboarding.proj-1', JSON.stringify({ highestStep: 8 }));
 
     renderProjects();
 
@@ -246,5 +243,88 @@ describe('ProjectsPicker', () => {
 
     // No project was created — step 1 owns that responsibility now.
     expect(mockCreateProject).not.toHaveBeenCalled();
+  });
+});
+
+// ── Resume / completion semantics (collapsed wizard) ──────────────────────────
+// New contract after wizard collapse:
+//   0 = project not created / step-1 incomplete
+//   1 = project created (resume at reveal)
+//   >=2 = onboarding complete (legacy wizard wrote up to 6)
+
+function makeProject(step: number | undefined): Parameters<typeof isWizardIncompleteForProject>[0] {
+  return {
+    id: 'proj-x',
+    name: 'Test',
+    timezone: 'UTC',
+    status: 'active',
+    founderId: 'f-1',
+    createdAt: '2024-01-01T00:00:00.000Z',
+    updatedAt: '2024-01-01T00:00:00.000Z',
+    onboardingCompletedStep: step,
+  };
+}
+
+describe('isWizardIncompleteForProject', () => {
+  it('returns true for step 0 (step-1 not done)', () => {
+    expect(isWizardIncompleteForProject(makeProject(0))).toBe(true);
+  });
+
+  it('returns true for step 1 (project created, reveal not visited)', () => {
+    expect(isWizardIncompleteForProject(makeProject(1))).toBe(true);
+  });
+
+  it('returns false for step 2 (complete)', () => {
+    expect(isWizardIncompleteForProject(makeProject(2))).toBe(false);
+  });
+
+  it('returns false for legacy step 3 (old wizard mid-flight → treat as complete)', () => {
+    expect(isWizardIncompleteForProject(makeProject(3))).toBe(false);
+  });
+
+  it('returns false for legacy step 5 (old wizard complete)', () => {
+    expect(isWizardIncompleteForProject(makeProject(5))).toBe(false);
+  });
+
+  it('returns false for legacy step 6 (old wizard max value)', () => {
+    expect(isWizardIncompleteForProject(makeProject(6))).toBe(false);
+  });
+
+  it('returns false when onboardingCompletedStep is undefined (missing field)', () => {
+    expect(isWizardIncompleteForProject(makeProject(undefined))).toBe(false);
+  });
+});
+
+describe('resumeStepPathForProject', () => {
+  it('step 0 → /onboarding/project (start from the beginning)', () => {
+    expect(resumeStepPathForProject(makeProject(0))).toBe('/onboarding/project');
+  });
+
+  it('step 1 → /onboarding/reveal (project created, resume at reveal)', () => {
+    expect(resumeStepPathForProject(makeProject(1))).toBe('/onboarding/reveal');
+  });
+
+  it('step 2 → /projects/dashboard (complete)', () => {
+    expect(resumeStepPathForProject(makeProject(2))).toBe('/projects/dashboard');
+  });
+
+  it('legacy step 3 → /projects/dashboard (old mid-wizard → dashboard)', () => {
+    expect(resumeStepPathForProject(makeProject(3))).toBe('/projects/dashboard');
+  });
+
+  it('legacy step 4 → /projects/dashboard', () => {
+    expect(resumeStepPathForProject(makeProject(4))).toBe('/projects/dashboard');
+  });
+
+  it('legacy step 5 → /projects/dashboard', () => {
+    expect(resumeStepPathForProject(makeProject(5))).toBe('/projects/dashboard');
+  });
+
+  it('legacy step 6 → /projects/dashboard', () => {
+    expect(resumeStepPathForProject(makeProject(6))).toBe('/projects/dashboard');
+  });
+
+  it('undefined step → /projects/dashboard (missing field treated as complete)', () => {
+    expect(resumeStepPathForProject(makeProject(undefined))).toBe('/projects/dashboard');
   });
 });
