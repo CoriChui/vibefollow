@@ -1,5 +1,5 @@
-import { describe, it, expect } from 'vitest';
-import { render, screen } from '@testing-library/react';
+import { describe, it, expect, vi, afterEach } from 'vitest';
+import { render, screen, act } from '@testing-library/react';
 import { BuildFeed } from './build-feed';
 import type { BrandProfile } from '@/lib/brand-profile-client';
 import type { ProductFacts } from '@/lib/onboarding-client';
@@ -185,12 +185,15 @@ describe('BuildFeed — brand profile present', () => {
 // ── product facts arrive ──────────────────────────────────────────────────────
 
 describe('BuildFeed — product facts present', () => {
+  // NOTE: the product line (3rd) only DISPLAYS as done once the lines before
+  // it are data-done too (monotone gating). These content tests therefore
+  // supply a ready import + brand profile so the product line is reachable.
   it('shows "Read your product" when productFacts is present', () => {
     render(
       <BuildFeed
         homepageUrl="https://acme.io"
-        importStatus="running"
-        brandProfile={null}
+        importStatus="ready"
+        brandProfile={brandProfile}
         productFacts={productFacts}
         starterEmails={[]}
       />,
@@ -202,8 +205,8 @@ describe('BuildFeed — product facts present', () => {
     render(
       <BuildFeed
         homepageUrl="https://acme.io"
-        importStatus="running"
-        brandProfile={null}
+        importStatus="ready"
+        brandProfile={brandProfile}
         productFacts={productFacts}
         starterEmails={[]}
       />,
@@ -216,8 +219,8 @@ describe('BuildFeed — product facts present', () => {
     render(
       <BuildFeed
         homepageUrl="https://acme.io"
-        importStatus="running"
-        brandProfile={null}
+        importStatus="ready"
+        brandProfile={brandProfile}
         productFacts={{
           ...productFacts,
           features: [productFacts.features[0]],
@@ -343,5 +346,92 @@ describe('BuildFeed — stepper: active indicator and upcoming dimming', () => {
     expect(screen.getAllByTestId('active-indicator')).toHaveLength(1);
     // Brand is in active (present-tense) state
     expect(screen.getByText(/learning your brand/i)).toBeInTheDocument();
+  });
+});
+
+// ── monotone gating: later-line data cannot jump ahead ─────────────────────────
+
+describe('BuildFeed — monotone gating', () => {
+  it('does NOT display the brand line as done while the reading line is still in-flight', () => {
+    // Brand profile has landed but reading has not (importStatus queued, no
+    // facts). The honest reading-done rule treats a present brand profile as
+    // proof the site was read, so reading IS data-done here — to test the gate
+    // in isolation we need a later line done while an *earlier* one is not.
+    // Use product facts present but brand absent: product (line 3) is data-done
+    // yet brand (line 2) is not, so product must not display as done.
+    render(
+      <BuildFeed
+        homepageUrl="https://acme.io"
+        importStatus="ready"
+        brandProfile={null}
+        productFacts={productFacts}
+        starterEmails={[]}
+      />,
+    );
+    // Reading is done (importStatus ready). Brand is NOT done → it is the
+    // active line, present-tense.
+    expect(screen.getByText(/learning your brand/i)).toBeInTheDocument();
+    // Product (later line) has data but the gate holds it back: it must show
+    // the present-tense in-flight label, NOT "Read your product", and its
+    // artifact must not yet render.
+    expect(screen.getByText(/reading your product/i)).toBeInTheDocument();
+    expect(screen.queryByText(/read your product/i)).not.toBeInTheDocument();
+    expect(screen.queryByText(/Acme SaaS · 8 features · 2 plans/)).not.toBeInTheDocument();
+  });
+});
+
+// ── cascade reveal: lines unlocking together stagger ~400 ms apart ─────────────
+
+describe('BuildFeed — cascade reveal', () => {
+  afterEach(() => {
+    vi.useRealTimers();
+  });
+
+  it('reveals two lines that unlock on the same tick one-then-the-other across ~400 ms', () => {
+    vi.useFakeTimers();
+
+    // Mount empty (the real flow: feed appears before any data lands).
+    const { rerender } = render(
+      <BuildFeed
+        homepageUrl="https://acme.io"
+        importStatus="running"
+        brandProfile={null}
+        productFacts={null}
+        starterEmails={[]}
+      />,
+    );
+    // Nothing done yet: reading line is active, present-tense.
+    expect(screen.getByText(/reading acme\.io/i)).toBeInTheDocument();
+    expect(screen.queryByText(/^read acme\.io/i)).not.toBeInTheDocument();
+
+    // One poll tick lands BOTH reading (status ready) and brand at once.
+    act(() => {
+      rerender(
+        <BuildFeed
+          homepageUrl="https://acme.io"
+          importStatus="ready"
+          brandProfile={brandProfile}
+          productFacts={null}
+          starterEmails={[]}
+        />,
+      );
+    });
+
+    // Immediately after the tick: still nothing flipped (cascade hasn't run).
+    expect(screen.queryByText(/^read acme\.io/i)).not.toBeInTheDocument();
+    expect(screen.queryByText(/learned your brand/i)).not.toBeInTheDocument();
+
+    // After ~400 ms: only the FIRST line reveals.
+    act(() => {
+      vi.advanceTimersByTime(400);
+    });
+    expect(screen.getByText(/read acme\.io/i)).toBeInTheDocument();
+    expect(screen.queryByText(/learned your brand/i)).not.toBeInTheDocument();
+
+    // After another ~400 ms: the SECOND line reveals.
+    act(() => {
+      vi.advanceTimersByTime(400);
+    });
+    expect(screen.getByText(/learned your brand/i)).toBeInTheDocument();
   });
 });

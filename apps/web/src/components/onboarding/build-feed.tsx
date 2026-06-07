@@ -1,10 +1,21 @@
 /**
  * BuildFeed — live build checklist shown while the reveal pane is pending.
  *
- * Pure presentational: all polling lives in reveal-step. Each of the four
- * lines ticks independently as its data arrives. Displayed as an ordered
- * stepper: done → active (first incomplete) → upcoming.
+ * Polling lives in reveal-step; this component renders an ordered stepper:
+ * done → active (first incomplete) → upcoming.
+ *
+ * It is NOT fully stateless: it keeps a small `revealedCount` so that when a
+ * single poll tick unlocks several lines at once (e.g. both the site-read and
+ * brand lines become data-done at ~2 s), they cascade in one-at-a-time rather
+ * than flipping ✓ simultaneously. Two display rules keep the stepper honest:
+ *   1. Monotone gating — a line displays as done only once it AND every line
+ *      before it is data-done. Early data on a later line waits its turn.
+ *   2. Cascade — `revealedCount` advances at most one line per ~400 ms toward
+ *      the gated displayable-done count.
+ * Truthfulness is preserved because a line's artifact appears the instant the
+ * line is allowed to flip — we never claim "done" before the data exists.
  */
+import { useEffect, useRef, useState } from 'react';
 import type { BrandProfile } from '@/lib/brand-profile-client';
 import type { ProductFacts, ImportStatus } from '@/lib/onboarding-client';
 import type { StarterEmail } from '@/lib/starter-emails-client';
@@ -200,6 +211,9 @@ function ProductArtifact({ facts }: { facts: ProductFacts }) {
 
 // ── main component ────────────────────────────────────────────────────────────
 
+/** Delay between each line's reveal when several unlock on the same tick. */
+const CASCADE_STEP_MS = 400;
+
 export function BuildFeed({
   homepageUrl,
   importStatus,
@@ -209,32 +223,63 @@ export function BuildFeed({
 }: BuildFeedProps) {
   const domain = stripScheme(homepageUrl);
 
-  const readingDone = importStatus === 'ready' || productFacts != null;
+  // Line 1 ("Reading your site") is honestly done the moment ANY downstream
+  // job that had to read the site succeeds — the brand-capture job fetched and
+  // read the site, so a brand profile implies the site has been read. This
+  // alone makes completion order 1→2→3→4 with real timings.
+  const readingDone = importStatus === 'ready' || productFacts != null || brandProfile != null;
   const brandDone = brandProfile != null;
   const productDone = productFacts != null;
 
   const readyEmails = starterEmails.filter((e) => e.status === 'ready').length;
   const emailsDone = readyEmails >= 3;
 
-  // Derive stepper state: the first incomplete line is "active"; all after
-  // it are "upcoming". Lines that complete out-of-order (e.g. brand before
-  // reading) still show ✓ immediately.
+  // Raw data-done flags, in stepper order.
   const doneFlags = [readingDone, brandDone, productDone, emailsDone];
-  let activeAssigned = false;
 
-  function stepState(done: boolean): StepState {
-    if (done) return 'done';
-    if (!activeAssigned) {
-      activeAssigned = true;
-      return 'active';
-    }
+  // Monotone gating: a line is *displayable* as done only when it and every
+  // prior line are data-done. The displayable-done count is the length of the
+  // leading run of trues.
+  let gatedDoneCount = 0;
+  for (const flag of doneFlags) {
+    if (!flag) break;
+    gatedDoneCount += 1;
+  }
+
+  // Cascade: advance `revealedCount` one line at a time toward gatedDoneCount.
+  // Seed from whatever is already displayable at mount so a remount/refresh
+  // with data already loaded shows it instantly (no fake cascade); the stagger
+  // only applies to lines that unlock *after* mount, which is the real flow
+  // (the feed mounts empty and fills as polls land).
+  const [revealedCount, setRevealedCount] = useState(() => gatedDoneCount);
+  const timerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+
+  useEffect(() => {
+    if (revealedCount >= gatedDoneCount) return;
+    timerRef.current = setTimeout(() => {
+      setRevealedCount((c) => Math.min(c + 1, gatedDoneCount));
+    }, CASCADE_STEP_MS);
+    return () => {
+      if (timerRef.current) clearTimeout(timerRef.current);
+    };
+  }, [revealedCount, gatedDoneCount]);
+
+  // If data ever recedes (shouldn't in practice), don't strand revealedCount
+  // ahead of what's displayable.
+  const shownDone = Math.min(revealedCount, gatedDoneCount);
+
+  // Map each line index to a stepper state. Lines [0, shownDone) are done; the
+  // next line is active; the rest are upcoming.
+  function stepStateAt(index: number): StepState {
+    if (index < shownDone) return 'done';
+    if (index === shownDone) return 'active';
     return 'upcoming';
   }
 
-  const readingState = stepState(doneFlags[0]);
-  const brandState = stepState(doneFlags[1]);
-  const productState = stepState(doneFlags[2]);
-  const emailsState = stepState(doneFlags[3]);
+  const readingState = stepStateAt(0);
+  const brandState = stepStateAt(1);
+  const productState = stepStateAt(2);
+  const emailsState = stepStateAt(3);
 
   return (
     <div className="flex flex-col gap-3 px-2 py-1">
