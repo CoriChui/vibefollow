@@ -329,6 +329,21 @@ describe('OnboardingImportService', () => {
         service.seedKnowledge(PROJECT_ID, makeCriticalPayload({ crawledPages })),
       ).resolves.toBeUndefined();
     });
+
+    it('logs one error when every seeding step fails (empty KB after import)', async () => {
+      // All source creates reject; synthesis mock already returns null → zero sources.
+      mockPrisma.knowledgeSource.create.mockRejectedValue(new Error('DB down'));
+      const errorSpy = jest.spyOn(service['logger'], 'error').mockImplementation(() => undefined);
+
+      await expect(
+        service.seedKnowledge(PROJECT_ID, makeCriticalPayload()),
+      ).resolves.toBeUndefined();
+
+      expect(errorSpy).toHaveBeenCalledWith(
+        { projectId: PROJECT_ID },
+        'all seeding steps failed — KB is empty after import',
+      );
+    });
   });
 
   // ── brand capture hook — now fires from startImport, NOT importCriticalPath ──

@@ -26,13 +26,6 @@ export interface CriticalPathResult {
   crawledPages: CrawledPage[];
 }
 
-/** @deprecated Use CriticalPathResult — kept for test compatibility only. */
-export type AutoImportResult = {
-  extraction: OnboardingImportExtraction;
-  productFactsId: string;
-  sourceIds: string[];
-};
-
 /** A queued/running row older than this is considered lost (worker crash,
  *  redis flush) and may be re-enqueued by a founder resubmit. Imports
  *  normally finish in ~1 minute. */
@@ -194,6 +187,13 @@ export class OnboardingImportService {
         { projectId, err: String(err) },
         'Founder profile synthesis failed — continuing without it',
       );
+    }
+
+    if (sourceIds.length === 0) {
+      // Every seeding step failed (homepage + pricing + inner pages + synthesis).
+      // The import status is already 'ready' (facts persisted), but the KB is
+      // empty — one alertable error line instead of four scattered warns.
+      this.logger.error({ projectId }, 'all seeding steps failed — KB is empty after import');
     }
 
     this.logger.log({ projectId, sourceCount: sourceIds.length }, 'Knowledge seeding complete');

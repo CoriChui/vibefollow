@@ -22,7 +22,7 @@ export enum QueueName {
   CsvImport = 'csv-import',
   /** Onboarding starter email generator — runs StarterEmailService.generateAll after first template pre-gen. */
   OnboardingStarterEmail = 'onboarding-starter-email',
-  /** Onboarding auto-import — crawls the founder's site, extracts product facts, seeds KB. Runs OnboardingImportService.autoImport off the HTTP path. */
+  /** Onboarding auto-import — crawls the founder's site, extracts product facts, seeds KB. Runs OnboardingImportService.importCriticalPath + seedKnowledge off the HTTP path. */
   OnboardingImport = 'onboarding-import',
 }
 

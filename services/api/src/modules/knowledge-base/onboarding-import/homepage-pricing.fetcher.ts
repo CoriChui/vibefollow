@@ -110,7 +110,7 @@ export class HomepagePricingFetcher {
   /**
    * Full fetch: homepage + pricing + inner crawl in one call.
    * Kept for callers that don't need the critical-path / background split.
-   * Internally calls fetchCore() then crawlInner() sequentially.
+   * Internally calls fetchCore() and crawlInner() concurrently via Promise.all.
    *
    * @deprecated Prefer fetchCore() + crawlInner() run in parallel via Promise.all.
    */
