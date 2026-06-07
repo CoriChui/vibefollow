@@ -43,6 +43,15 @@ vi.mock('@/lib/env', () => ({
   parseWebEnv: () => ({ VITE_API_URL: 'http://localhost:4730/api' }),
 }));
 
+const mockNavigate = vi.fn();
+vi.mock('react-router', async () => {
+  const actual = await vi.importActual<typeof import('react-router')>('react-router');
+  return {
+    ...actual,
+    useNavigate: () => mockNavigate,
+  };
+});
+
 const authClientMock = await import('@/lib/auth-client');
 const onboardingClientMock = await import('@/lib/onboarding-client');
 const useWizardStateMock = await import('@/lib/use-wizard-state');
@@ -65,6 +74,7 @@ function makeWizardHook() {
 describe('Step1Project', () => {
   beforeEach(() => {
     vi.clearAllMocks();
+    mockNavigate.mockReset();
     _localStorageMock.clear();
   });
 
@@ -89,7 +99,7 @@ describe('Step1Project', () => {
 
   it('calls createProject and startAutoImport on submit with name + URL, then navigates immediately', async () => {
     const user = userEvent.setup();
-    makeWizardHook();
+    const { patchScratch } = makeWizardHook();
 
     vi.mocked(authClientMock.createProject).mockResolvedValue({
       id: 'proj-new',
@@ -123,11 +133,21 @@ describe('Step1Project', () => {
         'https://testsaas.com',
       );
     });
-    // The submit does NOT write productFacts to scratch — only homepageUrl.
+    // The submit fires-and-navigates to the reveal surface immediately —
+    // no blocking "Reading your site" screen.
     await waitFor(() => {
-      const calls = vi.mocked(onboardingClientMock.startAutoImport).mock.calls;
-      expect(calls.length).toBeGreaterThan(0);
+      expect(mockNavigate).toHaveBeenCalledWith('/onboarding/reveal');
     });
+    // The submit does NOT write productFacts to scratch — only homepageUrl.
+    expect(patchScratch).not.toHaveBeenCalledWith(
+      expect.objectContaining({ productFacts: expect.anything() }),
+    );
+    // The per-project scratch (written straight to localStorage by
+    // patchScratchForProject) must also be free of productFacts.
+    const storedRaw = _localStorageMock.getItem('arm.onboarding.proj-new');
+    expect(storedRaw).not.toBeNull();
+    const stored = JSON.parse(storedRaw as string) as { scratch?: Record<string, unknown> };
+    expect(stored.scratch ?? {}).not.toHaveProperty('productFacts');
   });
 
   it('shows inline error and stays when startAutoImport rejects', async () => {
