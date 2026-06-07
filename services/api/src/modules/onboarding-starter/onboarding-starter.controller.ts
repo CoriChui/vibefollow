@@ -34,6 +34,7 @@ import { StarterEmailService } from './starter-email.service.js';
 import { TestEmailService, type SendTestEmailResult } from '../email-sending/test-email.service.js';
 import { ZodValidationPipe } from '../../common/zod/zod-validation.pipe.js';
 import { SendSampleSchema, type SendSampleDto } from './dto/send-sample.dto.js';
+import { fillSamplePlaceholders } from './fill-sample-placeholders.js';
 
 export interface StarterEmailListItemDto {
   id: string;
@@ -116,10 +117,16 @@ export class OnboardingStarterController {
     const subjectSamples = row.subjectSamples as string[];
     const subject = subjectSamples[0];
 
+    // Stored starter content carries raw personalization tokens
+    // ({{first_name}} etc. — the reveal preview fills them client-side).
+    // Fill with the founder's own name before sending so no literal token
+    // reaches a real inbox.
+    const fill = (s: string) => fillSamplePlaceholders(s, founder.name);
+
     const result = await this.testEmailService.sendTest({
       projectId,
       founderEmail: founder.email,
-      override: { subject, html: row.html, text: row.text },
+      override: { subject: fill(subject), html: fill(row.html), text: fill(row.text) },
     });
 
     return { data: result };

@@ -177,8 +177,10 @@ describe('OnboardingStarterController (int)', () => {
           moment: 'welcome',
           status: 'ready',
           subjectSamples: ['Welcome!', 'Hi there'],
-          html: '<p>Welcome to the int-test project</p>',
-          text: 'Welcome to the int-test project',
+          // Raw personalization token on purpose — send-sample must fill it
+          // before the email reaches the sender (prod incident 2026-06-07).
+          html: '<p>Hi {{first_name}}, welcome to the int-test project</p>',
+          text: 'Hi {{first_name}}, welcome to the int-test project',
           isFallback: false,
         },
         {
@@ -334,8 +336,11 @@ describe('OnboardingStarterController (int)', () => {
     expect(typeof welcome.id).toBe('string');
     expect(welcome.id.length).toBeGreaterThan(0);
     expect(welcome.subjectSamples).toEqual(['Welcome!', 'Hi there']);
-    expect(welcome.html).toBe('<p>Welcome to the int-test project</p>');
-    expect(welcome.text).toBe('Welcome to the int-test project');
+    // The LIST endpoint returns the RAW stored content, token included — the
+    // reveal preview substitutes a sample name client-side. Only send-sample
+    // fills tokens server-side (with the founder's name).
+    expect(welcome.html).toBe('<p>Hi {{first_name}}, welcome to the int-test project</p>');
+    expect(welcome.text).toBe('Hi {{first_name}}, welcome to the int-test project');
   });
 
   // ── POST send-sample ──────────────────────────────────────────────────────────
@@ -358,7 +363,11 @@ describe('OnboardingStarterController (int)', () => {
     // Subject comes from the seeded subjectSamples[0] ('Welcome!')
     expect(senderCalls[0].subject).toBe('Welcome!');
     // HTML contains our recognizable seeded snippet.
-    expect(senderCalls[0].html).toContain('Welcome to the int-test project');
+    expect(senderCalls[0].html).toContain('welcome to the int-test project');
+    // The raw {{first_name}} token must be filled before sending — the seeded
+    // founder has no name, so the fallback 'there' applies.
+    expect(senderCalls[0].html).not.toContain('{{');
+    expect(senderCalls[0].html).toContain('Hi there,');
     // Sample is delivered to the authenticated founder's own email.
     expect(senderCalls[0].to).toBe('onboarding-starter-owner@int-test.example.com');
     // From: bare local-part on the trial parent (dkimVerified=false on the
