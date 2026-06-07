@@ -24,6 +24,8 @@ export enum QueueName {
   OnboardingStarterEmail = 'onboarding-starter-email',
   /** Onboarding auto-import — crawls the founder's site, extracts product facts, seeds KB. Runs OnboardingImportService.importCriticalPath + seedKnowledge off the HTTP path. */
   OnboardingImport = 'onboarding-import',
+  /** Stripe backfill worker — paginates the founder's Stripe account and upserts customers + lifecycle events via IngestService. */
+  StripeImport = 'stripe-import',
 }
 
 export const ALL_QUEUES = Object.values(QueueName);

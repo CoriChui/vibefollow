@@ -224,6 +224,7 @@ model Project {
   importJobs          ImportJob[]
   onboardingStarterEmails OnboardingStarterEmail[]
   onboardingImport        OnboardingImport?
+  stripeConnection        StripeConnection?
 
   @@index([founderId])
   @@map("projects")
@@ -1622,11 +1623,22 @@ enum ImportJobStatus {
   @@map("import_job_status")
 }
 
+enum ImportJobKind {
+  csv
+  stripe
+
+  @@map("import_job_kind")
+}
+
 model ImportJob {
   id        String          @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
   projectId String          @map("project_id") @db.Uuid
   founderId String          @map("founder_id") @db.Uuid
   status    ImportJobStatus @default(queued)
+  /// Source of this import. csv = uploaded CSV file; stripe = Stripe backfill.
+  kind      ImportJobKind   @default(csv)
+  /// Stripe backfill only — null means all-time; N means last N months.
+  backfillMonths Int?        @map("backfill_months")
 
   /// Original filename as uploaded — display-only.
   filename  String          @db.VarChar(255)
@@ -1750,4 +1762,23 @@ model OnboardingStarterEmail {
   @@unique([projectId, moment])
   @@index([projectId])
   @@map("onboarding_starter_emails")
+}
+
+/// Encrypted Stripe restricted-key connection used for the one-time customer
+/// backfill. Stores the AES-256-GCM ciphertext (CryptoService) and the
+/// plaintext Stripe account ID (public identifier, safe to log). One per
+/// project; replaced on reconnect via upsert. status: 'active' | 'revoked'.
+model StripeConnection {
+  id              String    @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  projectId       String    @unique @map("project_id") @db.Uuid
+  accessToken     Bytes     @map("access_token")            // AES-256-GCM (CryptoService)
+  stripeAccountId String    @map("stripe_account_id")       // acct_… (plaintext; public id)
+  status          String    @default("active")              // 'active' | 'revoked'
+  lastBackfillAt  DateTime? @map("last_backfill_at") @db.Timestamptz
+  createdAt       DateTime  @default(now()) @map("created_at") @db.Timestamptz
+  updatedAt       DateTime  @updatedAt @map("updated_at") @db.Timestamptz
+
+  project Project @relation(fields: [projectId], references: [id], onDelete: Cascade)
+
+  @@map("stripe_connections")
 }
