@@ -5,7 +5,7 @@ import { getSettings, updateSettings } from '@/lib/settings-client';
 import { Eyebrow } from '@/components/ui/eyebrow';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
-import { StepDots, WizardBackLink } from '@/routes/onboarding/_wizard-shell';
+import { WizardBackLink } from '@/routes/onboarding/_wizard-shell';
 
 const FQDN_REGEX = /^([a-z0-9]([a-z0-9-]*[a-z0-9])?\.)+[a-z]{2,}$/i;
 // Local-part RFC 5321 §4.1.2: dot-separated atoms, no leading/trailing dot,
@@ -196,7 +196,7 @@ export function ScreenDomain({
         </div>
       )}
       <Eyebrow tone="rust" prefix="arrow" className="mb-3">
-        Step 03 / 05 — Sending domain
+        Sending domain
       </Eyebrow>
       <h2 className="font-serif font-black text-[32px] sm:text-[42px] leading-none tracking-tight mt-3 mb-3 font-fraunces-display">
         Send from <em className="font-fraunces-display-soft italic text-orange">your</em> own
@@ -331,7 +331,6 @@ export function ScreenDomain({
         )}
 
         <footer className="flex items-center pt-6 mt-8 border-t-[1.5px] border-line">
-          <StepDots current={3} total={5} />
           <div className="ml-auto flex gap-3 items-center">
             <Button
               variant="orange"
