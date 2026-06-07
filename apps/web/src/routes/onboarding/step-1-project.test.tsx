@@ -226,6 +226,61 @@ describe('Step1Project', () => {
     expect(screen.getByLabelText('Project name')).toHaveValue('');
   });
 
+  it('does NOT overwrite a saved name on re-entry when the URL is typed', async () => {
+    const user = userEvent.setup();
+    // Re-entry: a project name was saved in a prior session. A saved name
+    // counts as "touched" — typing the URL must not clobber it.
+    vi.mocked(useWizardStateMock.useWizardState).mockReturnValue({
+      state: { highestStep: 1, scratch: { projectName: 'Founder Chosen Name' } },
+      setStep: vi.fn(),
+      patchScratch: vi.fn(),
+      reset: vi.fn(),
+      refetch: vi.fn().mockResolvedValue(undefined),
+      loading: false,
+    });
+
+    render(
+      <MemoryRouter>
+        <Step1Project />
+      </MemoryRouter>,
+    );
+
+    expect(screen.getByLabelText('Project name')).toHaveValue('Founder Chosen Name');
+
+    await user.type(screen.getByLabelText('Homepage URL'), 'newdomain.com');
+
+    expect(screen.getByLabelText('Project name')).toHaveValue('Founder Chosen Name');
+  });
+
+  it('shows an error when submitting with an empty name (URL cleared pre-touch)', async () => {
+    const user = userEvent.setup();
+    makeWizardHook();
+
+    render(
+      <MemoryRouter>
+        <Step1Project />
+      </MemoryRouter>,
+    );
+
+    // Type URL → name auto-fills → clear URL → name empties (no manual touch)
+    await user.type(screen.getByLabelText('Homepage URL'), 'testsaas.com');
+    expect(screen.getByLabelText('Project name')).toHaveValue('Testsaas');
+    await user.clear(screen.getByLabelText('Homepage URL'));
+    expect(screen.getByLabelText('Project name')).toHaveValue('');
+
+    // Re-type a URL so the URL check passes, leaving the empty name as the
+    // blocker — submit must surface a visible error, not silently no-op.
+    await user.type(screen.getByLabelText('Homepage URL'), 'testsaas.com');
+    // Force the name empty again (URL re-fills it), so we explicitly clear it.
+    await user.clear(screen.getByLabelText('Project name'));
+    await user.click(screen.getByLabelText('Create project and continue'));
+
+    await waitFor(() => {
+      expect(screen.getByRole('alert')).toHaveTextContent(/name.*required|required/i);
+    });
+    expect(authClientMock.createProject).not.toHaveBeenCalled();
+  });
+
   it('skip-import path requires a typed name (no URL to derive from)', async () => {
     const user = userEvent.setup();
     makeWizardHook();

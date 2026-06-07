@@ -10,6 +10,24 @@ import { StepDots, WizardBackLink } from './_wizard-shell';
 
 const ACTIVE_PROJECT_KEY = 'arm.activeProjectId';
 
+// Known two-part TLDs (ccTLD combos) where the registrable label is the
+// third-from-the-end: co.uk, com.au, co.nz, org.uk, net.au, etc. Module
+// scope so it isn't rebuilt on every keystroke that re-runs deriveProjectName.
+const TWO_PART_TLDS = new Set([
+  'co.uk',
+  'co.nz',
+  'co.in',
+  'co.jp',
+  'co.za',
+  'com.au',
+  'com.br',
+  'com.mx',
+  'net.au',
+  'org.uk',
+  'org.au',
+  'gov.uk',
+]);
+
 /**
  * Reads the browser's resolved IANA timezone (e.g. 'Asia/Tashkent',
  * 'America/Los_Angeles'). Falls back to 'UTC' on the rare browsers /
@@ -71,28 +89,11 @@ export function deriveProjectName(raw: string): string {
 
   const parts = withoutWww.split('.');
 
-  // Known two-part TLDs (ccTLD combos) where the registrable label is
-  // the third-from-the-end: co.uk, com.au, co.nz, org.uk, net.au, etc.
-  const twoPartTlds = new Set([
-    'co.uk',
-    'co.nz',
-    'co.in',
-    'co.jp',
-    'co.za',
-    'com.au',
-    'com.br',
-    'com.mx',
-    'net.au',
-    'org.uk',
-    'org.au',
-    'gov.uk',
-  ]);
-
   let registrableLabel: string;
 
   if (parts.length >= 3) {
     const potentialTwoPartTld = `${parts[parts.length - 2]}.${parts[parts.length - 1]}`;
-    if (twoPartTlds.has(potentialTwoPartTld)) {
+    if (TWO_PART_TLDS.has(potentialTwoPartTld)) {
       // e.g. subdomain.example.co.uk → parts[-3] is the registrable label
       registrableLabel = parts[parts.length - 3] ?? parts[0];
     } else {
@@ -154,8 +155,13 @@ export function Step1Project() {
 
   const [url, setUrl] = useState(isCreatingNew ? '' : (state.scratch.homepageUrl ?? ''));
   // nameTouched: set to true the first time the founder manually edits the
-  // name input, permanently stopping URL-driven auto-sync.
-  const [nameTouched, setNameTouched] = useState(false);
+  // name input, permanently stopping URL-driven auto-sync. A name saved in a
+  // prior session (scratch.projectName) counts as already-chosen, so seed it
+  // true on re-entry — otherwise retyping the URL would clobber the founder's
+  // earlier choice.
+  const [nameTouched, setNameTouched] = useState(
+    () => Boolean(state.scratch.projectName) && !isCreatingNew,
+  );
   // Seed name from scratch if re-entering; otherwise derive from URL.
   const [name, setName] = useState(() => {
     if (isCreatingNew) return '';
@@ -332,7 +338,12 @@ export function Step1Project() {
 
   async function handleSubmit(e: React.FormEvent) {
     e.preventDefault();
-    if (!name.trim()) return;
+    if (!name.trim()) {
+      // Reachable now that clearing the URL auto-clears an auto-derived name.
+      // Surface it instead of silently no-opping the submit.
+      setError('Project name is required.');
+      return;
+    }
     const normalized = normalizeUrl(url);
     if (!normalized) {
       setError('Enter your homepage URL — or click "Skip site import" if there isn\'t one.');
