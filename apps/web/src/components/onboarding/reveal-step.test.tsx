@@ -556,4 +556,49 @@ describe('RevealStep — stall timer', () => {
 
     vi.useRealTimers();
   });
+
+  it('failure copy wins over stall copy after 120 s (failed import)', async () => {
+    vi.useFakeTimers();
+    vi.resetModules();
+    vi.doMock('@/lib/hooks/import-status', () => ({
+      useImportStatus: () => ({
+        data: { status: 'failed', errorMessage: 'URL returned HTTP 404' },
+      }),
+    }));
+    vi.doMock('@/lib/hooks/starter-emails', () => ({
+      useStarterEmails: () => ({ data: [] }),
+      useSendStarterSample: () => ({
+        mutate: vi.fn(),
+        isPending: false,
+        isError: false,
+        variables: undefined,
+      }),
+    }));
+    vi.doMock('@/lib/use-wizard-state', () => ({
+      useWizardState: () => ({ state: { highestStep: 2, scratch: {} } }),
+    }));
+    vi.doMock('@/routes/onboarding/_wizard-shell', () => ({
+      StepDots: () => null,
+      WizardBackLink: () => null,
+    }));
+
+    const { RevealStep: RS } = await import('./reveal-step');
+    const { screen: s, render: r } = await import('@testing-library/react');
+    r(
+      <MemoryRouter>
+        <RS projectId="p1" />
+      </MemoryRouter>,
+    );
+
+    await act(async () => {
+      vi.advanceTimersByTime(120_001);
+    });
+
+    // Failure message must persist — NOT revert to the generic stall copy.
+    expect(s.getByText(/couldn't read your site/i)).toBeInTheDocument();
+    expect(s.getByText('URL returned HTTP 404')).toBeInTheDocument();
+    expect(s.queryByText(/taking longer than usual/i)).not.toBeInTheDocument();
+
+    vi.useRealTimers();
+  });
 });

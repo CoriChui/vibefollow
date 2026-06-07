@@ -45,6 +45,13 @@ vi.mock('@/lib/kb-upload-client', () => ({
   commitExtraction: vi.fn(),
 }));
 
+// Mutable import-status backing — mutated per-test, read lazily at render so a
+// status flip + rerender re-runs the facts-hydration effect.
+let mockImportStatus: { data?: { status: string } } = { data: { status: 'ready' } };
+vi.mock('@/lib/hooks/import-status', () => ({
+  useImportStatus: () => mockImportStatus,
+}));
+
 const onboardingClientMock = await import('@/lib/onboarding-client');
 const useWizardStateMock = await import('@/lib/use-wizard-state');
 const kbUploadClientMock = await import('@/lib/kb-upload-client');
@@ -79,6 +86,7 @@ describe('Step2Kb', () => {
     vi.clearAllMocks();
     _localStorageMock.clear();
     _localStorageMock.setItem('arm.activeProjectId', 'proj-1');
+    mockImportStatus = { data: { status: 'ready' } };
   });
 
   afterEach(() => {
@@ -122,6 +130,48 @@ describe('Step2Kb', () => {
     await waitFor(() => {
       expect(onboardingClientMock.fetchProductFacts).toHaveBeenCalledWith('proj-1');
     });
+
+    await waitFor(() => {
+      expect((screen.getByLabelText('Product name') as HTMLInputElement).value).toBe('MyApp');
+      expect((screen.getByLabelText('Value proposition') as HTMLTextAreaElement).value).toBe(
+        'Great value',
+      );
+    });
+  });
+
+  it('re-hydrates the form when the import finishes after the founder outran it', async () => {
+    // Founder clicks Continue on the reveal while the import is still running:
+    // GET /product-facts 404s → empty form. When the import flips to 'ready'
+    // seconds later, the hydration effect must re-run and populate the form.
+    makeWizardHook({
+      product_name: '',
+      value_prop: '',
+      tariffs: [],
+      features: [],
+    });
+    mockImportStatus = { data: { status: 'running' } };
+    vi.mocked(onboardingClientMock.fetchProductFacts).mockResolvedValue(null);
+
+    const { rerender } = render(
+      <MemoryRouter>
+        <Step2Kb />
+      </MemoryRouter>,
+    );
+
+    // First attempt while running → 404/null → form stays empty.
+    await waitFor(() => {
+      expect(onboardingClientMock.fetchProductFacts).toHaveBeenCalledWith('proj-1');
+    });
+    expect((screen.getByLabelText('Product name') as HTMLInputElement).value).toBe('');
+
+    // Import finishes: status flips to 'ready' and the facts now resolve.
+    mockImportStatus = { data: { status: 'ready' } };
+    vi.mocked(onboardingClientMock.fetchProductFacts).mockResolvedValue({ ...preloadedFacts });
+    rerender(
+      <MemoryRouter>
+        <Step2Kb />
+      </MemoryRouter>,
+    );
 
     await waitFor(() => {
       expect((screen.getByLabelText('Product name') as HTMLInputElement).value).toBe('MyApp');

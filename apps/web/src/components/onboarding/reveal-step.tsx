@@ -67,14 +67,9 @@ export function RevealStep({ projectId }: { projectId: string }) {
 
   // Empty-state copy: three-way selection
   function renderEmptyStateCopy() {
-    if (stalled) {
-      return (
-        <p className="text-sm text-charcoal-soft max-w-[440px]">
-          Generation is taking longer than usual — keep going, your starter emails will be waiting
-          in Templates.
-        </p>
-      );
-    }
+    // Terminal import outcomes win over the stall copy: once the import has
+    // failed or was skipped, nothing is coming — the generic "taking longer
+    // than usual… waiting in Templates" line would be misleading.
     if (importFailed) {
       return (
         <>
@@ -89,11 +84,20 @@ export function RevealStep({ projectId }: { projectId: string }) {
         </>
       );
     }
-    // importSkipped (status 'none' — founder skipped the import step)
+    if (importSkipped) {
+      // status 'none' — founder skipped the import step
+      return (
+        <p className="text-sm text-charcoal-soft max-w-[440px]">
+          No site was imported. Add knowledge base docs on the next step and your starter emails
+          will be generated from those.
+        </p>
+      );
+    }
+    // stalled (in-flight but warm-up exceeded 120 s) — generation may still land
     return (
       <p className="text-sm text-charcoal-soft max-w-[440px]">
-        No site was imported. Add knowledge base docs on the next step and your starter emails will
-        be generated from those.
+        Generation is taking longer than usual — keep going, your starter emails will be waiting in
+        Templates.
       </p>
     );
   }

@@ -3,6 +3,7 @@ import { useNavigate } from 'react-router';
 import { saveProductFacts, addKbSource, fetchProductFacts } from '@/lib/onboarding-client';
 import type { ProductFacts } from '@/lib/onboarding-client';
 import { useWizardState, type WizardUploadedFile } from '@/lib/use-wizard-state';
+import { useImportStatus } from '@/lib/hooks/import-status';
 import { Eyebrow } from '@/components/ui/eyebrow';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
@@ -75,6 +76,8 @@ export function Step2Kb() {
   const navigate = useNavigate();
   const projectId = localStorage.getItem(ACTIVE_PROJECT_KEY) ?? '';
   const { state, patchScratch, setStep } = useWizardState(projectId);
+  const importStatus = useImportStatus(projectId);
+  const status = importStatus.data?.status;
 
   const [facts, setFacts] = useState<ProductFacts>(state.scratch.productFacts ?? EMPTY_FACTS);
   // Text-area buffers for the structured array fields
@@ -104,6 +107,13 @@ export function Step2Kb() {
   // auto-import — e.g. cleared storage, different device, refresh after
   // already completing step 1. The DB has the data; we just need to read it.
   // 404 → leave the form empty (auto-import was never run).
+  //
+  // Re-runs when the async import status flips (e.g. running → ready): a
+  // founder who clicks Continue on the reveal before the import finishes gets
+  // a 404 here, then a populated form once the import lands seconds later. The
+  // scratchHasFacts guard keeps re-runs idempotent (skipped once the form has
+  // content), and the poll hook stops on terminal states so this adds at most
+  // a few re-runs.
   useEffect(() => {
     if (!projectId) return;
     const scratchHasFacts =
@@ -129,10 +139,11 @@ export function Step2Kb() {
     return () => {
       cancelled = true;
     };
-    // Intentionally minimal deps: hydrate exactly once per project id.
-    // patchScratch is memoised by useWizardState; facts is read-only at
-    // mount time. Re-running on facts changes would clobber user edits.
-  }, [projectId]);
+    // Deps: project id + import status. Re-running on a status flip lets a
+    // founder who outran the import recover once it finishes. patchScratch is
+    // memoised by useWizardState; facts is read at run time but guarded by
+    // scratchHasFacts so a re-run never clobbers user edits.
+  }, [projectId, status]);
 
   function handleFactChange(key: 'product_name' | 'value_prop', value: string) {
     setFacts((prev) => ({ ...prev, [key]: value }));
