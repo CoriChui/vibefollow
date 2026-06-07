@@ -1,6 +1,8 @@
 import { Injectable, Logger, Optional } from '@nestjs/common';
+import { InjectQueue } from '@nestjs/bullmq';
 import { DateTime } from 'luxon';
 import { Prisma } from '@prisma/client';
+import type { Queue } from 'bullmq';
 import { PrismaService } from '../../../database/prisma.service.js';
 import { KnowledgeBaseService } from '../knowledge-base.service.js';
 import { HomepagePricingFetcher } from './homepage-pricing.fetcher.js';
@@ -9,6 +11,8 @@ import { FounderProfileSynthesisService } from '../synthesis/founder-profile.ser
 import type { OnboardingImportExtraction } from '@ai-revenue-manager/shared';
 import type { UpdateProductFactsDto } from './dto/update-product-facts.dto.js';
 import { BrandProfileService } from '../../brand-profile/brand-profile.service.js';
+import { QueueName } from '../../../queues/queue-names.js';
+import { ONBOARDING_IMPORT_JOB_NAME } from './onboarding-import.constants.js';
 
 export interface AutoImportResult {
   extraction: OnboardingImportExtraction;
@@ -31,6 +35,7 @@ export class OnboardingImportService {
     // a union type, TS erases the import and Nest sees `Object`, then @Optional()
     // injects undefined and the brand-capture branch silently no-ops.
     @Optional() private readonly brandProfile: BrandProfileService,
+    @InjectQueue(QueueName.OnboardingImport) private readonly importQueue: Queue,
   ) {}
 
   /**
@@ -162,6 +167,39 @@ export class OnboardingImportService {
     }
 
     return { extraction, productFactsId: productFacts.id, sourceIds };
+  }
+
+  /** Enqueue an async auto-import. Idempotent while a run is in flight. */
+  async startImport(
+    projectId: string,
+    homepageUrl: string,
+    founderId: string,
+  ): Promise<{ status: string }> {
+    const existing = await this.prisma.onboardingImport.findUnique({ where: { projectId } });
+    if (existing && (existing.status === 'queued' || existing.status === 'running')) {
+      return { status: existing.status };
+    }
+    await this.prisma.onboardingImport.upsert({
+      where: { projectId },
+      create: { projectId, homepageUrl, status: 'queued', errorMessage: null },
+      update: { homepageUrl, status: 'queued', errorMessage: null },
+    });
+    await this.importQueue.add(
+      ONBOARDING_IMPORT_JOB_NAME,
+      { projectId, homepageUrl, founderId },
+      { attempts: 1 },
+    );
+    this.logger.log({ projectId, homepageUrl }, 'onboarding import enqueued');
+    return { status: 'queued' };
+  }
+
+  /** Status for the reveal's poll. 'none' = never imported (skip path). */
+  async getImportStatus(projectId: string): Promise<{ status: string; errorMessage?: string }> {
+    const row = await this.prisma.onboardingImport.findUnique({ where: { projectId } });
+    if (!row) return { status: 'none' };
+    return row.errorMessage
+      ? { status: row.status, errorMessage: row.errorMessage }
+      : { status: row.status };
   }
 
   /**

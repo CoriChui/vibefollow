@@ -25,25 +25,32 @@ export class OnboardingImportController {
 
   /**
    * POST /api/projects/:projectId/onboarding/auto-import
-   * Fetches homepage + /pricing (best-effort), runs Claude extraction,
-   * persists ProductFacts, seeds KB sources, and returns the extracted struct.
+   * Enqueues the async import job and returns immediately. Idempotent while
+   * a run is queued/running. Progress is polled via GET /import-status.
    */
   @Post('auto-import')
-  @HttpCode(200)
+  @HttpCode(202)
   async autoImport(
     @CurrentFounder() founder: FounderWithoutPassword,
     @Param('projectId', ParseUUIDPipe) projectId: string,
     @Body() dto: AutoImportDto,
   ) {
     await this.projects.getOwned(founder.id, projectId);
-    const result = await this.service.autoImport(projectId, dto.homepageUrl, founder.id);
-    return {
-      data: result.extraction,
-      meta: {
-        productFactsId: result.productFactsId,
-        sourceIds: result.sourceIds,
-      },
-    };
+    const result = await this.service.startImport(projectId, dto.homepageUrl, founder.id);
+    return { data: result };
+  }
+
+  /**
+   * GET /api/projects/:projectId/onboarding/import-status
+   * 'none' | 'queued' | 'running' | 'ready' | 'failed' (+ errorMessage on failed).
+   */
+  @Get('import-status')
+  async importStatus(
+    @CurrentFounder() founder: FounderWithoutPassword,
+    @Param('projectId', ParseUUIDPipe) projectId: string,
+  ) {
+    await this.projects.getOwned(founder.id, projectId);
+    return { data: await this.service.getImportStatus(projectId) };
   }
 
   /**

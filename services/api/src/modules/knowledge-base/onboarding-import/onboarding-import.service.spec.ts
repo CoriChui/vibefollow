@@ -13,7 +13,9 @@ process.env['ENCRYPTION_KEY'] = 'a'.repeat(64);
 process.env['NODE_ENV'] = 'test';
 
 import { Test, TestingModule } from '@nestjs/testing';
+import { getQueueToken } from '@nestjs/bullmq';
 import { OnboardingImportService } from './onboarding-import.service.js';
+import { QueueName } from '../../../queues/queue-names.js';
 import type { HomepagePricingFetcher } from './homepage-pricing.fetcher.js';
 import type { ClaudeExtractionClient } from './claude-extraction.client.js';
 import type { KnowledgeBaseService } from '../knowledge-base.service.js';
@@ -100,6 +102,10 @@ function makeMockPrisma() {
         },
       ),
     },
+    onboardingImport: {
+      findUnique: jest.fn().mockResolvedValue(null),
+      upsert: jest.fn().mockResolvedValue({}),
+    },
     _sources: sources,
   };
 }
@@ -113,6 +119,7 @@ describe('OnboardingImportService', () => {
   let mockKb: jest.Mocked<KnowledgeBaseService>;
   let mockPrisma: ReturnType<typeof makeMockPrisma>;
   let mockBrandProfile: jest.Mocked<Pick<BrandProfileService, 'enqueueCaptureIfNeeded'>> | null;
+  let mockQueue: { add: jest.Mock };
 
   function buildService(brandProfile: typeof mockBrandProfile = null) {
     return Test.createTestingModule({
@@ -122,6 +129,7 @@ describe('OnboardingImportService', () => {
         { provide: 'ClaudeExtractionClient', useValue: mockExtractor },
         { provide: 'KnowledgeBaseService', useValue: mockKb },
         { provide: 'PrismaService', useValue: mockPrisma },
+        { provide: getQueueToken(QueueName.OnboardingImport), useValue: mockQueue },
       ],
     })
       .overrideProvider(OnboardingImportService)
@@ -138,6 +146,7 @@ describe('OnboardingImportService', () => {
               synthesize: jest.fn().mockResolvedValue(null),
             } as unknown as FounderProfileSynthesisService,
             brandProfile as unknown as BrandProfileService,
+            mockQueue as unknown as import('bullmq').Queue,
           ),
       })
       .compile();
@@ -149,6 +158,7 @@ describe('OnboardingImportService', () => {
     mockKb = makeMockKb();
     mockPrisma = makeMockPrisma();
     mockBrandProfile = null;
+    mockQueue = { add: jest.fn().mockResolvedValue({ id: 'job-1' }) };
 
     const module: TestingModule = await buildService(null);
     service = module.get(OnboardingImportService);
@@ -331,6 +341,133 @@ describe('OnboardingImportService', () => {
         expect.stringContaining('Acme Updated'),
         expect.stringContaining('Updated value prop'),
       );
+    });
+  });
+
+  // ── startImport ─────────────────────────────────────────────────────────────
+
+  describe('startImport()', () => {
+    it('upserts to queued, enqueues job, returns { status: queued } when no existing row', async () => {
+      mockPrisma.onboardingImport.findUnique.mockResolvedValueOnce(null);
+
+      const result = await service.startImport(PROJECT_ID, HOMEPAGE_URL, FOUNDER_ID);
+
+      expect(mockPrisma.onboardingImport.upsert).toHaveBeenCalledWith({
+        where: { projectId: PROJECT_ID },
+        create: {
+          projectId: PROJECT_ID,
+          homepageUrl: HOMEPAGE_URL,
+          status: 'queued',
+          errorMessage: null,
+        },
+        update: { homepageUrl: HOMEPAGE_URL, status: 'queued', errorMessage: null },
+      });
+
+      expect(mockQueue.add).toHaveBeenCalledWith(
+        'onboarding-auto-import',
+        { projectId: PROJECT_ID, homepageUrl: HOMEPAGE_URL, founderId: FOUNDER_ID },
+        { attempts: 1 },
+      );
+
+      expect(result).toEqual({ status: 'queued' });
+    });
+
+    it('returns existing status and does NOT enqueue when row is queued', async () => {
+      mockPrisma.onboardingImport.findUnique.mockResolvedValueOnce({
+        projectId: PROJECT_ID,
+        status: 'queued',
+        homepageUrl: HOMEPAGE_URL,
+        errorMessage: null,
+      });
+
+      const result = await service.startImport(PROJECT_ID, HOMEPAGE_URL, FOUNDER_ID);
+
+      expect(mockQueue.add).not.toHaveBeenCalled();
+      expect(mockPrisma.onboardingImport.upsert).not.toHaveBeenCalled();
+      expect(result).toEqual({ status: 'queued' });
+    });
+
+    it('returns existing status and does NOT enqueue when row is running', async () => {
+      mockPrisma.onboardingImport.findUnique.mockResolvedValueOnce({
+        projectId: PROJECT_ID,
+        status: 'running',
+        homepageUrl: HOMEPAGE_URL,
+        errorMessage: null,
+      });
+
+      const result = await service.startImport(PROJECT_ID, HOMEPAGE_URL, FOUNDER_ID);
+
+      expect(mockQueue.add).not.toHaveBeenCalled();
+      expect(result).toEqual({ status: 'running' });
+    });
+
+    it('re-upserts to queued and enqueues when existing row is failed', async () => {
+      mockPrisma.onboardingImport.findUnique.mockResolvedValueOnce({
+        projectId: PROJECT_ID,
+        status: 'failed',
+        homepageUrl: HOMEPAGE_URL,
+        errorMessage: 'URL returned HTTP 404',
+      });
+
+      const result = await service.startImport(PROJECT_ID, HOMEPAGE_URL, FOUNDER_ID);
+
+      expect(mockPrisma.onboardingImport.upsert).toHaveBeenCalled();
+      expect(mockQueue.add).toHaveBeenCalledTimes(1);
+      expect(result).toEqual({ status: 'queued' });
+    });
+
+    it('re-upserts to queued and enqueues when existing row is ready', async () => {
+      mockPrisma.onboardingImport.findUnique.mockResolvedValueOnce({
+        projectId: PROJECT_ID,
+        status: 'ready',
+        homepageUrl: HOMEPAGE_URL,
+        errorMessage: null,
+      });
+
+      const result = await service.startImport(PROJECT_ID, HOMEPAGE_URL, FOUNDER_ID);
+
+      expect(mockPrisma.onboardingImport.upsert).toHaveBeenCalled();
+      expect(mockQueue.add).toHaveBeenCalledTimes(1);
+      expect(result).toEqual({ status: 'queued' });
+    });
+  });
+
+  // ── getImportStatus ─────────────────────────────────────────────────────────
+
+  describe('getImportStatus()', () => {
+    it('returns { status: none } when no row exists', async () => {
+      mockPrisma.onboardingImport.findUnique.mockResolvedValueOnce(null);
+
+      const result = await service.getImportStatus(PROJECT_ID);
+
+      expect(result).toEqual({ status: 'none' });
+    });
+
+    it('returns { status } without errorMessage when row has no errorMessage', async () => {
+      mockPrisma.onboardingImport.findUnique.mockResolvedValueOnce({
+        projectId: PROJECT_ID,
+        status: 'ready',
+        homepageUrl: HOMEPAGE_URL,
+        errorMessage: null,
+      });
+
+      const result = await service.getImportStatus(PROJECT_ID);
+
+      expect(result).toEqual({ status: 'ready' });
+      expect(result).not.toHaveProperty('errorMessage');
+    });
+
+    it('returns { status, errorMessage } when row has an errorMessage', async () => {
+      mockPrisma.onboardingImport.findUnique.mockResolvedValueOnce({
+        projectId: PROJECT_ID,
+        status: 'failed',
+        homepageUrl: HOMEPAGE_URL,
+        errorMessage: 'URL returned HTTP 404',
+      });
+
+      const result = await service.getImportStatus(PROJECT_ID);
+
+      expect(result).toEqual({ status: 'failed', errorMessage: 'URL returned HTTP 404' });
     });
   });
 });

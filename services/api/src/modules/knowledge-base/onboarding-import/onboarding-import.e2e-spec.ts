@@ -18,6 +18,8 @@ process.env['GOOGLE_CLIENT_ID'] = 'test-client-id';
 process.env['GOOGLE_CLIENT_SECRET'] = 'test-client-secret';
 process.env['GOOGLE_CALLBACK_URL'] = 'http://localhost:4730/api/auth/google/callback';
 process.env['MARKITDOWN_URL'] = 'http://markitdown.test:8080';
+// Real Redis required for BullMQ Worker construction (ioredis-mock lacks pipeline support).
+process.env['REDIS_URL'] ??= 'redis://localhost:51663';
 
 // Mock dns/promises for SSRF guard in url extractor.
 jest.mock('dns/promises', () => ({
@@ -38,6 +40,9 @@ import { PassportStrategy } from '@nestjs/passport';
 import { Strategy } from 'passport-google-oauth20';
 import { Test, TestingModule } from '@nestjs/testing';
 import { INestApplication, ValidationPipe } from '@nestjs/common';
+import { getQueueToken } from '@nestjs/bullmq';
+import IORedis, { type Redis } from 'ioredis';
+import IORedisMock from 'ioredis-mock';
 import request from 'supertest';
 import type { Server } from 'http';
 import { JwtService } from '@nestjs/jwt';
@@ -48,6 +53,8 @@ import { EnvelopeInterceptor } from '../../../common/envelope.interceptor.js';
 import { HttpErrorFilter } from '../../../common/http-error.filter.js';
 import { OpenAiEmbeddingsClient } from '../embeddings/openai-embeddings.client.js';
 import { MarkitdownClient } from '../extractors/markitdown.client.js';
+import { QueueName } from '../../../queues/queue-names.js';
+import { REDIS_CLIENT } from '../../../common/redis/redis.tokens.js';
 
 // ── Fake MarkitdownClient ─────────────────────────────────────────────────────
 
@@ -112,18 +119,28 @@ interface ProductFactsRow {
   lastEditedAt: Date;
 }
 
+interface OnboardingImportRow {
+  id: string;
+  projectId: string;
+  status: string;
+  homepageUrl: string;
+  errorMessage: string | null;
+  createdAt: Date;
+  updatedAt: Date;
+}
+
 // ── HTTP response body types ───────────────────────────────────────────────────
 
 interface AutoImportResponseBody {
   data: {
-    product_name: string;
-    value_prop: string;
-    tariffs: Array<{ name: string; price?: string; summary: string }>;
-    features: Array<{ name: string; summary: string }>;
+    status: string;
   };
-  meta: {
-    productFactsId: string;
-    sourceIds: string[];
+}
+
+interface ImportStatusResponseBody {
+  data: {
+    status: string;
+    errorMessage?: string;
   };
 }
 
@@ -151,6 +168,7 @@ let projectStore: Map<string, ProjectRow>;
 let knowledgeSourceStore: Map<string, KnowledgeSourceRow>;
 let knowledgeChunkStore: Map<string, KnowledgeChunkRow>;
 let productFactsStore: Map<string, ProductFactsRow>;
+let onboardingImportStore: Map<string, OnboardingImportRow>;
 
 function resetStores() {
   founderStore = new Map();
@@ -158,6 +176,7 @@ function resetStores() {
   knowledgeSourceStore = new Map();
   knowledgeChunkStore = new Map();
   productFactsStore = new Map();
+  onboardingImportStore = new Map();
   idCounter = 0;
 }
 
@@ -196,32 +215,7 @@ function seedProject(
   return row;
 }
 
-// ── Claude response fixture ────────────────────────────────────────────────────
-
-const CLAUDE_EXTRACTION = {
-  product_name: 'Acme SaaS',
-  value_prop: 'The best tool for automating revenue',
-  tariffs: [{ name: 'Starter', price: '$9/month', summary: 'Good for small teams' }],
-  features: [{ name: 'Auto emails', summary: 'Send emails automatically' }],
-};
-
-function makeMockClaudeResponse() {
-  return {
-    id: 'msg_test',
-    type: 'message',
-    role: 'assistant',
-    stop_reason: 'tool_use',
-    content: [
-      {
-        type: 'tool_use',
-        id: 'tu_01',
-        name: 'extract_product_info',
-        input: CLAUDE_EXTRACTION,
-      },
-    ],
-    usage: { input_tokens: 100, output_tokens: 200 },
-  };
-}
+// (No Claude fixture needed — POST /auto-import now enqueues immediately without extracting.)
 
 // ── Mock Prisma factory ────────────────────────────────────────────────────────
 
@@ -415,6 +409,72 @@ function makeMockPrisma() {
         },
       ),
     },
+    onboardingImport: {
+      findUnique: jest.fn((opts: { where: { projectId: string } }) => {
+        const row = Array.from(onboardingImportStore.values()).find(
+          (r) => r.projectId === opts.where.projectId,
+        );
+        return Promise.resolve(row ?? null);
+      }),
+      upsert: jest.fn(
+        ({
+          where,
+          create,
+          update,
+        }: {
+          where: { projectId: string };
+          create: {
+            projectId: string;
+            homepageUrl: string;
+            status: string;
+            errorMessage: string | null;
+          };
+          update: { homepageUrl: string; status: string; errorMessage: string | null };
+        }) => {
+          const existing = Array.from(onboardingImportStore.values()).find(
+            (r) => r.projectId === where.projectId,
+          );
+          if (existing) {
+            const updated: OnboardingImportRow = {
+              ...existing,
+              ...update,
+              updatedAt: new Date(),
+            };
+            onboardingImportStore.set(existing.id, updated);
+            return Promise.resolve(updated);
+          }
+          const row: OnboardingImportRow = {
+            id: nextId(),
+            projectId: create.projectId,
+            status: create.status,
+            homepageUrl: create.homepageUrl,
+            errorMessage: create.errorMessage,
+            createdAt: new Date(),
+            updatedAt: new Date(),
+          };
+          onboardingImportStore.set(row.id, row);
+          return Promise.resolve(row);
+        },
+      ),
+      update: jest.fn(
+        ({
+          where,
+          data,
+        }: {
+          where: { projectId: string };
+          data: { status: string; errorMessage?: string | null };
+        }) => {
+          const existing = Array.from(onboardingImportStore.values()).find(
+            (r) => r.projectId === where.projectId,
+          );
+          if (!existing)
+            throw new Error(`OnboardingImport row not found for project ${where.projectId}`);
+          const updated: OnboardingImportRow = { ...existing, ...data, updatedAt: new Date() };
+          onboardingImportStore.set(existing.id, updated);
+          return Promise.resolve(updated);
+        },
+      ),
+    },
     $executeRawUnsafe: jest.fn(
       (
         sql: string,
@@ -473,34 +533,6 @@ class MockGoogleStrategy extends PassportStrategy(Strategy, 'google') {
   }
 }
 
-// ── HTML mock helpers ──────────────────────────────────────────────────────────
-
-function makeFetchResponse(html: string): Response {
-  const bytes = new TextEncoder().encode(html);
-  const stream = new ReadableStream<Uint8Array>({
-    start(controller) {
-      controller.enqueue(bytes);
-      controller.close();
-    },
-  });
-  return {
-    ok: true,
-    status: 200,
-    statusText: 'OK',
-    body: stream,
-    headers: new Headers({ 'Content-Type': 'text/html' }),
-  } as unknown as Response;
-}
-
-function makeNotFoundResponse(): Response {
-  return {
-    ok: false,
-    status: 404,
-    statusText: 'Not Found',
-    body: null,
-  } as unknown as Response;
-}
-
 // ── JWT helper ─────────────────────────────────────────────────────────────────
 
 function issueToken(jwtService: JwtService, founderId: string): string {
@@ -514,11 +546,17 @@ describe('OnboardingImport E2E', () => {
   let mockPrisma: ReturnType<typeof makeMockPrisma>;
   let jwtService: JwtService;
   let fakeMarkitdown: ReturnType<typeof makeFakeMarkitdown>;
+  let realRedis: Redis;
+  const fakeQueue = { add: jest.fn().mockResolvedValue({ id: 'job-1' }) };
 
   beforeAll(async () => {
     resetStores();
     mockPrisma = makeMockPrisma();
     fakeMarkitdown = makeFakeMarkitdown();
+
+    // Real Redis required for BullMQ Worker construction (ioredis-mock lacks
+    // pipeline support which the Worker constructor uses immediately).
+    realRedis = new IORedis({ host: 'localhost', port: 51663, maxRetriesPerRequest: null });
 
     const mockEmbeddings = {
       embedMany: jest
@@ -539,6 +577,10 @@ describe('OnboardingImport E2E', () => {
       .useValue(mockEmbeddings)
       .overrideProvider(MarkitdownClient)
       .useValue(fakeMarkitdown)
+      .overrideProvider(REDIS_CLIENT)
+      .useValue(new IORedisMock())
+      .overrideProvider(getQueueToken(QueueName.OnboardingImport))
+      .useValue({ add: fakeQueue.add, opts: { connection: realRedis } })
       .compile();
 
     app = moduleRef.createNestApplication();
@@ -556,10 +598,12 @@ describe('OnboardingImport E2E', () => {
 
   afterAll(async () => {
     if (app) await app.close();
+    await realRedis?.quit();
   });
 
   beforeEach(() => {
     resetStores();
+    fakeQueue.add.mockClear();
     mockMessagesCreate.mockReset();
     // Reset markitdown mock
     fakeMarkitdown.extract.mockReset();
@@ -664,6 +708,50 @@ describe('OnboardingImport E2E', () => {
         return Promise.resolve(row);
       },
     );
+    mockPrisma.onboardingImport.findUnique.mockImplementation(
+      (opts: { where: { projectId: string } }) => {
+        const row = Array.from(onboardingImportStore.values()).find(
+          (r) => r.projectId === opts.where.projectId,
+        );
+        return Promise.resolve(row ?? null);
+      },
+    );
+    mockPrisma.onboardingImport.upsert.mockImplementation(
+      ({
+        where,
+        create,
+        update,
+      }: {
+        where: { projectId: string };
+        create: {
+          projectId: string;
+          homepageUrl: string;
+          status: string;
+          errorMessage: string | null;
+        };
+        update: { homepageUrl: string; status: string; errorMessage: string | null };
+      }) => {
+        const existing = Array.from(onboardingImportStore.values()).find(
+          (r) => r.projectId === where.projectId,
+        );
+        if (existing) {
+          const updated: OnboardingImportRow = { ...existing, ...update, updatedAt: new Date() };
+          onboardingImportStore.set(existing.id, updated);
+          return Promise.resolve(updated);
+        }
+        const row: OnboardingImportRow = {
+          id: nextId(),
+          projectId: create.projectId,
+          status: create.status,
+          homepageUrl: create.homepageUrl,
+          errorMessage: create.errorMessage,
+          createdAt: new Date(),
+          updatedAt: new Date(),
+        };
+        onboardingImportStore.set(row.id, row);
+        return Promise.resolve(row);
+      },
+    );
   });
 
   // ── Authentication guard ────────────────────────────────────────────────────
@@ -684,84 +772,56 @@ describe('OnboardingImport E2E', () => {
   // ── POST /auto-import ───────────────────────────────────────────────────────
 
   describe('POST /api/projects/:projectId/onboarding/auto-import', () => {
-    it('returns 200 with extraction data, seeds KB sources and product-facts row', async () => {
+    it('returns 202 with { data: { status } } in queued or running', async () => {
       const founder = seedFounder({ email: 'f@test.com' });
       const project = seedProject({ founderId: founder.id, name: 'P', timezone: 'UTC' });
       const token = issueToken(jwtService, founder.id);
       const server = app.getHttpServer() as Server;
 
-      // Mock markitdown to return markdown for homepage and pricing
-      fakeMarkitdown.extract
-        .mockResolvedValueOnce('# Acme SaaS\n\n- Main product feature')
-        .mockResolvedValueOnce('# Pricing\n\n- Starter $9/mo');
-
-      // Mock outbound HTTP for homepage + pricing page
-      const homepageHtml = '<html><body><h1>Acme SaaS</h1></body></html>';
-      const pricingHtml = '<html><body><p>Starter $9/mo</p></body></html>';
-      global.fetch = jest
-        .fn()
-        .mockResolvedValueOnce(makeFetchResponse(homepageHtml))
-        .mockResolvedValueOnce(makeFetchResponse(pricingHtml));
-
-      // Mock Claude response
-      mockMessagesCreate.mockResolvedValueOnce(makeMockClaudeResponse());
-
       const res = await request(server)
         .post(`/api/projects/${project.id}/onboarding/auto-import`)
         .set('Authorization', `Bearer ${token}`)
         .send({ homepageUrl: 'https://acme.example.com' })
-        .expect(200);
+        .expect(202);
 
       const body = res.body as AutoImportResponseBody;
-      // Response envelope
       expect(body).toHaveProperty('data');
-      expect(body.data).toHaveProperty('product_name', 'Acme SaaS');
-      expect(body.data).toHaveProperty('value_prop');
-      expect(body).toHaveProperty('meta');
-      expect(body.meta).toHaveProperty('productFactsId');
-      expect(body.meta).toHaveProperty('sourceIds');
-      expect(Array.isArray(body.meta.sourceIds)).toBe(true);
+      expect(['queued', 'running']).toContain(body.data.status);
 
-      // ProductFacts row should be written
-      expect(productFactsStore.size).toBe(1);
-      const [pf] = Array.from(productFactsStore.values());
-      expect(pf.projectId).toBe(project.id);
-      expect((pf.facts as { product_name: string }).product_name).toBe('Acme SaaS');
+      // Job must have been enqueued
+      expect(fakeQueue.add).toHaveBeenCalledTimes(1);
 
-      // KnowledgeSource rows should be auto_imported
-      const sources = Array.from(knowledgeSourceStore.values());
-      expect(sources.length).toBeGreaterThanOrEqual(1);
-      for (const source of sources) {
-        expect(source.status).toBe('auto_imported');
-      }
+      // OnboardingImport row should exist in store
+      expect(onboardingImportStore.size).toBe(1);
+      const [importRow] = Array.from(onboardingImportStore.values());
+      expect(importRow.projectId).toBe(project.id);
+      expect(importRow.status).toBe('queued');
     });
 
-    it('succeeds with homepage-only when /pricing returns 404', async () => {
+    it('is idempotent — second POST while queued returns current status without re-enqueue', async () => {
       const founder = seedFounder({ email: 'f@test.com' });
       const project = seedProject({ founderId: founder.id, name: 'P', timezone: 'UTC' });
       const token = issueToken(jwtService, founder.id);
       const server = app.getHttpServer() as Server;
 
-      // Markitdown only called for homepage (pricing returns 404 before reaching markitdown)
-      fakeMarkitdown.extract.mockResolvedValueOnce('# Acme SaaS\n\n- Main product');
-
-      global.fetch = jest
-        .fn()
-        .mockResolvedValueOnce(makeFetchResponse('<html><body><h1>Acme SaaS</h1></body></html>'))
-        .mockResolvedValueOnce(makeNotFoundResponse());
-
-      mockMessagesCreate.mockResolvedValueOnce(makeMockClaudeResponse());
-
-      const res = await request(server)
+      // First POST — enqueues
+      await request(server)
         .post(`/api/projects/${project.id}/onboarding/auto-import`)
         .set('Authorization', `Bearer ${token}`)
         .send({ homepageUrl: 'https://acme.example.com' })
-        .expect(200);
+        .expect(202);
 
-      const body2 = res.body as AutoImportResponseBody;
-      expect(body2.data).toHaveProperty('product_name');
-      // Only homepage source
-      expect(body2.meta.sourceIds).toHaveLength(1);
+      // Second POST — row is already queued, should NOT enqueue again
+      const res2 = await request(server)
+        .post(`/api/projects/${project.id}/onboarding/auto-import`)
+        .set('Authorization', `Bearer ${token}`)
+        .send({ homepageUrl: 'https://acme.example.com' })
+        .expect(202);
+
+      const body2 = res2.body as AutoImportResponseBody;
+      expect(['queued', 'running']).toContain(body2.data.status);
+      // Queue.add should have been called only once across both POSTs
+      expect(fakeQueue.add).toHaveBeenCalledTimes(1);
     });
 
     it('returns 400 for invalid homepageUrl', async () => {
@@ -788,6 +848,67 @@ describe('OnboardingImport E2E', () => {
         .post(`/api/projects/${projectB.id}/onboarding/auto-import`)
         .set('Authorization', `Bearer ${tokenA}`)
         .send({ homepageUrl: 'https://acme.example.com' })
+        .expect(404);
+    });
+  });
+
+  // ── GET /import-status ──────────────────────────────────────────────────────
+
+  describe('GET /api/projects/:projectId/onboarding/import-status', () => {
+    it('returns { status: none } before any import is started', async () => {
+      const founder = seedFounder({ email: 'f@test.com' });
+      const project = seedProject({ founderId: founder.id, name: 'P', timezone: 'UTC' });
+      const token = issueToken(jwtService, founder.id);
+      const server = app.getHttpServer() as Server;
+
+      const res = await request(server)
+        .get(`/api/projects/${project.id}/onboarding/import-status`)
+        .set('Authorization', `Bearer ${token}`)
+        .expect(200);
+
+      const body = res.body as ImportStatusResponseBody;
+      expect(body.data.status).toBe('none');
+    });
+
+    it('returns { status: queued } after POST /auto-import', async () => {
+      const founder = seedFounder({ email: 'f@test.com' });
+      const project = seedProject({ founderId: founder.id, name: 'P', timezone: 'UTC' });
+      const token = issueToken(jwtService, founder.id);
+      const server = app.getHttpServer() as Server;
+
+      await request(server)
+        .post(`/api/projects/${project.id}/onboarding/auto-import`)
+        .set('Authorization', `Bearer ${token}`)
+        .send({ homepageUrl: 'https://acme.example.com' })
+        .expect(202);
+
+      const res = await request(server)
+        .get(`/api/projects/${project.id}/onboarding/import-status`)
+        .set('Authorization', `Bearer ${token}`)
+        .expect(200);
+
+      const body = res.body as ImportStatusResponseBody;
+      expect(['queued', 'running']).toContain(body.data.status);
+    });
+
+    it('returns 401 without JWT', async () => {
+      const founder = seedFounder({ email: 'f@test.com' });
+      const project = seedProject({ founderId: founder.id, name: 'P', timezone: 'UTC' });
+      const server = app.getHttpServer() as Server;
+
+      await request(server).get(`/api/projects/${project.id}/onboarding/import-status`).expect(401);
+    });
+
+    it('returns 404 when project belongs to another founder', async () => {
+      const founderA = seedFounder({ email: 'a@test.com' });
+      const founderB = seedFounder({ email: 'b@test.com' });
+      const projectB = seedProject({ founderId: founderB.id, name: 'B', timezone: 'UTC' });
+      const tokenA = issueToken(jwtService, founderA.id);
+      const server = app.getHttpServer() as Server;
+
+      await request(server)
+        .get(`/api/projects/${projectB.id}/onboarding/import-status`)
+        .set('Authorization', `Bearer ${tokenA}`)
         .expect(404);
     });
   });
