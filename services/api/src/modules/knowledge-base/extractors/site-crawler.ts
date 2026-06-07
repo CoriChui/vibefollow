@@ -55,7 +55,7 @@ export interface CrawledPage {
 export interface CrawlResult {
   /** Root URL's extracted markdown (always present unless root fetch failed). */
   rootMarkdown: string;
-  /** Additional crawled pages, in the order they were fetched. */
+  /** Additional crawled pages, in ranked-candidate order (high-value paths first). */
   pages: CrawledPage[];
 }
 
@@ -100,6 +100,13 @@ const LOW_VALUE_PATTERNS: RegExp[] = [
 ];
 
 /**
+ * How many inner pages to fetch concurrently. Inner pages are independent,
+ * and serial fetching made the founder-facing import crawl take 10-20s on
+ * real sites.
+ */
+const CRAWL_CONCURRENCY = 4;
+
+/**
  * Crawl a site starting from `rootUrl`. Returns the root's markdown
  * plus a ranked list of crawled inner-page markdowns. Soft failures
  * (one bad inner page) don't abort the crawl — they're logged and
@@ -140,9 +147,11 @@ export async function crawlSite(
   const ranked = rankCrawlCandidates(candidates);
 
   // 3. Fetch up to maxPages, honoring the combined byte budget.
-  //    Batched 4-wide: inner pages are independent, and serial fetching made
-  //    the founder-facing import crawl take 10-20s on real sites.
-  const CRAWL_CONCURRENCY = 4;
+  //    Batched CRAWL_CONCURRENCY-wide: inner pages are independent.
+  //    Up to CRAWL_CONCURRENCY-1 fetches in the final batch may be discarded
+  //    when a budget cap hits during assembly; intentional and bounded. The
+  //    markitdown sidecar queues concurrent requests (single worker), so
+  //    4-wide batches degrade to queuing, not failures.
   const pages: CrawledPage[] = [];
   let bytesUsed = Buffer.byteLength(rootMarkdown, 'utf-8');
   for (let i = 0; i < ranked.length; i += CRAWL_CONCURRENCY) {

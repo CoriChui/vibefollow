@@ -221,7 +221,9 @@ describe('crawlSite', () => {
   }
 
   beforeEach(() => {
-    jest.clearAllMocks();
+    // resetAllMocks (not clearAllMocks) so queued mockResolvedValueOnce
+    // entries from a prior test never leak into the next one.
+    jest.resetAllMocks();
     global.fetch = jest.fn();
     // Allow the SSRF check inside fetchHtml to pass for acme.io.
     mockLookup.mockResolvedValue({ address: '93.184.216.34', family: 4 });
@@ -301,6 +303,10 @@ describe('crawlSite', () => {
     const result = await crawlSite(ROOT, { ...BASE_OPTS, maxPages: 2 }, client);
 
     expect(result.pages).toHaveLength(2);
+    // Pins the wasted-work contract: root + one full 4-wide batch were
+    // fetched before assembly capped at maxPages (the 5th candidate is
+    // never fetched because the next batch boundary checks pages.length).
+    expect(mockExtractFromUrl).toHaveBeenCalledTimes(5);
   });
 
   // ── (d) byte budget: crossing page IS included, then loop stops ───────────
