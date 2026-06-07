@@ -82,10 +82,12 @@ function StepIndicator({ state }: { state: StepState }) {
           isActive ? 'opacity-100' : 'opacity-0',
         ].join(' ')}
       >
-        <span className="absolute h-1.5 w-1.5 rounded-full bg-rust" />
+        {/* Orange = the wizard's "active step" color (StepDots current pill).
+            Rust is reserved for errors — a rust dot here read as a failure. */}
+        <span className="absolute h-1.5 w-1.5 rounded-full bg-orange" />
         <span
           className={[
-            'absolute inset-0 rounded-full border border-rust/50',
+            'absolute inset-0 rounded-full border border-orange/50',
             'motion-safe:animate-orbit',
             'motion-safe:[clip-path:inset(0_50%_0_0)]',
           ].join(' ')}
