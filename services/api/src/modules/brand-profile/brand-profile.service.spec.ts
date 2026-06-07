@@ -197,6 +197,7 @@ describe('BrandProfileService', () => {
   let service: BrandProfileService;
   let prisma: ReturnType<typeof makePrismaMock>;
   let anthropicMock: ReturnType<typeof makeAnthropicMock>;
+  let brandCaptureQueue: { add: jest.Mock };
 
   // Patch dns.lookup and fetch at module level
   const originalFetch = global.fetch;
@@ -222,7 +223,12 @@ describe('BrandProfileService', () => {
     );
 
     if (opts.budgetExceeded) {
-      // Make tokens extremely large to bust the $0.02 cap
+      // Inflate the FIRST queued response's tokens to bust the $0.02 cap.
+      // NOTE: MOCK_HTML has no hero image, so runVisionPass short-circuits with
+      // NO API call — the voice pass is the only Anthropic call and it consumes
+      // this first queued response. So the over-cost actually lands on the voice
+      // pass call, not the vision pass. Either way the accumulated CostTracker
+      // total exceeds the cap and capture() throws BrandCaptureBudgetExceeded.
       visionResponse.usage.input_tokens = 100_000_000; // ~$100
     }
 
@@ -261,6 +267,8 @@ describe('BrandProfileService', () => {
       lookup: mockDnsLookup,
     }));
 
+    brandCaptureQueue = { add: jest.fn().mockResolvedValue({ id: 'job-id' }) };
+
     const module: TestingModule = await Test.createTestingModule({
       providers: [
         BrandProfileService,
@@ -268,7 +276,7 @@ describe('BrandProfileService', () => {
         { provide: AnthropicProvider, useValue: anthropicMock },
         {
           provide: getQueueToken(QueueName.BrandCapture),
-          useValue: { add: jest.fn().mockResolvedValue({ id: 'job-id' }) },
+          useValue: brandCaptureQueue,
         },
         {
           provide: getQueueToken(QueueName.TemplatePregenerate),
@@ -367,16 +375,70 @@ describe('BrandProfileService', () => {
       }
     });
 
-    it('invokes both vision pass and voice pass via Promise.all; merged result equals sequential output', async () => {
-      // The MOCK_HTML has no <img> in <section>/<header> and no og:image, so
-      // runVisionPass skips its API call (no hero image) and returns defaults
-      // synchronously. runVoicePass calls the Anthropic API. Both are launched
-      // concurrently under Promise.all in capture().
-      //
-      // We assert: (a) only the voice API call fires (vision short-circuits), (b) the
-      // merged BrandProfile is built from BOTH results (voiceTokens from voiceResult),
-      // and (c) the pipeline completes successfully (version incremented).
-      setupMocks({ initialVersion: 0 });
+    it('invokes both vision pass and voice pass via Promise.all; voiceTokens reflect the voice pass output', async () => {
+      // MOCK_HTML has no <img> in <section>/<header> and no og:image, so runVisionPass
+      // short-circuits with NO API call and returns defaults synchronously. runVoicePass
+      // makes the only Anthropic call. Because vision skips, the FIRST queued mock
+      // response is consumed by the voice pass — so the mock must queue the VOICE
+      // response first, otherwise the voice pass silently receives a report_brand_design
+      // payload (no tone/voiceSamples) and falls back to ['neutral'], masking a
+      // degraded voice pass. We queue voiceResponse first and assert the persisted
+      // BrandProfile data carries the real voice tokens (tone 'bold', sample 'Ship fast.').
+      prisma = makePrismaMock(0);
+      const voiceResponse = makeVoiceResponse(['bold'], ['Ship fast.', 'No bloat.', 'Pure focus.']);
+      const visionResponse = makeVisionResponse(0, 'minimal');
+      // Voice pass is the only API call (vision short-circuits) — queue voice first.
+      const createMock = jest
+        .fn()
+        .mockResolvedValueOnce(voiceResponse)
+        .mockResolvedValueOnce(visionResponse);
+      anthropicMock = {
+        getClient: () => ({ messages: { create: createMock } }),
+        _createMock: createMock,
+      };
+
+      // Mock fetch to return MOCK_HTML (no hero image) so vision short-circuits.
+      global.fetch = jest.fn().mockImplementation(() => {
+        const htmlBody = Buffer.from(MOCK_HTML, 'utf-8');
+        return Promise.resolve({
+          ok: true,
+          status: 200,
+          headers: new Headers({ 'content-type': 'text/html' }),
+          body: {
+            getReader: () => {
+              let done = false;
+              return {
+                read: () => {
+                  if (!done) {
+                    done = true;
+                    return Promise.resolve({ done: false, value: new Uint8Array(htmlBody) });
+                  }
+                  return Promise.resolve({ done: true, value: undefined });
+                },
+                releaseLock: () => undefined,
+                cancel: () => Promise.resolve(),
+              };
+            },
+          },
+        });
+      });
+
+      // Capture the data passed to the transactional create — the mock tx echoes
+      // back FAKE_BRAND_PROFILE for non-overridden fields, so we must inspect the
+      // create() argument rather than the returned row.
+      let capturedData: Record<string, unknown> | undefined;
+      prisma.$transaction.mockImplementationOnce(async (fn: (tx: unknown) => Promise<unknown>) => {
+        return fn({
+          brandProfile: {
+            create: jest.fn().mockImplementation(({ data }: { data: Record<string, unknown> }) => {
+              capturedData = data;
+              return Promise.resolve({ ...FAKE_BRAND_PROFILE, capturedVersion: 1 });
+            }),
+          },
+          agentAction: { create: jest.fn().mockResolvedValue({ id: 'action-id' }) },
+        });
+      });
+
       await buildService();
 
       const result = await service.capture(PROJECT_ID, FAKE_URL, {
@@ -384,16 +446,21 @@ describe('BrandProfileService', () => {
         founderId: FOUNDER_ID,
       });
 
-      // Voice pass invoked (vision short-circuits — no hero image in MOCK_HTML)
-      const createMock = anthropicMock._createMock;
+      // Voice pass invoked exactly once (vision short-circuits — no hero image).
       expect(createMock).toHaveBeenCalledTimes(1);
       const firstCall = (createMock.mock.calls as Array<[{ tools: Array<{ name: string }> }]>)[0];
       expect(firstCall?.[0]?.tools?.[0]?.name).toBe('report_brand_voice');
 
-      // voiceTokens in the result come from voiceResult (voice pass ran successfully)
-      // Note: the mock tx always spreads FAKE_BRAND_PROFILE for non-overridden fields;
-      // voiceTokens is passed as data and should reflect the voice pass output.
-      // The key assertion: voice pass was called exactly once and the pipeline settled.
+      // The persisted voiceTokens come from the voice pass output — NOT the
+      // ['neutral'] fallback. This catches a degraded voice pass.
+      const voiceTokens = capturedData?.['voiceTokens'] as {
+        tone: string[];
+        voiceSamples: string[];
+      };
+      expect(voiceTokens.tone).toContain('bold');
+      expect(voiceTokens.voiceSamples).toContain('Ship fast.');
+      expect(voiceTokens.tone).not.toContain('neutral');
+
       expect(result.capturedVersion).toBe(1);
     });
   });
@@ -420,6 +487,48 @@ describe('BrandProfileService', () => {
 
       const result = await service.findActive(PROJECT_ID);
       expect(result).toBeNull();
+    });
+  });
+
+  describe('enqueueCaptureIfNeeded()', () => {
+    it('enqueues with jobId dedup options (jobId, removeOnComplete/Fail) when no profile exists', async () => {
+      setupMocks({ initialVersion: 0 });
+      await buildService();
+
+      const enqueued = await service.enqueueCaptureIfNeeded(PROJECT_ID, FAKE_URL, FOUNDER_ID);
+
+      expect(enqueued).toBe(true);
+      expect(brandCaptureQueue.add).toHaveBeenCalledTimes(1);
+      const addCall = brandCaptureQueue.add.mock.calls[0] as [
+        string,
+        unknown,
+        { jobId?: string; removeOnComplete?: boolean; removeOnFail?: boolean },
+      ];
+      // A fixed jobId collapses concurrent double-submits onto one capture job.
+      // removeOnComplete/Fail must be true so a finished id does not linger and
+      // swallow future legitimate re-captures.
+      expect(addCall[2]).toEqual({
+        jobId: PROJECT_ID,
+        removeOnComplete: true,
+        removeOnFail: true,
+      });
+    });
+
+    it('does NOT enqueue when an active profile already exists (idempotent)', async () => {
+      setupMocks({ initialVersion: 0 });
+      await buildService();
+
+      // Create a v1 profile so findActive returns non-null
+      await service.capture(PROJECT_ID, FAKE_URL, {
+        triggeredBy: 'manual',
+        founderId: FOUNDER_ID,
+      });
+      brandCaptureQueue.add.mockClear();
+
+      const enqueued = await service.enqueueCaptureIfNeeded(PROJECT_ID, FAKE_URL, FOUNDER_ID);
+
+      expect(enqueued).toBe(false);
+      expect(brandCaptureQueue.add).not.toHaveBeenCalled();
     });
   });
 

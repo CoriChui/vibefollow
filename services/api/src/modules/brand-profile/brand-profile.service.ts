@@ -456,8 +456,16 @@ export class BrandProfileService {
     };
 
     await this.brandCaptureQueue.add(BRAND_CAPTURE_JOB_NAME, payload, {
-      removeOnComplete: 100,
-      removeOnFail: 100,
+      // Dedup concurrent double-submits: two simultaneous POSTs can both pass the
+      // findActive→null window above and reach this add(). A fixed jobId collapses
+      // them onto a single capture job (avoids double Anthropic spend and a stray
+      // capturedVersion 2). removeOnComplete/Fail are REQUIRED with a fixed jobId:
+      // otherwise a finished job's id lingers in redis and silently swallows every
+      // future legitimate re-capture for this project (same pattern as
+      // importQueue.add in onboarding-import.service.ts).
+      jobId: projectId,
+      removeOnComplete: true,
+      removeOnFail: true,
     });
 
     this.logger.log({ projectId, url }, 'first-activation brand capture enqueued');

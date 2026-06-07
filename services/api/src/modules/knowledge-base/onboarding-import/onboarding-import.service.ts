@@ -50,7 +50,9 @@ export class OnboardingImportService {
    *  3. Persist ProductFacts.
    *  4. Seed KnowledgeSources (status=auto_imported) for each fetched page.
    *  5. Kick off chunk+embed via KnowledgeBaseService.
-   *  6. Enqueue Brand-Capture job if no BrandProfile exists yet (first activation).
+   *
+   * Brand capture is NOT enqueued here — it's fired from startImport() at POST
+   * time so it runs in parallel with the import job rather than after it.
    */
   async autoImport(
     projectId: string,
