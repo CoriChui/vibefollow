@@ -48,17 +48,22 @@ const ORDERED_STEPS: Array<Exclude<StepId, 'done'>> = ['connect', 'domain', 'dra
 
 const STEP_COPY: Record<
   Exclude<StepId, 'done'>,
-  { title: string; hint: string; breadcrumb: string }
+  { title: string; hint: string; breadcrumb: string; action?: { label: string; to: string } }
 > = {
   connect: {
     title: 'Connect your app',
     hint: 'Send your first event so the AI can catch signups.',
     breadcrumb: '1. Connect',
+    // Self-serve home for the API key + SDK snippet that fires the first
+    // event (Settings → Integrations). "Send me a sample" only previews an
+    // email — it does not create an event, so this is the real next action.
+    action: { label: 'Connect your app →', to: '/projects/settings#integrations' },
   },
   domain: {
     title: 'Verify your domain',
     hint: "Send from your own domain — we'll auto-check the DNS.",
     breadcrumb: '2. Domain',
+    action: { label: 'Verify your domain →', to: '/projects/settings#sending' },
   },
   draft: {
     title: 'Your AI is drafting',
@@ -171,9 +176,16 @@ export function GoLiveStrip({
       </h3>
       <p className="text-[13px] text-charcoal-soft mt-0.5">{copy.hint}</p>
 
-      {/* Send-sample CTA + (for the domain step) a link to the settings
-          Sending section where the founder self-serves domain registration. */}
+      {/* Primary action: the step's self-serve settings home (connect →
+          Integrations for the API key/SDK, domain → Sending for registration).
+          "Send me a sample" is the secondary fast-aha — it previews an email
+          but does not advance the step, so it follows the real action. */}
       <div className="mt-3 flex flex-wrap items-center gap-3">
+        {copy.action && (
+          <Button asChild variant="orange" size="sm">
+            <Link to={copy.action.to}>{copy.action.label}</Link>
+          </Button>
+        )}
         <Button
           type="button"
           variant="default"
@@ -183,11 +195,6 @@ export function GoLiveStrip({
         >
           {sendingSample ? 'Sending…' : 'Send me a sample'}
         </Button>
-        {step === 'domain' && (
-          <Button asChild variant="orange" size="sm">
-            <Link to="/projects/settings#sending">Verify your domain →</Link>
-          </Button>
-        )}
       </div>
     </Card>
   );

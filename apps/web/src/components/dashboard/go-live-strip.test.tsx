@@ -66,9 +66,13 @@ describe('GoLiveStrip', () => {
     expect(link).toHaveAttribute('href', '/projects/settings#sending');
   });
 
-  it('does not render the settings domain link outside the domain step', () => {
+  it('links the connect step to the settings integrations section', () => {
     render(<GoLiveStrip milestones={M()} onSendSample={vi.fn()} sendingSample={false} />);
-    // current step is "connect" — no domain link.
+    // current step is "connect" — a CTA must lead to the API key + SDK snippet
+    // that actually fires the first event.
+    const link = screen.getByRole('link', { name: /connect your app/i });
+    expect(link).toHaveAttribute('href', '/projects/settings#integrations');
+    // …and the domain link belongs to a later step, not this one.
     expect(screen.queryByRole('link', { name: /verify your domain/i })).not.toBeInTheDocument();
   });
 
