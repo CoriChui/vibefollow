@@ -1,7 +1,7 @@
 // Import-status poll for the onboarding reveal. Polls every 2s while the
 // async import is queued/running; stops on ready/failed/none.
 import { useQuery } from '@tanstack/react-query';
-import { fetchImportStatus, type ImportStatus } from '@/lib/onboarding-client';
+import { fetchImportStatus } from '@/lib/onboarding-client';
 import { qk } from '@/lib/query-keys';
 
 export function useImportStatus(projectId: string | null) {
@@ -13,7 +13,7 @@ export function useImportStatus(projectId: string | null) {
     },
     enabled: projectId !== null,
     refetchInterval: (query) => {
-      const data = query.state.data as ImportStatus | undefined;
+      const data = query.state.data;
       if (!data) return 2000;
       return data.status === 'queued' || data.status === 'running' ? 2000 : false;
     },

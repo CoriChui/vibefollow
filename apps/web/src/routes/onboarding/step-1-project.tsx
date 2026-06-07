@@ -20,16 +20,6 @@ const TIMEZONES: string[] = (() => {
 })();
 
 /**
- * Step 1 of the 5-step onboarding flow — collects project name + timezone +
- * homepage URL on a single screen. On submit:
- *   1. Creates the project (or no-ops if one already exists for this session)
- *   2. Fires `startAutoImport` (fast — returns 202 immediately)
- *   3. Navigates to /onboarding/reveal right away (the reveal is the progress surface)
- *
- * Founders who don't have a crawlable public site can skip the import — we'll
- * still create the project; the AI suggester later falls back to KB-only context.
- */
-/**
  * Reads the browser's resolved IANA timezone (e.g. 'Asia/Tashkent',
  * 'America/Los_Angeles'). The combobox accepts arbitrary IANA zone names,
  * so the value flows through even if it's not in the suggested list.
@@ -45,6 +35,16 @@ function resolveBrowserTimezone(): string {
   }
 }
 
+/**
+ * Step 1 of the 5-step onboarding flow — collects project name + timezone +
+ * homepage URL on a single screen. On submit:
+ *   1. Creates the project (or no-ops if one already exists for this session)
+ *   2. Fires `startAutoImport` (fast — returns 202 immediately)
+ *   3. Navigates to /onboarding/reveal right away (the reveal is the progress surface)
+ *
+ * Founders who don't have a crawlable public site can skip the import — we'll
+ * still create the project; the AI suggester later falls back to KB-only context.
+ */
 export function Step1Project() {
   const navigate = useNavigate();
   const [searchParams] = useSearchParams();

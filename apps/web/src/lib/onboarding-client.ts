@@ -89,14 +89,14 @@ export type ImportStatus = {
 export async function startAutoImport(
   projectId: string,
   homepageUrl: string,
-): Promise<{ status: string }> {
+): Promise<ImportStatus> {
   const res = await fetch(`${API_URL}/projects/${projectId}/onboarding/auto-import`, {
     method: 'POST',
     credentials: 'include',
     headers: makeHeaders(),
     body: JSON.stringify({ homepageUrl }),
   });
-  return handleResponse<{ status: string }>(res);
+  return handleResponse<ImportStatus>(res);
 }
 
 /** Poll the import job's status for the reveal progress surface. */
