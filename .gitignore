@@ -104,3 +104,4 @@ docs-site/.mintlify-build/
 
 # Superpowers brainstorming visual-companion scratch (mockups, server state)
 .superpowers/
+.claude/worktrees/
