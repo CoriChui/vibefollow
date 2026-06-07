@@ -54,6 +54,11 @@ vi.mock('@/routes/onboarding/_wizard-shell', () => ({
   StepDots: ({ current, total }: { current: number; total: number }) => (
     <div data-testid="step-dots" data-current={current} data-total={total} />
   ),
+  WizardBackLink: ({ to, label }: { to: string; label?: string }) => (
+    <a href={to} aria-label={`Back to ${label}`}>
+      ← {label}
+    </a>
+  ),
 }));
 
 import { RevealStep } from './reveal-step';
@@ -69,6 +74,18 @@ describe('RevealStep', () => {
     expect(screen.getByText(/stuck in onboarding/i)).toBeInTheDocument();
     expect(screen.getByText(/trial ending/i)).toBeInTheDocument();
     expect(screen.getByRole('button', { name: /continue|go live/i })).toBeInTheDocument();
+  });
+
+  it('has a back link to the project step', () => {
+    render(
+      <MemoryRouter>
+        <RevealStep projectId="p1" />
+      </MemoryRouter>,
+    );
+    expect(screen.getByRole('link', { name: /back to project/i })).toHaveAttribute(
+      'href',
+      '/onboarding/project',
+    );
   });
 
   it('shows the StepDots indicator at step 2 of 7 (Fix D)', () => {
@@ -98,6 +115,7 @@ describe('RevealStep — skeleton placeholders (Fix B)', () => {
     }));
     vi.doMock('@/routes/onboarding/_wizard-shell', () => ({
       StepDots: () => null,
+      WizardBackLink: () => null,
     }));
 
     const { RevealStep: RS } = await import('./reveal-step');
@@ -130,6 +148,7 @@ describe('RevealStep — send error (Fix C)', () => {
     }));
     vi.doMock('@/routes/onboarding/_wizard-shell', () => ({
       StepDots: () => null,
+      WizardBackLink: () => null,
     }));
 
     const { RevealStep: RS } = await import('./reveal-step');
@@ -158,6 +177,7 @@ describe('RevealStep — empty list (generation never started)', () => {
     }));
     vi.doMock('@/routes/onboarding/_wizard-shell', () => ({
       StepDots: () => null,
+      WizardBackLink: () => null,
     }));
 
     const { RevealStep: RS } = await import('./reveal-step');
@@ -188,6 +208,7 @@ describe('RevealStep — empty list (generation never started)', () => {
     }));
     vi.doMock('@/routes/onboarding/_wizard-shell', () => ({
       StepDots: () => null,
+      WizardBackLink: () => null,
     }));
 
     const { RevealStep: RS } = await import('./reveal-step');

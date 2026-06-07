@@ -34,6 +34,22 @@ describe('StarterEmailCard', () => {
     expect(screen.getByTitle(/email preview/i)).toBeInTheDocument();
     expect(screen.getByText('Welcome!')).toBeInTheDocument();
   });
+  it('substitutes a sample name for {{first_name}} in subject, chips, and preview', () => {
+    render(
+      <StarterEmailCard
+        email={{
+          ...base,
+          subjectSamples: ['Hi {{first_name}}!', 'Hey {{first_name}}'],
+          html: '<p>Hello {{first_name}}</p>',
+        }}
+        onSend={vi.fn()}
+        sending={false}
+      />,
+    );
+    expect(screen.getByText('Hi Alex!')).toBeInTheDocument();
+    expect(screen.getByText('Hey Alex')).toBeInTheDocument();
+    expect(screen.getByTitle(/email preview/i).getAttribute('srcdoc')).toContain('Hello Alex');
+  });
   it('renders plain text fallback (not skeleton) when ready but html is empty, and disables send', () => {
     const onSend = vi.fn();
     render(

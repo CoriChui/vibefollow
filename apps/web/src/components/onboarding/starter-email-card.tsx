@@ -10,6 +10,13 @@ interface StarterEmailCardProps {
   sending: boolean;
 }
 
+/** Replace template placeholders with a friendly sample name so the preview
+ *  reads like a real email instead of exposing raw `{{first_name}}` tokens. */
+const SAMPLE_NAME = 'Alex';
+function fillSample(value: string): string {
+  return value.replaceAll('{{first_name}}', SAMPLE_NAME);
+}
+
 export function StarterEmailCard({ email, onSend, sending }: StarterEmailCardProps) {
   const meta = MOMENT_META[email.moment];
   const hasHtml = email.status === 'ready' && email.html.length > 0;
@@ -26,15 +33,22 @@ export function StarterEmailCard({ email, onSend, sending }: StarterEmailCardPro
         {hasHtml ? (
           <>
             {/* Primary subject */}
-            <p className="font-serif text-base text-charcoal">{email.subjectSamples[0]}</p>
+            <p className="font-serif text-base text-charcoal">
+              {fillSample(email.subjectSamples[0])}
+            </p>
 
-            {/* Branded preview iframe — sandboxed, no scripts */}
-            <iframe
-              title="Email preview"
-              srcDoc={email.html}
-              sandbox=""
-              className="w-full h-56 rounded-chip border border-line bg-paper"
-            />
+            {/* Branded preview — the email body is desktop-width (~600px), so
+                render the iframe at 2× container width scaled to 50%: it shows
+                as a true mini email instead of clipping mid-line. Sandboxed,
+                non-interactive. */}
+            <div className="h-56 overflow-hidden rounded-chip border border-line bg-paper">
+              <iframe
+                title="Email preview"
+                srcDoc={fillSample(email.html)}
+                sandbox=""
+                className="w-[200%] h-[28rem] origin-top-left scale-50 pointer-events-none"
+              />
+            </div>
 
             {/* Alternate subject chips */}
             {email.subjectSamples.length > 1 && (
@@ -47,7 +61,7 @@ export function StarterEmailCard({ email, onSend, sending }: StarterEmailCardPro
                       'border border-line rounded-pill px-2 py-[2px]',
                     )}
                   >
-                    {s}
+                    {fillSample(s)}
                   </span>
                 ))}
               </div>
@@ -56,7 +70,9 @@ export function StarterEmailCard({ email, onSend, sending }: StarterEmailCardPro
         ) : hasTextFallback ? (
           /* Ready but no html — render plain text so the card always shows content */
           <div className="flex-1 min-h-[14rem] rounded-chip border border-line bg-paper overflow-auto p-3">
-            <div className="whitespace-pre-wrap font-sans text-sm text-charcoal">{email.text}</div>
+            <div className="whitespace-pre-wrap font-sans text-sm text-charcoal">
+              {fillSample(email.text)}
+            </div>
           </div>
         ) : (
           /* Pending / skeleton state — no iframe */
@@ -72,7 +88,7 @@ export function StarterEmailCard({ email, onSend, sending }: StarterEmailCardPro
           variant="outline"
           onClick={onSend}
           disabled={!(email.status === 'ready' && email.html.length > 0) || sending}
-          className="mt-auto"
+          className="mt-auto w-full"
         >
           {sending ? 'Sending…' : meta.sendLabel}
         </Button>

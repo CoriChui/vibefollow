@@ -6,7 +6,7 @@ import { useWizardState } from '@/lib/use-wizard-state';
 import { StarterEmailCard } from './starter-email-card';
 import { MOMENT_ORDER } from './moment-meta';
 import type { StarterMoment, StarterEmail } from '@/lib/starter-emails-client';
-import { StepDots } from '@/routes/onboarding/_wizard-shell';
+import { StepDots, WizardBackLink } from '@/routes/onboarding/_wizard-shell';
 
 const placeholder = (moment: StarterMoment): StarterEmail => ({
   id: moment,
@@ -52,6 +52,9 @@ export function RevealStep({ projectId }: { projectId: string }) {
 
   return (
     <div className="flex flex-col gap-5">
+      <div className="self-start">
+        <WizardBackLink to="/onboarding/project" label="Project" />
+      </div>
       <header className="text-center flex flex-col items-center gap-2">
         <StepDots current={2} total={7} />
         <p className="font-mono text-[11px] uppercase tracking-wide text-rust">
@@ -59,7 +62,7 @@ export function RevealStep({ projectId }: { projectId: string }) {
         </p>
         <h1 className="font-serif text-2xl text-charcoal">Here's what it'll send your users</h1>
         <p className="text-sm text-charcoal-soft mt-1">
-          Branded, in your voice — ready to go live.
+          Branded, in your voice — ready to go live. Writing usually takes about a minute.
         </p>
       </header>
 
