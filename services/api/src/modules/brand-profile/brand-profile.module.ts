@@ -36,6 +36,7 @@ import { VoiceFineTuneController } from './voice-fine-tune.controller.js';
   imports: [
     BullModule.registerQueue({ name: QueueName.BrandCapture }),
     BullModule.registerQueue({ name: QueueName.TemplatePregenerate }),
+    BullModule.registerQueue({ name: QueueName.OnboardingStarterEmail }),
     ProjectsModule,
     AiEngineModule,
   ],

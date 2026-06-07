@@ -34,7 +34,6 @@ import { ComponentPatchService } from './components/component-patch.service.js';
 @Module({
   imports: [
     BullModule.registerQueue({ name: QueueName.TemplatePregenerate }),
-    BullModule.registerQueue({ name: QueueName.OnboardingStarterEmail }),
     AiEngineModule,
     BrandProfileModule,
     ProjectsModule,

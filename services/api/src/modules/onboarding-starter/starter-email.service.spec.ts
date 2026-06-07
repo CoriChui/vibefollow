@@ -237,8 +237,9 @@ describe('StarterEmailService.waitForProductFacts (via generateAll)', () => {
     await jest.runAllTimersAsync();
     await generatePromise;
 
-    // Should have polled ~10 times (10s / 1s intervals), then proceeded
-    expect(d.prisma.productFacts.findUnique.mock.calls.length).toBeGreaterThanOrEqual(1);
+    // Exactly 10 polls (FACTS_WAIT_MS 10s / FACTS_POLL_MS 1s) — deterministic
+    // under fake timers — then proceeds without facts.
+    expect(d.prisma.productFacts.findUnique).toHaveBeenCalledTimes(10);
 
     // Warning logged
     expect(loggerWarnSpy).toHaveBeenCalledWith(

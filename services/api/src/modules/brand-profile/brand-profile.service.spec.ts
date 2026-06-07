@@ -451,6 +451,58 @@ describe('BrandProfileService', () => {
         expect(pregenerateQueue.add).not.toHaveBeenCalled();
         expect(starterEmailQueue.add).not.toHaveBeenCalled();
       });
+
+      it('isolates failures: starter-email add rejects → pregen still enqueued, error logged, capture() still resolves', async () => {
+        setupMocks({ initialVersion: 0 });
+        await buildService();
+
+        starterEmailQueue.add.mockRejectedValueOnce(new Error('redis down'));
+        const errorSpy = jest
+          .spyOn((service as unknown as { logger: { error: jest.Mock } }).logger, 'error')
+          .mockImplementation(() => undefined);
+
+        // capture() must still resolve with the profile despite the starter enqueue failure.
+        const result = await service.capture(PROJECT_ID, FAKE_URL, {
+          triggeredBy: 'auto',
+          founderId: FOUNDER_ID,
+        });
+        expect(result.capturedVersion).toBe(1);
+
+        // Starter add was attempted (and rejected); pregen still enqueued.
+        expect(starterEmailQueue.add).toHaveBeenCalledTimes(1);
+        expect(pregenerateQueue.add).toHaveBeenCalledTimes(1);
+
+        // The failure was logged with projectId and a starter-specific message.
+        expect(errorSpy).toHaveBeenCalledWith(
+          expect.objectContaining({ projectId: PROJECT_ID }),
+          expect.stringContaining('starter-email enqueue failed'),
+        );
+      });
+
+      it('isolates failures: pregen add rejects → starter still enqueued (order-independent isolation)', async () => {
+        setupMocks({ initialVersion: 0 });
+        await buildService();
+
+        pregenerateQueue.add.mockRejectedValueOnce(new Error('redis down'));
+        const errorSpy = jest
+          .spyOn((service as unknown as { logger: { error: jest.Mock } }).logger, 'error')
+          .mockImplementation(() => undefined);
+
+        const result = await service.capture(PROJECT_ID, FAKE_URL, {
+          triggeredBy: 'auto',
+          founderId: FOUNDER_ID,
+        });
+        expect(result.capturedVersion).toBe(1);
+
+        // Starter still enqueued despite pregen failure.
+        expect(starterEmailQueue.add).toHaveBeenCalledTimes(1);
+        expect(pregenerateQueue.add).toHaveBeenCalledTimes(1);
+
+        expect(errorSpy).toHaveBeenCalledWith(
+          expect.objectContaining({ projectId: PROJECT_ID }),
+          expect.stringContaining('template-pregenerate enqueue failed'),
+        );
+      });
     });
 
     it('invokes both vision pass and voice pass via Promise.all; voiceTokens reflect the voice pass output', async () => {

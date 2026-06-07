@@ -386,41 +386,51 @@ export class BrandProfileService {
     const projectTemplateCount = await this.prisma.template.count({ where: { projectId } });
     const shouldEnqueue = brandProfile.capturedVersion === 1 || projectTemplateCount === 0;
     if (shouldEnqueue) {
-      // template-pregen runs as a background sibling — NOT a prerequisite for starters (spec §4).
-      // Starters depend only on BrandProfile and are enqueued directly here on first activation.
-      await this.pregenerateQueue.add(
-        'template-pregenerate',
-        {
-          projectId,
-          brandProfileId: brandProfile.id,
-          triggeredBy: brandProfile.capturedVersion === 1 ? 'first_activation' : 'auto_recovery',
-        },
-        {
-          attempts: 3,
-          backoff: { type: 'exponential', delay: 5000 },
-          removeOnComplete: 100,
-          removeOnFail: 100,
-        },
-      );
-      this.logger.log(
-        {
-          projectId,
-          brandProfileId: brandProfile.id,
-          capturedVersion: brandProfile.capturedVersion,
-          projectTemplateCount,
-        },
-        'template-pregenerate enqueued (capture path)',
-      );
+      // The two enqueues are independent and failure-isolated: a throw from one
+      // add() must NOT prevent the other. capturedVersion has already advanced
+      // past 1 by the time we get here, so a swallowed enqueue error has no
+      // automatic retry path — we log loudly and let the other job proceed.
 
-      // Enqueue starter-email generation on first activation ONLY (capturedVersion === 1).
-      // The auto_recovery/self-heal path (capturedVersion > 1, zero templates) must NOT
-      // re-send starter samples — those were already delivered on the original first activation
-      // or will be delivered by the still-pending first-activation job.
-      // Single enqueue authority: this is the ONLY site that enqueues OnboardingStarterEmail.
+      // 1. Starter-email FIRST — this is the founder-facing critical path
+      //    (the samples they see in onboarding). Enqueued on first activation
+      //    ONLY (capturedVersion === 1). The auto_recovery/self-heal path
+      //    (capturedVersion > 1, zero templates) must NOT re-send starter
+      //    samples — those were already delivered on the original first
+      //    activation or will be delivered by the still-pending job.
+      //    Single enqueue authority: this is the ONLY site that enqueues it.
       if (brandProfile.capturedVersion === 1) {
-        await this.starterEmailQueue.add(
-          STARTER_EMAIL_JOB_NAME,
-          { projectId },
+        try {
+          await this.starterEmailQueue.add(
+            STARTER_EMAIL_JOB_NAME,
+            { projectId },
+            {
+              attempts: 3,
+              backoff: { type: 'exponential', delay: 5000 },
+              removeOnComplete: 100,
+              removeOnFail: 100,
+            },
+          );
+          this.logger.log({ projectId }, 'onboarding-starter-email enqueued (capture path)');
+        } catch (err) {
+          this.logger.error(
+            { projectId, brandProfileId: brandProfile.id, err: String(err) },
+            'starter-email enqueue failed on first activation — founder will not receive ' +
+              'starter samples without manual requeue',
+          );
+        }
+      }
+
+      // 2. Template-pregen SECOND — runs as a background sibling, NOT a
+      //    prerequisite for starters (spec §4). Its own failure is isolated
+      //    from the starter enqueue above.
+      try {
+        await this.pregenerateQueue.add(
+          'template-pregenerate',
+          {
+            projectId,
+            brandProfileId: brandProfile.id,
+            triggeredBy: brandProfile.capturedVersion === 1 ? 'first_activation' : 'auto_recovery',
+          },
           {
             attempts: 3,
             backoff: { type: 'exponential', delay: 5000 },
@@ -428,7 +438,21 @@ export class BrandProfileService {
             removeOnFail: 100,
           },
         );
-        this.logger.log({ projectId }, 'onboarding-starter-email enqueued (capture path)');
+        this.logger.log(
+          {
+            projectId,
+            brandProfileId: brandProfile.id,
+            capturedVersion: brandProfile.capturedVersion,
+            projectTemplateCount,
+          },
+          'template-pregenerate enqueued (capture path)',
+        );
+      } catch (err) {
+        this.logger.error(
+          { projectId, brandProfileId: brandProfile.id, err: String(err) },
+          'template-pregenerate enqueue failed on capture path — project may render ' +
+            'drafts without pre-generated templates until manual requeue',
+        );
       }
     }
 
