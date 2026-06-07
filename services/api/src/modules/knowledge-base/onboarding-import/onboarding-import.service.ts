@@ -20,6 +20,11 @@ export interface AutoImportResult {
   sourceIds: string[];
 }
 
+/** A queued/running row older than this is considered lost (worker crash,
+ *  redis flush) and may be re-enqueued by a founder resubmit. Imports
+ *  normally finish in ~1 minute. */
+const STALE_IMPORT_MS = 10 * 60_000;
+
 @Injectable()
 export class OnboardingImportService {
   private readonly logger = new Logger(OnboardingImportService.name);
@@ -176,19 +181,72 @@ export class OnboardingImportService {
     founderId: string,
   ): Promise<{ status: string }> {
     const existing = await this.prisma.onboardingImport.findUnique({ where: { projectId } });
-    if (existing && (existing.status === 'queued' || existing.status === 'running')) {
+
+    // In-flight guard, but staleness-aware: a queued/running row whose worker
+    // crashed (or whose redis was flushed) would otherwise wedge the project
+    // forever, since the guard blocks every resubmit. Only honor the guard
+    // while the row is fresh; past STALE_IMPORT_MS we treat the run as lost
+    // and fall through to re-enqueue (matches the spec's failure-paths promise
+    // that a founder resubmit re-enqueues over a lost job).
+    if (
+      existing &&
+      (existing.status === 'queued' || existing.status === 'running') &&
+      Date.now() - existing.updatedAt.getTime() < STALE_IMPORT_MS
+    ) {
       return { status: existing.status };
     }
+
+    // NOTE (MVP): re-imports after `ready`/`failed`/stale re-seed KB sources for
+    // the (possibly new) URL without cleaning up the previous run's sources —
+    // they accumulate. No dedup/cleanup sweep exists yet; revisit when adding
+    // URL-change handling.
     await this.prisma.onboardingImport.upsert({
       where: { projectId },
       create: { projectId, homepageUrl, status: 'queued', errorMessage: null },
       update: { homepageUrl, status: 'queued', errorMessage: null },
     });
-    await this.importQueue.add(
-      ONBOARDING_IMPORT_JOB_NAME,
-      { projectId, homepageUrl, founderId },
-      { attempts: 1 },
-    );
+
+    try {
+      await this.importQueue.add(
+        ONBOARDING_IMPORT_JOB_NAME,
+        { projectId, homepageUrl, founderId },
+        {
+          attempts: 1,
+          // Dedup concurrent double-submits (two POSTs both seeing no row) onto
+          // a single job. removeOnComplete/Fail are REQUIRED with a fixed jobId:
+          // otherwise a finished job's id lingers in redis and silently swallows
+          // every future re-import for this project.
+          jobId: projectId,
+          removeOnComplete: true,
+          removeOnFail: true,
+        },
+      );
+    } catch (err) {
+      // The row is already `queued`; if the enqueue failed it would stay queued
+      // forever and the in-flight guard would block all resubmits. Flip it to
+      // `failed` (best-effort) so the founder's resubmit takes the re-enqueue
+      // path, then rethrow so the POST surfaces a 500.
+      try {
+        await this.prisma.onboardingImport.update({
+          where: { projectId },
+          data: {
+            status: 'failed',
+            errorMessage: 'Could not start the import — please try again.',
+          },
+        });
+      } catch (writeErr) {
+        this.logger.error(
+          { projectId, err: String(writeErr) },
+          'failed to mark onboarding import failed after enqueue error',
+        );
+      }
+      this.logger.error(
+        { projectId, homepageUrl, err: String(err) },
+        'onboarding import enqueue failed',
+      );
+      throw err;
+    }
+
     this.logger.log({ projectId, homepageUrl }, 'onboarding import enqueued');
     return { status: 'queued' };
   }

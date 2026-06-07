@@ -105,6 +105,7 @@ function makeMockPrisma() {
     onboardingImport: {
       findUnique: jest.fn().mockResolvedValue(null),
       upsert: jest.fn().mockResolvedValue({}),
+      update: jest.fn().mockResolvedValue({}),
     },
     _sources: sources,
   };
@@ -363,21 +364,52 @@ describe('OnboardingImportService', () => {
         update: { homepageUrl: HOMEPAGE_URL, status: 'queued', errorMessage: null },
       });
 
-      expect(mockQueue.add).toHaveBeenCalledWith(
-        'onboarding-auto-import',
-        { projectId: PROJECT_ID, homepageUrl: HOMEPAGE_URL, founderId: FOUNDER_ID },
-        { attempts: 1 },
-      );
-
+      expect(mockQueue.add).toHaveBeenCalledTimes(1);
       expect(result).toEqual({ status: 'queued' });
     });
 
-    it('returns existing status and does NOT enqueue when row is queued', async () => {
+    it('passes jobId dedup options (jobId, removeOnComplete/Fail, attempts) to add()', async () => {
+      mockPrisma.onboardingImport.findUnique.mockResolvedValueOnce(null);
+
+      await service.startImport(PROJECT_ID, HOMEPAGE_URL, FOUNDER_ID);
+
+      expect(mockQueue.add).toHaveBeenCalledWith(
+        'onboarding-auto-import',
+        { projectId: PROJECT_ID, homepageUrl: HOMEPAGE_URL, founderId: FOUNDER_ID },
+        {
+          attempts: 1,
+          jobId: PROJECT_ID,
+          removeOnComplete: true,
+          removeOnFail: true,
+        },
+      );
+    });
+
+    it('sets the row to failed and rethrows when add() rejects (no stuck-queued deadlock)', async () => {
+      mockPrisma.onboardingImport.findUnique.mockResolvedValueOnce(null);
+      mockQueue.add.mockRejectedValueOnce(new Error('redis unavailable'));
+
+      await expect(service.startImport(PROJECT_ID, HOMEPAGE_URL, FOUNDER_ID)).rejects.toThrow(
+        'redis unavailable',
+      );
+
+      // Best-effort failure write so the guard does not block the founder's resubmit.
+      expect(mockPrisma.onboardingImport.update).toHaveBeenCalledWith({
+        where: { projectId: PROJECT_ID },
+        data: {
+          status: 'failed',
+          errorMessage: 'Could not start the import — please try again.',
+        },
+      });
+    });
+
+    it('returns existing status and does NOT enqueue when row is queued (fresh)', async () => {
       mockPrisma.onboardingImport.findUnique.mockResolvedValueOnce({
         projectId: PROJECT_ID,
         status: 'queued',
         homepageUrl: HOMEPAGE_URL,
         errorMessage: null,
+        updatedAt: new Date(),
       });
 
       const result = await service.startImport(PROJECT_ID, HOMEPAGE_URL, FOUNDER_ID);
@@ -387,18 +419,35 @@ describe('OnboardingImportService', () => {
       expect(result).toEqual({ status: 'queued' });
     });
 
-    it('returns existing status and does NOT enqueue when row is running', async () => {
+    it('returns existing status and does NOT enqueue when row is running (fresh)', async () => {
       mockPrisma.onboardingImport.findUnique.mockResolvedValueOnce({
         projectId: PROJECT_ID,
         status: 'running',
         homepageUrl: HOMEPAGE_URL,
         errorMessage: null,
+        updatedAt: new Date(),
       });
 
       const result = await service.startImport(PROJECT_ID, HOMEPAGE_URL, FOUNDER_ID);
 
       expect(mockQueue.add).not.toHaveBeenCalled();
       expect(result).toEqual({ status: 'running' });
+    });
+
+    it('re-enqueues when a running row is stale (updatedAt 11 minutes old)', async () => {
+      mockPrisma.onboardingImport.findUnique.mockResolvedValueOnce({
+        projectId: PROJECT_ID,
+        status: 'running',
+        homepageUrl: HOMEPAGE_URL,
+        errorMessage: null,
+        updatedAt: new Date(Date.now() - 11 * 60_000),
+      });
+
+      const result = await service.startImport(PROJECT_ID, HOMEPAGE_URL, FOUNDER_ID);
+
+      expect(mockPrisma.onboardingImport.upsert).toHaveBeenCalled();
+      expect(mockQueue.add).toHaveBeenCalledTimes(1);
+      expect(result).toEqual({ status: 'queued' });
     });
 
     it('re-upserts to queued and enqueues when existing row is failed', async () => {
