@@ -72,7 +72,9 @@ describe('ScreenDomain — embedded mode', () => {
 
   it('suppresses eyebrow, hero heading, and description when embedded', () => {
     renderTab({ embedded: true });
-    // No "Sending domain" eyebrow text inside the form chrome
+    // No "Sending domain" eyebrow div (the field label <label> still renders,
+    // so we scope to the Eyebrow's <div> wrapper to avoid a false positive).
+    expect(screen.queryByText(/^sending domain$/i, { selector: 'div' })).not.toBeInTheDocument();
     expect(screen.queryByText(/send from.*your.*own.*domain/i)).not.toBeInTheDocument();
     // No hero description paragraph
     expect(screen.queryByText(/enter the domain.*we'll generate the dns/i)).not.toBeInTheDocument();

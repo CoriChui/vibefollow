@@ -256,7 +256,7 @@ function AvatarSection({
   return (
     <SettingsSection
       eyebrow="Avatar"
-      title="Email signature avatar"
+      title="Sender avatar"
       description="A small circular image (200×200) shown in the email footer. PNG, JPEG, WebP, AVIF, or GIF up to 5 MB. Omitted from emails when not set."
     >
       <div className="flex items-center gap-4">
