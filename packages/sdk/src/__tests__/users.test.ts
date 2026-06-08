@@ -87,8 +87,9 @@ describe('UsersAPI', () => {
   });
 
   it('trialExpiring emits trial_expiring', async () => {
-    await vf.users.trialExpiring('u_1', { daysLeft: 3 });
+    await vf.users.trialExpiring('u_1', { trialDays: 3 });
     expect(parsedBody(fetchMock).name).toBe(STANDARD_EVENT_NAMES[7]);
+    expect(parsedBody(fetchMock).properties).toEqual({ trialDays: 3 });
     expect(STANDARD_EVENT_NAMES[7]).toBe('trial_expiring');
   });
 

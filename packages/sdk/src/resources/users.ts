@@ -132,8 +132,18 @@ export class UsersAPI {
     await this.emit(userId, STANDARD_EVENT_NAMES[6], properties);
   }
 
-  /** Emits `trial_expiring`. */
-  async trialExpiring(userId: string, properties: { daysLeft: number }): Promise<void> {
+  /**
+   * Emits `trial_expiring`.
+   *
+   * NOTE: you usually don't need this. The live `trial_expiring` trigger is
+   * derived automatically — it reads `properties.trialDays` from the most
+   * recent `trial_started` event and fires when the trial is within ~48h of
+   * ending. Just call {@link trialStarted} with `{ trialDays }` once and
+   * Vibefollow handles the rest. Emit this event explicitly only if your
+   * trial length is dynamic and you want to re-assert the remaining window;
+   * `trialDays` is the integer number of days left.
+   */
+  async trialExpiring(userId: string, properties: { trialDays: number }): Promise<void> {
     await this.emit(userId, STANDARD_EVENT_NAMES[7], properties);
   }
 

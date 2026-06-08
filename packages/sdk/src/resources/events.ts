@@ -6,7 +6,7 @@ import type { BulkEventRecord, BulkIngestResponse, EventProperties } from '../ty
  * Generic event tracking and batch emission.
  *
  * Mirrors Segment / Mixpanel — reserved-name routing is an API-side concern,
- * not the SDK's. The 9 standard lifecycle names work through `track()` as
+ * not the SDK's. The 10 standard lifecycle names work through `track()` as
  * well; prefer `users.<helper>()` for type-safety and discoverability.
  */
 export class EventsAPI {
