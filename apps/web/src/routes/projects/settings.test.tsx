@@ -1,5 +1,5 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
-import { render as rtlRender, screen, waitFor } from '@testing-library/react';
+import { render as rtlRender, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { MemoryRouter } from 'react-router';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
@@ -301,24 +301,23 @@ describe('Settings route', () => {
       await user.clear(screen.getByLabelText('Reply-to address'));
       await user.type(screen.getByLabelText('Reply-to address'), 'new@example.com');
 
-      // Find and click the Reply-to section's Save button.
-      // The section wraps the input in a SettingsSection titled "Reply-to address".
-      // After typing, the Save button in that section becomes enabled (dirty=true).
-      const saveButtons = screen.getAllByRole('button', { name: /^save$/i });
-      // The reply-to Save button is the one that is enabled (dirty).
-      const enabledSave = saveButtons.find((btn) => !btn.hasAttribute('disabled'));
-      expect(enabledSave).toBeDefined();
-      await user.click(enabledSave!);
+      // Scope the Save button query to the "Reply-to address" section container
+      // to avoid ambiguity when multiple sections are rendered simultaneously.
+      const section = screen
+        .getAllByRole('heading', { level: 2 })
+        .find((h) => h.textContent === 'Reply-to address')
+        ?.closest('[class*="space-y-5"]') as HTMLElement | undefined;
+      expect(section).toBeDefined();
+      await user.click(within(section!).getByRole('button', { name: /^save$/i }));
 
       await waitFor(() => {
         expect(settingsClientMock.updateSettings).toHaveBeenCalledWith(
           'proj-1',
           expect.objectContaining({ replyTo: 'new@example.com' }),
         );
-        // Must NOT include frequencyPreset or other unrelated keys
+        // Assert the DTO contains exactly the key(s) this section PATCHes.
         const dto = vi.mocked(settingsClientMock.updateSettings).mock.calls[0]?.[1] ?? {};
-        expect(dto).not.toHaveProperty('frequencyPreset');
-        expect(dto).not.toHaveProperty('autoSendEnabled');
+        expect(Object.keys(dto).sort()).toEqual(['replyTo']);
       });
     });
 
@@ -340,20 +339,22 @@ describe('Settings route', () => {
       // Toggle the checkbox to make it dirty
       await user.click(screen.getByLabelText('Auto-send enabled'));
 
-      // Find the enabled Save button (the auto-send section's Save is now dirty)
-      const saveButtons = screen.getAllByRole('button', { name: /^save$/i });
-      const enabledSave = saveButtons.find((btn) => !btn.hasAttribute('disabled'));
-      expect(enabledSave).toBeDefined();
-      await user.click(enabledSave!);
+      // Scope the Save button query to the "Auto-send" section container.
+      const section = screen
+        .getAllByRole('heading', { level: 2 })
+        .find((h) => h.textContent === 'Auto-send')
+        ?.closest('[class*="space-y-5"]') as HTMLElement | undefined;
+      expect(section).toBeDefined();
+      await user.click(within(section!).getByRole('button', { name: /^save$/i }));
 
       await waitFor(() => {
         expect(settingsClientMock.updateSettings).toHaveBeenCalledWith(
           'proj-1',
           expect.objectContaining({ autoSendEnabled: false }),
         );
+        // Assert the DTO contains exactly the key(s) this section PATCHes.
         const dto = vi.mocked(settingsClientMock.updateSettings).mock.calls[0]?.[1] ?? {};
-        expect(dto).not.toHaveProperty('frequencyPreset');
-        expect(dto).not.toHaveProperty('replyTo');
+        expect(Object.keys(dto).sort()).toEqual(['autoSendEnabled']);
       });
     });
 
@@ -372,11 +373,14 @@ describe('Settings route', () => {
 
       await waitFor(() => screen.getByLabelText('Auto-send enabled'));
 
-      // Trigger a save by dirtying and saving the auto-send section
+      // Trigger a save by dirtying and saving the auto-send section (scoped selector).
       await user.click(screen.getByLabelText('Auto-send enabled'));
-      const saveButtons = screen.getAllByRole('button', { name: /^save$/i });
-      const enabledSave = saveButtons.find((btn) => !btn.hasAttribute('disabled'));
-      await user.click(enabledSave!);
+      const section = screen
+        .getAllByRole('heading', { level: 2 })
+        .find((h) => h.textContent === 'Auto-send')
+        ?.closest('[class*="space-y-5"]') as HTMLElement | undefined;
+      expect(section).toBeDefined();
+      await user.click(within(section!).getByRole('button', { name: /^save$/i }));
 
       await waitFor(() => {
         const dto = vi.mocked(settingsClientMock.updateSettings).mock.calls[0]?.[1] ?? {};
@@ -402,9 +406,12 @@ describe('Settings route', () => {
 
       await waitFor(() => screen.getByLabelText('Reply-to address'));
       await user.type(screen.getByLabelText('Reply-to address'), 'new@example.com');
-      const saveButtons = screen.getAllByRole('button', { name: /^save$/i });
-      const enabledSave = saveButtons.find((btn) => !btn.hasAttribute('disabled'));
-      await user.click(enabledSave!);
+      const section = screen
+        .getAllByRole('heading', { level: 2 })
+        .find((h) => h.textContent === 'Reply-to address')
+        ?.closest('[class*="space-y-5"]') as HTMLElement | undefined;
+      expect(section).toBeDefined();
+      await user.click(within(section!).getByRole('button', { name: /^save$/i }));
 
       // There may be multiple alerts (e.g. fetch errors in sub-components).
       // Assert at least one alert contains the expected error message.

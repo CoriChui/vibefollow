@@ -1,7 +1,7 @@
 // Settings route — mid-century redesign.
 // ALL existing forms, form fields, queries, mutations, and data-hooks are
 // byte-identical to the previous implementation; only styling has changed.
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { DateTime } from 'luxon';
 import { useChatContext } from '@/lib/chat-context';
 import {
@@ -74,12 +74,6 @@ const FREQUENCY_PRESETS: { value: FrequencyPreset; label: string; description: s
   },
 ];
 
-type DraftGenerationStrategy =
-  | 'per_user_sonnet'
-  | 'per_user_haiku'
-  | 'cohort_only'
-  | 'cohort_with_opener';
-
 interface FormState {
   frequencyPreset: FrequencyPreset;
   deadlineHours: number;
@@ -89,7 +83,6 @@ interface FormState {
   replyTo: string;
   voiceInstructions: string;
   fromLocalPart: string;
-  draftGenerationStrategy: DraftGenerationStrategy;
 }
 
 function settingsToForm(s: ProjectSettings): FormState {
@@ -102,8 +95,6 @@ function settingsToForm(s: ProjectSettings): FormState {
     replyTo: s.replyTo ?? '',
     voiceInstructions: s.voiceInstructions ?? '',
     fromLocalPart: s.fromLocalPart ?? 'hello',
-    draftGenerationStrategy:
-      (s.draftGenerationStrategy as DraftGenerationStrategy | undefined) ?? 'cohort_with_opener',
   };
 }
 
@@ -114,9 +105,18 @@ function useSectionSave<T>(initial: T, patch: (v: T) => Promise<void>) {
   const [saving, setSaving] = useState(false);
   const [saved, setSaved] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  // Re-sync when the loaded settings arrive or refresh (intentionally
-  // depends only on initial — we don't want to reset every render).
+  // Re-sync when loaded settings refresh; intentionally re-syncs on initial
+  // change, which would discard in-progress edits (loadedForm is set once).
   useEffect(() => setValue(initial), [initial]);
+  // Timer ref prevents set-state-after-unmount if the component unmounts
+  // within the 2500 ms "Saved" window.
+  const savedTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  useEffect(
+    () => () => {
+      if (savedTimerRef.current) clearTimeout(savedTimerRef.current);
+    },
+    [],
+  );
   const dirty = !Object.is(value, initial);
   const save = async () => {
     setSaving(true);
@@ -124,7 +124,8 @@ function useSectionSave<T>(initial: T, patch: (v: T) => Promise<void>) {
     try {
       await patch(value);
       setSaved(true);
-      setTimeout(() => setSaved(false), 2500);
+      if (savedTimerRef.current) clearTimeout(savedTimerRef.current);
+      savedTimerRef.current = setTimeout(() => setSaved(false), 2500);
     } catch (e) {
       setError(e instanceof Error ? e.message : 'Could not save.');
     } finally {
@@ -1199,8 +1200,10 @@ export function Settings() {
     },
   );
 
-  // Timing section — three primitive hooks with a joint Save.
-  // Using primitives avoids the object-reference re-sync problem.
+  // Timing section — three primitive hooks + a manual joint save instead of
+  // useSectionSave, because useSectionSave tracks a single primitive value and
+  // an object initial would create a new reference on every render, causing
+  // the re-sync effect to fire continuously.
   const deadlineHours = useSectionSave(loadedForm?.deadlineHours ?? 3, async () => {
     /* joint save below */
   });
@@ -1213,6 +1216,13 @@ export function Settings() {
   const [timingSaving, setTimingSaving] = useState(false);
   const [timingSaved, setTimingSaved] = useState(false);
   const [timingError, setTimingError] = useState<string | null>(null);
+  const timingSavedTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  useEffect(
+    () => () => {
+      if (timingSavedTimerRef.current) clearTimeout(timingSavedTimerRef.current);
+    },
+    [],
+  );
   const timingDirty = deadlineHours.dirty || quietHoursStart.dirty || quietHoursEnd.dirty;
   async function saveTimingSection() {
     if (!projectId) return;
@@ -1225,7 +1235,8 @@ export function Settings() {
         quietHoursEnd: Number(quietHoursEnd.value),
       });
       setTimingSaved(true);
-      setTimeout(() => setTimingSaved(false), 2500);
+      if (timingSavedTimerRef.current) clearTimeout(timingSavedTimerRef.current);
+      timingSavedTimerRef.current = setTimeout(() => setTimingSaved(false), 2500);
     } catch (e) {
       setTimingError(e instanceof Error ? e.message : 'Could not save.');
     } finally {

@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { getProjects, updateProjectDetails, type Project } from '@/lib/auth-client';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
@@ -25,8 +25,17 @@ export function AssistantNameSection({ projectId }: { projectId: string }) {
   const [project, setProject] = useState<Project | null>(null);
   const [name, setName] = useState<string>('');
   const [saving, setSaving] = useState(false);
-  const [savedMsg, setSavedMsg] = useState<string | null>(null);
+  const [saved, setSaved] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  // Timer ref prevents set-state-after-unmount if the component unmounts
+  // within the 2500 ms "Saved" window (mirrors the useSectionSave mechanism).
+  const savedTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  useEffect(
+    () => () => {
+      if (savedTimerRef.current) clearTimeout(savedTimerRef.current);
+    },
+    [],
+  );
 
   useEffect(() => {
     let cancelled = false;
@@ -57,23 +66,20 @@ export function AssistantNameSection({ projectId }: { projectId: string }) {
       return;
     }
     setError(null);
-    setSavedMsg(null);
+    setSaved(false);
     setSaving(true);
     try {
       const updated = await updateProjectDetails(projectId, { assistantName: trimmed });
       setProject(updated);
-      setSavedMsg(`Saved — your AI is now ${trimmed}.`);
+      setSaved(true);
+      if (savedTimerRef.current) clearTimeout(savedTimerRef.current);
+      savedTimerRef.current = setTimeout(() => setSaved(false), 2500);
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Save failed');
     } finally {
       setSaving(false);
     }
   }
-
-  // savedMsg doubles as the transient "Saved" confirmation — pass it as
-  // `saved` boolean to the footer so it renders the "Saved" text, and
-  // expose the underlying message in the description area.
-  const saved = Boolean(savedMsg);
 
   return (
     <SettingsSection
@@ -85,6 +91,7 @@ export function AssistantNameSection({ projectId }: { projectId: string }) {
       dirty={isDirty && isValid}
       saved={saved}
       error={error}
+      saveLabel="Save name"
     >
       <div className="flex flex-col gap-3">
         <div>
@@ -93,18 +100,24 @@ export function AssistantNameSection({ projectId }: { projectId: string }) {
             id="assistant-name"
             type="text"
             value={name}
-            onChange={(e) => setName(e.target.value)}
+            onChange={(e) => {
+              setName(e.target.value);
+              // Editing the name clears the saved confirmation.
+              setSaved(false);
+            }}
             placeholder="Reese"
             maxLength={32}
             aria-invalid={!isValid}
           />
         </div>
         <div className="min-h-[18px] text-[12px] text-charcoal-soft">
-          {!error && !savedMsg && (
+          {saved ? (
+            <span>your AI is now {trimmed}.</span>
+          ) : !error ? (
             <span>
               Preview: <em>Tell {trimmed || 'Reese'} what to do…</em>
             </span>
-          )}
+          ) : null}
         </div>
       </div>
     </SettingsSection>
