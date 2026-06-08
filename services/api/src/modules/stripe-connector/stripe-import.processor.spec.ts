@@ -45,6 +45,7 @@ function makeSubscription(overrides: Partial<Stripe.Subscription> = {}): Stripe.
   return {
     id: 'sub_test001',
     object: 'subscription',
+    customer: 'cus_test001',
     status: 'active',
     current_period_start: 1_700_000_100,
     canceled_at: null,
@@ -74,6 +75,7 @@ function makeInvoice(overrides: Partial<Stripe.Invoice> = {}): Stripe.Invoice {
   return {
     id: 'in_test001',
     object: 'invoice',
+    customer: 'cus_test001',
     status: 'paid',
     attempt_count: 0,
     created: 1_700_000_200,
@@ -113,16 +115,21 @@ function buildFakeStripe(
         };
       },
     },
+    // Bulk-listed once for the whole account; the processor groups by customer.
     subscriptions: {
       list: (_params?: unknown) => ({
-        autoPagingToArray: (_opts: { limit: number }): Promise<Stripe.Subscription[]> =>
-          Promise.resolve(subscriptions),
+        autoPagingEach: (cb: (sub: Stripe.Subscription) => void): Promise<void> => {
+          for (const sub of subscriptions) cb(sub);
+          return Promise.resolve();
+        },
       }),
     },
     invoices: {
       list: (_params?: unknown) => ({
-        autoPagingToArray: (_opts: { limit: number }): Promise<Stripe.Invoice[]> =>
-          Promise.resolve(invoices),
+        autoPagingEach: (cb: (inv: Stripe.Invoice) => void): Promise<void> => {
+          for (const inv of invoices) cb(inv);
+          return Promise.resolve();
+        },
       }),
     },
   } as unknown as Stripe;
@@ -330,6 +337,51 @@ describe('StripeImportProcessor', () => {
         const isoStr = call[3];
         expect(isoStr).toMatch(/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(\.\d+)?Z$/);
       }
+    });
+
+    it('requests subscriptions with status:all and imports a canceled subscription as subscription_cancelled', async () => {
+      // The default subscriptions.list OMITS canceled subs — so the bulk fetch
+      // MUST pass status:'all', or every subscription_cancelled event is lost.
+      const customer = makeCustomer({ id: 'cus_test001' });
+      const canceledSub = makeSubscription({
+        customer: 'cus_test001',
+        status: 'canceled',
+        canceled_at: 1_700_000_500,
+      });
+
+      let subsListParams: { status?: string } | undefined;
+      const fakeStripe: Stripe = {
+        customers: {
+          list: () => ({
+            autoPagingEach: async (cb: (c: Stripe.Customer) => Promise<void>) => {
+              await cb(customer);
+            },
+          }),
+        },
+        subscriptions: {
+          list: (params?: { status?: string }) => {
+            subsListParams = params;
+            return {
+              autoPagingEach: (cb: (s: Stripe.Subscription) => void): Promise<void> => {
+                cb(canceledSub);
+                return Promise.resolve();
+              },
+            };
+          },
+        },
+        invoices: { list: () => ({ autoPagingEach: (): Promise<void> => Promise.resolve() }) },
+      } as unknown as Stripe;
+
+      importJobFindUnique.mockResolvedValue(makeDbImportJob());
+      getClient.mockResolvedValue(fakeStripe);
+
+      await processor.process(makeJob());
+
+      // status:'all' was requested (canceled subs are otherwise omitted)
+      expect(subsListParams?.status).toBe('all');
+      // a subscription_cancelled event was written for this customer
+      const names = applyEventCreate.mock.calls.map((c) => (c[2] as { name: string }).name);
+      expect(names).toContain('subscription_cancelled');
     });
 
     it('skips the autoPagingEach loop when no customers are returned', async () => {
@@ -551,10 +603,10 @@ describe('StripeImportProcessor', () => {
           },
         },
         subscriptions: {
-          list: () => Promise.resolve({ data: [] }),
+          list: () => ({ autoPagingEach: (): Promise<void> => Promise.resolve() }),
         },
         invoices: {
-          list: () => Promise.resolve({ data: [] }),
+          list: () => ({ autoPagingEach: (): Promise<void> => Promise.resolve() }),
         },
       } as unknown as Stripe;
 
@@ -590,8 +642,8 @@ describe('StripeImportProcessor', () => {
             };
           },
         },
-        subscriptions: { list: () => Promise.resolve({ data: [] }) },
-        invoices: { list: () => Promise.resolve({ data: [] }) },
+        subscriptions: { list: () => ({ autoPagingEach: (): Promise<void> => Promise.resolve() }) },
+        invoices: { list: () => ({ autoPagingEach: (): Promise<void> => Promise.resolve() }) },
       } as unknown as Stripe;
 
       importJobFindUnique.mockResolvedValue(makeDbImportJob({ backfillMonths: null }));

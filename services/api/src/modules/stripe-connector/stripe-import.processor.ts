@@ -40,11 +40,6 @@ import { StripeConnectionService } from './stripe-connection.service.js';
 import { customerToUser, customerToCanonicalEvents } from './stripe-event-mapper.js';
 import type { StripeImportJobPayload } from './stripe-import.constants.js';
 
-/** Hard ceiling on subscriptions/invoices fetched per customer — autoPaging
- *  walks every page up to this bound (a runaway-safety cap, set far above any
- *  realistic single-customer history). */
-const MAX_PER_CUSTOMER = 10_000;
-
 @Processor(QueueName.StripeImport, { concurrency: 1 })
 export class StripeImportProcessor extends WorkerHost {
   private readonly logger = new Logger(StripeImportProcessor.name);
@@ -121,6 +116,29 @@ export class StripeImportProcessor extends WorkerHost {
     let rowsErrored = 0;
 
     try {
+      // ── Bulk-fetch subscriptions + invoices ONCE, grouped by customer ───────
+      // One pass over the whole account instead of two API calls per customer
+      // (~2*N round-trips → a handful). CRITICAL: status:'all' on subscriptions
+      // — the default list OMITS canceled subscriptions, which would silently
+      // drop every subscription_cancelled event from the backfill.
+      const subsByCustomer = new Map<string, Stripe.Subscription[]>();
+      const invoicesByCustomer = new Map<string, Stripe.Invoice[]>();
+
+      await stripe.subscriptions.list({ status: 'all', limit: 100 }).autoPagingEach((sub) => {
+        const custId = typeof sub.customer === 'string' ? sub.customer : sub.customer.id;
+        const arr = subsByCustomer.get(custId);
+        if (arr) arr.push(sub);
+        else subsByCustomer.set(custId, [sub]);
+      });
+      await stripe.invoices.list({ limit: 100 }).autoPagingEach((inv) => {
+        const rawCust = inv.customer;
+        if (rawCust == null) return;
+        const custId = typeof rawCust === 'string' ? rawCust : rawCust.id;
+        const arr = invoicesByCustomer.get(custId);
+        if (arr) arr.push(inv);
+        else invoicesByCustomer.set(custId, [inv]);
+      });
+
       const listParams: Stripe.CustomerListParams = { limit: 100 };
       if (createdGte !== undefined) {
         listParams.created = { gte: createdGte };
@@ -141,19 +159,10 @@ export class StripeImportProcessor extends WorkerHost {
         }
 
         try {
-          // Fetch ALL subscriptions and invoices for this customer — autoPaging
-          // walks every page rather than capping at the first 100, so a
-          // long-lived customer's full payment/cancellation history is imported
-          // (a silent cap would drop historical payment_failed / cancellation
-          // events for high-invoice customers).
-          const [subscriptions, invoices] = await Promise.all([
-            stripe.subscriptions.list({ customer: customer.id, limit: 100 }).autoPagingToArray({
-              limit: MAX_PER_CUSTOMER,
-            }),
-            stripe.invoices.list({ customer: customer.id, limit: 100 }).autoPagingToArray({
-              limit: MAX_PER_CUSTOMER,
-            }),
-          ]);
+          // Look up this customer's subscriptions + invoices from the bulk maps
+          // (no per-customer Stripe call).
+          const subscriptions = subsByCustomer.get(customer.id) ?? [];
+          const invoices = invoicesByCustomer.get(customer.id) ?? [];
 
           // Map to canonical user upsert
           const { user } = customerToUser(customer, { windowStartUnix });
