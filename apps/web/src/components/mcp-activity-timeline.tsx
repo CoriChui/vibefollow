@@ -1,8 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { DateTime } from 'luxon';
-import { Card } from '@/components/ui/card';
 import { Pill } from '@/components/ui/badge';
-import { Eyebrow } from '@/components/ui/eyebrow';
+import { SettingsSection } from '@/components/settings/settings-section';
 import { listAgentActions, type AgentAction } from '@/lib/api';
 
 const POLL_INTERVAL_MS = 30_000;
@@ -86,19 +85,11 @@ export function McpActivityTimeline({ projectId }: { projectId: string }) {
   }, [projectId]);
 
   return (
-    <Card variant="paper" className="p-4 md:p-8 space-y-7">
-      <div className="space-y-1">
-        <Eyebrow tone="rust" prefix="arrow">
-          MCP activity
-        </Eyebrow>
-        <h2 className="font-serif font-bold text-[20px] text-charcoal [font-variation-settings:'opsz'_20,'SOFT'_50]">
-          MCP activity timeline
-        </h2>
-        <p className="text-[13px] text-charcoal-soft leading-[1.55]">
-          Audit log of MCP tool calls. Refreshes every 30 seconds.
-        </p>
-      </div>
-
+    <SettingsSection
+      eyebrow="MCP"
+      title="MCP activity timeline"
+      description="Audit log of MCP tool calls. Refreshes every 30 seconds."
+    >
       {loading && <p className="text-sm text-charcoal-soft font-mono">Loading activity…</p>}
 
       {error && (
@@ -161,6 +152,6 @@ export function McpActivityTimeline({ projectId }: { projectId: string }) {
           ))}
         </div>
       )}
-    </Card>
+    </SettingsSection>
   );
 }

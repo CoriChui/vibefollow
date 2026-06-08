@@ -90,6 +90,32 @@ vi.mock('@/lib/api', () => ({
   listAgentActions: vi.fn().mockResolvedValue({ actions: [] }),
 }));
 
+vi.mock('@/lib/api-keys-client', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('@/lib/api-keys-client')>();
+  return {
+    ...actual,
+    listApiKeys: vi.fn().mockResolvedValue([]),
+    issueApiKey: vi.fn(),
+    revokeApiKey: vi.fn(),
+  };
+});
+
+vi.mock('@/lib/webhooks-client', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('@/lib/webhooks-client')>();
+  return {
+    ...actual,
+    listWebhookEndpoints: vi.fn().mockResolvedValue([]),
+    createWebhookEndpoint: vi.fn(),
+    updateWebhookEndpoint: vi.fn(),
+    deleteWebhookEndpoint: vi.fn(),
+    listWebhookDeliveries: vi.fn().mockResolvedValue({
+      deliveries: [],
+      meta: { pagination: { total: 0, limit: 50 } },
+    }),
+    redeliverWebhook: vi.fn(),
+  };
+});
+
 vi.mock('@/lib/brand-profile-client', () => ({
   getBrandProfile: vi.fn().mockResolvedValue({ active: null, history: [] }),
   recaptureBrandProfile: vi.fn(),
@@ -593,6 +619,68 @@ describe('Settings route', () => {
         expect(document.getElementById('mcp-keys')).toBeInTheDocument();
         expect(document.getElementById('mcp-activity')).toBeInTheDocument();
       });
+    });
+  });
+
+  describe('Integrations tab — single-header consistency', () => {
+    it('McpKeysSection renders exactly one h2 in the Integrations tab', async () => {
+      vi.mocked(settingsClientMock.getSettings).mockResolvedValue(makeSettings());
+
+      const { container } = render(
+        <MemoryRouter>
+          <Settings />
+        </MemoryRouter>,
+      );
+
+      await openTab('Integrations');
+      await waitFor(() => {
+        expect(screen.getByRole('heading', { name: 'MCP keys' })).toBeInTheDocument();
+      });
+
+      const mcpKeysH2s = Array.from(container.querySelectorAll('h2')).filter((h) =>
+        h.textContent?.includes('MCP keys'),
+      );
+      expect(mcpKeysH2s).toHaveLength(1);
+    });
+
+    it('McpActivityTimeline renders exactly one h2 in the Integrations tab', async () => {
+      vi.mocked(settingsClientMock.getSettings).mockResolvedValue(makeSettings());
+
+      const { container } = render(
+        <MemoryRouter>
+          <Settings />
+        </MemoryRouter>,
+      );
+
+      await openTab('Integrations');
+      await waitFor(() => {
+        expect(screen.getByText('MCP activity timeline')).toBeInTheDocument();
+      });
+
+      const activityH2s = Array.from(container.querySelectorAll('h2')).filter((h) =>
+        h.textContent?.includes('MCP activity timeline'),
+      );
+      expect(activityH2s).toHaveLength(1);
+    });
+
+    it('DevelopersSection renders exactly one h2 in the Integrations tab', async () => {
+      vi.mocked(settingsClientMock.getSettings).mockResolvedValue(makeSettings());
+
+      const { container } = render(
+        <MemoryRouter>
+          <Settings />
+        </MemoryRouter>,
+      );
+
+      await openTab('Integrations');
+      await waitFor(() => {
+        expect(screen.getByRole('heading', { name: 'Developers' })).toBeInTheDocument();
+      });
+
+      const developersH2s = Array.from(container.querySelectorAll('h2')).filter((h) =>
+        h.textContent?.includes('Developers'),
+      );
+      expect(developersH2s).toHaveLength(1);
     });
   });
 

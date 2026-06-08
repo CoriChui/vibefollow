@@ -14,7 +14,6 @@
  * founder back at the API keys panel above.
  */
 import { useMemo, useState } from 'react';
-import { Eyebrow } from '@/components/ui/eyebrow';
 import {
   Select,
   SelectContent,
@@ -189,10 +188,10 @@ export function SdkQuickstartPanel({ keys, loading }: SdkQuickstartPanelProps) {
 function PanelShell({ children }: { children: React.ReactNode }) {
   return (
     <div className="space-y-4">
-      <div className="space-y-1">
-        <Eyebrow tone="rust" prefix="arrow">
+      <div className="space-y-0.5">
+        <p className="text-[10px] font-mono uppercase tracking-[0.14em] text-charcoal-soft">
           SDK quickstart
-        </Eyebrow>
+        </p>
         <h3 className="font-serif font-bold text-[18px] text-charcoal [font-variation-settings:'opsz'_18,'SOFT'_50]">
           Wire up the SDK
         </h3>

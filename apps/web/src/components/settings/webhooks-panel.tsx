@@ -34,7 +34,6 @@ import {
 import { Button } from '@/components/ui/button';
 import { Pill } from '@/components/ui/badge';
 import { Skeleton } from '@/components/ui/skeleton';
-import { Eyebrow } from '@/components/ui/eyebrow';
 import { DataCard } from '@/components/mobile/data-card';
 import { useIsBelow } from '@/lib/viewport';
 import {
@@ -764,10 +763,10 @@ function PanelShell({ title, description, action, children }: PanelShellProps) {
   return (
     <div className="space-y-4">
       <div className="flex items-start justify-between gap-4">
-        <div className="space-y-1">
-          <Eyebrow tone="rust" prefix="arrow">
+        <div className="space-y-0.5">
+          <p className="text-[10px] font-mono uppercase tracking-[0.14em] text-charcoal-soft">
             Webhooks
-          </Eyebrow>
+          </p>
           <h3 className="font-serif font-bold text-[18px] text-charcoal [font-variation-settings:'opsz'_18,'SOFT'_50]">
             {title}
           </h3>

@@ -13,8 +13,8 @@
  *  - Renders the static `<ComingSoonBlock />` below the two panels.
  */
 import { useCallback, useEffect, useState } from 'react';
-import { Card } from '@/components/ui/card';
 import { Eyebrow } from '@/components/ui/eyebrow';
+import { SettingsSection } from '@/components/settings/settings-section';
 import { listApiKeys, type ApiKeyListItem, type IssuedApiKey } from '@/lib/api-keys-client';
 import { ApiKeysPanel } from './api-keys-panel';
 import { SdkQuickstartPanel } from './sdk-quickstart-panel';
@@ -97,74 +97,67 @@ export function DevelopersSection({ projectId }: DevelopersSectionProps) {
   }
 
   return (
-    <Card variant="paper" className="p-4 md:p-6 lg:p-7 space-y-7" id="developers">
-      <div className="space-y-1">
-        <Eyebrow tone="rust" prefix="arrow">
-          Developers
-        </Eyebrow>
-        <h2 className="font-serif font-bold text-[20px] text-charcoal [font-variation-settings:'opsz'_20,'SOFT'_50]">
-          Developers
-        </h2>
-        <p className="text-[13px] text-charcoal-soft leading-[1.55]">
-          Wire your product into Vibefollow. Manage ingest API keys, install the SDK, and subscribe
-          your backend to delivery events. Live event logs are still on the way.
-        </p>
-      </div>
-
-      {toast && (
-        <div
-          className="rounded-card border-[1.5px] border-orange bg-orange/5 px-4 py-3 flex items-start justify-between gap-3"
-          role="status"
-        >
-          <p className="text-[13px] text-charcoal">{toast}</p>
-          <button
-            type="button"
-            onClick={() => setToast(null)}
-            className="text-[11px] font-mono uppercase tracking-[0.12em] text-charcoal-soft hover:text-charcoal"
-            aria-label="Dismiss notice"
+    <SettingsSection
+      eyebrow="Developers"
+      title="Developers"
+      description="Wire your product into Vibefollow. Manage ingest API keys, install the SDK, and subscribe your backend to delivery events. Live event logs are still on the way."
+    >
+      <div id="developers" className="space-y-7">
+        {toast && (
+          <div
+            className="rounded-card border-[1.5px] border-orange bg-orange/5 px-4 py-3 flex items-start justify-between gap-3"
+            role="status"
           >
-            Dismiss
-          </button>
-        </div>
-      )}
+            <p className="text-[13px] text-charcoal">{toast}</p>
+            <button
+              type="button"
+              onClick={() => setToast(null)}
+              className="text-[11px] font-mono uppercase tracking-[0.12em] text-charcoal-soft hover:text-charcoal"
+              aria-label="Dismiss notice"
+            >
+              Dismiss
+            </button>
+          </div>
+        )}
 
-      <ApiKeysPanel
-        projectId={projectId}
-        keys={keys}
-        loading={loading}
-        error={error}
-        onRetry={() => {
-          load();
-        }}
-        onChange={setKeys}
-        onCreateClick={() => setCreateOpen(true)}
-      />
+        <ApiKeysPanel
+          projectId={projectId}
+          keys={keys}
+          loading={loading}
+          error={error}
+          onRetry={() => {
+            load();
+          }}
+          onChange={setKeys}
+          onCreateClick={() => setCreateOpen(true)}
+        />
 
-      <div className="h-px bg-line" />
+        <div className="h-px bg-line" />
 
-      <SdkQuickstartPanel keys={keys} loading={loading} />
+        <SdkQuickstartPanel keys={keys} loading={loading} />
 
-      <div className="h-px bg-line" />
+        <div className="h-px bg-line" />
 
-      <WebhooksPanel projectId={projectId} />
+        <WebhooksPanel projectId={projectId} />
 
-      <div className="h-px bg-line" />
+        <div className="h-px bg-line" />
 
-      <ComingSoonBlock />
+        <ComingSoonBlock />
 
-      <CreateKeyDialog
-        projectId={projectId}
-        open={createOpen}
-        onClose={() => setCreateOpen(false)}
-        onIssued={handleIssued}
-      />
+        <CreateKeyDialog
+          projectId={projectId}
+          open={createOpen}
+          onClose={() => setCreateOpen(false)}
+          onIssued={handleIssued}
+        />
 
-      <RevealKeyDialog
-        issued={revealIssued}
-        onClose={() => setRevealIssued(null)}
-        onAfterClose={handleAfterReveal}
-      />
-    </Card>
+        <RevealKeyDialog
+          issued={revealIssued}
+          onClose={() => setRevealIssued(null)}
+          onAfterClose={handleAfterReveal}
+        />
+      </div>
+    </SettingsSection>
   );
 }
 
