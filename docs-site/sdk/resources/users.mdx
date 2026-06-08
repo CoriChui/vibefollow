@@ -173,7 +173,7 @@ await vf.users.trialStarted('usr_42', { trialDays: 14 });
 ```
 
 <ParamField path="properties.trialDays" type="number">
-  Duration of the trial in days.
+  Integer length of the trial in days. Vibefollow derives the trial-end date from it (`occurredAt + trialDays`), which drives the `trial_expiring` trigger automatically &mdash; no separate expiry event needed.
 </ParamField>
 
 ### `featureUsed(userId, properties)`
@@ -270,14 +270,18 @@ await vf.users.paymentFailed('usr_42', { reason: 'card_declined' });
 
 ### `trialExpiring(userId, properties)`
 
-Emits `trial_expiring`. `daysLeft` is required.
+Emits `trial_expiring`. `trialDays` is required.
+
+<Note>
+  You usually don't need this. The `trial_expiring` trigger is **derived automatically** from the most recent `trial_started` event's `trialDays` &mdash; call [`trialStarted`](#trialstarted-userid-properties) once with `{ trialDays }` and Vibefollow fires the follow-up when the trial is within ~48h of ending. Emit this explicitly only to re-assert a dynamically-changed window.
+</Note>
 
 ```ts
-await vf.users.trialExpiring('usr_42', { daysLeft: 3 });
+await vf.users.trialExpiring('usr_42', { trialDays: 3 });
 ```
 
-<ParamField path="properties.daysLeft" type="number" required>
-  Days remaining in the trial. Your billing system controls the cadence.
+<ParamField path="properties.trialDays" type="number" required>
+  Integer number of days left in the trial.
 </ParamField>
 
 ### `userInvited(userId, properties)`

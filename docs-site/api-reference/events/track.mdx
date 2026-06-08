@@ -4,7 +4,7 @@ description: "POST /api/v1/events &mdash; emit a single user event."
 api: "POST /api/v1/events"
 ---
 
-Emit a single event for a user. The endpoint accepts both the 9 canonical lifecycle event names and any custom name you choose.
+Emit a single event for a user. The endpoint accepts both the 10 canonical lifecycle event names and any custom name you choose.
 
 <Snippet file="auth-headers.mdx" />
 
@@ -36,7 +36,7 @@ Idempotency-Key: 7b6c7e9e-2c2d-4a8d-9d3a-4f3d2c1b0a99
 </ParamField>
 
 <ParamField body="name" type="string" required>
-  Event name. One of the [canonical 9](/events/lifecycle-events) or any custom string (snake_case recommended).
+  Event name. One of the [canonical 10](/events/lifecycle-events) or any custom string (snake_case recommended).
 </ParamField>
 
 <ParamField body="properties" type="object">
