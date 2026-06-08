@@ -398,9 +398,13 @@ function SendingDomainSection({ projectId }: { projectId: string }) {
           Register the domain you&apos;ll send emails from. We&apos;ll generate the DNS records you
           need to add.
         </p>
+        {/* Domain-only: Settings has its own Sender address + Reply-to address
+            sections (the single source of truth), so this embed registers the
+            domain alone — no duplicate prefix/reply-to inputs. */}
         <ScreenDomain
           projectId={projectId}
           showBackLink={false}
+          showSenderFields={false}
           onSuccess={(d) => setDomain(d)}
           onAlreadyRegistered={() => {
             void getEmailDomain(projectId).then(setDomain);

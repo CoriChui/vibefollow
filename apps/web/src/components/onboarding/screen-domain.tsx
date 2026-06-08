@@ -33,6 +33,14 @@ interface Props {
    * retired onboarding route.
    */
   showBackLink?: boolean;
+  /**
+   * Render the sender-prefix and reply-to inputs (default true — the wizard
+   * collects all three in one screen). Settings → Sending passes `false`: it
+   * has its own dedicated "Sender address" and "Reply-to address" sections, so
+   * this embed registers the DOMAIN ONLY and never touches those settings,
+   * which keeps a single source of truth for them.
+   */
+  showSenderFields?: boolean;
 }
 
 export function ScreenDomain({
@@ -41,6 +49,7 @@ export function ScreenDomain({
   onSuccess,
   onAlreadyRegistered,
   showBackLink = true,
+  showSenderFields = true,
 }: Props) {
   const [domain, setDomain] = useState(defaultDomain);
   const [fromLocalPart, setFromLocalPart] = useState('hello');
@@ -133,8 +142,13 @@ export function ScreenDomain({
     setApiError(null);
 
     if (!validate(domain)) return;
-    if (!validateLocalPart(fromLocalPart)) return;
-    if (!validateReplyTo(replyTo)) return;
+    // Sender prefix + reply-to are only collected (and validated) in the full
+    // wizard form; the Settings embed (showSenderFields=false) owns those in
+    // its own sections and registers the domain alone.
+    if (showSenderFields) {
+      if (!validateLocalPart(fromLocalPart)) return;
+      if (!validateReplyTo(replyTo)) return;
+    }
 
     setSubmitting(true);
 
@@ -145,6 +159,9 @@ export function ScreenDomain({
     // failure meant the prefix would never persist and outbound mail would
     // silently fall back to `hello@<domain>`.
     const persistSenderIdentity = async (): Promise<boolean> => {
+      // Settings embed owns sender prefix + reply-to in its own sections —
+      // never write them from here.
+      if (!showSenderFields) return true;
       const trimmedPrefix = fromLocalPart.trim();
       const trimmedReplyTo = replyTo.trim();
       const patch: { fromLocalPart?: string; replyTo?: string } = {};
@@ -243,85 +260,97 @@ export function ScreenDomain({
           )}
         </div>
 
-        <div>
-          <label htmlFor="from-local-part" className="block text-sm font-medium text-charcoal mb-1">
-            Sender prefix
-          </label>
-          <div className="flex flex-col gap-2 sm:flex-row sm:items-center">
-            <Input
-              id="from-local-part"
-              type="text"
-              value={fromLocalPart}
-              onChange={(e) => {
-                const next = e.target.value.toLowerCase();
-                setFromLocalPart(next);
-                if (localPartError) validateLocalPart(next);
-              }}
-              placeholder="hello"
-              aria-label="Sender address prefix"
-              aria-describedby={localPartError ? 'local-part-error' : undefined}
-              autoComplete="off"
-              autoCapitalize="off"
-              autoCorrect="off"
-              spellCheck={false}
-              maxLength={64}
-              className="font-mono max-w-full sm:max-w-[220px] h-11 md:h-10"
-            />
-            <span className="font-mono text-sm text-charcoal-soft break-all sm:whitespace-nowrap">
-              @{domain.trim() || 'your-domain'}
-            </span>
-          </div>
-          {localPartError && (
-            <p id="local-part-error" className="mt-1 text-xs text-rust" role="alert">
-              {localPartError}
-            </p>
-          )}
-        </div>
+        {showSenderFields && (
+          <>
+            <div>
+              <label
+                htmlFor="from-local-part"
+                className="block text-sm font-medium text-charcoal mb-1"
+              >
+                Sender prefix
+              </label>
+              <div className="flex flex-col gap-2 sm:flex-row sm:items-center">
+                <Input
+                  id="from-local-part"
+                  type="text"
+                  value={fromLocalPart}
+                  onChange={(e) => {
+                    const next = e.target.value.toLowerCase();
+                    setFromLocalPart(next);
+                    if (localPartError) validateLocalPart(next);
+                  }}
+                  placeholder="hello"
+                  aria-label="Sender address prefix"
+                  aria-describedby={localPartError ? 'local-part-error' : undefined}
+                  autoComplete="off"
+                  autoCapitalize="off"
+                  autoCorrect="off"
+                  spellCheck={false}
+                  maxLength={64}
+                  className="font-mono max-w-full sm:max-w-[220px] h-11 md:h-10"
+                />
+                <span className="font-mono text-sm text-charcoal-soft break-all sm:whitespace-nowrap">
+                  @{domain.trim() || 'your-domain'}
+                </span>
+              </div>
+              {localPartError && (
+                <p id="local-part-error" className="mt-1 text-xs text-rust" role="alert">
+                  {localPartError}
+                </p>
+              )}
+            </div>
 
-        <div>
-          <label htmlFor="reply-to" className="block text-sm font-medium text-charcoal mb-1">
-            Reply-to address <span className="text-charcoal-soft font-normal">(optional)</span>
-          </label>
-          {/* Intentionally type="text" + inputMode="email" rather than type="email".
+            <div>
+              <label htmlFor="reply-to" className="block text-sm font-medium text-charcoal mb-1">
+                Reply-to address <span className="text-charcoal-soft font-normal">(optional)</span>
+              </label>
+              {/* Intentionally type="text" + inputMode="email" rather than type="email".
               Native HTML5 type="email" validation blocks form submission on invalid
               input BEFORE our React handler runs, which would swallow our inline
               error message and leave the founder without feedback. inputMode="email"
               still surfaces the email keyboard on mobile. */}
-          <Input
-            id="reply-to"
-            type="text"
-            inputMode="email"
-            value={replyTo}
-            onChange={(e) => {
-              setReplyTo(e.target.value);
-              if (replyToError) validateReplyTo(e.target.value);
-            }}
-            placeholder="founder@acme.io"
-            aria-label="Reply-to address"
-            aria-describedby={replyToError ? 'reply-to-error' : 'reply-to-help'}
-            autoComplete="email"
-            autoCapitalize="off"
-            autoCorrect="off"
-            spellCheck={false}
-            className="font-mono h-11 md:h-10"
-          />
-          {replyToError ? (
-            <p id="reply-to-error" className="mt-1 text-xs text-rust" role="alert">
-              {replyToError}
-            </p>
-          ) : (
-            <p id="reply-to-help" className="mt-1 text-xs text-charcoal-soft">
-              Where customer replies should land. Leave blank to route replies through us — the AI
-              will tone-classify them and auto-pause negative threads.
-            </p>
-          )}
-        </div>
+              <Input
+                id="reply-to"
+                type="text"
+                inputMode="email"
+                value={replyTo}
+                onChange={(e) => {
+                  setReplyTo(e.target.value);
+                  if (replyToError) validateReplyTo(e.target.value);
+                }}
+                placeholder="founder@acme.io"
+                aria-label="Reply-to address"
+                aria-describedby={replyToError ? 'reply-to-error' : 'reply-to-help'}
+                autoComplete="email"
+                autoCapitalize="off"
+                autoCorrect="off"
+                spellCheck={false}
+                className="font-mono h-11 md:h-10"
+              />
+              {replyToError ? (
+                <p id="reply-to-error" className="mt-1 text-xs text-rust" role="alert">
+                  {replyToError}
+                </p>
+              ) : (
+                <p id="reply-to-help" className="mt-1 text-xs text-charcoal-soft">
+                  Where customer replies should land. Leave blank to route replies through us — the
+                  AI will tone-classify them and auto-pause negative threads.
+                </p>
+              )}
+            </div>
+          </>
+        )}
 
         <p className="text-xs text-charcoal-soft">
-          Use your company domain (e.g. <span className="font-mono">acme.io</span>). Common
-          prefixes: <span className="font-mono">hello</span>,{' '}
-          <span className="font-mono">team</span>, <span className="font-mono">support</span>, or
-          your first name.
+          Use your company domain (e.g. <span className="font-mono">acme.io</span>).
+          {showSenderFields && (
+            <>
+              {' '}
+              Common prefixes: <span className="font-mono">hello</span>,{' '}
+              <span className="font-mono">team</span>, <span className="font-mono">support</span>,
+              or your first name.
+            </>
+          )}
         </p>
 
         {apiError && (
