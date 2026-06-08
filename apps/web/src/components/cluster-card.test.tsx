@@ -20,6 +20,20 @@ vi.mock('@/lib/drafts-client', async (importOriginal) => {
   };
 });
 
+// cluster-actions-client: stubbed for the cohort-wide server bulk path.
+const approveDraftCluster = vi.fn();
+const skipDraftCluster = vi.fn();
+const postponeDraftCluster = vi.fn();
+vi.mock('@/lib/cluster-actions-client', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('@/lib/cluster-actions-client')>();
+  return {
+    ...actual,
+    approveDraftCluster: (...args: unknown[]) => approveDraftCluster(...args),
+    skipDraftCluster: (...args: unknown[]) => skipDraftCluster(...args),
+    postponeDraftCluster: (...args: unknown[]) => postponeDraftCluster(...args),
+  };
+});
+
 // DraftCard is heavy (countdown, replies, etc.); stub to a one-liner
 // so the cluster test stays focused on cluster-level behaviour.
 vi.mock('@/routes/projects/queue', () => ({
@@ -72,6 +86,24 @@ describe('ClusterCard', () => {
     approveDraft.mockImplementation((id: string) => Promise.resolve(makeDraft(id, 'approved')));
     skipDraft.mockImplementation((id: string) => Promise.resolve(makeDraft(id, 'skipped')));
     postponeDraft.mockImplementation((id: string) => Promise.resolve(makeDraft(id, 'postponed')));
+    approveDraftCluster.mockReset();
+    skipDraftCluster.mockReset();
+    postponeDraftCluster.mockReset();
+    approveDraftCluster.mockResolvedValue({
+      triggerRule: 'onboarding_stall',
+      status: 'pending',
+      affected: 174,
+    });
+    skipDraftCluster.mockResolvedValue({
+      triggerRule: 'onboarding_stall',
+      status: 'pending',
+      affected: 174,
+    });
+    postponeDraftCluster.mockResolvedValue({
+      triggerRule: 'onboarding_stall',
+      status: 'pending',
+      affected: 174,
+    });
   });
 
   // ── Header rendering ────────────────────────────────────────────────
@@ -213,5 +245,68 @@ describe('ClusterCard', () => {
       expect(postponeDraft).toHaveBeenCalledTimes(3);
     });
     expect(postponeDraft).toHaveBeenCalledWith('a', 1);
+  });
+
+  // ── bulkSelector path (cohort-wide server endpoint) ─────────────────
+
+  it('with bulkSelector + cohortTotal=174 labels buttons with 174 and calls approveDraftCluster once', async () => {
+    const onBulkChange = vi.fn();
+    // Build a 50-draft pending cluster (mimics a paginated load).
+    const drafts = Array.from({ length: 50 }, (_, i) =>
+      makeDraft(`d-${i}`, 'pending', { triggerRule: 'onboarding_stall', projectId: 'proj-1' }),
+    );
+    const selector = { triggerRule: 'onboarding_stall', status: 'pending' } as const;
+    renderWithRouter(
+      <ClusterCard
+        projectId="proj-1"
+        drafts={drafts}
+        tab="pending"
+        cohortTotal={174}
+        bulkSelector={selector}
+        onBulkChange={onBulkChange}
+      />,
+    );
+    // Labels show cohortTotal (174), not loaded count (50).
+    expect(screen.getByText('174 drafts')).toBeTruthy();
+    expect(screen.getByText(/Approve all 174/)).toBeTruthy();
+    // Open confirm dialog and confirm.
+    fireEvent.click(screen.getByText(/Approve all 174/));
+    await screen.findByText(/Approve 174 drafts\?/);
+    const matches = screen.getAllByText(/Approve all 174/);
+    fireEvent.click(matches[matches.length - 1]);
+    await waitFor(() => {
+      expect(approveDraftCluster).toHaveBeenCalledTimes(1);
+    });
+    expect(approveDraftCluster).toHaveBeenCalledWith('proj-1', selector);
+    // Per-draft loop must NOT have run.
+    expect(approveDraft).not.toHaveBeenCalled();
+    expect(onBulkChange).toHaveBeenCalled();
+  });
+
+  it('without bulkSelector (escalated tab, 3 drafts) falls back to per-draft loop', async () => {
+    const drafts = [
+      makeDraft('x', 'escalated', { triggerRule: 'onboarding_stall', projectId: 'proj-1' }),
+      makeDraft('y', 'escalated', { triggerRule: 'onboarding_stall', projectId: 'proj-1' }),
+      makeDraft('z', 'escalated', { triggerRule: 'onboarding_stall', projectId: 'proj-1' }),
+    ];
+    renderWithRouter(
+      <ClusterCard
+        projectId="proj-1"
+        drafts={drafts}
+        tab="escalated"
+        // No bulkSelector — falls back to per-draft loop.
+      />,
+    );
+    // Labels show loaded count (3).
+    expect(screen.getByText(/Approve all 3/)).toBeTruthy();
+    fireEvent.click(screen.getByText(/Approve all 3/));
+    await screen.findByText(/Approve 3 drafts\?/);
+    const matches = screen.getAllByText(/Approve all 3/);
+    fireEvent.click(matches[matches.length - 1]);
+    await waitFor(() => {
+      expect(approveDraft).toHaveBeenCalledTimes(3);
+    });
+    // Cluster endpoint must NOT have been called.
+    expect(approveDraftCluster).not.toHaveBeenCalled();
   });
 });

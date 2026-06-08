@@ -19,6 +19,12 @@
 import { useState } from 'react';
 import type { Draft } from '@/lib/drafts-client';
 import { approveDraft, postponeDraft, skipDraft } from '@/lib/drafts-client';
+import {
+  approveDraftCluster,
+  skipDraftCluster,
+  postponeDraftCluster,
+  type ClusterSelector,
+} from '@/lib/cluster-actions-client';
 import { Button } from '@/components/ui/button';
 import {
   Dialog,
@@ -59,6 +65,17 @@ export interface ClusterCardProps {
    *  callback is kept for callers (e.g. queue.tsx) that want an additional
    *  side-effect when any nested mutation lands. */
   onSingleUpdate?: () => void;
+  /** True cohort total for this (triggerRule, status), from cluster-counts.
+   *  When > drafts.length the list is paginated and the bulk action should
+   *  act on the whole cohort, not just the loaded page. Defaults to
+   *  drafts.length when omitted (escalated tab / tests). */
+  cohortTotal?: number;
+  /** When provided, bulk actions hit the cohort-wide server endpoint with
+   *  this selector (acts on EVERY matching draft). When omitted, the card
+   *  loops the per-draft endpoints over the loaded `drafts` (legacy path,
+   *  used by the escalated tab whose cluster key includes a normalized
+   *  reason that has no clean server selector). */
+  bulkSelector?: ClusterSelector | null;
 }
 
 export type ClusterTab =
@@ -129,9 +146,13 @@ export function ClusterCard({
   domainVerified,
   onBulkChange,
   onSingleUpdate,
+  cohortTotal,
+  bulkSelector,
 }: ClusterCardProps) {
   const exemplar = drafts[0];
   const count = drafts.length;
+  const total = cohortTotal ?? count;
+  const serverBulk = bulkSelector != null;
   const triggerRule = exemplar.triggerRule;
   const status = exemplar.status;
   const escalationReason = exemplar.escalationReason;
@@ -154,58 +175,85 @@ export function ClusterCard({
   async function runApproveAll(): Promise<void> {
     setBusy('approve');
     setError(null);
-    const failures: string[] = [];
-    for (const d of drafts) {
-      try {
-        await approveDraft(d.id);
-      } catch (err) {
-        failures.push(`${d.id.slice(0, 8)}: ${err instanceof Error ? err.message : 'failed'}`);
+    try {
+      if (serverBulk && bulkSelector) {
+        await approveDraftCluster(projectId, bulkSelector);
+      } else {
+        const failures: string[] = [];
+        for (const d of drafts) {
+          try {
+            await approveDraft(d.id);
+          } catch (err) {
+            failures.push(`${d.id.slice(0, 8)}: ${err instanceof Error ? err.message : 'failed'}`);
+          }
+        }
+        if (failures.length > 0) {
+          setError(`${failures.length} of ${drafts.length} failed. First: ${failures[0]}`);
+        }
       }
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Bulk approve failed.');
+    } finally {
+      setConfirmApprove(false);
+      setBusy(null);
+      onBulkChange?.();
     }
-    setConfirmApprove(false);
-    setBusy(null);
-    if (failures.length > 0) {
-      setError(`${failures.length} of ${drafts.length} failed. First: ${failures[0]}`);
-    }
-    onBulkChange?.();
   }
 
   async function runSkipAll(): Promise<void> {
     setBusy('skip');
     setError(null);
-    const failures: string[] = [];
-    for (const d of drafts) {
-      try {
-        await skipDraft(d.id);
-      } catch (err) {
-        failures.push(`${d.id.slice(0, 8)}: ${err instanceof Error ? err.message : 'failed'}`);
+    try {
+      if (serverBulk && bulkSelector) {
+        await skipDraftCluster(projectId, bulkSelector);
+      } else {
+        const failures: string[] = [];
+        for (const d of drafts) {
+          try {
+            await skipDraft(d.id);
+          } catch (err) {
+            failures.push(`${d.id.slice(0, 8)}: ${err instanceof Error ? err.message : 'failed'}`);
+          }
+        }
+        if (failures.length > 0) {
+          setError(`${failures.length} of ${drafts.length} failed. First: ${failures[0]}`);
+        }
       }
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Bulk skip failed.');
+    } finally {
+      setConfirmSkip(false);
+      setBusy(null);
+      onBulkChange?.();
     }
-    setConfirmSkip(false);
-    setBusy(null);
-    if (failures.length > 0) {
-      setError(`${failures.length} of ${drafts.length} failed. First: ${failures[0]}`);
-    }
-    onBulkChange?.();
   }
 
   async function runPostponeAll(): Promise<void> {
     setBusy('postpone');
     setError(null);
-    const failures: string[] = [];
-    for (const d of drafts) {
-      try {
-        await postponeDraft(d.id, postponeHours);
-      } catch (err) {
-        failures.push(`${d.id.slice(0, 8)}: ${err instanceof Error ? err.message : 'failed'}`);
+    try {
+      if (serverBulk && bulkSelector) {
+        await postponeDraftCluster(projectId, bulkSelector, postponeHours);
+      } else {
+        const failures: string[] = [];
+        for (const d of drafts) {
+          try {
+            await postponeDraft(d.id, postponeHours);
+          } catch (err) {
+            failures.push(`${d.id.slice(0, 8)}: ${err instanceof Error ? err.message : 'failed'}`);
+          }
+        }
+        if (failures.length > 0) {
+          setError(`${failures.length} of ${drafts.length} failed. First: ${failures[0]}`);
+        }
       }
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Bulk postpone failed.');
+    } finally {
+      setPostponeOpen(false);
+      setBusy(null);
+      onBulkChange?.();
     }
-    setPostponeOpen(false);
-    setBusy(null);
-    if (failures.length > 0) {
-      setError(`${failures.length} of ${drafts.length} failed. First: ${failures[0]}`);
-    }
-    onBulkChange?.();
   }
 
   // ── Per-tab action affordances ───────────────────────────────────
@@ -234,7 +282,7 @@ export function ClusterCard({
                 {ruleLabel(triggerRule)}
               </p>
               <Pill variant={statusPillVariant(status)} className="shrink-0">
-                {count} drafts
+                {total} drafts
               </Pill>
               {escalationReason && tab === 'escalated' && (
                 <span className="inline-flex items-center px-2 py-0.5 rounded bg-mustard/10 text-mustard font-mono text-[10px] uppercase tracking-[0.18em]">
@@ -245,6 +293,11 @@ export function ClusterCard({
             <p className="text-[13px] text-charcoal-soft mt-1 line-clamp-1">
               {summaryFor(tab, count, exemplar)}
             </p>
+            {total > count && (
+              <p className="text-[12px] text-charcoal-soft mt-0.5">
+                {count} of {total} loaded — bulk actions apply to all {total}.
+              </p>
+            )}
           </div>
         </div>
 
@@ -264,7 +317,7 @@ export function ClusterCard({
               disabled={busy !== null}
               onClick={() => setConfirmApprove(true)}
             >
-              Approve all {count}
+              Approve all {total}
             </Button>
           )}
           {showSkipAll && (
@@ -275,7 +328,7 @@ export function ClusterCard({
               disabled={busy !== null}
               onClick={() => setConfirmSkip(true)}
             >
-              Skip all {count}
+              Skip all {total}
             </Button>
           )}
           {showPostponeAll && (
@@ -296,7 +349,11 @@ export function ClusterCard({
             onClick={() => setExpanded((e) => !e)}
             aria-expanded={expanded}
           >
-            {expanded ? 'Hide rows ▴' : `Show all ${count} ▾`}
+            {expanded
+              ? 'Hide rows ▴'
+              : total > count
+                ? `Show ${count} loaded ▾`
+                : `Show all ${count} ▾`}
           </Button>
         </div>
       </div>
@@ -320,10 +377,10 @@ export function ClusterCard({
       <Dialog open={confirmApprove} onOpenChange={setConfirmApprove}>
         <DialogContent>
           <DialogHeader>
-            <DialogTitle>Approve {count} drafts?</DialogTitle>
+            <DialogTitle>Approve {total} drafts?</DialogTitle>
           </DialogHeader>
           <p className="text-sm text-charcoal-soft">
-            You're about to approve <strong>{count}</strong> emails, each going to a different user.
+            You're about to approve <strong>{total}</strong> emails, each going to a different user.
             They'll send at their individual deadlines (autopilot-style).
           </p>
           <DialogFooter>
@@ -335,7 +392,7 @@ export function ClusterCard({
               Cancel
             </Button>
             <Button onClick={() => void runApproveAll()} disabled={busy !== null}>
-              {busy === 'approve' ? 'Approving…' : `Approve all ${count}`}
+              {busy === 'approve' ? 'Approving…' : `Approve all ${total}`}
             </Button>
           </DialogFooter>
         </DialogContent>
@@ -345,7 +402,7 @@ export function ClusterCard({
       <Dialog open={confirmSkip} onOpenChange={setConfirmSkip}>
         <DialogContent>
           <DialogHeader>
-            <DialogTitle>Skip {count} drafts?</DialogTitle>
+            <DialogTitle>Skip {total} drafts?</DialogTitle>
           </DialogHeader>
           <p className="text-sm text-charcoal-soft">
             Skipping is reversible — the trigger rule will regenerate a fresh draft on its next tick
@@ -360,7 +417,7 @@ export function ClusterCard({
               Cancel
             </Button>
             <Button onClick={() => void runSkipAll()} disabled={busy !== null}>
-              {busy === 'skip' ? 'Skipping…' : `Skip all ${count}`}
+              {busy === 'skip' ? 'Skipping…' : `Skip all ${total}`}
             </Button>
           </DialogFooter>
         </DialogContent>
@@ -370,7 +427,7 @@ export function ClusterCard({
       <Dialog open={postponeOpen} onOpenChange={setPostponeOpen}>
         <DialogContent>
           <DialogHeader>
-            <DialogTitle>Postpone {count} drafts</DialogTitle>
+            <DialogTitle>Postpone {total} drafts</DialogTitle>
           </DialogHeader>
           <p className="text-sm text-charcoal-soft">
             Push each draft's deadline forward by the selected interval. Quiet hours still apply.
