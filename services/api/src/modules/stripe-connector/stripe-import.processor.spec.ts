@@ -114,11 +114,16 @@ function buildFakeStripe(
       },
     },
     subscriptions: {
-      list: (_params?: unknown) =>
-        Promise.resolve({ data: subscriptions, object: 'list' }) as unknown,
+      list: (_params?: unknown) => ({
+        autoPagingToArray: (_opts: { limit: number }): Promise<Stripe.Subscription[]> =>
+          Promise.resolve(subscriptions),
+      }),
     },
     invoices: {
-      list: (_params?: unknown) => Promise.resolve({ data: invoices, object: 'list' }) as unknown,
+      list: (_params?: unknown) => ({
+        autoPagingToArray: (_opts: { limit: number }): Promise<Stripe.Invoice[]> =>
+          Promise.resolve(invoices),
+      }),
     },
   } as unknown as Stripe;
 }

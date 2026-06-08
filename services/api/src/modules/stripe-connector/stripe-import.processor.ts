@@ -40,6 +40,11 @@ import { StripeConnectionService } from './stripe-connection.service.js';
 import { customerToUser, customerToCanonicalEvents } from './stripe-event-mapper.js';
 import type { StripeImportJobPayload } from './stripe-import.constants.js';
 
+/** Hard ceiling on subscriptions/invoices fetched per customer — autoPaging
+ *  walks every page up to this bound (a runaway-safety cap, set far above any
+ *  realistic single-customer history). */
+const MAX_PER_CUSTOMER = 10_000;
+
 @Processor(QueueName.StripeImport, { concurrency: 1 })
 export class StripeImportProcessor extends WorkerHost {
   private readonly logger = new Logger(StripeImportProcessor.name);
@@ -121,14 +126,19 @@ export class StripeImportProcessor extends WorkerHost {
         }
 
         try {
-          // Fetch subscriptions and invoices for this customer
-          const [subsResponse, invoicesResponse] = await Promise.all([
-            stripe.subscriptions.list({ customer: customer.id, limit: 100 }),
-            stripe.invoices.list({ customer: customer.id, limit: 100 }),
+          // Fetch ALL subscriptions and invoices for this customer — autoPaging
+          // walks every page rather than capping at the first 100, so a
+          // long-lived customer's full payment/cancellation history is imported
+          // (a silent cap would drop historical payment_failed / cancellation
+          // events for high-invoice customers).
+          const [subscriptions, invoices] = await Promise.all([
+            stripe.subscriptions.list({ customer: customer.id, limit: 100 }).autoPagingToArray({
+              limit: MAX_PER_CUSTOMER,
+            }),
+            stripe.invoices.list({ customer: customer.id, limit: 100 }).autoPagingToArray({
+              limit: MAX_PER_CUSTOMER,
+            }),
           ]);
-
-          const subscriptions = subsResponse.data;
-          const invoices = invoicesResponse.data;
 
           // Map to canonical user upsert
           const { user } = customerToUser(customer, { windowStartUnix });
