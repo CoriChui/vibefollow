@@ -73,6 +73,9 @@ export const qk = {
   importStatus: (projectId: string) => ['import-status', projectId] as const,
   brandProfile: (projectId: string) => ['brand-profile', projectId] as const,
 
+  // ── Stripe ─────────────────────────────────────────────────────────────────
+  stripeConnection: (projectId: string) => ['stripe-connection', projectId] as const,
+
   // ── Sequences ──────────────────────────────────────────────────────────────
   sequences: (projectId: string) => ['sequences', projectId] as const,
   sequence: (projectId: string, sequenceId: string) => ['sequence', projectId, sequenceId] as const,

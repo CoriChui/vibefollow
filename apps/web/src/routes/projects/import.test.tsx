@@ -58,6 +58,15 @@ vi.mock('@/lib/env', () => ({
   parseWebEnv: () => ({ VITE_API_URL: 'http://localhost:4730/api' }),
 }));
 
+// Stub the Stripe hooks so the StripeImportTab (rendered in the hidden Stripe
+// tab) doesn't fire real network requests during CSV-path tests.
+vi.mock('@/lib/hooks/stripe-connection', () => ({
+  useStripeConnection: vi.fn(() => ({ data: { connected: false }, isLoading: false })),
+  useConnectStripe: vi.fn(() => ({ mutateAsync: vi.fn(), isPending: false })),
+  useDisconnectStripe: vi.fn(() => ({ mutateAsync: vi.fn(), isPending: false })),
+  useStripeBackfill: vi.fn(() => ({ mutateAsync: vi.fn(), isPending: false })),
+}));
+
 const importsClientMock = await import('@/lib/imports-client');
 const { Import } = await import('./import');
 
@@ -72,7 +81,7 @@ describe('Import (standalone /projects/import route)', () => {
         <Import />
       </MemoryRouter>,
     );
-    expect(screen.getByText(/Import users from CSV/i)).toBeInTheDocument();
+    expect(screen.getByText(/Import users/i)).toBeInTheDocument();
     expect(screen.getByText(/Drop a CSV here/i)).toBeInTheDocument();
     expect(screen.getByRole('button', { name: /choose file/i })).toBeInTheDocument();
   });

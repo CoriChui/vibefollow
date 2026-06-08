@@ -1,8 +1,12 @@
 /**
- * Import — CSV upload wizard at `/projects/import`.
+ * Import — user import surface at `/projects/import`.
  *
- * Internal state machine (one route, four screens):
+ * Hosts two import modes as tabs:
+ *   • csv    — CSV upload wizard (four internal screens: upload, mapping,
+ *              progress, done).
+ *   • stripe — Stripe restricted-key connector + backfill job.
  *
+ * CSV internal state machine:
  *   1. upload         — dropzone + file picker. 50MB cap.
  *   2. mapping        — review the AI-suggested column mapping; override
  *                       any field via the per-column <Select>. Preview
@@ -31,6 +35,8 @@ import {
   SelectValue,
 } from '@/components/ui/select';
 import { Spinner } from '@/components/ui/spinner';
+import { Tabs, type TabDef } from '@/components/ui/tabs';
+import { StripeImportTab } from '@/components/import/stripe-import-tab';
 import {
   cancelImport,
   confirmImport,
@@ -42,6 +48,13 @@ import {
   type CsvImportJob,
   type CsvImportPreview,
 } from '@/lib/imports-client';
+
+// ─── Tab definitions (stable references, defined at module scope) ─────────────
+
+const IMPORT_TABS: TabDef[] = [
+  { value: 'csv', label: 'CSV' },
+  { value: 'stripe', label: 'Stripe' },
+];
 
 const ACTIVE_PROJECT_KEY = 'arm.activeProjectId';
 const MAX_FILE_BYTES = 50 * 1024 * 1024;
@@ -90,77 +103,93 @@ export function Import() {
           Import
         </Eyebrow>
         <h1 className="font-serif font-bold text-[28px] md:text-[36px] leading-tight tracking-[-0.02em] text-charcoal mt-2">
-          Import users from CSV
+          Import users
         </h1>
         <p className="text-sm text-charcoal-soft mt-2 max-w-[640px]">
-          Drop a CSV from your existing tool or database export. We&rsquo;ll suggest a column
-          mapping using AI, you confirm, and we ingest the rows in the background.
+          Bring your existing customers in via CSV or connect your Stripe account for a one-click
+          backfill of signups, trials, conversions, and payment history.
         </p>
       </header>
 
-      {error && (
-        <Card variant="paper" className="border-l-[4px] border-l-rust p-4 mb-6" role="alert">
-          <p className="text-sm text-charcoal">{error}</p>
-        </Card>
-      )}
+      <Tabs tabs={IMPORT_TABS} defaultValue="csv" hashSync>
+        {(activeTab) => (
+          <>
+            {activeTab === 'csv' && (
+              <div>
+                {error && (
+                  <Card
+                    variant="paper"
+                    className="border-l-[4px] border-l-rust p-4 mb-6"
+                    role="alert"
+                  >
+                    <p className="text-sm text-charcoal">{error}</p>
+                  </Card>
+                )}
 
-      {screen === 'upload' && (
-        <UploadScreen
-          projectId={projectId}
-          onUploaded={(j) => {
-            setJob(j);
-            setMapping(j.aiMapping);
-            setScreen('mapping');
-          }}
-          onError={setError}
-        />
-      )}
+                {screen === 'upload' && (
+                  <UploadScreen
+                    projectId={projectId}
+                    onUploaded={(j) => {
+                      setJob(j);
+                      setMapping(j.aiMapping);
+                      setScreen('mapping');
+                    }}
+                    onError={setError}
+                  />
+                )}
 
-      {screen === 'mapping' && job && (
-        <MappingScreen
-          projectId={projectId}
-          job={job}
-          mapping={mapping}
-          fireWelcomeEmails={fireWelcomeEmails}
-          onMappingChange={setMapping}
-          onFireWelcomeToggle={setFireWelcomeEmails}
-          onPreviewLoaded={setPreview}
-          preview={preview}
-          onConfirmed={(updated) => {
-            setJob(updated);
-            setScreen('progress');
-          }}
-          onCancel={async () => {
-            await cancelImport(projectId, job.id).catch(() => undefined);
-            resetWizard();
-          }}
-          onError={setError}
-        />
-      )}
+                {screen === 'mapping' && job && (
+                  <MappingScreen
+                    projectId={projectId}
+                    job={job}
+                    mapping={mapping}
+                    fireWelcomeEmails={fireWelcomeEmails}
+                    onMappingChange={setMapping}
+                    onFireWelcomeToggle={setFireWelcomeEmails}
+                    onPreviewLoaded={setPreview}
+                    preview={preview}
+                    onConfirmed={(updated) => {
+                      setJob(updated);
+                      setScreen('progress');
+                    }}
+                    onCancel={async () => {
+                      await cancelImport(projectId, job.id).catch(() => undefined);
+                      resetWizard();
+                    }}
+                    onError={setError}
+                  />
+                )}
 
-      {screen === 'progress' && job && (
-        <ProgressScreen
-          projectId={projectId}
-          jobId={job.id}
-          onUpdate={(updated) => {
-            setJob(updated);
-            if (
-              updated.status === 'completed' ||
-              updated.status === 'failed' ||
-              updated.status === 'cancelled'
-            ) {
-              setScreen('done');
-            }
-          }}
-          onCancel={async () => {
-            await cancelImport(projectId, job.id).catch(() => undefined);
-          }}
-        />
-      )}
+                {screen === 'progress' && job && (
+                  <ProgressScreen
+                    projectId={projectId}
+                    jobId={job.id}
+                    onUpdate={(updated) => {
+                      setJob(updated);
+                      if (
+                        updated.status === 'completed' ||
+                        updated.status === 'failed' ||
+                        updated.status === 'cancelled'
+                      ) {
+                        setScreen('done');
+                      }
+                    }}
+                    onCancel={async () => {
+                      await cancelImport(projectId, job.id).catch(() => undefined);
+                    }}
+                  />
+                )}
 
-      {screen === 'done' && job && (
-        <DoneScreen projectId={projectId} job={job} onReset={resetWizard} />
-      )}
+                {screen === 'done' && job && (
+                  <DoneScreen projectId={projectId} job={job} onReset={resetWizard} />
+                )}
+              </div>
+            )}
+
+            {activeTab === 'stripe' && <StripeImportTab projectId={projectId} />}
+          </>
+        )}
+      </Tabs>
     </div>
   );
 
