@@ -215,6 +215,14 @@ export async function createProject(params: { name: string; timezone: string }):
 }
 
 /**
+ * DELETE /api/projects/:id — permanently delete a project and (server-side
+ * cascade) all of its data. Irreversible.
+ */
+export async function deleteProject(projectId: string): Promise<{ id: string }> {
+  return request<{ id: string }>(`/projects/${projectId}`, { method: 'DELETE' });
+}
+
+/**
  * PATCH /api/projects/:id/details — update name and/or timezone on an
  * existing project. Added 2026-05-26 to unblock the onboarding step-1
  * "I want to rename this project" flow.
