@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 import { getProjects, updateProjectDetails, type Project } from '@/lib/auth-client';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
-import { SettingsSection } from '@/routes/projects/settings';
+import { SettingsSection } from '@/components/settings/settings-section';
 
 /**
  * Assistant-name settings — the founder's display name for the AI

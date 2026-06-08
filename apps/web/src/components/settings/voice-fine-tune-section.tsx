@@ -23,7 +23,7 @@ import {
 import { Button } from '@/components/ui/button';
 import { Pill } from '@/components/ui/badge';
 import { DateTime } from 'luxon';
-import { SettingsSection } from '@/routes/projects/settings';
+import { SettingsSection } from '@/components/settings/settings-section';
 
 interface Props {
   projectId: string;

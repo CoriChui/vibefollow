@@ -1,6 +1,6 @@
 import { describe, it, expect, vi } from 'vitest';
 import { render, screen } from '@testing-library/react';
-import { SettingsSection } from './settings';
+import { SettingsSection } from './settings-section';
 
 describe('SettingsSection', () => {
   it('always renders eyebrow + title + children', () => {

@@ -23,7 +23,7 @@ import { Button } from '@/components/ui/button';
 import { Eyebrow } from '@/components/ui/eyebrow';
 import { Input } from '@/components/ui/input';
 import { Textarea } from '@/components/ui/textarea';
-import { SettingsSection } from '@/routes/projects/settings';
+import { SettingsSection } from '@/components/settings/settings-section';
 
 interface Props {
   projectId: string;
