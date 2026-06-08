@@ -1438,9 +1438,11 @@ export function Queue() {
 
       {(activeTotal > activeDrafts.length || draftsQuery.hasNextPage) && (
         <div className="flex flex-col items-center gap-2 pt-2">
-          <p className="text-xs text-charcoal-soft text-center font-mono">
-            Showing {activeDrafts.length} of {activeTotal}
-          </p>
+          {activeTotal > activeDrafts.length && (
+            <p className="text-xs text-charcoal-soft text-center font-mono">
+              Showing {activeDrafts.length} of {activeTotal}
+            </p>
+          )}
           {draftsQuery.hasNextPage && (
             <Button
               variant="outline"
