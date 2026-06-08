@@ -102,7 +102,8 @@ export function AssistantNameSection({ projectId }: { projectId: string }) {
             value={name}
             onChange={(e) => {
               setName(e.target.value);
-              // Editing the name clears the saved confirmation.
+              // Editing the name clears the saved confirmation (and its pending timer).
+              if (savedTimerRef.current) clearTimeout(savedTimerRef.current);
               setSaved(false);
             }}
             placeholder="Reese"
