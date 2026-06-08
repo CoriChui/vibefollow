@@ -246,7 +246,7 @@ export function EmailFooterSection({
               onClick={() => void handleSave()}
               disabled={mutation.isPending}
             >
-              {mutation.isPending ? 'Saving…' : 'Save footer'}
+              {mutation.isPending ? 'Saving…' : 'Save'}
             </Button>
             <Button
               type="button"

@@ -91,7 +91,6 @@ export function AssistantNameSection({ projectId }: { projectId: string }) {
       dirty={isDirty && isValid}
       saved={saved}
       error={error}
-      saveLabel="Save name"
     >
       <div className="flex flex-col gap-3">
         <div>

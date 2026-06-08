@@ -126,7 +126,7 @@ describe('EmailFooterSection', () => {
     renderSection({ mailingAddress: '115 Main' });
     const tagline = screen.getByLabelText('Tagline') as HTMLInputElement;
     fireEvent.change(tagline, { target: { value: 'Saved tagline' } });
-    fireEvent.click(screen.getByRole('button', { name: /Save footer/ }));
+    fireEvent.click(screen.getByRole('button', { name: /^Save$/ }));
     await waitFor(() => {
       expect(updateSettings).toHaveBeenCalledTimes(1);
     });
@@ -183,7 +183,7 @@ describe('EmailFooterSection', () => {
     vi.mocked(updateSettings).mockRejectedValue(new Error('Server kaboom'));
     renderSection({ mailingAddress: '115 Main' });
     fireEvent.change(screen.getByLabelText('Tagline'), { target: { value: 'Trigger save' } });
-    fireEvent.click(screen.getByRole('button', { name: /Save footer/ }));
+    fireEvent.click(screen.getByRole('button', { name: /^Save$/ }));
     await waitFor(() => {
       expect(screen.getByText(/Server kaboom/)).toBeTruthy();
     });
@@ -193,7 +193,7 @@ describe('EmailFooterSection', () => {
     vi.mocked(updateSettings).mockResolvedValue(baseSettings);
     renderSection({ mailingAddress: '115 Main' });
     fireEvent.change(screen.getByLabelText('Tagline'), { target: { value: 'Saved tagline' } });
-    fireEvent.click(screen.getByRole('button', { name: /Save footer/ }));
+    fireEvent.click(screen.getByRole('button', { name: /^Save$/ }));
     await waitFor(() => {
       expect(updateSettings).toHaveBeenCalledTimes(1);
     });

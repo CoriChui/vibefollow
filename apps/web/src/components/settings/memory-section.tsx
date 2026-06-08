@@ -167,7 +167,7 @@ export function MemorySection({ projectId }: Props) {
         </div>
         <div className="flex justify-end">
           <Button type="submit" variant="outline" size="sm" disabled={busy}>
-            {busy ? 'Saving…' : 'Save note'}
+            {busy ? 'Saving…' : 'Save'}
           </Button>
         </div>
       </form>

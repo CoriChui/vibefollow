@@ -81,7 +81,7 @@ describe('MemorySection', () => {
     fireEvent.change(contentInput, {
       target: { value: 'We offer 14-day refunds with no questions asked.' },
     });
-    fireEvent.click(screen.getByRole('button', { name: /Save note/ }));
+    fireEvent.click(screen.getByRole('button', { name: /^Save$/ }));
     await waitFor(() => {
       expect(addMemoryNote).toHaveBeenCalledWith(
         'p1',
@@ -104,7 +104,7 @@ describe('MemorySection', () => {
     const contentInput = screen.getByLabelText('Memory note content') as HTMLTextAreaElement;
     fireEvent.change(titleInput, { target: { value: 'Tiny' } });
     fireEvent.change(contentInput, { target: { value: 'short' } });
-    fireEvent.click(screen.getByRole('button', { name: /Save note/ }));
+    fireEvent.click(screen.getByRole('button', { name: /^Save$/ }));
     await waitFor(() => {
       expect(screen.getByRole('alert')).toBeTruthy();
     });
