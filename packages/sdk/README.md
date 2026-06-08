@@ -77,7 +77,7 @@ await vf.users.subscriptionChanged('usr_42', {
 
 ## Generic tracking
 
-For everything outside the canonical 9, use `events.track()`:
+For everything outside the canonical 10, use `events.track()`:
 
 ```ts
 await vf.events.track('dashboard_created', 'usr_42', {
@@ -128,6 +128,14 @@ const live = vf.events.batch();
 live.track('user_signed_up', 'usr_new', {});
 await live.flush();
 ```
+
+## Importing existing customers from Stripe
+
+If your billing already lives in Stripe, you don't have to backfill historical users and subscription events through the SDK. In the Vibefollow dashboard (**Import → Stripe**) you can paste a **restricted key** and Vibefollow does a one-time backfill of your customers as users and their subscription/invoice history as canonical lifecycle events (`user_signed_up`, `trial_started`, `subscription_changed`, `subscription_cancelled`, `payment_failed`). Welcome emails are suppressed for imported users so long-standing customers don't get a "welcome" months late.
+
+Create the key in the Stripe Dashboard (**Developers → API keys → Create restricted key**) with **read** access to **Customers**, **Subscriptions**, and **Invoices** — no write scopes and no Account scope are needed. Live secret keys (`sk_live_…`) are rejected; a test-mode key works against sandbox data.
+
+This is a dashboard integration, not an SDK call. Use it for the initial backfill, then keep the SDK for ongoing product-usage events Stripe doesn't know about (`feature_used`, `onboarding_step`, `usage_threshold_reached`).
 
 ## Webhooks
 

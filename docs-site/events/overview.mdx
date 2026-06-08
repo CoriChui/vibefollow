@@ -57,13 +57,13 @@ await vf.users.signedUp('usr_42', { plan: 'trial', source: 'organic' });
 
 ## Standard vs custom events
 
-Vibefollow ships with **9 canonical lifecycle events** &mdash; signup, trial started, feature used, etc. These have first-class typed helpers in the SDK and they're what every default trigger rule looks for.
+Vibefollow ships with **10 canonical lifecycle events** &mdash; signup, trial started, feature used, etc. These have first-class typed helpers in the SDK and they're what every default trigger rule looks for.
 
 You can also emit **any name you want** through `events.track()`. Custom event names are accepted as-is and become usable in audience filters and custom trigger rules.
 
 <CardGroup cols={2}>
   <Card title="Lifecycle events" icon="list" href="/events/lifecycle-events">
-    The canonical 9 with typed helpers.
+    The canonical 10 with typed helpers.
   </Card>
   <Card title="Custom events" icon="code-branch" href="/events/custom-events">
     `events.track()` and `events.batch()`.

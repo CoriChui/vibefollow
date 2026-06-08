@@ -55,7 +55,7 @@ Ten lifecycle events have first-class TypeScript helpers. Prefer them over `even
 | `users.subscriptionChanged` | `subscription_changed` | `from`, `to` (required), `interval`, `mrr` |
 | `users.subscriptionCancelled` | `subscription_cancelled` | `reason`, `effectiveAt` |
 | `users.paymentFailed` | `payment_failed` | `reason` |
-| `users.trialExpiring` | `trial_expiring` | `daysLeft` (required) |
+| `users.trialExpiring` | `trial_expiring` | `trialDays` (required) |
 | `users.userInvited` | `user_invited` | `invitedEmail` (required) |
 | `users.usageThresholdReached` | `usage_threshold_reached` | `usagePercent` (required), `meter`, `limit` |
 
@@ -72,7 +72,7 @@ await vf.users.signedUp('usr_42', {
 
 ## `trialStarted`
 
-Fires when a trial activates. Often the same moment as signup; emit both if so.
+Fires when a trial activates. Often the same moment as signup; emit both if so. `trialDays` is the integer length of the trial in days &mdash; Vibefollow uses it to derive the trial-end date, which powers the `trial_expiring` trigger automatically. Send it once and you don't need to track the expiry yourself.
 
 ```ts
 await vf.users.trialStarted('usr_42', { trialDays: 14 });
@@ -134,10 +134,14 @@ await vf.users.paymentFailed('usr_42', { reason: 'card_declined' });
 
 ## `trialExpiring`
 
-Fires when a trial is about to end. `daysLeft` lets your billing system control the cadence (`7`, `3`, `1`).
+<Note>
+  You usually don't need this. The `trial_expiring` trigger is **derived automatically** &mdash; Vibefollow reads `trialDays` from the most recent `trial_started` event and fires when the trial is within ~48h of ending. Just call [`trialStarted`](#trialstarted) with `{ trialDays }` once and the rest is handled.
+</Note>
+
+Emit this only if your trial length is dynamic (e.g. extended by a sales rep) and you want to re-assert the remaining window. `trialDays` is the integer number of days left.
 
 ```ts
-await vf.users.trialExpiring('usr_42', { daysLeft: 3 });
+await vf.users.trialExpiring('usr_42', { trialDays: 3 });
 ```
 
 ## `userInvited`

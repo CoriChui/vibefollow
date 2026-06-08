@@ -1,6 +1,6 @@
 ---
 title: "Custom events"
-description: "Track anything outside the canonical 9 with `events.track()` and `events.batch()`."
+description: "Track anything outside the canonical 10 with `events.track()` and `events.batch()`."
 ---
 
 For events that aren't part of the [canonical lifecycle set](/events/lifecycle-events), use `events.track()`. The name is accepted as-is &mdash; the backend validates only that it's a non-empty string.
@@ -17,7 +17,7 @@ await vf.events.track('dashboard_created', 'usr_42', {
 The first argument is the event name. The second is the external user ID. The third is an optional properties bag &mdash; anything JSON-serialisable.
 
 <Note>
-  The 9 canonical lifecycle names work through `track()` as well, but prefer the typed helpers in `vf.users.*` for autocomplete and type safety.
+  The 10 canonical lifecycle names work through `track()` as well, but prefer the typed helpers in `vf.users.*` for autocomplete and type safety.
 </Note>
 
 ### Naming conventions
@@ -77,4 +77,4 @@ The batch auto-flushes when:
   Reserved-name routing is an API-side concern, not the SDK's. Custom names that happen to collide with a future reserved name will be rejected at validation with `ValidationError` &mdash; you'll know immediately.
 </Note>
 
-The current reserved set is the 9 canonical lifecycle names. Treat anything Vibefollow ships with as reserved.
+The current reserved set is the 10 canonical lifecycle names. Treat anything Vibefollow ships with as reserved.
