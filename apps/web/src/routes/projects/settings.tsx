@@ -708,17 +708,18 @@ function KeyActionRow({ action, onUpdate, onDelete }: KeyActionRowProps) {
       </label>
       <div className="col-span-3 flex items-center justify-end gap-2">
         {dirty && (
-          <button
+          <Button
             type="button"
+            variant="outline"
+            size="sm"
             onClick={() => {
               void handleSave();
             }}
             disabled={saving}
-            className="rounded-pill bg-charcoal px-2.5 py-1 text-xs font-medium font-sans text-cream hover:bg-charcoal/80 disabled:opacity-50"
             aria-label={`Save ${action.name}`}
           >
             {saving ? 'Saving…' : 'Save'}
-          </button>
+          </Button>
         )}
         <button
           type="button"
@@ -860,14 +861,15 @@ function AddKeyActionForm({ projectId, onAdd }: AddKeyActionFormProps) {
         </p>
       )}
       <div className="flex items-center gap-2">
-        <button
+        <Button
           type="submit"
+          variant="outline"
+          size="sm"
           disabled={submitting}
-          className="rounded-pill bg-charcoal px-3 py-1 text-xs font-medium font-sans text-cream hover:bg-charcoal/80 disabled:opacity-50"
           aria-label="Save new key action"
         >
-          {submitting ? 'Saving…' : 'Add'}
-        </button>
+          {submitting ? 'Saving…' : 'Save'}
+        </Button>
         <button
           type="button"
           onClick={() => {
