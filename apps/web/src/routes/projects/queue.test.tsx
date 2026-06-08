@@ -39,6 +39,7 @@ vi.mock('@/lib/chat-context', () => ({
 vi.mock('@/lib/drafts-client', () => ({
   listDrafts: vi.fn(),
   listDraftCounts: vi.fn().mockResolvedValue({}),
+  listClusterCounts: vi.fn().mockResolvedValue([]),
   approveDraft: vi.fn(),
   editDraft: vi.fn(),
   postponeDraft: vi.fn(),
@@ -447,6 +448,108 @@ describe('Queue route', () => {
       await waitFor(() => {
         expect(screen.getByText('Subj B')).toBeInTheDocument();
         expect(screen.queryByText('Subj A')).not.toBeInTheDocument();
+      });
+    });
+  });
+
+  describe('(g) Cluster cohort total + Load more visibility', () => {
+    it('cluster card shows the true cohort total from cluster-counts, not the loaded page size', async () => {
+      // 50 drafts all sharing onboarding_stall — forms one cluster.
+      // useClusterCounts returns 174 for that (triggerRule, status) pair.
+      // The ClusterCard "Approve all N" button should show 174, not 50.
+      const drafts = Array.from({ length: 50 }, (_, i) =>
+        makeDraft(`cc-${i}`, 'pending', { triggerRule: 'onboarding_stall' }),
+      );
+
+      const queryClient = createTestQueryClient();
+      // Seed the infinite list with one page of 50.
+      queryClient.setQueryData(
+        ['drafts', 'proj-1', { status: 'pending', limit: 50, infinite: true }],
+        {
+          pages: [
+            {
+              data: drafts,
+              meta: { pagination: { total: 174, offset: 0, limit: 50 } },
+            },
+          ],
+          pageParams: [0],
+        },
+      );
+      queryClient.setQueryData(['drafts', 'counts', 'proj-1'], {
+        pending: 174,
+        escalated: 0,
+        auto_sent: 0,
+        approved: 0,
+        postponed: 0,
+        skipped: 0,
+      });
+      // Seed cluster-counts: the true total for onboarding_stall|pending is 174.
+      queryClient.setQueryData(
+        ['drafts', 'proj-1', 'cluster-counts'],
+        [{ triggerRule: 'onboarding_stall', status: 'pending', count: 174 }],
+      );
+      queryClient.setQueryData(['settings', 'proj-1'], { autoSendEnabled: true });
+      queryClient.setQueryData(['email-domain', 'proj-1'], { dkimVerified: true });
+
+      renderWithProviders(<Queue />, { queryClient });
+
+      // The ClusterCard renders "Approve all 174" — proving the cohort total
+      // from cluster-counts is used, not the loaded page size of 50.
+      await waitFor(() => {
+        expect(screen.getByRole('button', { name: /approve all 174/i })).toBeInTheDocument();
+      });
+    });
+
+    it('keeps Load more visible when a trigger filter is active and more pages exist', async () => {
+      // Two drafts on two different triggers; total 100 so hasNextPage = true.
+      // We apply a trigger filter: previously the Load more button was hidden
+      // when triggerFilter !== null. After the fix it must remain visible.
+      const drafts = Array.from({ length: 50 }, (_, i) =>
+        makeDraft(`lm-${i}`, 'pending', { triggerRule: i < 25 ? 'welcome' : 'onboarding_stall' }),
+      );
+
+      const queryClient = createTestQueryClient();
+      queryClient.setQueryData(
+        ['drafts', 'proj-1', { status: 'pending', limit: 50, infinite: true }],
+        {
+          pages: [
+            {
+              data: drafts,
+              meta: { pagination: { total: 100, offset: 0, limit: 50 } },
+            },
+          ],
+          pageParams: [0],
+        },
+      );
+      queryClient.setQueryData(['drafts', 'counts', 'proj-1'], {
+        pending: 100,
+        escalated: 0,
+        auto_sent: 0,
+        approved: 0,
+        postponed: 0,
+        skipped: 0,
+      });
+      queryClient.setQueryData(['drafts', 'proj-1', 'cluster-counts'], []);
+      queryClient.setQueryData(['settings', 'proj-1'], { autoSendEnabled: true });
+      queryClient.setQueryData(['email-domain', 'proj-1'], { dkimVerified: true });
+
+      const user = userEvent.setup();
+      renderWithProviders(<Queue />, { queryClient });
+
+      // Wait for the queue to render.
+      await waitFor(() => {
+        expect(screen.getByRole('button', { name: /open filters/i })).toBeInTheDocument();
+      });
+
+      // Apply a trigger filter via the mobile filter sheet.
+      const filterBtn = screen.getByRole('button', { name: /open filters/i });
+      await user.click(filterBtn);
+      const welcomeOpt = await screen.findByRole('button', { name: /^welcome$/i });
+      await user.click(welcomeOpt);
+
+      // With filter active and hasNextPage = true, Load more must be visible.
+      await waitFor(() => {
+        expect(screen.getByRole('button', { name: /^load more$/i })).toBeInTheDocument();
       });
     });
   });

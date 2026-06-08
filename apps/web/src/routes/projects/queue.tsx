@@ -19,6 +19,7 @@ import { type Draft } from '@/lib/drafts-client';
 import {
   useDraftsInfinite,
   useDraftCounts,
+  useClusterCounts,
   useApproveDraft,
   useEditDraft,
   usePostponeDraft,
@@ -1054,6 +1055,7 @@ export function Queue() {
   // invalidate ['drafts', projectId] which covers ALL tabs in one call.
   const draftsQuery = useDraftsInfinite(projectId, { status: activeTab });
   const countsQuery = useDraftCounts(projectId);
+  const clusterCountsQuery = useClusterCounts(projectId);
   const settingsQuery = useSettings(projectId);
   const emailDomainQuery = useEmailDomain(projectId);
 
@@ -1066,6 +1068,16 @@ export function Queue() {
   );
   const tabTotal =
     draftsQuery.data?.pages[draftsQuery.data.pages.length - 1]?.meta.pagination.total ?? 0;
+
+  // Lookup map keyed `${triggerRule}|${status}` → true cohort count.
+  // Used to pass the honest total to ClusterCard and to compute activeTotal
+  // when a trigger filter is active.
+  const clusterCountMap = useMemo(() => {
+    const m = new Map<string, number>();
+    for (const c of clusterCountsQuery.data ?? []) m.set(`${c.triggerRule}|${c.status}`, c.count);
+    return m;
+  }, [clusterCountsQuery.data]);
+
   // Counts come from the dedicated /drafts/counts round-trip; fall back to
   // the active tab's total so the badge for the visible tab is never blank.
   const counts = countsQuery.data ?? {};
@@ -1130,7 +1142,10 @@ export function Queue() {
   const availableTriggers = Array.from(new Set(tabDrafts.map((d) => d.triggerRule))).sort();
   const activeDrafts =
     triggerFilter === null ? tabDrafts : tabDrafts.filter((d) => d.triggerRule === triggerFilter);
-  const activeTotal = triggerFilter === null ? totalsByTab[activeTab] : activeDrafts.length;
+  const activeTotal =
+    triggerFilter === null
+      ? totalsByTab[activeTab]
+      : (clusterCountMap.get(`${triggerFilter}|${activeTab}`) ?? activeDrafts.length);
   const pendingCount = totalsByTab.pending;
 
   // Invalidation callback for cohort/cluster bulk actions. Those components
@@ -1390,6 +1405,7 @@ export function Queue() {
               );
             }
             if (group.kind === 'cluster') {
+              const exemplar = group.drafts[0];
               return (
                 <ClusterCard
                   key={`cluster-${group.key}`}
@@ -1397,6 +1413,12 @@ export function Queue() {
                   tab={activeTab}
                   projectId={projectId ?? ''}
                   domainVerified={domainVerified}
+                  cohortTotal={clusterCountMap.get(group.key) ?? group.drafts.length}
+                  bulkSelector={
+                    activeTab === 'escalated'
+                      ? null
+                      : { triggerRule: exemplar.triggerRule, status: exemplar.status }
+                  }
                   onBulkChange={invalidateQueue}
                   onSingleUpdate={invalidateQueue}
                 />
@@ -1414,12 +1436,12 @@ export function Queue() {
         </div>
       )}
 
-      {activeTotal > activeDrafts.length && (
+      {(activeTotal > activeDrafts.length || draftsQuery.hasNextPage) && (
         <div className="flex flex-col items-center gap-2 pt-2">
           <p className="text-xs text-charcoal-soft text-center font-mono">
             Showing {activeDrafts.length} of {activeTotal}
           </p>
-          {triggerFilter === null && draftsQuery.hasNextPage && (
+          {draftsQuery.hasNextPage && (
             <Button
               variant="outline"
               size="sm"
