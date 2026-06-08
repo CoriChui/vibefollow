@@ -115,11 +115,25 @@ export function SettingsSection({
   title,
   description,
   children,
+  onSave,
+  saving = false,
+  dirty,
+  saved = false,
+  error = null,
+  saveLabel = 'Save',
 }: {
   eyebrow: string;
   title: string;
   description?: string;
   children: React.ReactNode;
+  /** When provided, renders the canonical per-section save footer. */
+  onSave?: () => void;
+  saving?: boolean;
+  /** Save is disabled when explicitly false (nothing changed). */
+  dirty?: boolean;
+  saved?: boolean;
+  error?: string | null;
+  saveLabel?: string;
 }) {
   return (
     <Card variant="paper" className="p-4 md:p-6 lg:p-7 space-y-5">
@@ -135,6 +149,26 @@ export function SettingsSection({
         )}
       </div>
       {children}
+      {onSave && (
+        <div className="flex items-center justify-end gap-3 border-t border-line pt-4">
+          {error ? (
+            <p className="text-[13px] font-mono text-rust mr-auto" role="alert">
+              {error}
+            </p>
+          ) : saved ? (
+            <p className="text-[13px] font-mono text-teal-deep mr-auto">Saved</p>
+          ) : null}
+          <Button
+            type="button"
+            variant="outline"
+            size="sm"
+            disabled={saving || dirty === false}
+            onClick={onSave}
+          >
+            {saving ? 'Saving…' : saveLabel}
+          </Button>
+        </div>
+      )}
     </Card>
   );
 }
