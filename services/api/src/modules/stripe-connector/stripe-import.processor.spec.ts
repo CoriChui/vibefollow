@@ -418,6 +418,48 @@ describe('StripeImportProcessor', () => {
       // markRevoked must NOT be called for 429
       expect(markRevoked).not.toHaveBeenCalled();
     });
+
+    it('BullMQ retry: 2nd invocation with row in "importing" state proceeds and completes', async () => {
+      // Simulate the bug scenario:
+      //   Attempt 1: job starts (queued), hits 429 mid-flight, rethrows.
+      //              The row is now in 'importing' state.
+      //   Attempt 2 (retry): row is 'importing' — must NOT bail; must complete.
+      const customer = makeCustomer({ id: 'cus_retry001' });
+      // Attempt 1: succeed on getClient but 429 on list
+      const rateLimitErr = makeStripe429Error();
+      const failingStripe = buildFakeStripe([customer], [], [], { throwOnList: rateLimitErr });
+      importJobFindUnique.mockResolvedValueOnce(
+        makeDbImportJob({ status: ImportJobStatus.queued }),
+      );
+      getClient.mockResolvedValueOnce(failingStripe);
+
+      await expect(processor.process(makeJob())).rejects.toThrow(); // attempt 1 rethrows 429
+
+      // Attempt 2 (BullMQ retry): row is now 'importing'
+      jest.clearAllMocks();
+      const successStripe = buildFakeStripe([customer], [], []);
+      importJobFindUnique.mockResolvedValue(makeDbImportJob({ status: ImportJobStatus.importing }));
+      getClient.mockResolvedValue(successStripe);
+      importJobUpdate.mockResolvedValue({});
+      stripeConnectionUpdateMany.mockResolvedValue({ count: 1 });
+      applyUserUpsert.mockResolvedValue({ trackedUserId: 'tu-retry', created: false });
+      applyEventCreate.mockResolvedValue(undefined);
+
+      // Must NOT throw — must process the customer and complete
+      await expect(processor.process(makeJob())).resolves.toBeUndefined();
+
+      // Ingest was called — the customer was processed
+      expect(applyUserUpsert).toHaveBeenCalledTimes(1);
+      expect(applyUserUpsert).toHaveBeenCalledWith(
+        PROJECT_ID,
+        expect.objectContaining({ external_user_id: 'cus_retry001' }),
+        expect.objectContaining({ welcomeSuppressed: true }),
+      );
+
+      // Job must end in completed state
+      const lastUpdate = importJobUpdate.mock.calls.at(-1)![0];
+      expect(lastUpdate.data.status).toBe(ImportJobStatus.completed);
+    });
   });
 
   // ── Idempotent re-run ─────────────────────────────────────────────────────────
@@ -451,11 +493,29 @@ describe('StripeImportProcessor', () => {
     });
   });
 
-  // ── Bail-out on non-queued status ────────────────────────────────────────────
+  // ── Bail-out on terminal status ──────────────────────────────────────────────
 
-  describe('bail-out on wrong status', () => {
-    it('does nothing when the job is already in importing state', async () => {
-      importJobFindUnique.mockResolvedValue(makeDbImportJob({ status: ImportJobStatus.importing }));
+  describe('bail-out on terminal status', () => {
+    it('does nothing when the job is already completed (terminal)', async () => {
+      importJobFindUnique.mockResolvedValue(makeDbImportJob({ status: ImportJobStatus.completed }));
+
+      await processor.process(makeJob());
+
+      expect(applyUserUpsert).not.toHaveBeenCalled();
+      expect(getClient).not.toHaveBeenCalled();
+    });
+
+    it('does nothing when the job is already failed (terminal)', async () => {
+      importJobFindUnique.mockResolvedValue(makeDbImportJob({ status: ImportJobStatus.failed }));
+
+      await processor.process(makeJob());
+
+      expect(applyUserUpsert).not.toHaveBeenCalled();
+      expect(getClient).not.toHaveBeenCalled();
+    });
+
+    it('does nothing when the job is already cancelled (terminal)', async () => {
+      importJobFindUnique.mockResolvedValue(makeDbImportJob({ status: ImportJobStatus.cancelled }));
 
       await processor.process(makeJob());
 

@@ -290,7 +290,12 @@ describe('subscriptionToEvents', () => {
       expect(changed!.occurredAtUnix).toBe(BASE + 30 * DAY);
     });
 
-    it('subscription_changed properties include plan, interval, mrr', () => {
+    it('subscription_changed properties include to, interval (canonical), and mrr — aligned with ingest denorm', () => {
+      // The ingest denormalizer (ingest.service.ts) reads:
+      //   planName   ← props.to        (string)
+      //   planInterval ← props.interval ∈ ['monthly','yearly','lifetime']
+      //   planMrr    ← props.mrr       (number)
+      // Stripe emits 'month'/'year' — mapper must convert to 'monthly'/'yearly'.
       const price = makePrice({
         nickname: 'Pro Monthly',
         unit_amount: 4900,
@@ -310,10 +315,54 @@ describe('subscriptionToEvents', () => {
       const events = subscriptionToEvents(sub);
       const changed = events.find((e) => e.name === 'subscription_changed')!;
       expect(changed.properties).toMatchObject({
-        plan: 'Pro Monthly',
-        interval: 'month',
+        to: 'Pro Monthly', // what ingest reads for planName
+        interval: 'monthly', // canonical form accepted by ingest validator
         mrr: 4900,
       });
+    });
+
+    it('subscription_changed maps Stripe "year" interval to canonical "yearly"', () => {
+      const price = makePrice({
+        nickname: 'Pro Annual',
+        unit_amount: 48000,
+        recurring: {
+          interval: 'year',
+          interval_count: 1,
+          trial_period_days: null,
+          usage_type: 'licensed',
+          aggregate_usage: null,
+          meter: null,
+        },
+      });
+      const sub = makeSubscription({
+        status: 'active',
+        items: apiList([makeSubItem(price)]),
+      });
+      const changed = subscriptionToEvents(sub).find((e) => e.name === 'subscription_changed')!;
+      expect(changed.properties.interval).toBe('yearly');
+      expect(changed.properties.to).toBe('Pro Annual');
+    });
+
+    it('subscription_changed omits interval for week/day Stripe intervals (no canonical mapping)', () => {
+      const price = makePrice({
+        nickname: 'Weekly Plan',
+        unit_amount: 1000,
+        recurring: {
+          interval: 'week' as Stripe.Price.Recurring.Interval,
+          interval_count: 1,
+          trial_period_days: null,
+          usage_type: 'licensed',
+          aggregate_usage: null,
+          meter: null,
+        },
+      });
+      const sub = makeSubscription({
+        status: 'active',
+        items: apiList([makeSubItem(price)]),
+      });
+      const changed = subscriptionToEvents(sub).find((e) => e.name === 'subscription_changed')!;
+      // interval must NOT be present — denorm would store null for a non-canonical string
+      expect(Object.prototype.hasOwnProperty.call(changed.properties, 'interval')).toBe(false);
     });
 
     it('does NOT emit trial_started when status is active and trial_start is null', () => {

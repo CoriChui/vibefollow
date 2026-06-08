@@ -178,11 +178,26 @@ export function customerToUser(
  * | status === 'active' (or trial→active)  | subscription_changed  | current_period_start  |
  * | canceled_at set                        | subscription_cancelled| canceled_at           |
  */
+/**
+ * Maps a Stripe billing interval string to the canonical interval accepted by
+ * the ingest denormalizer's planInterval validator.
+ *
+ * Ingest accepts: 'monthly' | 'yearly' | 'lifetime'  (see ingest.service.ts)
+ *
+ * week / day have no canonical mapping — return undefined so the denorm omits
+ * planInterval rather than storing an invalid value (mrr is still correct).
+ */
+function toCanonicalInterval(stripeInterval: string | undefined): 'monthly' | 'yearly' | undefined {
+  if (stripeInterval === 'month') return 'monthly';
+  if (stripeInterval === 'year') return 'yearly';
+  return undefined; // week / day / unknown → omit from denorm
+}
+
 export function subscriptionToEvents(sub: Stripe.Subscription): CanonicalEventInput[] {
   const events: CanonicalEventInput[] = [];
   const price = firstItemPrice(sub);
   const plan = resolvePlanLabel(price);
-  const interval = price?.recurring?.interval ?? 'unknown';
+  const canonicalInterval = toCanonicalInterval(price?.recurring?.interval);
   const mrr = computeMrr(price);
 
   // ── trial_started ─────────────────────────────────────────────────────────
@@ -233,10 +248,18 @@ export function subscriptionToEvents(sub: Stripe.Subscription): CanonicalEventIn
     'paused',
   ];
   if (activeStatuses.includes(sub.status)) {
+    // `to` is what the ingest denormalizer reads for planName (props.to).
+    // `interval` must be 'monthly' | 'yearly' for planInterval to be stored.
+    // `plan` is kept as a readable alias for debugging / future consumers.
     events.push({
       name: 'subscription_changed',
       occurredAtUnix: sub.current_period_start,
-      properties: { plan, interval, mrr },
+      properties: {
+        to: plan,
+        plan, // alias — ingest ignores this field; kept for readability
+        ...(canonicalInterval !== undefined ? { interval: canonicalInterval } : {}),
+        mrr,
+      },
     });
   }
 

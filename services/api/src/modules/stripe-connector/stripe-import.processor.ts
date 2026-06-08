@@ -66,17 +66,32 @@ export class StripeImportProcessor extends WorkerHost {
       this.logger.error({ jobId }, 'stripe import job not found — skipping');
       return;
     }
-    if (importJob.status !== ImportJobStatus.queued) {
+    // Bail only on TERMINAL states — completed, cancelled, failed are done; do
+    // not reprocess them.  queued AND importing are both valid entry points:
+    //   - queued  = first attempt
+    //   - importing = BullMQ retry after a 429 rethrow; ingest is idempotent
+    //     (event dedupe index + user upsert), so re-entry is safe.
+    const terminalStatuses: ImportJobStatus[] = [
+      ImportJobStatus.completed,
+      ImportJobStatus.cancelled,
+      ImportJobStatus.failed,
+    ];
+    if (terminalStatuses.includes(importJob.status)) {
       this.logger.warn(
         { jobId, status: importJob.status },
-        'stripe import job not in queued state — bailing out',
+        'stripe import job already in terminal state — bailing out',
       );
       return;
     }
 
+    // Only set startedAt on the first entry (when queued); on a retry the row
+    // is already importing — re-setting startedAt would overwrite the real start.
     await this.prisma.importJob.update({
       where: { id: jobId },
-      data: { status: ImportJobStatus.importing, startedAt: new Date() },
+      data: {
+        status: ImportJobStatus.importing,
+        ...(importJob.status === ImportJobStatus.queued ? { startedAt: new Date() } : {}),
+      },
     });
 
     // ── 2. Compute the created.gte filter from backfillMonths ─────────────────
