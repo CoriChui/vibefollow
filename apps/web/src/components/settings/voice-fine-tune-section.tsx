@@ -21,10 +21,9 @@ import {
   type VoiceFineTuneState,
 } from '@/lib/voice-fine-tune-client';
 import { Button } from '@/components/ui/button';
-import { Card } from '@/components/ui/card';
-import { Eyebrow } from '@/components/ui/eyebrow';
 import { Pill } from '@/components/ui/badge';
 import { DateTime } from 'luxon';
+import { SettingsSection } from '@/routes/projects/settings';
 
 interface Props {
   projectId: string;
@@ -100,21 +99,11 @@ export function VoiceFineTuneSection({ projectId }: Props) {
   const analyzed = state?.analyzedAt ? DateTime.fromISO(state.analyzedAt) : null;
 
   return (
-    <Card variant="paper" className="p-4 md:p-6 lg:p-7 space-y-5">
-      <header className="space-y-2">
-        <Eyebrow tone="rust" prefix="arrow">
-          Voice fine-tune
-        </Eyebrow>
-        <h3 className="font-serif font-bold text-[22px] tracking-[-0.02em]">
-          Train the AI on your past emails
-        </h3>
-        <p className="text-sm text-charcoal-soft max-w-[640px]">
-          Upload a CSV of 5–200 of your past sent emails. We analyze your register, openers,
-          signoffs, idioms, and punctuation habits, then inject that voice into every autopilot
-          draft. Scale plan feature.
-        </p>
-      </header>
-
+    <SettingsSection
+      eyebrow="Voice fine-tune"
+      title="Train the AI on your past emails"
+      description="Upload a CSV of 5–200 of your past sent emails. We analyze your register, openers, signoffs, idioms, and punctuation habits, then inject that voice into every autopilot draft. Scale plan feature."
+    >
       {error !== null && (
         <p className="text-sm text-rust" role="alert">
           {error}
@@ -177,7 +166,7 @@ export function VoiceFineTuneSection({ projectId }: Props) {
 "Day 3 check-in","Hi {name}, hope you're getting some value..."`}
         </pre>
       </details>
-    </Card>
+    </SettingsSection>
   );
 }
 

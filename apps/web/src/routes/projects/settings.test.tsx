@@ -685,6 +685,50 @@ describe('Settings route', () => {
     });
   });
 
+  describe('Content tab — single-header consistency', () => {
+    it('MemorySection renders exactly one h2 in the Content tab', async () => {
+      vi.mocked(settingsClientMock.getSettings).mockResolvedValue(makeSettings());
+
+      const { container } = render(
+        <MemoryRouter>
+          <Settings />
+        </MemoryRouter>,
+      );
+
+      await openTab('Content');
+      // Wait for the content tab to settle
+      await waitFor(() => {
+        expect(screen.getByText('Anything the AI should remember')).toBeInTheDocument();
+      });
+
+      // Find the MemorySection card by its unique title, then check its h2
+      const memorySectionH2s = Array.from(container.querySelectorAll('h2')).filter((h) =>
+        h.textContent?.includes('Anything the AI should remember'),
+      );
+      expect(memorySectionH2s).toHaveLength(1);
+    });
+
+    it('VoiceFineTuneSection renders exactly one h2 in the Content tab', async () => {
+      vi.mocked(settingsClientMock.getSettings).mockResolvedValue(makeSettings());
+
+      const { container } = render(
+        <MemoryRouter>
+          <Settings />
+        </MemoryRouter>,
+      );
+
+      await openTab('Content');
+      await waitFor(() => {
+        expect(screen.getByText('Train the AI on your past emails')).toBeInTheDocument();
+      });
+
+      const voiceSectionH2s = Array.from(container.querySelectorAll('h2')).filter((h) =>
+        h.textContent?.includes('Train the AI on your past emails'),
+      );
+      expect(voiceSectionH2s).toHaveLength(1);
+    });
+  });
+
   describe('Templates section', () => {
     it('renders the "Email templates" section heading', async () => {
       vi.mocked(settingsClientMock.getSettings).mockResolvedValue(makeSettings());

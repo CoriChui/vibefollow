@@ -38,6 +38,17 @@ describe('MemorySection', () => {
     vi.clearAllMocks();
   });
 
+  it('renders exactly one section-level heading (h2) — no duplicate header', async () => {
+    vi.mocked(listMemoryNotes).mockResolvedValue([]);
+    const { container } = render(<MemorySection projectId="p1" />);
+    // SettingsSection renders a single <h2>; confirm no second h2 or h3 leaks
+    // from a bespoke inner header. An <h3> for "Add a note" is expected to be
+    // gone — it was replaced by the Eyebrow sub-label.
+    const h2s = container.querySelectorAll('h2');
+    expect(h2s).toHaveLength(1);
+    expect(h2s[0].textContent).toMatch(/Anything the AI should remember/);
+  });
+
   it('renders the eyebrow, headline, and empty state', async () => {
     vi.mocked(listMemoryNotes).mockResolvedValue([]);
     render(<MemorySection projectId="p1" />);

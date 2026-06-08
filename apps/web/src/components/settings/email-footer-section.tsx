@@ -239,12 +239,19 @@ export function EmailFooterSection({
           </div>
 
           <div className="flex flex-wrap items-center gap-3 pt-2">
-            <Button type="button" onClick={() => void handleSave()} disabled={mutation.isPending}>
+            <Button
+              type="button"
+              variant="outline"
+              size="sm"
+              onClick={() => void handleSave()}
+              disabled={mutation.isPending}
+            >
               {mutation.isPending ? 'Saving…' : 'Save footer'}
             </Button>
             <Button
               type="button"
               variant="outline"
+              size="sm"
               onClick={() => void handleSuggest()}
               disabled={suggesting}
             >
