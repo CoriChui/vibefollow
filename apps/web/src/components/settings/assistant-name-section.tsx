@@ -1,6 +1,5 @@
 import { useEffect, useState } from 'react';
 import { getProjects, updateProjectDetails, type Project } from '@/lib/auth-client';
-import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { SettingsSection } from '@/routes/projects/settings';
@@ -71,40 +70,37 @@ export function AssistantNameSection({ projectId }: { projectId: string }) {
     }
   }
 
+  // savedMsg doubles as the transient "Saved" confirmation — pass it as
+  // `saved` boolean to the footer so it renders the "Saved" text, and
+  // expose the underlying message in the description area.
+  const saved = Boolean(savedMsg);
+
   return (
     <SettingsSection
       eyebrow="Your AI"
       title="Name your revenue manager"
       description={`Drafts, the chat dock, and email signatures all refer to your AI by this name. The default is "Reese" — change it to whatever fits your brand.`}
+      onSave={() => void handleSave()}
+      saving={saving}
+      dirty={isDirty && isValid}
+      saved={saved}
+      error={error}
     >
       <div className="flex flex-col gap-3">
-        <div className="flex flex-wrap items-end gap-3">
-          <div className="flex-1 min-w-[200px]">
-            <Label htmlFor="assistant-name">Display name</Label>
-            <Input
-              id="assistant-name"
-              type="text"
-              value={name}
-              onChange={(e) => setName(e.target.value)}
-              placeholder="Reese"
-              maxLength={32}
-              aria-invalid={!isValid}
-            />
-          </div>
-          <Button
-            type="button"
-            onClick={() => void handleSave()}
-            disabled={saving || !isDirty || !isValid}
-          >
-            {saving ? 'Saving…' : 'Save name'}
-          </Button>
+        <div>
+          <Label htmlFor="assistant-name">Display name</Label>
+          <Input
+            id="assistant-name"
+            type="text"
+            value={name}
+            onChange={(e) => setName(e.target.value)}
+            placeholder="Reese"
+            maxLength={32}
+            aria-invalid={!isValid}
+          />
         </div>
         <div className="min-h-[18px] text-[12px] text-charcoal-soft">
-          {error ? (
-            <span className="text-red-600">{error}</span>
-          ) : savedMsg ? (
-            <span>{savedMsg}</span>
-          ) : (
+          {!error && !savedMsg && (
             <span>
               Preview: <em>Tell {trimmed || 'Reese'} what to do…</em>
             </span>

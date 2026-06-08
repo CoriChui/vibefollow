@@ -258,17 +258,34 @@ describe('Settings route', () => {
         </MemoryRouter>,
       );
 
+      // The Aggressive radio is checked when frequencyPreset loads as 'aggressive'.
+      // RadioGroupItem renders with aria-checked; use getByRole for reliability.
       await waitFor(() => {
-        const radio = screen.getByDisplayValue('aggressive') as HTMLInputElement;
-        expect(radio.checked).toBe(true);
+        const radio = screen.getByRole('radio', { name: /aggressive/i });
+        expect(radio).toHaveAttribute('aria-checked', 'true');
       });
     });
   });
 
-  describe('PATCH submission', () => {
-    it('calls updateSettings when Save is clicked', async () => {
-      const user = userEvent.setup();
+  describe('per-section PATCH submission', () => {
+    it('does not render a global "Save settings" button', async () => {
       vi.mocked(settingsClientMock.getSettings).mockResolvedValue(makeSettings());
+
+      render(
+        <MemoryRouter>
+          <Settings />
+        </MemoryRouter>,
+      );
+
+      // Wait for settings to load (any section Save button appears)
+      await waitFor(() => screen.getAllByRole('button', { name: /^save$/i }));
+      // The global batch submit button must be gone
+      expect(screen.queryByRole('button', { name: /save settings/i })).not.toBeInTheDocument();
+    });
+
+    it('reply-to section Save PATCHes only { replyTo }', async () => {
+      const user = userEvent.setup();
+      vi.mocked(settingsClientMock.getSettings).mockResolvedValue(makeSettings({ replyTo: '' }));
       vi.mocked(settingsClientMock.updateSettings).mockResolvedValue(makeSettings());
 
       render(
@@ -277,20 +294,74 @@ describe('Settings route', () => {
         </MemoryRouter>,
       );
 
-      await waitFor(() => screen.getByLabelText('Save settings'));
-      await user.click(screen.getByLabelText('Save settings'));
+      // Wait for the reply-to input to be pre-filled
+      await waitFor(() => screen.getByLabelText('Reply-to address'));
+
+      // Type a new reply-to value
+      await user.clear(screen.getByLabelText('Reply-to address'));
+      await user.type(screen.getByLabelText('Reply-to address'), 'new@example.com');
+
+      // Find and click the Reply-to section's Save button.
+      // The section wraps the input in a SettingsSection titled "Reply-to address".
+      // After typing, the Save button in that section becomes enabled (dirty=true).
+      const saveButtons = screen.getAllByRole('button', { name: /^save$/i });
+      // The reply-to Save button is the one that is enabled (dirty).
+      const enabledSave = saveButtons.find((btn) => !btn.hasAttribute('disabled'));
+      expect(enabledSave).toBeDefined();
+      await user.click(enabledSave!);
 
       await waitFor(() => {
         expect(settingsClientMock.updateSettings).toHaveBeenCalledWith(
           'proj-1',
-          expect.objectContaining({ frequencyPreset: 'balanced' }),
+          expect.objectContaining({ replyTo: 'new@example.com' }),
         );
+        // Must NOT include frequencyPreset or other unrelated keys
+        const dto = vi.mocked(settingsClientMock.updateSettings).mock.calls[0]?.[1] ?? {};
+        expect(dto).not.toHaveProperty('frequencyPreset');
+        expect(dto).not.toHaveProperty('autoSendEnabled');
+      });
+    });
+
+    it('auto-send section Save PATCHes only { autoSendEnabled }', async () => {
+      const user = userEvent.setup();
+      vi.mocked(settingsClientMock.getSettings).mockResolvedValue(
+        makeSettings({ autoSendEnabled: true }),
+      );
+      vi.mocked(settingsClientMock.updateSettings).mockResolvedValue(makeSettings());
+
+      render(
+        <MemoryRouter>
+          <Settings />
+        </MemoryRouter>,
+      );
+
+      await waitFor(() => screen.getByLabelText('Auto-send enabled'));
+
+      // Toggle the checkbox to make it dirty
+      await user.click(screen.getByLabelText('Auto-send enabled'));
+
+      // Find the enabled Save button (the auto-send section's Save is now dirty)
+      const saveButtons = screen.getAllByRole('button', { name: /^save$/i });
+      const enabledSave = saveButtons.find((btn) => !btn.hasAttribute('disabled'));
+      expect(enabledSave).toBeDefined();
+      await user.click(enabledSave!);
+
+      await waitFor(() => {
+        expect(settingsClientMock.updateSettings).toHaveBeenCalledWith(
+          'proj-1',
+          expect.objectContaining({ autoSendEnabled: false }),
+        );
+        const dto = vi.mocked(settingsClientMock.updateSettings).mock.calls[0]?.[1] ?? {};
+        expect(dto).not.toHaveProperty('frequencyPreset');
+        expect(dto).not.toHaveProperty('replyTo');
       });
     });
 
     it('does not include any smtp/fromAddress keys in PATCH dto', async () => {
       const user = userEvent.setup();
-      vi.mocked(settingsClientMock.getSettings).mockResolvedValue(makeSettings());
+      vi.mocked(settingsClientMock.getSettings).mockResolvedValue(
+        makeSettings({ autoSendEnabled: true }),
+      );
       vi.mocked(settingsClientMock.updateSettings).mockResolvedValue(makeSettings());
 
       render(
@@ -299,13 +370,50 @@ describe('Settings route', () => {
         </MemoryRouter>,
       );
 
-      await waitFor(() => screen.getByLabelText('Save settings'));
-      await user.click(screen.getByLabelText('Save settings'));
+      await waitFor(() => screen.getByLabelText('Auto-send enabled'));
+
+      // Trigger a save by dirtying and saving the auto-send section
+      await user.click(screen.getByLabelText('Auto-send enabled'));
+      const saveButtons = screen.getAllByRole('button', { name: /^save$/i });
+      const enabledSave = saveButtons.find((btn) => !btn.hasAttribute('disabled'));
+      await user.click(enabledSave!);
 
       await waitFor(() => {
         const dto = vi.mocked(settingsClientMock.updateSettings).mock.calls[0]?.[1] ?? {};
         expect(dto).not.toHaveProperty('smtp');
         expect(dto).not.toHaveProperty('fromAddress');
+      });
+    });
+  });
+
+  describe('validation errors', () => {
+    it('surfaces error message from failed updateSettings call in reply-to section', async () => {
+      const user = userEvent.setup();
+      vi.mocked(settingsClientMock.getSettings).mockResolvedValue(makeSettings({ replyTo: '' }));
+      vi.mocked(settingsClientMock.updateSettings).mockRejectedValue(
+        new Error('Validation failed'),
+      );
+
+      render(
+        <MemoryRouter>
+          <Settings />
+        </MemoryRouter>,
+      );
+
+      await waitFor(() => screen.getByLabelText('Reply-to address'));
+      await user.type(screen.getByLabelText('Reply-to address'), 'new@example.com');
+      const saveButtons = screen.getAllByRole('button', { name: /^save$/i });
+      const enabledSave = saveButtons.find((btn) => !btn.hasAttribute('disabled'));
+      await user.click(enabledSave!);
+
+      // There may be multiple alerts (e.g. fetch errors in sub-components).
+      // Assert at least one alert contains the expected error message.
+      await waitFor(() => {
+        const alerts = screen.getAllByRole('alert');
+        const hasValidationError = alerts.some((el) =>
+          el.textContent?.includes('Validation failed'),
+        );
+        expect(hasValidationError).toBe(true);
       });
     });
   });
@@ -328,6 +436,24 @@ describe('Settings route', () => {
         // record value rather than a layout-specific label.
         expect(screen.getByText(/k=rsa/)).toBeInTheDocument();
       });
+    });
+
+    it('shows a single "Sending domain" eyebrow — no duplicate header', async () => {
+      vi.mocked(settingsClientMock.getSettings).mockResolvedValue(makeSettings());
+
+      render(
+        <MemoryRouter>
+          <Settings />
+        </MemoryRouter>,
+      );
+
+      await waitFor(() => {
+        expect(screen.getByText('acme.io')).toBeInTheDocument();
+      });
+
+      // Exactly one "Sending domain" eyebrow text — no duplicate from embedded chrome
+      const sendingDomainTexts = screen.getAllByText(/^sending domain$/i);
+      expect(sendingDomainTexts).toHaveLength(1);
     });
 
     it('shows the verified badge when status is verified', async () => {
@@ -357,14 +483,12 @@ describe('Settings route', () => {
         </MemoryRouter>,
       );
 
-      // The embedded ScreenDomain form renders — assert the input, not the old
-      // static "contact support" message (which was a product dead-end).
+      // The embedded ScreenDomain form renders — assert the input and the
+      // embedded "Register domain" button (no wizard chrome).
       await waitFor(() => {
         expect(screen.getByLabelText(/^sending domain$/i)).toBeInTheDocument();
       });
-      expect(
-        screen.getByRole('button', { name: /register domain and continue/i }),
-      ).toBeInTheDocument();
+      expect(screen.getByRole('button', { name: /^register domain$/i })).toBeInTheDocument();
     });
 
     it("does not render the embedded form's back-link into the retired wizard step", async () => {
@@ -380,7 +504,7 @@ describe('Settings route', () => {
       await waitFor(() => {
         expect(screen.getByLabelText(/^sending domain$/i)).toBeInTheDocument();
       });
-      // showBackLink={false} — no dead link to /onboarding/kb inside Settings.
+      // embedded — no dead link to /onboarding/kb inside Settings.
       expect(screen.queryByRole('link', { name: /knowledge base/i })).not.toBeInTheDocument();
     });
 
@@ -403,7 +527,7 @@ describe('Settings route', () => {
       });
 
       await user.type(screen.getByLabelText(/^sending domain$/i), 'acme.io');
-      await user.click(screen.getByRole('button', { name: /register domain and continue/i }));
+      await user.click(screen.getByRole('button', { name: /^register domain$/i }));
 
       // After register resolves, onSuccess sets the domain → display renders.
       await waitFor(() => {
@@ -413,29 +537,6 @@ describe('Settings route', () => {
       });
       await waitFor(() => {
         expect(screen.getByText(/DKIM pending verification/i)).toBeInTheDocument();
-      });
-    });
-  });
-
-  describe('validation errors', () => {
-    it('surfaces error message from failed updateSettings call', async () => {
-      const user = userEvent.setup();
-      vi.mocked(settingsClientMock.getSettings).mockResolvedValue(makeSettings());
-      vi.mocked(settingsClientMock.updateSettings).mockRejectedValue(
-        new Error('Validation failed'),
-      );
-
-      render(
-        <MemoryRouter>
-          <Settings />
-        </MemoryRouter>,
-      );
-
-      await waitFor(() => screen.getByLabelText('Save settings'));
-      await user.click(screen.getByLabelText('Save settings'));
-
-      await waitFor(() => {
-        expect(screen.getByRole('alert')).toHaveTextContent(/Validation failed/);
       });
     });
   });

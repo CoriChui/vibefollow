@@ -11,7 +11,6 @@ import {
   removeAvatar,
   getAvatarUrl,
   type ProjectSettings,
-  type UpdateSettingsDto,
   type FrequencyPreset,
 } from '@/lib/settings-client';
 import {
@@ -106,6 +105,33 @@ function settingsToForm(s: ProjectSettings): FormState {
     draftGenerationStrategy:
       (s.draftGenerationStrategy as DraftGenerationStrategy | undefined) ?? 'cohort_with_opener',
   };
+}
+
+// ─── Per-section save hook ────────────────────────────────────────────────────
+
+function useSectionSave<T>(initial: T, patch: (v: T) => Promise<void>) {
+  const [value, setValue] = useState(initial);
+  const [saving, setSaving] = useState(false);
+  const [saved, setSaved] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  // Re-sync when the loaded settings arrive or refresh (intentionally
+  // depends only on initial — we don't want to reset every render).
+  useEffect(() => setValue(initial), [initial]);
+  const dirty = !Object.is(value, initial);
+  const save = async () => {
+    setSaving(true);
+    setError(null);
+    try {
+      await patch(value);
+      setSaved(true);
+      setTimeout(() => setSaved(false), 2500);
+    } catch (e) {
+      setError(e instanceof Error ? e.message : 'Could not save.');
+    } finally {
+      setSaving(false);
+    }
+  };
+  return { value, setValue, dirty, saving, saved, error, save };
 }
 
 // ─── Section wrapper ──────────────────────────────────────────────────────────
@@ -362,29 +388,15 @@ function SendingDomainSection({ projectId }: { projectId: string }) {
 
   if (loading) {
     return (
-      <Card
-        variant="paper"
-        className="p-4 md:p-6 lg:p-7 space-y-5"
-        aria-busy="true"
-        aria-label="Loading sending domain"
-      >
+      <SettingsSection eyebrow="Sending domain" title="…">
         {/* Skeleton-parity rule (founder feedback 2026-05-26):
-            "Sending domain" eyebrow + DNS column headers + the "Re-check
-            DNS" button label are hard-coded copy; only the domain name
-            and pill statuses are backend-derived. */}
-        <div className="flex items-start justify-between gap-4">
-          <div className="space-y-2">
-            <Eyebrow tone="rust" prefix="arrow">
-              Sending domain
-            </Eyebrow>
-            <Skeleton className="h-[26px] w-56" />
-          </div>
-          <div className="flex items-center gap-3 shrink-0">
-            <Skeleton className="h-[22px] w-32 rounded-pill" />
-            <Button variant="primary" size="sm" disabled aria-label="Re-check DNS">
-              Re-check DNS
-            </Button>
-          </div>
+            DNS column headers + the "Re-check DNS" button label are hard-coded
+            copy; only the domain name and pill statuses are backend-derived. */}
+        <div className="flex flex-wrap items-center gap-3">
+          <Skeleton className="h-[22px] w-32 rounded-pill" />
+          <Button variant="outline" size="sm" disabled aria-label="Re-check DNS">
+            Re-check DNS
+          </Button>
         </div>
         <div className="border-[1.5px] border-line rounded-card overflow-hidden">
           <div
@@ -412,33 +424,26 @@ function SendingDomainSection({ projectId }: { projectId: string }) {
             </div>
           ))}
         </div>
-      </Card>
+      </SettingsSection>
     );
   }
 
   if (!domain) {
     // No domain registered yet — embed the self-serve registration form
-    // (the same one the retired onboarding step-3 hosted). `showBackLink` is
-    // false because there is no wizard step to go back to from Settings.
+    // (the same one the retired onboarding step-3 hosted). `embedded` suppresses
+    // the wizard chrome; SettingsSection provides the single header.
     return (
-      <Card variant="paper" className="p-4 md:p-8 space-y-4">
-        <Eyebrow tone="rust" prefix="arrow">
-          Sending domain
-        </Eyebrow>
-        <h2 className="font-serif font-bold text-[20px] text-charcoal [font-variation-settings:'opsz'_20,'SOFT'_50]">
-          No domain configured
-        </h2>
-        <p className="text-[13px] text-charcoal-soft">
-          Register the domain you&apos;ll send emails from. We&apos;ll generate the DNS records you
-          need to add.
-        </p>
+      <SettingsSection
+        eyebrow="Sending domain"
+        title="No domain configured"
+        description="Register the domain you'll send emails from. We'll generate the DNS records you need to add."
+      >
         {/* Domain-only: Settings has its own Sender address + Reply-to address
             sections (the single source of truth), so this embed registers the
             domain alone — no duplicate prefix/reply-to inputs. */}
         <ScreenDomain
           projectId={projectId}
-          showBackLink={false}
-          showSenderFields={false}
+          embedded
           onSuccess={(d) => setDomain(d)}
           onAlreadyRegistered={() => {
             void getEmailDomain(projectId).then(setDomain);
@@ -449,7 +454,7 @@ function SendingDomainSection({ projectId }: { projectId: string }) {
             {error}
           </p>
         )}
-      </Card>
+      </SettingsSection>
     );
   }
 
@@ -465,39 +470,26 @@ function SendingDomainSection({ projectId }: { projectId: string }) {
   const dkimStatus: 'verified' | 'pending' = domain.status === 'verified' ? 'verified' : 'pending';
 
   return (
-    <Card variant="paper" className="p-4 md:p-6 lg:p-7 space-y-5">
-      {/* Domain header */}
-      <div className="flex flex-col gap-3 md:flex-row md:items-start md:justify-between md:gap-4">
-        <div className="space-y-1 min-w-0">
-          <Eyebrow tone="rust" prefix="arrow">
-            Sending domain
-          </Eyebrow>
-          <h2
-            className="font-serif font-bold text-charcoal break-all [font-variation-settings:'opsz'_26,'SOFT'_30]"
-            style={{ fontSize: '26px' }}
-          >
-            {domain.name}
-          </h2>
-          {domain.transientSendActive && (
-            <p className="text-[12px] text-charcoal-soft">
-              Trial subdomain active until DKIM verifies.
-            </p>
-          )}
-        </div>
-        <div className="flex flex-wrap items-center gap-3 shrink-0">
-          <Pill variant={domainStatusVariant}>{domainStatusLabel}</Pill>
-          <Button
-            variant="primary"
-            size={isMobile ? 'touch' : 'sm'}
-            onClick={() => {
-              void handleRecheck();
-            }}
-            disabled={rechecking || domain.dkimVerified}
-            aria-label="Trigger immediate DKIM re-check"
-          >
-            {rechecking ? 'Checking…' : 'Re-check DNS'}
-          </Button>
-        </div>
+    <SettingsSection eyebrow="Sending domain" title={domain.name}>
+      {/* Status pill + re-check action */}
+      <div className="flex flex-wrap items-center gap-3">
+        {domain.transientSendActive && (
+          <p className="text-[12px] text-charcoal-soft w-full">
+            Trial subdomain active until DKIM verifies.
+          </p>
+        )}
+        <Pill variant={domainStatusVariant}>{domainStatusLabel}</Pill>
+        <Button
+          variant="outline"
+          size={isMobile ? 'touch' : 'sm'}
+          onClick={() => {
+            void handleRecheck();
+          }}
+          disabled={rechecking || domain.dkimVerified}
+          aria-label="Trigger immediate DKIM re-check"
+        >
+          {rechecking ? 'Checking…' : 'Re-check DNS'}
+        </Button>
       </div>
 
       {/* Hostname-paste hint — most DNS providers auto-append the parent
@@ -614,7 +606,7 @@ function SendingDomainSection({ projectId }: { projectId: string }) {
           {error}
         </p>
       )}
-    </Card>
+    </SettingsSection>
   );
 }
 
@@ -1173,11 +1165,8 @@ export function Settings() {
     setChatContext({ kind: 'settings' });
     return () => setChatContext({ kind: 'none' });
   }, [setChatContext]);
-  const [form, setForm] = useState<FormState | null>(null);
+  const [loadedForm, setLoadedForm] = useState<FormState | null>(null);
   const [loadError, setLoadError] = useState<string | null>(null);
-  const [submitError, setSubmitError] = useState<string | null>(null);
-  const [submitSuccess, setSubmitSuccess] = useState(false);
-  const [saving, setSaving] = useState(false);
 
   useEffect(() => {
     if (!projectId) {
@@ -1188,49 +1177,76 @@ export function Settings() {
     getSettings(projectId)
       .then((s) => {
         setSettings(s);
-        setForm(settingsToForm(s));
+        setLoadedForm(settingsToForm(s));
       })
       .catch((err) => {
         setLoadError(err instanceof Error ? err.message : 'Failed to load settings');
       });
   }, [projectId]);
 
-  function handleChange<K extends keyof FormState>(key: K, value: FormState[K]) {
-    setForm((prev) => (prev ? { ...prev, [key]: value } : prev));
-    setSubmitSuccess(false);
-  }
+  // Per-section save hooks — each tracks its own slice of state.
+  // Initial values start as defaults; they re-sync once loadedForm arrives.
+  const autoSend = useSectionSave(loadedForm?.autoSendEnabled ?? true, async (v) => {
+    if (!projectId) return;
+    await updateSettings(projectId, { autoSendEnabled: v });
+  });
 
-  async function handleSubmit(e: React.FormEvent) {
-    e.preventDefault();
-    if (!form || !projectId) return;
+  const frequency = useSectionSave(
+    loadedForm?.frequencyPreset ?? ('balanced' as FrequencyPreset),
+    async (v) => {
+      if (!projectId) return;
+      await updateSettings(projectId, { frequencyPreset: v });
+    },
+  );
 
-    setSubmitError(null);
-    setSubmitSuccess(false);
-    setSaving(true);
-
-    const dto: UpdateSettingsDto = {
-      frequencyPreset: form.frequencyPreset,
-      deadlineHours: Number(form.deadlineHours),
-      quietHoursStart: Number(form.quietHoursStart),
-      quietHoursEnd: Number(form.quietHoursEnd),
-      autoSendEnabled: form.autoSendEnabled,
-      replyTo: form.replyTo || undefined,
-      voiceInstructions: form.voiceInstructions,
-      fromLocalPart: form.fromLocalPart || undefined,
-      draftGenerationStrategy: form.draftGenerationStrategy,
-    };
-
+  // Timing section — three primitive hooks with a joint Save.
+  // Using primitives avoids the object-reference re-sync problem.
+  const deadlineHours = useSectionSave(loadedForm?.deadlineHours ?? 3, async () => {
+    /* joint save below */
+  });
+  const quietHoursStart = useSectionSave(loadedForm?.quietHoursStart ?? 22, async () => {
+    /* joint save below */
+  });
+  const quietHoursEnd = useSectionSave(loadedForm?.quietHoursEnd ?? 8, async () => {
+    /* joint save below */
+  });
+  const [timingSaving, setTimingSaving] = useState(false);
+  const [timingSaved, setTimingSaved] = useState(false);
+  const [timingError, setTimingError] = useState<string | null>(null);
+  const timingDirty = deadlineHours.dirty || quietHoursStart.dirty || quietHoursEnd.dirty;
+  async function saveTimingSection() {
+    if (!projectId) return;
+    setTimingSaving(true);
+    setTimingError(null);
     try {
-      const updated = await updateSettings(projectId, dto);
-      setSettings(updated);
-      setForm(settingsToForm(updated));
-      setSubmitSuccess(true);
-    } catch (err) {
-      setSubmitError(err instanceof Error ? err.message : 'Failed to save settings');
+      await updateSettings(projectId, {
+        deadlineHours: Number(deadlineHours.value),
+        quietHoursStart: Number(quietHoursStart.value),
+        quietHoursEnd: Number(quietHoursEnd.value),
+      });
+      setTimingSaved(true);
+      setTimeout(() => setTimingSaved(false), 2500);
+    } catch (e) {
+      setTimingError(e instanceof Error ? e.message : 'Could not save.');
     } finally {
-      setSaving(false);
+      setTimingSaving(false);
     }
   }
+
+  const replyTo = useSectionSave(loadedForm?.replyTo ?? '', async (v) => {
+    if (!projectId) return;
+    await updateSettings(projectId, { replyTo: v || undefined });
+  });
+
+  const fromLocalPart = useSectionSave(loadedForm?.fromLocalPart ?? 'hello', async (v) => {
+    if (!projectId) return;
+    await updateSettings(projectId, { fromLocalPart: v || undefined });
+  });
+
+  const voiceInstructions = useSectionSave(loadedForm?.voiceInstructions ?? '', async (v) => {
+    if (!projectId) return;
+    await updateSettings(projectId, { voiceInstructions: v });
+  });
 
   if (loadError) {
     return (
@@ -1242,7 +1258,7 @@ export function Settings() {
     );
   }
 
-  if (!form) {
+  if (!loadedForm) {
     return <SettingsSkeleton />;
   }
 
@@ -1269,257 +1285,274 @@ export function Settings() {
                 <div className="space-y-6">
                   {projectId && <SendingDomainSection projectId={projectId} />}
                   {projectId && <AssistantNameSection projectId={projectId} />}
-                  <form
-                    onSubmit={(e) => {
-                      void handleSubmit(e);
+
+                  {/* Auto-send toggle */}
+                  <SettingsSection
+                    eyebrow="Sending"
+                    title="Auto-send"
+                    onSave={() => {
+                      void autoSend.save();
                     }}
-                    className="space-y-6"
-                    aria-label="Settings form"
+                    saving={autoSend.saving}
+                    dirty={autoSend.dirty}
+                    saved={autoSend.saved}
+                    error={autoSend.error}
                   >
-                    {/* Auto-send toggle */}
-                    <SettingsSection eyebrow="Sending" title="Auto-send">
-                      <div className="flex items-center gap-3">
-                        <Checkbox
-                          id="auto-send"
-                          checked={form.autoSendEnabled}
-                          onCheckedChange={(v) => handleChange('autoSendEnabled', v === true)}
-                          aria-label="Auto-send enabled"
-                        />
-                        <Label htmlFor="auto-send" className="text-sm font-medium text-charcoal">
-                          Enable auto-send
-                        </Label>
-                      </div>
-                      <p className="text-[13px] text-charcoal-soft">
-                        When enabled, approved drafts are sent automatically before the deadline.
-                      </p>
-                    </SettingsSection>
+                    <div className="flex items-center gap-3">
+                      <Checkbox
+                        id="auto-send"
+                        checked={autoSend.value}
+                        onCheckedChange={(v) => autoSend.setValue(v === true)}
+                        aria-label="Auto-send enabled"
+                      />
+                      <Label htmlFor="auto-send" className="text-sm font-medium text-charcoal">
+                        Enable auto-send
+                      </Label>
+                    </div>
+                    <p className="text-[13px] text-charcoal-soft">
+                      When enabled, approved drafts are sent automatically before the deadline.
+                    </p>
+                  </SettingsSection>
 
-                    {/* Frequency preset */}
-                    <SettingsSection eyebrow="Frequency" title="Email frequency">
-                      <RadioGroup
-                        value={form.frequencyPreset}
-                        onValueChange={(value) =>
-                          handleChange('frequencyPreset', value as FrequencyPreset)
-                        }
-                        className="space-y-3"
+                  {/* Frequency preset */}
+                  <SettingsSection
+                    eyebrow="Frequency"
+                    title="Email frequency"
+                    onSave={() => {
+                      void frequency.save();
+                    }}
+                    saving={frequency.saving}
+                    dirty={frequency.dirty}
+                    saved={frequency.saved}
+                    error={frequency.error}
+                  >
+                    <RadioGroup
+                      value={frequency.value}
+                      onValueChange={(value) => frequency.setValue(value as FrequencyPreset)}
+                      className="space-y-3"
+                    >
+                      {FREQUENCY_PRESETS.map((preset) => (
+                        <label
+                          key={preset.value}
+                          htmlFor={`frequencyPreset-${preset.value}`}
+                          className="flex items-start gap-3 cursor-pointer"
+                          aria-label={`Frequency preset: ${preset.label}`}
+                        >
+                          <RadioGroupItem
+                            id={`frequencyPreset-${preset.value}`}
+                            value={preset.value}
+                            className="mt-0.5"
+                          />
+                          <div>
+                            <p className="text-sm font-medium text-charcoal">{preset.label}</p>
+                            <p className="text-[13px] text-charcoal-soft">{preset.description}</p>
+                          </div>
+                        </label>
+                      ))}
+                    </RadioGroup>
+                  </SettingsSection>
+
+                  {/* Deadline and quiet hours */}
+                  <SettingsSection
+                    eyebrow="Timing"
+                    title="Timing"
+                    onSave={() => {
+                      void saveTimingSection();
+                    }}
+                    saving={timingSaving}
+                    dirty={timingDirty}
+                    saved={timingSaved}
+                    error={timingError}
+                  >
+                    <div>
+                      <Label
+                        htmlFor="deadline-hours"
+                        className="text-[11px] font-mono uppercase tracking-[0.1em] text-charcoal-soft"
                       >
-                        {FREQUENCY_PRESETS.map((preset) => (
-                          <label
-                            key={preset.value}
-                            htmlFor={`frequencyPreset-${preset.value}`}
-                            className="flex items-start gap-3 cursor-pointer"
-                            aria-label={`Frequency preset: ${preset.label}`}
-                          >
-                            <RadioGroupItem
-                              id={`frequencyPreset-${preset.value}`}
-                              value={preset.value}
-                              className="mt-0.5"
-                            />
-                            <div>
-                              <p className="text-sm font-medium text-charcoal">{preset.label}</p>
-                              <p className="text-[13px] text-charcoal-soft">{preset.description}</p>
-                            </div>
-                          </label>
-                        ))}
-                      </RadioGroup>
-                    </SettingsSection>
+                        Deadline (hours)
+                      </Label>
+                      <Input
+                        id="deadline-hours"
+                        type="number"
+                        inputMode="numeric"
+                        min={1}
+                        max={72}
+                        value={deadlineHours.value}
+                        onChange={(e) => deadlineHours.setValue(Number(e.target.value))}
+                        className="mt-1.5 w-32 font-mono"
+                        aria-label="Deadline hours"
+                      />
+                      <p className="mt-1 text-[11px] font-mono text-charcoal-soft">
+                        Hours before a pending draft expires (1–72).
+                      </p>
+                    </div>
 
-                    {/* Deadline and quiet hours */}
-                    <SettingsSection eyebrow="Timing" title="Timing">
+                    <div className="flex flex-col gap-4 sm:flex-row">
                       <div>
                         <Label
-                          htmlFor="deadline-hours"
+                          htmlFor="quiet-start"
                           className="text-[11px] font-mono uppercase tracking-[0.1em] text-charcoal-soft"
                         >
-                          Deadline (hours)
+                          Quiet hours start
                         </Label>
                         <Input
-                          id="deadline-hours"
+                          id="quiet-start"
                           type="number"
                           inputMode="numeric"
-                          min={1}
-                          max={72}
-                          value={form.deadlineHours}
-                          onChange={(e) => handleChange('deadlineHours', Number(e.target.value))}
-                          className="mt-1.5 w-32 font-mono"
-                          aria-label="Deadline hours"
+                          min={0}
+                          max={23}
+                          value={quietHoursStart.value}
+                          onChange={(e) => quietHoursStart.setValue(Number(e.target.value))}
+                          className="mt-1.5 w-24 font-mono"
+                          aria-label="Quiet hours start"
                         />
-                        <p className="mt-1 text-[11px] font-mono text-charcoal-soft">
-                          Hours before a pending draft expires (1–72).
-                        </p>
                       </div>
-
-                      <div className="flex flex-col gap-4 sm:flex-row">
-                        <div>
-                          <Label
-                            htmlFor="quiet-start"
-                            className="text-[11px] font-mono uppercase tracking-[0.1em] text-charcoal-soft"
-                          >
-                            Quiet hours start
-                          </Label>
-                          <Input
-                            id="quiet-start"
-                            type="number"
-                            inputMode="numeric"
-                            min={0}
-                            max={23}
-                            value={form.quietHoursStart}
-                            onChange={(e) =>
-                              handleChange('quietHoursStart', Number(e.target.value))
-                            }
-                            className="mt-1.5 w-24 font-mono"
-                            aria-label="Quiet hours start"
-                          />
-                        </div>
-                        <div>
-                          <Label
-                            htmlFor="quiet-end"
-                            className="text-[11px] font-mono uppercase tracking-[0.1em] text-charcoal-soft"
-                          >
-                            Quiet hours end
-                          </Label>
-                          <Input
-                            id="quiet-end"
-                            type="number"
-                            inputMode="numeric"
-                            min={0}
-                            max={23}
-                            value={form.quietHoursEnd}
-                            onChange={(e) => handleChange('quietHoursEnd', Number(e.target.value))}
-                            className="mt-1.5 w-24 font-mono"
-                            aria-label="Quiet hours end"
-                          />
-                        </div>
-                      </div>
-                      <p className="text-[11px] font-mono text-charcoal-soft">
-                        Emails will not be sent during this window (in the project timezone).
-                      </p>
-                    </SettingsSection>
-
-                    {/* Reply-to */}
-                    <SettingsSection
-                      eyebrow="Reply-to"
-                      title="Reply-to address"
-                      description="Where replies should land. Leave blank to use your sending domain."
-                    >
                       <div>
                         <Label
-                          htmlFor="reply-to"
+                          htmlFor="quiet-end"
                           className="text-[11px] font-mono uppercase tracking-[0.1em] text-charcoal-soft"
                         >
-                          Reply-to
+                          Quiet hours end
                         </Label>
                         <Input
-                          id="reply-to"
-                          type="email"
-                          inputMode="email"
-                          autoComplete="email"
-                          value={form.replyTo}
-                          onChange={(e) => handleChange('replyTo', e.target.value)}
-                          placeholder="support@yourdomain.com"
-                          className="mt-1.5"
-                          aria-label="Reply-to address"
+                          id="quiet-end"
+                          type="number"
+                          inputMode="numeric"
+                          min={0}
+                          max={23}
+                          value={quietHoursEnd.value}
+                          onChange={(e) => quietHoursEnd.setValue(Number(e.target.value))}
+                          className="mt-1.5 w-24 font-mono"
+                          aria-label="Quiet hours end"
                         />
                       </div>
-                    </SettingsSection>
-
-                    {/* From address — local part */}
-                    <SettingsSection
-                      eyebrow="From"
-                      title="Sender address"
-                      description="The local part of the From: address used for autopilot emails. Lowercase letters, digits, dots, underscores, or dashes."
-                    >
-                      <div>
-                        <Label
-                          htmlFor="from-local-part"
-                          className="text-[11px] font-mono uppercase tracking-[0.1em] text-charcoal-soft"
-                        >
-                          Send from
-                        </Label>
-                        <div className="mt-1.5 flex items-center gap-2">
-                          <Input
-                            id="from-local-part"
-                            type="text"
-                            value={form.fromLocalPart}
-                            onChange={(e) =>
-                              handleChange('fromLocalPart', e.target.value.toLowerCase())
-                            }
-                            placeholder="hello"
-                            className="font-mono"
-                            aria-label="From address local part"
-                            maxLength={64}
-                          />
-                          <span className="font-mono text-[12px] text-charcoal-soft whitespace-nowrap">
-                            @your-domain
-                          </span>
-                        </div>
-                        <p className="text-[11px] font-mono text-charcoal-soft mt-1.5">
-                          Examples: <code>hello</code>, <code>team</code>, <code>support</code>.
-                        </p>
-                      </div>
-                    </SettingsSection>
-
-                    {/* Voice & tone notes */}
-                    <SettingsSection
-                      eyebrow="Voice"
-                      title="Voice & tone notes"
-                      description="Free-text instructions the AI follows when drafting emails. Layered on top of your captured brand voice. Leave blank to use brand defaults."
-                    >
-                      <div>
-                        <Label
-                          htmlFor="voice-instructions"
-                          className="text-[11px] font-mono uppercase tracking-[0.1em] text-charcoal-soft"
-                        >
-                          Instructions
-                        </Label>
-                        <Textarea
-                          id="voice-instructions"
-                          value={form.voiceInstructions}
-                          onChange={(e) => handleChange('voiceInstructions', e.target.value)}
-                          placeholder={
-                            'Casual, lowercase. No exclamation marks. Sign off as Kostya.\nKeep paragraphs short — two sentences max.'
-                          }
-                          className="mt-1.5 min-h-[120px]"
-                          maxLength={2000}
-                          aria-label="Voice and tone instructions"
-                        />
-                        <p className="text-[11px] font-mono text-charcoal-soft mt-1.5">
-                          {form.voiceInstructions.length} / 2000 characters.
-                        </p>
-                      </div>
-                    </SettingsSection>
-
-                    {/* Avatar */}
-                    {projectId && settings && (
-                      <AvatarSection
-                        projectId={projectId}
-                        hasAvatar={settings.hasAvatar}
-                        avatarUpdatedAt={settings.avatarUpdatedAt}
-                        onChange={(next) => setSettings(next)}
-                      />
-                    )}
-
-                    {/* Submit */}
-                    <div className="flex flex-wrap items-center gap-4 pt-2">
-                      <Button
-                        type="submit"
-                        variant="primary"
-                        size="touch"
-                        disabled={saving}
-                        aria-label="Save settings"
-                      >
-                        {saving ? 'Saving…' : 'Save settings'}
-                      </Button>
-                      {submitSuccess && (
-                        <p className="text-sm text-teal-deep font-mono">Settings saved.</p>
-                      )}
-                      {submitError && (
-                        <p className="text-sm text-rust" role="alert">
-                          {submitError}
-                        </p>
-                      )}
                     </div>
-                  </form>
+                    <p className="text-[11px] font-mono text-charcoal-soft">
+                      Emails will not be sent during this window (in the project timezone).
+                    </p>
+                  </SettingsSection>
+
+                  {/* Reply-to */}
+                  <SettingsSection
+                    eyebrow="Reply-to"
+                    title="Reply-to address"
+                    description="Where replies should land. Leave blank to use your sending domain."
+                    onSave={() => {
+                      void replyTo.save();
+                    }}
+                    saving={replyTo.saving}
+                    dirty={replyTo.dirty}
+                    saved={replyTo.saved}
+                    error={replyTo.error}
+                  >
+                    <div>
+                      <Label
+                        htmlFor="reply-to"
+                        className="text-[11px] font-mono uppercase tracking-[0.1em] text-charcoal-soft"
+                      >
+                        Reply-to
+                      </Label>
+                      <Input
+                        id="reply-to"
+                        type="email"
+                        inputMode="email"
+                        autoComplete="email"
+                        value={replyTo.value}
+                        onChange={(e) => replyTo.setValue(e.target.value)}
+                        placeholder="support@yourdomain.com"
+                        className="mt-1.5"
+                        aria-label="Reply-to address"
+                      />
+                    </div>
+                  </SettingsSection>
+
+                  {/* From address — local part */}
+                  <SettingsSection
+                    eyebrow="From"
+                    title="Sender address"
+                    description="The local part of the From: address used for autopilot emails. Lowercase letters, digits, dots, underscores, or dashes."
+                    onSave={() => {
+                      void fromLocalPart.save();
+                    }}
+                    saving={fromLocalPart.saving}
+                    dirty={fromLocalPart.dirty}
+                    saved={fromLocalPart.saved}
+                    error={fromLocalPart.error}
+                  >
+                    <div>
+                      <Label
+                        htmlFor="from-local-part"
+                        className="text-[11px] font-mono uppercase tracking-[0.1em] text-charcoal-soft"
+                      >
+                        Send from
+                      </Label>
+                      <div className="mt-1.5 flex items-center gap-2">
+                        <Input
+                          id="from-local-part"
+                          type="text"
+                          value={fromLocalPart.value}
+                          onChange={(e) => fromLocalPart.setValue(e.target.value.toLowerCase())}
+                          placeholder="hello"
+                          className="font-mono"
+                          aria-label="From address local part"
+                          maxLength={64}
+                        />
+                        <span className="font-mono text-[12px] text-charcoal-soft whitespace-nowrap">
+                          @your-domain
+                        </span>
+                      </div>
+                      <p className="text-[11px] font-mono text-charcoal-soft mt-1.5">
+                        Examples: <code>hello</code>, <code>team</code>, <code>support</code>.
+                      </p>
+                    </div>
+                  </SettingsSection>
+
+                  {/* Voice & tone notes */}
+                  <SettingsSection
+                    eyebrow="Voice"
+                    title="Voice & tone notes"
+                    description="Free-text instructions the AI follows when drafting emails. Layered on top of your captured brand voice. Leave blank to use brand defaults."
+                    onSave={() => {
+                      void voiceInstructions.save();
+                    }}
+                    saving={voiceInstructions.saving}
+                    dirty={voiceInstructions.dirty}
+                    saved={voiceInstructions.saved}
+                    error={voiceInstructions.error}
+                  >
+                    <div>
+                      <Label
+                        htmlFor="voice-instructions"
+                        className="text-[11px] font-mono uppercase tracking-[0.1em] text-charcoal-soft"
+                      >
+                        Instructions
+                      </Label>
+                      <Textarea
+                        id="voice-instructions"
+                        value={voiceInstructions.value}
+                        onChange={(e) => voiceInstructions.setValue(e.target.value)}
+                        placeholder={
+                          'Casual, lowercase. No exclamation marks. Sign off as Kostya.\nKeep paragraphs short — two sentences max.'
+                        }
+                        className="mt-1.5 min-h-[120px]"
+                        maxLength={2000}
+                        aria-label="Voice and tone instructions"
+                      />
+                      <p className="text-[11px] font-mono text-charcoal-soft mt-1.5">
+                        {voiceInstructions.value.length} / 2000 characters.
+                      </p>
+                    </div>
+                  </SettingsSection>
+
+                  {/* Avatar */}
+                  {projectId && settings && (
+                    <AvatarSection
+                      projectId={projectId}
+                      hasAvatar={settings.hasAvatar}
+                      avatarUpdatedAt={settings.avatarUpdatedAt}
+                      onChange={(next) => setSettings(next)}
+                    />
+                  )}
                 </div>
               )}
 
