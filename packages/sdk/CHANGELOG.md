@@ -2,6 +2,24 @@
 
 All notable changes to `@vibefollow/sdk` are documented here. Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). Versioning: [SemVer](https://semver.org/spec/v2.0.0.html).
 
+## [1.4.0] - 2026-06-08 — `trial_expiring` property fix + 10-event doc consistency + Stripe import guide
+
+### Changed
+
+- **Breaking:** `users.trialExpiring(userId, { trialDays })` — the property was renamed from `daysLeft` to `trialDays`. The live `trial_expiring` trigger reads `properties.trialDays`; the previous `daysLeft` was silently ignored, so the helper never actually drove the trigger. TypeScript callers passing `{ daysLeft }` get a compile error and must rename to `{ trialDays }`. In practice you rarely need this helper — the trigger is derived automatically from the most recent `trial_started` event's `trialDays`, so calling `trialStarted(userId, { trialDays })` once is enough.
+
+### Fixed
+
+- The README and an internal `events.ts` comment described "canonical **9**" lifecycle events; corrected to **10** to match `package.json` and `STANDARD_EVENT_NAMES`. (The 10th helper, `usageThresholdReached`, shipped in 1.2.0; the prose lagged.)
+
+### Added
+
+- README "Importing existing customers from Stripe" section: founders with billing in Stripe can paste a read-only restricted key in the dashboard (**Import → Stripe**) for a one-time backfill of customers and subscription/invoice history as canonical lifecycle events, with welcome emails suppressed — a dashboard integration, not an SDK call. Matching docs-site pages added.
+
+### Note
+
+This property rename is technically a SemVer-major change. It ships as a minor because `2.0.0` is reserved for removing the deprecated `AIFollowups` alias, and the break is confined to one rarely-used helper (flagged above).
+
 ## [1.3.0] - 2026-05-28 — `suppressTriggers` flag on `events.batch()`
 
 ### Added
