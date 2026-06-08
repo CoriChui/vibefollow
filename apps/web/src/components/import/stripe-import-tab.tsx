@@ -273,21 +273,35 @@ function NotConnectedPanel({
         <li>
           Open{' '}
           <a
-            href="https://dashboard.stripe.com/apikeys"
+            href="https://dashboard.stripe.com/apikeys/create"
             target="_blank"
             rel="noopener noreferrer"
             className="text-teal-deep underline"
           >
             Stripe Dashboard → Developers → API keys
-          </a>
+          </a>{' '}
+          and click <strong className="font-semibold text-charcoal">Create restricted key</strong>
         </li>
-        <li>Click &ldquo;Create restricted key&rdquo;</li>
         <li>
-          Grant <strong className="font-semibold text-charcoal">Read</strong> access on{' '}
-          <em>Customers</em>, <em>Subscriptions</em>, and <em>Invoices</em>
+          For &ldquo;How will you be using this key?&rdquo; choose{' '}
+          <em>Providing this key to a third-party application</em>
         </li>
-        <li>Copy the key and paste it below</li>
+        <li>
+          Name it <em>Vibefollow</em>, add any URL, then tick{' '}
+          <em>Customize permissions for this key</em>
+        </li>
+        <li>
+          Set <strong className="font-semibold text-charcoal">Read</strong> on <em>Customers</em>{' '}
+          (Core) and switch the entire <em>Billing</em> section to{' '}
+          <strong className="font-semibold text-charcoal">Read</strong> — that covers Subscriptions
+          and Invoices in one click
+        </li>
+        <li>Create the key, then copy and paste it below (starts with &ldquo;rk_&rdquo;)</li>
       </ol>
+      <p className="text-[12px] text-charcoal-soft/80 pl-1">
+        It&rsquo;s read-only — Vibefollow can never modify your Stripe data. Use a test-mode key to
+        try it against sandbox data first.
+      </p>
 
       <div className="space-y-2">
         <label

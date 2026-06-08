@@ -111,7 +111,7 @@ describe('StripeImportTab — not connected', () => {
     renderWithProviders(<StripeImportTab projectId="proj-1" />);
 
     const link = screen.getByRole('link', { name: /Stripe Dashboard/i });
-    expect(link).toHaveAttribute('href', 'https://dashboard.stripe.com/apikeys');
+    expect(link).toHaveAttribute('href', 'https://dashboard.stripe.com/apikeys/create');
   });
 
   it('numbered instructions are visible', () => {
