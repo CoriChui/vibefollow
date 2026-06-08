@@ -6,10 +6,15 @@
 // independently but that the founder can reasonably act on as a group —
 // e.g. "all 43 onboarding_stall drafts flagged topic_not_in_kb".
 //
-// Bulk actions loop over the existing per-draft endpoints (approveDraft /
-// skipDraft / postponeDraft) — no new API surface. The per-draft uniqueness
-// guards on the backend already ensure correctness even if the loop is
-// interrupted halfway.
+// Bulk actions have two paths. When a `bulkSelector` is supplied (the common
+// non-escalated tabs), they call the cohort-wide cluster endpoints
+// (approveDraftCluster / skipDraftCluster / postponeDraftCluster) once each —
+// acting on EVERY draft matching (triggerRule, status) server-side, not just
+// the loaded page. When no selector is supplied (the escalated tab, whose
+// cluster key carries a normalized reason with no clean server selector), they
+// fall back to looping the per-draft endpoints (approveDraft / skipDraft /
+// postponeDraft) over the loaded `drafts`. Approve/skip are pure status flips
+// either way; all send-time gates stay on the deadline cron.
 //
 // Confirmation modals are mandatory for irreversible actions (approve all,
 // skip all) so a stray click can't blast 40+ messages or invalidate 40+
