@@ -26,6 +26,7 @@ export const qk = {
       ? (['drafts', projectId] as const)
       : (['drafts', projectId, filters] as const),
   draftCounts: (projectId: string) => ['drafts', 'counts', projectId] as const,
+  clusterCounts: (projectId: string) => ['drafts', projectId, 'cluster-counts'] as const,
   draft: (draftId: string) => ['draft', draftId] as const,
 
   // ── Replies ────────────────────────────────────────────────────────────────

@@ -15,6 +15,7 @@ import { useInfiniteQuery, useMutation, useQuery, useQueryClient } from '@tansta
 import {
   approveDraft,
   editDraft,
+  listClusterCounts,
   listDraftCounts,
   listDrafts,
   postponeDraft,
@@ -114,6 +115,26 @@ export function useDraftCounts(
     queryFn: () => {
       if (projectId === null) throw new Error('useDraftCounts called without projectId');
       return listDraftCounts(projectId);
+    },
+    enabled: projectId !== null,
+    refetchInterval,
+    refetchIntervalInBackground: false,
+  });
+}
+
+/**
+ * Per (triggerRule, status) counts — the true cohort total behind each queue
+ * cluster card. Same 10s cadence as the list/badge queries.
+ */
+export function useClusterCounts(
+  projectId: string | null,
+  refetchInterval: number | false = QUEUE_POLL_MS,
+) {
+  return useQuery({
+    queryKey: qk.clusterCounts(projectId ?? '__no_project__'),
+    queryFn: () => {
+      if (projectId === null) throw new Error('useClusterCounts called without projectId');
+      return listClusterCounts(projectId);
     },
     enabled: projectId !== null,
     refetchInterval,

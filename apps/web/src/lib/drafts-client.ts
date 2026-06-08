@@ -210,6 +210,26 @@ export async function listDraftCounts(projectId: string): Promise<Record<string,
   return handleResponse<Record<string, number>>(res);
 }
 
+export interface ClusterCount {
+  triggerRule: string;
+  status: string;
+  count: number;
+}
+
+/**
+ * Per (triggerRule, status) counts — the true cohort total behind each queue
+ * cluster card, independent of pagination. Backed by
+ * GET /projects/:projectId/drafts/cluster-counts.
+ */
+export async function listClusterCounts(projectId: string): Promise<ClusterCount[]> {
+  const res = await fetch(`${API_URL}/projects/${projectId}/drafts/cluster-counts`, {
+    method: 'GET',
+    credentials: 'include',
+    headers: makeHeaders(),
+  });
+  return handleResponse<ClusterCount[]>(res);
+}
+
 export async function approveDraft(draftId: string): Promise<Draft> {
   const res = await fetch(`${API_URL}/drafts/${draftId}/approve`, {
     method: 'POST',
