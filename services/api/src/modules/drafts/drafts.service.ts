@@ -212,6 +212,41 @@ export class DraftActionsService {
   }
 
   // ────────────────────────────────────────────────────────────────────────────
+  // Cluster counts (per triggerRule × status)
+  // ────────────────────────────────────────────────────────────────────────────
+
+  /**
+   * Per (triggerRule, status) row counts for a project. Drives the queue's
+   * implicit-cluster labels: each ClusterCard groups one (triggerRule, status)
+   * pair, so this is the exact total it should display — independent of how
+   * many drafts the paginated list has loaded into the browser.
+   */
+  async clusterCountsForProject(
+    founderId: string,
+    projectId: string,
+  ): Promise<Array<{ triggerRule: string; status: DraftStatus; count: number }>> {
+    const project = await this.prisma.project.findFirst({
+      where: { id: projectId, founderId },
+      select: { id: true },
+    });
+    if (!project) {
+      throw new NotFoundException({ code: 'project_not_found', message: 'Project not found' });
+    }
+
+    const grouped = await this.prisma.draft.groupBy({
+      by: ['triggerRule', 'status'],
+      where: { projectId },
+      _count: { _all: true },
+    });
+
+    return grouped.map((g) => ({
+      triggerRule: g.triggerRule,
+      status: g.status,
+      count: g._count._all,
+    }));
+  }
+
+  // ────────────────────────────────────────────────────────────────────────────
   // Approve
   // ────────────────────────────────────────────────────────────────────────────
 

@@ -73,6 +73,21 @@ export class DraftsListController {
   ) {
     return { data: await this.draftsService.countsByStatusForProject(founder.id, projectId) };
   }
+
+  /**
+   * GET /api/projects/:projectId/drafts/cluster-counts
+   *
+   * One row per (triggerRule, status) with its count. The queue uses this to
+   * label each implicit-cluster card with its true cohort total and to decide
+   * when to offer a cohort-wide bulk action (loaded rows < true total).
+   */
+  @Get('cluster-counts')
+  async clusterCounts(
+    @CurrentFounder() founder: FounderWithoutPassword,
+    @Param('projectId', new ParseUUIDPipe()) projectId: string,
+  ) {
+    return { data: await this.draftsService.clusterCountsForProject(founder.id, projectId) };
+  }
 }
 
 // ─── Actions controller ──────────────────────────────────────────────────────

@@ -34,6 +34,7 @@ function makePrismaMock() {
       findMany: jest.fn(),
       update: jest.fn(),
       count: jest.fn(),
+      groupBy: jest.fn(),
     },
     trackedUser: {
       findUnique: jest.fn(),
@@ -477,6 +478,39 @@ describe('DraftActionsService', () => {
       prisma.project.findFirst.mockResolvedValue(null);
 
       await expect(service.skip('other-founder', 'draft-1')).rejects.toThrow(NotFoundException);
+    });
+  });
+
+  // ───────────────────────────────────────────────────────────────────────────
+  // clusterCountsForProject
+  // ───────────────────────────────────────────────────────────────────────────
+
+  describe('clusterCountsForProject', () => {
+    it('returns per (triggerRule, status) counts for an owned project', async () => {
+      prisma.project.findFirst.mockResolvedValue({ id: 'proj-1' });
+      prisma.draft.groupBy.mockResolvedValue([
+        { triggerRule: 'onboarding_stall', status: 'pending', _count: { _all: 174 } },
+        { triggerRule: 'renewal_reminder', status: 'escalated', _count: { _all: 1 } },
+      ]);
+
+      const result = await service.clusterCountsForProject('founder-1', 'proj-1');
+
+      expect(prisma.draft.groupBy).toHaveBeenCalledWith({
+        by: ['triggerRule', 'status'],
+        where: { projectId: 'proj-1' },
+        _count: { _all: true },
+      });
+      expect(result).toEqual([
+        { triggerRule: 'onboarding_stall', status: 'pending', count: 174 },
+        { triggerRule: 'renewal_reminder', status: 'escalated', count: 1 },
+      ]);
+    });
+
+    it('throws project_not_found when the founder does not own the project', async () => {
+      prisma.project.findFirst.mockResolvedValue(null);
+      await expect(service.clusterCountsForProject('founder-1', 'proj-x')).rejects.toMatchObject({
+        response: { code: 'project_not_found' },
+      });
     });
   });
 });
