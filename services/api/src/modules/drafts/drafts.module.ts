@@ -29,6 +29,8 @@ import { DraftActionsService } from './drafts.service.js';
 import { DraftsController, DraftsListController } from './drafts.controller.js';
 import { CohortActionsService } from './cohort-actions.service.js';
 import { CohortActionsController } from './cohort-actions.controller.js';
+import { ClusterActionsService } from './cluster-actions.service.js';
+import { ClusterActionsController } from './cluster-actions.controller.js';
 import { EmailSendingModule } from '../email-sending/email-sending.module.js';
 import { EmailDomainsModule } from '../email-domains/email-domains.module.js';
 
@@ -49,8 +51,14 @@ import { EmailDomainsModule } from '../email-domains/email-domains.module.js';
     DraftsDeadlineProcessor,
     DraftActionsService,
     CohortActionsService,
+    ClusterActionsService,
   ],
-  controllers: [DraftsListController, DraftsController, CohortActionsController],
+  controllers: [
+    DraftsListController,
+    DraftsController,
+    CohortActionsController,
+    ClusterActionsController,
+  ],
   exports: [DraftActionsService, CohortActionsService, ClockService],
 })
 export class DraftsModule {}
