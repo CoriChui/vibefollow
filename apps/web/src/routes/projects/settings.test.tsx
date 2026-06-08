@@ -145,6 +145,15 @@ vi.mock('@/lib/api/templates', () => ({
   regenerateTemplates: vi.fn(),
 }));
 
+vi.mock('@/lib/auth-client', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('@/lib/auth-client')>();
+  return {
+    ...actual,
+    getProjects: vi.fn().mockResolvedValue([]),
+    deleteProject: vi.fn(),
+  };
+});
+
 const settingsClientMock = await import('@/lib/settings-client');
 const emailDomainClientMock = await import('@/lib/email-domain-client');
 const kbUploadClientMock = await import('@/lib/kb-upload-client');
