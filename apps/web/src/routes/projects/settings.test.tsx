@@ -414,6 +414,79 @@ describe('Settings route', () => {
         expect(dto).not.toHaveProperty('fromAddress');
       });
     });
+
+    it('reply-to Save button is disabled after a successful save (dirty resets)', async () => {
+      const user = userEvent.setup();
+      vi.mocked(settingsClientMock.getSettings).mockResolvedValue(makeSettings({ replyTo: '' }));
+      vi.mocked(settingsClientMock.updateSettings).mockResolvedValue(makeSettings());
+
+      render(
+        <MemoryRouter>
+          <Settings />
+        </MemoryRouter>,
+      );
+
+      await waitFor(() => screen.getByLabelText('Reply-to address'));
+
+      // Dirty the field
+      await user.clear(screen.getByLabelText('Reply-to address'));
+      await user.type(screen.getByLabelText('Reply-to address'), 'reply@example.com');
+
+      const section = screen
+        .getAllByRole('heading', { level: 2 })
+        .find((h) => h.textContent === 'Reply-to address')
+        ?.closest('[class*="space-y-5"]') as HTMLElement | undefined;
+      expect(section).toBeDefined();
+
+      const saveButton = within(section!).getByRole('button', { name: /^save$/i });
+      // Button must be enabled while dirty
+      expect(saveButton).not.toBeDisabled();
+
+      await user.click(saveButton);
+
+      // After the PATCH resolves the baseline is updated → dirty becomes false → button disabled
+      await waitFor(() => {
+        expect(within(section!).getByRole('button', { name: /^save$/i })).toBeDisabled();
+      });
+    });
+
+    it('Timing Save button is disabled after a successful joint save (dirty resets)', async () => {
+      const user = userEvent.setup();
+      vi.mocked(settingsClientMock.getSettings).mockResolvedValue(
+        makeSettings({ deadlineHours: 3 }),
+      );
+      vi.mocked(settingsClientMock.updateSettings).mockResolvedValue(makeSettings());
+
+      render(
+        <MemoryRouter>
+          <Settings />
+        </MemoryRouter>,
+      );
+
+      await waitFor(() => screen.getByLabelText('Deadline hours'));
+
+      // Dirty the deadline field by changing the value
+      const deadlineInput = screen.getByLabelText('Deadline hours') as HTMLInputElement;
+      await user.clear(deadlineInput);
+      await user.type(deadlineInput, '8');
+
+      const section = screen
+        .getAllByRole('heading', { level: 2 })
+        .find((h) => h.textContent === 'Timing')
+        ?.closest('[class*="space-y-5"]') as HTMLElement | undefined;
+      expect(section).toBeDefined();
+
+      const saveButton = within(section!).getByRole('button', { name: /^save$/i });
+      // Button must be enabled while dirty
+      expect(saveButton).not.toBeDisabled();
+
+      await user.click(saveButton);
+
+      // After the joint PATCH resolves, all three baselines are updated → timingDirty becomes false → button disabled
+      await waitFor(() => {
+        expect(within(section!).getByRole('button', { name: /^save$/i })).toBeDisabled();
+      });
+    });
   });
 
   describe('validation errors', () => {

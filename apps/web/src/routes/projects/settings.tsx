@@ -1128,6 +1128,7 @@ export function Settings() {
   const autoSend = useSectionSave(loadedForm?.autoSendEnabled ?? true, async (v) => {
     if (!projectId) return;
     await updateSettings(projectId, { autoSendEnabled: v });
+    setLoadedForm((prev) => (prev ? { ...prev, autoSendEnabled: v } : prev));
   });
 
   const frequency = useSectionSave(
@@ -1135,6 +1136,7 @@ export function Settings() {
     async (v) => {
       if (!projectId) return;
       await updateSettings(projectId, { frequencyPreset: v });
+      setLoadedForm((prev) => (prev ? { ...prev, frequencyPreset: v } : prev));
     },
   );
 
@@ -1172,6 +1174,16 @@ export function Settings() {
         quietHoursStart: Number(quietHoursStart.value),
         quietHoursEnd: Number(quietHoursEnd.value),
       });
+      setLoadedForm((prev) =>
+        prev
+          ? {
+              ...prev,
+              deadlineHours: deadlineHours.value,
+              quietHoursStart: quietHoursStart.value,
+              quietHoursEnd: quietHoursEnd.value,
+            }
+          : prev,
+      );
       setTimingSaved(true);
       if (timingSavedTimerRef.current) clearTimeout(timingSavedTimerRef.current);
       timingSavedTimerRef.current = setTimeout(() => setTimingSaved(false), 2500);
@@ -1185,16 +1197,19 @@ export function Settings() {
   const replyTo = useSectionSave(loadedForm?.replyTo ?? '', async (v) => {
     if (!projectId) return;
     await updateSettings(projectId, { replyTo: v || undefined });
+    setLoadedForm((prev) => (prev ? { ...prev, replyTo: v } : prev));
   });
 
   const fromLocalPart = useSectionSave(loadedForm?.fromLocalPart ?? 'hello', async (v) => {
     if (!projectId) return;
     await updateSettings(projectId, { fromLocalPart: v || undefined });
+    setLoadedForm((prev) => (prev ? { ...prev, fromLocalPart: v } : prev));
   });
 
   const voiceInstructions = useSectionSave(loadedForm?.voiceInstructions ?? '', async (v) => {
     if (!projectId) return;
     await updateSettings(projectId, { voiceInstructions: v });
+    setLoadedForm((prev) => (prev ? { ...prev, voiceInstructions: v } : prev));
   });
 
   if (loadError) {
