@@ -242,6 +242,37 @@ describe('customerToUser', () => {
     expect(signupEvent.properties).toMatchObject({ source: 'stripe' });
   });
 
+  it('maps customer.name to first_name (first token) and display_name (full)', () => {
+    const { user } = customerToUser(makeCustomer({ name: 'Jane Doe' }));
+    expect(user.traits.first_name).toBe('Jane');
+    expect(user.traits.display_name).toBe('Jane Doe');
+  });
+
+  it('single-word name sets both first_name and display_name to that word', () => {
+    const { user } = customerToUser(makeCustomer({ name: 'Cher' }));
+    expect(user.traits.first_name).toBe('Cher');
+    expect(user.traits.display_name).toBe('Cher');
+  });
+
+  it('trims surrounding whitespace before deriving name traits', () => {
+    const { user } = customerToUser(makeCustomer({ name: '  Jane Doe  ' }));
+    expect(user.traits.first_name).toBe('Jane');
+    expect(user.traits.display_name).toBe('Jane Doe');
+  });
+
+  it('omits name traits when name is null', () => {
+    const { user } = customerToUser(makeCustomer({ name: null }));
+    expect(user.traits.first_name).toBeUndefined();
+    expect(user.traits.display_name).toBeUndefined();
+    expect(user.traits.stripe_customer_id).toBe('cus_test001');
+  });
+
+  it('omits name traits when name is whitespace-only', () => {
+    const { user } = customerToUser(makeCustomer({ name: '   ' }));
+    expect(user.traits.first_name).toBeUndefined();
+    expect(user.traits.display_name).toBeUndefined();
+  });
+
   describe('window clamping', () => {
     it('clamps signup to windowStartUnix when customer is older than the window', () => {
       const windowStart = BASE + 10 * DAY;

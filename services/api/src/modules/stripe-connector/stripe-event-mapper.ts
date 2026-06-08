@@ -131,9 +131,15 @@ export function customerToUser(
   customer: Stripe.Customer,
   opts: { windowStartUnix?: number } = {},
 ): { user: StripeUserInput; signupEvent: CanonicalEventInput } {
+  const traits: Record<string, unknown> = { stripe_customer_id: customer.id };
+  const trimmedName = customer.name?.trim();
+  if (trimmedName) {
+    traits.first_name = trimmedName.split(/\s+/)[0];
+    traits.display_name = trimmedName;
+  }
   const user: StripeUserInput = {
     external_user_id: customer.id,
-    traits: { stripe_customer_id: customer.id },
+    traits,
   };
 
   if (customer.email) {
