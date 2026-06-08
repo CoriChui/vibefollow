@@ -114,6 +114,11 @@ class MockGoogleStrategy extends PassportStrategy(Strategy, 'google') {
 
 const fakeStripeFactory: StripeClientFactory = (_key: string) =>
   ({
+    // Validation probes customers.list (the required Customers:read scope).
+    customers: {
+      list: () => Promise.resolve({ data: [], object: 'list' }),
+    },
+    // Best-effort display account id.
     accounts: {
       retrieve: () => Promise.resolve({ id: FAKE_ACCOUNT_ID }),
     },

@@ -49,15 +49,20 @@ describe('StripeConnectionService', () => {
   };
   let crypto: { encrypt: jest.Mock; decrypt: jest.Mock };
 
-  // Fake Stripe client — no network
+  // Fake Stripe client — no network. The validator probes customers.list
+  // (the required Customers:read scope); accounts.retrieve is best-effort for
+  // the display account id and may legitimately fail on a restricted key.
+  const customersListMock = jest.fn().mockResolvedValue({ data: [], object: 'list' });
   const stripeRetrieveMock = jest.fn().mockResolvedValue({ id: ACCOUNT_ID });
   const fakeStripeClient = {
+    customers: { list: customersListMock },
     accounts: { retrieve: stripeRetrieveMock },
   };
   const stripeFactory = jest.fn().mockReturnValue(fakeStripeClient);
 
   beforeEach(async () => {
     jest.clearAllMocks();
+    customersListMock.mockResolvedValue({ data: [], object: 'list' });
     stripeRetrieveMock.mockResolvedValue({ id: ACCOUNT_ID });
     stripeFactory.mockReturnValue(fakeStripeClient);
 
@@ -91,11 +96,12 @@ describe('StripeConnectionService', () => {
   // ── connect ───────────────────────────────────────────────────────────────
 
   describe('connect', () => {
-    it('accepts rk_ key: calls factory, accounts.retrieve, encrypt, upsert, returns {stripeAccountId, status}', async () => {
+    it('accepts rk_ key: validates via customers.list, encrypt, upsert, returns {stripeAccountId, status}', async () => {
       const result = await service.connect(PROJECT_ID, RESTRICTED_KEY);
 
       expect(stripeFactory).toHaveBeenCalledWith(RESTRICTED_KEY);
-      expect(stripeRetrieveMock).toHaveBeenCalled();
+      // Validation probes the REQUIRED scope (Customers:read), not accounts.retrieve
+      expect(customersListMock).toHaveBeenCalledWith({ limit: 1 });
       expect(crypto.encrypt).toHaveBeenCalledWith(RESTRICTED_KEY);
       expect(prismaConnection.upsert).toHaveBeenCalledTimes(1);
       const upsertCall = prismaConnection.upsert.mock.calls[0] as [
@@ -136,8 +142,8 @@ describe('StripeConnectionService', () => {
       expect(prismaConnection.upsert).not.toHaveBeenCalled();
     });
 
-    it('returns stripe_key_invalid and stores nothing when accounts.retrieve throws', async () => {
-      stripeRetrieveMock.mockRejectedValueOnce(new Error('Invalid API key'));
+    it('returns stripe_key_invalid and stores nothing when customers.list throws', async () => {
+      customersListMock.mockRejectedValueOnce(new Error('Invalid API key'));
 
       let caughtError: BadRequestException | undefined;
       try {
@@ -149,6 +155,24 @@ describe('StripeConnectionService', () => {
       const body = caughtError!.getResponse() as { errors: Array<{ code: string }> };
       expect(body.errors[0].code).toBe('stripe_key_invalid');
       expect(prismaConnection.upsert).not.toHaveBeenCalled();
+    });
+
+    it('still connects when accounts.retrieve 403s — a least-privilege key lacks Account scope; stores empty account id', async () => {
+      // This is the real-world case: the founder created a key with read on
+      // Customers/Subscriptions/Invoices only (exactly as instructed), which
+      // does NOT carry Account:read. customers.list succeeds → key is valid →
+      // connect must succeed with a blank display account id.
+      stripeRetrieveMock.mockRejectedValueOnce(new Error('insufficient permissions for Account'));
+
+      const result = await service.connect(PROJECT_ID, RESTRICTED_KEY);
+
+      expect(customersListMock).toHaveBeenCalledWith({ limit: 1 });
+      expect(prismaConnection.upsert).toHaveBeenCalledTimes(1);
+      const upsertCall = prismaConnection.upsert.mock.calls[0] as [
+        { create: Record<string, unknown> },
+      ];
+      expect(upsertCall[0].create).toMatchObject({ status: 'active', stripeAccountId: '' });
+      expect(result).toEqual({ stripeAccountId: '', status: 'active' });
     });
   });
 

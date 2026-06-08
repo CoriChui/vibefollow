@@ -359,7 +359,9 @@ function ConnectedPanel({
               {revoked ? 'Stripe key revoked' : 'Stripe connected'}
             </h2>
           </div>
-          <p className="text-[13px] text-charcoal-soft font-mono">{stripeAccountId}</p>
+          {stripeAccountId ? (
+            <p className="text-[13px] text-charcoal-soft font-mono">{stripeAccountId}</p>
+          ) : null}
           <p className="text-[13px] text-charcoal-soft mt-1">
             Last backfill: <span className="text-charcoal">{lastBackfillDisplay}</span>
           </p>

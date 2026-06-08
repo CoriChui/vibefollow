@@ -80,12 +80,15 @@ export class StripeConnectionService {
     // 1. Key-shape guard — must come BEFORE any network call
     this.assertKeyShape(restrictedKey);
 
-    // 2. Validate live via Stripe — captures the account id
-    let stripeAccountId: string;
+    // 2. Validate the key against a scope we actually REQUIRE. We probe
+    //    customers.list (Customers:read) — NOT accounts.retrieve, which needs
+    //    the Account:read scope a correctly least-privileged key (Customers /
+    //    Subscriptions / Invoices read only) does not carry. Validating with
+    //    accounts.retrieve would reject exactly the keys we instruct founders
+    //    to create.
+    const stripe = this.stripeFactory(restrictedKey);
     try {
-      const stripe = this.stripeFactory(restrictedKey);
-      const account = await stripe.accounts.retrieve();
-      stripeAccountId = account.id;
+      await stripe.customers.list({ limit: 1 });
     } catch {
       // Do NOT log the key itself — log only that it failed
       this.logger.warn({ projectId }, 'Stripe key validation failed');
@@ -100,6 +103,17 @@ export class StripeConnectionService {
           },
         ],
       });
+    }
+
+    // Best-effort account id for display only. A least-privilege key lacks
+    // Account:read, so this commonly fails — that is fine; we store '' and the
+    // UI shows a generic "Connected" state. Never fail the connect over this.
+    let stripeAccountId = '';
+    try {
+      const account = await stripe.accounts.retrieve();
+      stripeAccountId = account.id;
+    } catch {
+      // key has no Account scope — expected for a properly restricted key
     }
 
     // 3. Encrypt the key and upsert the row
