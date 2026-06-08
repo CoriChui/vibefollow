@@ -46,6 +46,7 @@ import {
 import { CreateWebhookDialog } from './create-webhook-dialog';
 import { RevealSigningSecretDialog } from './reveal-signing-secret-dialog';
 import { DeliveriesDrawer } from './deliveries-drawer';
+import { PanelLabel } from './panel-label';
 
 interface WebhooksPanelProps {
   projectId: string;
@@ -764,9 +765,7 @@ function PanelShell({ title, description, action, children }: PanelShellProps) {
     <div className="space-y-4">
       <div className="flex items-start justify-between gap-4">
         <div className="space-y-0.5">
-          <p className="text-[10px] font-mono uppercase tracking-[0.14em] text-charcoal-soft">
-            Webhooks
-          </p>
+          <PanelLabel>Webhooks</PanelLabel>
           <h3 className="font-serif font-bold text-[18px] text-charcoal [font-variation-settings:'opsz'_18,'SOFT'_50]">
             {title}
           </h3>

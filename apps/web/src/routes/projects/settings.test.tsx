@@ -654,7 +654,7 @@ describe('Settings route', () => {
 
       await openTab('Integrations');
       await waitFor(() => {
-        expect(screen.getByText('MCP activity timeline')).toBeInTheDocument();
+        expect(screen.getByRole('heading', { name: 'MCP activity timeline' })).toBeInTheDocument();
       });
 
       const activityH2s = Array.from(container.querySelectorAll('h2')).filter((h) =>

@@ -1,3 +1,4 @@
+import type { ReactNode } from 'react';
 import { Card } from '@/components/ui/card';
 import { Eyebrow } from '@/components/ui/eyebrow';
 import { Button } from '@/components/ui/button';
@@ -17,7 +18,7 @@ export function SettingsSection({
   eyebrow: string;
   title: string;
   description?: string;
-  children: React.ReactNode;
+  children: ReactNode;
   /** When provided, renders the canonical per-section save footer. */
   onSave?: () => void;
   saving?: boolean;

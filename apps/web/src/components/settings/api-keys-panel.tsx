@@ -29,6 +29,7 @@ import { Skeleton } from '@/components/ui/skeleton';
 import { DataCard } from '@/components/mobile/data-card';
 import { useIsBelow } from '@/lib/viewport';
 import { revokeApiKey, maskedKeyDisplay, type ApiKeyListItem } from '@/lib/api-keys-client';
+import { PanelLabel } from './panel-label';
 
 interface ApiKeysPanelProps {
   projectId: string;
@@ -455,9 +456,7 @@ function PanelShell({ title, description, action, children }: PanelShellProps) {
     <div className="space-y-4">
       <div className="flex items-start justify-between gap-4">
         <div className="space-y-0.5">
-          <p className="text-[10px] font-mono uppercase tracking-[0.14em] text-charcoal-soft">
-            Ingest keys
-          </p>
+          <PanelLabel>Ingest keys</PanelLabel>
           <h3 className="font-serif font-bold text-[18px] text-charcoal [font-variation-settings:'opsz'_18,'SOFT'_50]">
             {title}
           </h3>
