@@ -25,6 +25,7 @@ describe('ProjectsService', () => {
       count: jest.Mock;
       findFirst: jest.Mock;
       update: jest.Mock;
+      delete: jest.Mock;
     };
     triggerRuleConfig: {
       findFirst: jest.Mock;
@@ -49,6 +50,7 @@ describe('ProjectsService', () => {
         count: jest.fn(),
         findFirst: jest.fn(),
         update: jest.fn(),
+        delete: jest.fn(),
       },
       // Seed-related mocks: no existing rule configs, so create is called for each kind.
       // The seed function selects `{ id: true }` on triggerRuleConfig.create — the mock
@@ -374,6 +376,27 @@ describe('ProjectsService', () => {
       expect(result.productFacts).toBeNull();
       expect(result.domain).toBeNull();
       expect(result.onboardingCompletedStep).toBe(0);
+    });
+  });
+
+  describe('delete', () => {
+    it('deletes an owned project and returns its id', async () => {
+      prisma.project.findFirst.mockResolvedValue({ id: 'proj-1', founderId: 'f1', name: 'X' });
+      prisma.project.delete.mockResolvedValue({ id: 'proj-1' });
+
+      const result = await service.delete('f1', 'proj-1');
+
+      expect(prisma.project.delete).toHaveBeenCalledWith({ where: { id: 'proj-1' } });
+      expect(result).toEqual({ id: 'proj-1' });
+    });
+
+    it('throws project_not_found and does not delete when the founder does not own it', async () => {
+      prisma.project.findFirst.mockResolvedValue(null);
+
+      await expect(service.delete('f1', 'proj-x')).rejects.toMatchObject({
+        response: { code: 'project_not_found' },
+      });
+      expect(prisma.project.delete).not.toHaveBeenCalled();
     });
   });
 });
