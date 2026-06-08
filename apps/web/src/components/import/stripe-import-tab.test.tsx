@@ -36,6 +36,8 @@ vi.mock('@/lib/hooks/stripe-connection', () => ({
 
 vi.mock('@/lib/imports-client', () => ({
   getImport: vi.fn(),
+  cancelImport: vi.fn(async () => undefined),
+  errorCsvUrl: (p: string, j: string) => `/api/projects/${p}/imports/${j}/errors.csv`,
 }));
 
 const stripeHooks = await import('@/lib/hooks/stripe-connection');
@@ -52,10 +54,12 @@ function setupHooks({
   connected = false,
   stripeAccountId = 'acct_test_123',
   lastBackfillAt = null,
+  status = 'active',
 }: {
   connected?: boolean;
   stripeAccountId?: string;
   lastBackfillAt?: string | null;
+  status?: string;
 } = {}) {
   const connectFn = vi.fn();
   const disconnectFn = vi.fn();
@@ -63,7 +67,7 @@ function setupHooks({
 
   (stripeHooks.useStripeConnection as ReturnType<typeof vi.fn>).mockReturnValue({
     data: connected
-      ? { connected: true, stripeAccountId, lastBackfillAt, status: 'active' }
+      ? { connected: true, stripeAccountId, lastBackfillAt, status }
       : { connected: false },
     isLoading: false,
   });
@@ -322,6 +326,155 @@ describe('StripeImportTab — connected', () => {
       { timeout: 5000 },
     );
     expect(screen.getByRole('button', { name: /import again/i })).toBeInTheDocument();
+  });
+
+  it('passes backfillMonths = null to the mutation for the default "All time" window', async () => {
+    const { backfillFn } = setupHooks({ connected: true });
+    backfillFn.mockResolvedValue({ jobId: 'job-all', status: 'queued' });
+    (importsClient.getImport as ReturnType<typeof vi.fn>).mockResolvedValue({
+      id: 'job-all',
+      projectId: 'proj-1',
+      status: 'importing',
+      filename: 'Stripe backfill',
+      sizeBytes: 0,
+      detectedHeaders: [],
+      aiMapping: null,
+      columnMapping: null,
+      fireWelcomeEmails: false,
+      rowsTotal: 0,
+      rowsCreated: 0,
+      rowsUpdated: 0,
+      rowsSkipped: 0,
+      rowsErrored: 0,
+      startedAt: null,
+      finishedAt: null,
+      errorMessage: null,
+      createdAt: new Date().toISOString(),
+      updatedAt: new Date().toISOString(),
+    });
+
+    renderWithProviders(<StripeImportTab projectId="proj-1" />);
+
+    // Default window is "All time" → windowToMonths returns null → the handler
+    // passes `undefined` to mutateAsync (which the client maps to all-time).
+    await userEvent.click(screen.getByTestId('import-customers-button'));
+
+    await waitFor(() => {
+      expect(backfillFn).toHaveBeenCalledWith(undefined);
+    });
+  });
+
+  it('passes the numeric month value when a window is selected', async () => {
+    const { backfillFn } = setupHooks({ connected: true });
+    backfillFn.mockResolvedValue({ jobId: 'job-6', status: 'queued' });
+    (importsClient.getImport as ReturnType<typeof vi.fn>).mockResolvedValue({
+      id: 'job-6',
+      projectId: 'proj-1',
+      status: 'importing',
+      filename: 'Stripe backfill',
+      sizeBytes: 0,
+      detectedHeaders: [],
+      aiMapping: null,
+      columnMapping: null,
+      fireWelcomeEmails: false,
+      rowsTotal: 0,
+      rowsCreated: 0,
+      rowsUpdated: 0,
+      rowsSkipped: 0,
+      rowsErrored: 0,
+      startedAt: null,
+      finishedAt: null,
+      errorMessage: null,
+      createdAt: new Date().toISOString(),
+      updatedAt: new Date().toISOString(),
+    });
+
+    renderWithProviders(<StripeImportTab projectId="proj-1" />);
+
+    // Open the Radix select and choose "Last 6 months".
+    await userEvent.click(screen.getByTestId('backfill-window-select'));
+    await userEvent.click(await screen.findByText('Last 6 months'));
+
+    await userEvent.click(screen.getByTestId('import-customers-button'));
+
+    await waitFor(() => {
+      expect(backfillFn).toHaveBeenCalledWith(6);
+    });
+  });
+
+  it('does NOT render a "Download error CSV" link on the Stripe done screen', async () => {
+    const { backfillFn } = setupHooks({ connected: true });
+    backfillFn.mockResolvedValue({ jobId: 'job-err', status: 'queued' });
+    (importsClient.getImport as ReturnType<typeof vi.fn>).mockResolvedValue({
+      id: 'job-err',
+      projectId: 'proj-1',
+      status: 'completed',
+      filename: 'Stripe backfill',
+      sizeBytes: 0,
+      detectedHeaders: [],
+      aiMapping: null,
+      columnMapping: null,
+      fireWelcomeEmails: false,
+      rowsTotal: 10,
+      rowsCreated: 7,
+      rowsUpdated: 0,
+      rowsSkipped: 0,
+      rowsErrored: 3,
+      startedAt: new Date().toISOString(),
+      finishedAt: new Date().toISOString(),
+      errorMessage: null,
+      createdAt: new Date().toISOString(),
+      updatedAt: new Date().toISOString(),
+    });
+
+    renderWithProviders(<StripeImportTab projectId="proj-1" />);
+
+    await userEvent.click(screen.getByTestId('import-customers-button'));
+
+    await waitFor(
+      () => {
+        expect(screen.getByText(/Import complete/i)).toBeInTheDocument();
+      },
+      { timeout: 5000 },
+    );
+    // Even with rowsErrored > 0, the Stripe path suppresses the error-CSV link
+    // (the processor records no per-row ImportRowError entries).
+    expect(screen.queryByText(/Download error CSV/i)).not.toBeInTheDocument();
+  });
+});
+
+describe('StripeImportTab — revoked connection', () => {
+  beforeEach(() => vi.clearAllMocks());
+
+  it('shows a revoked warning and a Reconnect action instead of Import', () => {
+    setupHooks({ connected: true, status: 'revoked' });
+    renderWithProviders(<StripeImportTab projectId="proj-1" />);
+
+    expect(screen.getByTestId('revoked-warning')).toBeInTheDocument();
+    expect(screen.getByText(/Stripe key revoked/i)).toBeInTheDocument();
+    expect(screen.getByTestId('reconnect-button')).toBeInTheDocument();
+    // The primary import action is hidden while revoked.
+    expect(screen.queryByTestId('import-customers-button')).not.toBeInTheDocument();
+  });
+
+  it('clicking Reconnect re-shows the key input', async () => {
+    setupHooks({ connected: true, status: 'revoked' });
+    renderWithProviders(<StripeImportTab projectId="proj-1" />);
+
+    await userEvent.click(screen.getByTestId('reconnect-button'));
+
+    await waitFor(() => {
+      expect(screen.getByTestId('stripe-key-input')).toBeInTheDocument();
+    });
+    expect(screen.getByRole('button', { name: /reconnect stripe/i })).toBeInTheDocument();
+  });
+
+  it('does not show the revoked warning when status is active', () => {
+    setupHooks({ connected: true, status: 'active' });
+    renderWithProviders(<StripeImportTab projectId="proj-1" />);
+
+    expect(screen.queryByTestId('revoked-warning')).not.toBeInTheDocument();
+    expect(screen.getByTestId('import-customers-button')).toBeInTheDocument();
   });
 });
 

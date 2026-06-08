@@ -4,12 +4,16 @@
  * States:
  *   1. Not connected → password-masked key input + instructions + Connect button.
  *   2. Connected     → account info, optional backfill-window select, "Import my
- *                       customers" button.  On backfill start the component hands
- *                       off rendering to the shared ImportProgress / ImportDone
- *                       sub-components (the same ones used by the CSV path,
- *                       re-exported from this file for the route to use).
- *   3. During/after backfill → ProgressScreen / DoneScreen (reused from
- *                       import.tsx via extracted shared components).
+ *                       customers" button. A revoked key surfaces a warning and
+ *                       a Reconnect action that re-shows the key input.
+ *   3. During/after backfill → shared ProgressScreen / DoneScreen (the SAME
+ *                       components the CSV wizard uses, from
+ *                       `import-progress-screens.tsx`).
+ *
+ * The Stripe backfill processor records error COUNTS but not per-row
+ * `ImportRowError` entries, so DoneScreen is rendered with
+ * `showErrorCsv={false}` — a "Download error CSV" link would otherwise serve
+ * an empty file.
  *
  * UI primitives only — no native <select> or <input> directly in feature code.
  */
@@ -20,7 +24,6 @@ import { CheckCircle2, AlertTriangle, Link as LinkIcon, Unlink } from 'lucide-re
 import { Card } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
-import { Eyebrow } from '@/components/ui/eyebrow';
 import { Spinner } from '@/components/ui/spinner';
 import {
   Select,
@@ -35,179 +38,8 @@ import {
   useDisconnectStripe,
   useStripeBackfill,
 } from '@/lib/hooks/stripe-connection';
-import { getImport, type CsvImportJob } from '@/lib/imports-client';
-
-// ─── Shared progress UI (reused from the CSV path) ────────────────────────────
-
-const POLL_INTERVAL_MS = 2_000;
-
-function Counter({
-  label,
-  value,
-  tone,
-  muted,
-}: {
-  label: string;
-  value: number;
-  tone?: 'rust';
-  muted?: boolean;
-}) {
-  return (
-    <div>
-      <p className="font-mono text-[10px] uppercase tracking-[0.18em] text-charcoal-soft">
-        {label}
-      </p>
-      <p
-        className={
-          'font-serif font-bold text-[24px] mt-1 ' +
-          (tone === 'rust' ? 'text-rust' : muted ? 'text-charcoal-soft' : 'text-charcoal')
-        }
-      >
-        {value.toLocaleString()}
-      </p>
-    </div>
-  );
-}
-
-/** Shared progress screen — polls getImport(projectId, jobId) every 2s. */
-export function ImportProgress({
-  projectId,
-  jobId,
-  onUpdate,
-  onCancel,
-}: {
-  projectId: string;
-  jobId: string;
-  onUpdate: (job: CsvImportJob) => void;
-  onCancel?: () => void;
-}) {
-  const [latest, setLatest] = useState<CsvImportJob | null>(null);
-
-  useEffect(() => {
-    let cancelled = false;
-    const tick = (): void => {
-      void getImport(projectId, jobId)
-        .then((j) => {
-          if (cancelled) return;
-          setLatest(j);
-          onUpdate(j);
-        })
-        .catch(() => undefined);
-    };
-    tick();
-    const id = setInterval(tick, POLL_INTERVAL_MS);
-    return () => {
-      cancelled = true;
-      clearInterval(id);
-    };
-  }, [projectId, jobId, onUpdate]);
-
-  if (!latest) {
-    return (
-      <Card variant="paper" className="p-8 text-center">
-        <Spinner />
-        <p className="text-sm text-charcoal-soft mt-3">Starting…</p>
-      </Card>
-    );
-  }
-
-  const pct =
-    latest.rowsTotal > 0
-      ? Math.min(
-          100,
-          Math.round(
-            ((latest.rowsCreated + latest.rowsUpdated + latest.rowsErrored) / latest.rowsTotal) *
-              100,
-          ),
-        )
-      : 0;
-
-  return (
-    <Card variant="paper" className="p-8">
-      <Eyebrow tone="teal" prefix="rule">
-        {latest.status}
-      </Eyebrow>
-      <h2 className="font-serif font-bold text-[24px] text-charcoal mt-2">Importing</h2>
-      <p className="text-sm text-charcoal-soft mt-1">
-        Processing {latest.rowsTotal.toLocaleString()} records
-      </p>
-
-      <div className="mt-6 h-2 bg-cream-warm rounded-full overflow-hidden">
-        <div
-          className="h-full bg-teal-deep transition-all duration-300"
-          style={{ width: `${pct}%` }}
-        />
-      </div>
-      <p className="text-[11px] font-mono uppercase tracking-[0.15em] text-charcoal-soft mt-2">
-        {pct}%
-      </p>
-
-      <div className="grid grid-cols-2 md:grid-cols-4 gap-4 mt-6">
-        <Counter label="Created" value={latest.rowsCreated} />
-        <Counter label="Updated" value={latest.rowsUpdated} />
-        <Counter label="Errored" value={latest.rowsErrored} tone="rust" />
-        <Counter label="Total" value={latest.rowsTotal} muted />
-      </div>
-
-      {onCancel && (
-        <div className="flex justify-end mt-6">
-          <Button type="button" variant="outline" onClick={onCancel}>
-            Cancel
-          </Button>
-        </div>
-      )}
-    </Card>
-  );
-}
-
-/** Shared done screen — renders final counts + error message when applicable. */
-export function ImportDone({ job, onReset }: { job: CsvImportJob; onReset: () => void }) {
-  const isComplete = job.status === 'completed';
-  const isFailed = job.status === 'failed';
-  const isCancelled = job.status === 'cancelled';
-  const finishedAt = job.finishedAt
-    ? DateTime.fromISO(job.finishedAt).toLocaleString(DateTime.DATETIME_MED)
-    : null;
-
-  return (
-    <Card variant="paper" className="p-8">
-      <div className="flex items-start gap-4">
-        {isComplete ? (
-          <CheckCircle2 className="w-7 h-7 text-teal-deep flex-none" strokeWidth={1.5} />
-        ) : (
-          <AlertTriangle className="w-7 h-7 text-rust flex-none" strokeWidth={1.5} />
-        )}
-        <div className="flex-1">
-          <Eyebrow tone={isComplete ? 'teal' : 'rust'} prefix="rule">
-            {job.status}
-          </Eyebrow>
-          <h2 className="font-serif font-bold text-[24px] text-charcoal mt-2">
-            {isComplete && 'Import complete'}
-            {isFailed && 'Import failed'}
-            {isCancelled && 'Import cancelled'}
-          </h2>
-          {finishedAt && <p className="text-[13px] text-charcoal-soft mt-1">{finishedAt}</p>}
-          {job.errorMessage && (
-            <p className="text-[13px] text-rust mt-2 font-mono">{job.errorMessage}</p>
-          )}
-        </div>
-      </div>
-
-      <div className="grid grid-cols-2 md:grid-cols-4 gap-4 mt-6">
-        <Counter label="Created" value={job.rowsCreated} />
-        <Counter label="Updated" value={job.rowsUpdated} />
-        <Counter label="Errored" value={job.rowsErrored} tone="rust" />
-        <Counter label="Total" value={job.rowsTotal} muted />
-      </div>
-
-      <div className="flex justify-end gap-3 mt-6">
-        <Button type="button" onClick={onReset}>
-          Import again
-        </Button>
-      </div>
-    </Card>
-  );
-}
+import { cancelImport, type CsvImportJob } from '@/lib/imports-client';
+import { ProgressScreen, DoneScreen } from './import-progress-screens';
 
 // ─── Backfill window options ──────────────────────────────────────────────────
 
@@ -241,7 +73,12 @@ export function StripeImportTab({ projectId }: { projectId: string }) {
   const [screen, setScreen] = useState<StripeScreen>('connect');
   const [backfillJob, setBackfillJob] = useState<CsvImportJob | null>(null);
   const [error, setError] = useState<string | null>(null);
+  // When a revoked-key connection prompts a reconnect we show the key input
+  // even though the connection row still exists.
+  const [forceReconnect, setForceReconnect] = useState(false);
   const keyInputRef = useRef<HTMLInputElement | null>(null);
+
+  const isRevoked = connection?.connected === true && connection.status === 'revoked';
 
   // Sync the screen state when the connection data arrives.
   useEffect(() => {
@@ -256,6 +93,7 @@ export function StripeImportTab({ projectId }: { projectId: string }) {
     try {
       await connectMutation.mutateAsync(restrictedKey.trim());
       setRestrictedKey('');
+      setForceReconnect(false);
       setScreen('connected');
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Connection failed.');
@@ -319,6 +157,12 @@ export function StripeImportTab({ projectId }: { projectId: string }) {
     }
   }, []);
 
+  const handleCancelBackfill = useCallback(() => {
+    if (!backfillJob) return;
+    // The backend processor honors the `cancelled` status between batches.
+    void cancelImport(projectId, backfillJob.id).catch(() => undefined);
+  }, [projectId, backfillJob]);
+
   const resetToConnected = useCallback(() => {
     setBackfillJob(null);
     setScreen('connected');
@@ -341,35 +185,53 @@ export function StripeImportTab({ projectId }: { projectId: string }) {
         </Card>
       )}
 
-      {screen === 'connect' && (
+      {(screen === 'connect' || (screen === 'connected' && forceReconnect)) && (
         <NotConnectedPanel
           restrictedKey={restrictedKey}
           onKeyChange={setRestrictedKey}
           onConnect={() => void handleConnect()}
           connecting={connectMutation.isPending}
           inputRef={keyInputRef}
+          reconnect={forceReconnect}
         />
       )}
 
-      {screen === 'connected' && connection?.connected && (
+      {screen === 'connected' && !forceReconnect && connection?.connected && (
         <ConnectedPanel
           stripeAccountId={connection.stripeAccountId}
           lastBackfillAt={connection.lastBackfillAt}
+          revoked={isRevoked}
           backfillWindow={backfillWindow}
           onBackfillWindowChange={setBackfillWindow}
           onBackfill={() => void handleBackfill()}
           backfilling={backfillMutation.isPending}
+          onReconnect={() => {
+            setError(null);
+            setForceReconnect(true);
+          }}
           onDisconnect={() => void handleDisconnect()}
           disconnecting={disconnectMutation.isPending}
         />
       )}
 
       {screen === 'progress' && backfillJob && (
-        <ImportProgress projectId={projectId} jobId={backfillJob.id} onUpdate={handleJobUpdate} />
+        <ProgressScreen
+          projectId={projectId}
+          jobId={backfillJob.id}
+          onUpdate={handleJobUpdate}
+          onCancel={handleCancelBackfill}
+          unitLabel="records"
+        />
       )}
 
       {screen === 'done' && backfillJob && (
-        <ImportDone job={backfillJob} onReset={resetToConnected} />
+        <DoneScreen
+          projectId={projectId}
+          job={backfillJob}
+          onReset={resetToConnected}
+          showErrorCsv={false}
+          resetLabel="Import again"
+        />
       )}
     </div>
   );
@@ -383,19 +245,23 @@ function NotConnectedPanel({
   onConnect,
   connecting,
   inputRef,
+  reconnect = false,
 }: {
   restrictedKey: string;
   onKeyChange: (v: string) => void;
   onConnect: () => void;
   connecting: boolean;
   inputRef: React.RefObject<HTMLInputElement | null>;
+  reconnect?: boolean;
 }) {
   return (
     <Card variant="paper" className="p-6 space-y-5">
       <div>
         <div className="flex items-center gap-2 mb-1">
           <LinkIcon className="w-4 h-4 text-teal-deep" strokeWidth={1.75} />
-          <h2 className="font-serif font-bold text-[20px] text-charcoal">Connect Stripe</h2>
+          <h2 className="font-serif font-bold text-[20px] text-charcoal">
+            {reconnect ? 'Reconnect Stripe' : 'Connect Stripe'}
+          </h2>
         </div>
         <p className="text-sm text-charcoal-soft">
           Paste a read-only Stripe restricted key and we will backfill your customers, trials,
@@ -444,7 +310,7 @@ function NotConnectedPanel({
       </div>
 
       <Button type="button" disabled={connecting || !restrictedKey.trim()} onClick={onConnect}>
-        {connecting ? 'Connecting…' : 'Connect Stripe'}
+        {connecting ? 'Connecting…' : reconnect ? 'Reconnect Stripe' : 'Connect Stripe'}
       </Button>
     </Card>
   );
@@ -455,19 +321,23 @@ function NotConnectedPanel({
 function ConnectedPanel({
   stripeAccountId,
   lastBackfillAt,
+  revoked,
   backfillWindow,
   onBackfillWindowChange,
   onBackfill,
   backfilling,
+  onReconnect,
   onDisconnect,
   disconnecting,
 }: {
   stripeAccountId: string;
   lastBackfillAt: string | null;
+  revoked: boolean;
   backfillWindow: BackfillWindow;
   onBackfillWindowChange: (v: BackfillWindow) => void;
   onBackfill: () => void;
   backfilling: boolean;
+  onReconnect: () => void;
   onDisconnect: () => void;
   disconnecting: boolean;
 }) {
@@ -480,8 +350,14 @@ function ConnectedPanel({
       <div className="flex items-start justify-between gap-4">
         <div>
           <div className="flex items-center gap-2 mb-1">
-            <CheckCircle2 className="w-4 h-4 text-teal-deep" strokeWidth={1.75} />
-            <h2 className="font-serif font-bold text-[20px] text-charcoal">Stripe connected</h2>
+            {revoked ? (
+              <AlertTriangle className="w-4 h-4 text-rust" strokeWidth={1.75} />
+            ) : (
+              <CheckCircle2 className="w-4 h-4 text-teal-deep" strokeWidth={1.75} />
+            )}
+            <h2 className="font-serif font-bold text-[20px] text-charcoal">
+              {revoked ? 'Stripe key revoked' : 'Stripe connected'}
+            </h2>
           </div>
           <p className="text-[13px] text-charcoal-soft font-mono">{stripeAccountId}</p>
           <p className="text-[13px] text-charcoal-soft mt-1">
@@ -501,38 +377,60 @@ function ConnectedPanel({
         </Button>
       </div>
 
-      <div className="space-y-2">
-        <label
-          htmlFor="backfill-window"
-          className="font-mono text-[11px] uppercase tracking-[0.18em] text-charcoal-soft"
+      {revoked && (
+        <div
+          className="border-l-[4px] border-l-rust bg-rust/5 px-4 py-3 rounded"
+          role="alert"
+          data-testid="revoked-warning"
         >
-          Import window
-        </label>
-        <Select
-          value={backfillWindow}
-          onValueChange={(v) => onBackfillWindowChange(v as BackfillWindow)}
-        >
-          <SelectTrigger id="backfill-window" data-testid="backfill-window-select">
-            <SelectValue />
-          </SelectTrigger>
-          <SelectContent>
-            {BACKFILL_OPTIONS.map((opt) => (
-              <SelectItem key={opt.value} value={opt.value}>
-                {opt.label}
-              </SelectItem>
-            ))}
-          </SelectContent>
-        </Select>
-      </div>
+          <p className="text-[13px] text-charcoal">
+            Your Stripe key was revoked or is no longer valid. Reconnect with a fresh restricted key
+            to import again.
+          </p>
+        </div>
+      )}
 
-      <Button
-        type="button"
-        disabled={backfilling}
-        onClick={onBackfill}
-        data-testid="import-customers-button"
-      >
-        {backfilling ? 'Starting…' : 'Import my customers'}
-      </Button>
+      {revoked ? (
+        <Button type="button" onClick={onReconnect} data-testid="reconnect-button">
+          <LinkIcon className="w-4 h-4 mr-1.5" strokeWidth={1.75} />
+          Reconnect
+        </Button>
+      ) : (
+        <>
+          <div className="space-y-2">
+            <label
+              htmlFor="backfill-window"
+              className="font-mono text-[11px] uppercase tracking-[0.18em] text-charcoal-soft"
+            >
+              Import window
+            </label>
+            <Select
+              value={backfillWindow}
+              onValueChange={(v) => onBackfillWindowChange(v as BackfillWindow)}
+            >
+              <SelectTrigger id="backfill-window" data-testid="backfill-window-select">
+                <SelectValue />
+              </SelectTrigger>
+              <SelectContent>
+                {BACKFILL_OPTIONS.map((opt) => (
+                  <SelectItem key={opt.value} value={opt.value}>
+                    {opt.label}
+                  </SelectItem>
+                ))}
+              </SelectContent>
+            </Select>
+          </div>
+
+          <Button
+            type="button"
+            disabled={backfilling}
+            onClick={onBackfill}
+            data-testid="import-customers-button"
+          >
+            {backfilling ? 'Starting…' : 'Import my customers'}
+          </Button>
+        </>
+      )}
 
       <p className="text-[12px] text-charcoal-soft leading-relaxed">
         Stripe gives us signups, trials, conversions, cancellations, and payment failures. Product-

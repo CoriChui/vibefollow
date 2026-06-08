@@ -22,8 +22,7 @@
  */
 
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { DateTime } from 'luxon';
-import { Upload as UploadIcon, X, CheckCircle2, AlertTriangle } from 'lucide-react';
+import { Upload as UploadIcon, X } from 'lucide-react';
 import { Card } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
 import { Eyebrow } from '@/components/ui/eyebrow';
@@ -34,14 +33,12 @@ import {
   SelectTrigger,
   SelectValue,
 } from '@/components/ui/select';
-import { Spinner } from '@/components/ui/spinner';
 import { Tabs, type TabDef } from '@/components/ui/tabs';
 import { StripeImportTab } from '@/components/import/stripe-import-tab';
+import { ProgressScreen, DoneScreen } from '@/components/import/import-progress-screens';
 import {
   cancelImport,
   confirmImport,
-  errorCsvUrl,
-  getImport,
   getImportPreview,
   uploadCsv,
   type CsvColumnMapping,
@@ -58,7 +55,6 @@ const IMPORT_TABS: TabDef[] = [
 
 const ACTIVE_PROJECT_KEY = 'arm.activeProjectId';
 const MAX_FILE_BYTES = 50 * 1024 * 1024;
-const POLL_INTERVAL_MS = 2_000;
 
 type WizardScreen = 'upload' | 'mapping' | 'progress' | 'done';
 
@@ -529,188 +525,6 @@ function MappingScreen({
   );
 }
 
-// ─── Screen 3: Progress ───────────────────────────────────────────
-
-function ProgressScreen({
-  projectId,
-  jobId,
-  onUpdate,
-  onCancel,
-}: {
-  projectId: string;
-  jobId: string;
-  onUpdate: (job: CsvImportJob) => void;
-  onCancel: () => void;
-}) {
-  const [latest, setLatest] = useState<CsvImportJob | null>(null);
-
-  useEffect(() => {
-    let cancelled = false;
-    const tick = (): void => {
-      void getImport(projectId, jobId)
-        .then((j) => {
-          if (cancelled) return;
-          setLatest(j);
-          onUpdate(j);
-        })
-        .catch(() => undefined);
-    };
-    tick();
-    const id = setInterval(tick, POLL_INTERVAL_MS);
-    return () => {
-      cancelled = true;
-      clearInterval(id);
-    };
-  }, [projectId, jobId]);
-
-  if (!latest) {
-    return (
-      <Card variant="paper" className="p-8 text-center">
-        <Spinner />
-        <p className="text-sm text-charcoal-soft mt-3">Starting…</p>
-      </Card>
-    );
-  }
-
-  const pct =
-    latest.rowsTotal > 0
-      ? Math.min(
-          100,
-          Math.round(
-            ((latest.rowsCreated + latest.rowsUpdated + latest.rowsErrored) / latest.rowsTotal) *
-              100,
-          ),
-        )
-      : 0;
-
-  return (
-    <Card variant="paper" className="p-8">
-      <Eyebrow tone="teal" prefix="rule">
-        {latest.status}
-      </Eyebrow>
-      <h2 className="font-serif font-bold text-[24px] text-charcoal mt-2">Importing</h2>
-      <p className="text-sm text-charcoal-soft mt-1">
-        Processing {latest.rowsTotal.toLocaleString()} rows
-      </p>
-
-      <div className="mt-6 h-2 bg-cream-warm rounded-full overflow-hidden">
-        <div
-          className="h-full bg-teal-deep transition-all duration-300"
-          style={{ width: `${pct}%` }}
-        />
-      </div>
-      <p className="text-[11px] font-mono uppercase tracking-[0.15em] text-charcoal-soft mt-2">
-        {pct}%
-      </p>
-
-      <div className="grid grid-cols-2 md:grid-cols-4 gap-4 mt-6">
-        <Counter label="Created" value={latest.rowsCreated} />
-        <Counter label="Updated" value={latest.rowsUpdated} />
-        <Counter label="Errored" value={latest.rowsErrored} tone="rust" />
-        <Counter label="Total" value={latest.rowsTotal} muted />
-      </div>
-
-      <div className="flex justify-end mt-6">
-        <Button type="button" variant="outline" onClick={onCancel}>
-          Cancel
-        </Button>
-      </div>
-    </Card>
-  );
-}
-
-function Counter({
-  label,
-  value,
-  tone,
-  muted,
-}: {
-  label: string;
-  value: number;
-  tone?: 'rust';
-  muted?: boolean;
-}) {
-  return (
-    <div>
-      <p className="font-mono text-[10px] uppercase tracking-[0.18em] text-charcoal-soft">
-        {label}
-      </p>
-      <p
-        className={
-          'font-serif font-bold text-[24px] mt-1 ' +
-          (tone === 'rust' ? 'text-rust' : muted ? 'text-charcoal-soft' : 'text-charcoal')
-        }
-      >
-        {value.toLocaleString()}
-      </p>
-    </div>
-  );
-}
-
-// ─── Screen 4: Done ───────────────────────────────────────────────
-
-function DoneScreen({
-  projectId,
-  job,
-  onReset,
-}: {
-  projectId: string;
-  job: CsvImportJob;
-  onReset: () => void;
-}) {
-  const isComplete = job.status === 'completed';
-  const isFailed = job.status === 'failed';
-  const isCancelled = job.status === 'cancelled';
-  const finishedAt = job.finishedAt
-    ? DateTime.fromISO(job.finishedAt).toLocaleString(DateTime.DATETIME_MED)
-    : null;
-
-  return (
-    <Card variant="paper" className="p-8">
-      <div className="flex items-start gap-4">
-        {isComplete ? (
-          <CheckCircle2 className="w-7 h-7 text-teal-deep flex-none" strokeWidth={1.5} />
-        ) : (
-          <AlertTriangle className="w-7 h-7 text-rust flex-none" strokeWidth={1.5} />
-        )}
-        <div className="flex-1">
-          <Eyebrow tone={isComplete ? 'teal' : 'rust'} prefix="rule">
-            {job.status}
-          </Eyebrow>
-          <h2 className="font-serif font-bold text-[24px] text-charcoal mt-2">
-            {isComplete && 'Import complete'}
-            {isFailed && 'Import failed'}
-            {isCancelled && 'Import cancelled'}
-          </h2>
-          {finishedAt && <p className="text-[13px] text-charcoal-soft mt-1">{finishedAt}</p>}
-          {job.errorMessage && (
-            <p className="text-[13px] text-rust mt-2 font-mono">{job.errorMessage}</p>
-          )}
-        </div>
-      </div>
-
-      <div className="grid grid-cols-2 md:grid-cols-4 gap-4 mt-6">
-        <Counter label="Created" value={job.rowsCreated} />
-        <Counter label="Updated" value={job.rowsUpdated} />
-        <Counter label="Errored" value={job.rowsErrored} tone="rust" />
-        <Counter label="Total" value={job.rowsTotal} muted />
-      </div>
-
-      <div className="flex justify-end gap-3 mt-6">
-        {job.rowsErrored > 0 && (
-          <a
-            href={errorCsvUrl(projectId, job.id)}
-            className="inline-flex items-center font-mono text-[11px] uppercase tracking-[0.18em] text-teal-deep hover:text-teal-deep/80 no-underline px-3 py-1.5"
-            // Server response sets Content-Disposition: attachment, so the
-            // browser saves rather than navigating away.
-          >
-            Download error CSV →
-          </a>
-        )}
-        <Button type="button" onClick={onReset}>
-          Import another
-        </Button>
-      </div>
-    </Card>
-  );
-}
+// Screens 3 (Progress) and 4 (Done) + the Counter primitive live in
+// `components/import/import-progress-screens.tsx`, shared with the Stripe
+// backfill flow.
