@@ -4,11 +4,13 @@
 -- Also extends import_jobs with kind + backfill_months for the Stripe backfill job.
 
 -- Enum for import job kind (csv = default, stripe = Stripe backfill).
-CREATE TYPE "ImportJobKind" AS ENUM ('csv', 'stripe');
+-- DB type name is snake_case to match the Prisma enum's @@map("import_job_kind")
+-- — every other enum in this schema follows that convention.
+CREATE TYPE "import_job_kind" AS ENUM ('csv', 'stripe');
 
 -- Extend import_jobs: kind column (NOT NULL, default csv) + nullable backfill_months.
 ALTER TABLE "import_jobs"
-  ADD COLUMN "kind" "ImportJobKind" NOT NULL DEFAULT 'csv',
+  ADD COLUMN "kind" "import_job_kind" NOT NULL DEFAULT 'csv',
   ADD COLUMN "backfill_months" INTEGER;
 
 -- Stripe connection table.
