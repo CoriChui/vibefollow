@@ -14,7 +14,6 @@
  * founder back at the API keys panel above.
  */
 import { useMemo, useState } from 'react';
-import { Eyebrow } from '@/components/ui/eyebrow';
 import {
   Select,
   SelectContent,
@@ -24,6 +23,7 @@ import {
 } from '@/components/ui/select';
 import { Skeleton } from '@/components/ui/skeleton';
 import { type ApiKeyListItem } from '@/lib/api-keys-client';
+import { PanelLabel } from './panel-label';
 
 const PACKAGE_NAME = '@vibefollow/sdk';
 const SDK_README_URL = 'https://www.npmjs.com/package/@vibefollow/sdk';
@@ -189,10 +189,8 @@ export function SdkQuickstartPanel({ keys, loading }: SdkQuickstartPanelProps) {
 function PanelShell({ children }: { children: React.ReactNode }) {
   return (
     <div className="space-y-4">
-      <div className="space-y-1">
-        <Eyebrow tone="rust" prefix="arrow">
-          SDK quickstart
-        </Eyebrow>
+      <div className="space-y-0.5">
+        <PanelLabel>SDK quickstart</PanelLabel>
         <h3 className="font-serif font-bold text-[18px] text-charcoal [font-variation-settings:'opsz'_18,'SOFT'_50]">
           Wire up the SDK
         </h3>

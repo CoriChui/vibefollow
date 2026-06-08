@@ -20,10 +20,10 @@ import {
   type KnowledgeSource,
 } from '@/lib/memory-client';
 import { Button } from '@/components/ui/button';
-import { Card } from '@/components/ui/card';
 import { Eyebrow } from '@/components/ui/eyebrow';
 import { Input } from '@/components/ui/input';
 import { Textarea } from '@/components/ui/textarea';
+import { SettingsSection } from '@/components/settings/settings-section';
 
 interface Props {
   projectId: string;
@@ -90,21 +90,11 @@ export function MemorySection({ projectId }: Props) {
   }
 
   return (
-    <Card variant="paper" className="p-4 md:p-6 lg:p-7 space-y-5">
-      <header className="space-y-2">
-        <Eyebrow tone="rust" prefix="arrow">
-          Company memory
-        </Eyebrow>
-        <h3 className="font-serif font-bold text-[22px] tracking-[-0.02em]">
-          Anything the AI should remember
-        </h3>
-        <p className="text-sm text-charcoal-soft max-w-[640px]">
-          Type facts, policies, recent product updates, customer-specific context — anything you
-          want the AI to know when drafting emails. Notes are embedded and retrieved automatically
-          alongside your product facts. Update or delete anytime.
-        </p>
-      </header>
-
+    <SettingsSection
+      eyebrow="Company memory"
+      title="Anything the AI should remember"
+      description="Type facts, policies, recent product updates, customer-specific context — anything you want the AI to know when drafting emails. Notes are embedded and retrieved automatically alongside your product facts. Update or delete anytime."
+    >
       {error !== null && (
         <p className="text-sm text-rust" role="alert">
           {error}
@@ -176,11 +166,11 @@ export function MemorySection({ projectId }: Props) {
           />
         </div>
         <div className="flex justify-end">
-          <Button type="submit" variant="primary" size="sm" disabled={busy}>
-            {busy ? 'Saving…' : 'Save note'}
+          <Button type="submit" variant="outline" size="sm" disabled={busy}>
+            {busy ? 'Saving…' : 'Save'}
           </Button>
         </div>
       </form>
-    </Card>
+    </SettingsSection>
   );
 }

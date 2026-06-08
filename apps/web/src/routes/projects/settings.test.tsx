@@ -1,5 +1,5 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
-import { render as rtlRender, screen, waitFor } from '@testing-library/react';
+import { render as rtlRender, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { MemoryRouter } from 'react-router';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
@@ -89,6 +89,32 @@ vi.mock('@/lib/api', () => ({
   revokeMcpKey: vi.fn(),
   listAgentActions: vi.fn().mockResolvedValue({ actions: [] }),
 }));
+
+vi.mock('@/lib/api-keys-client', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('@/lib/api-keys-client')>();
+  return {
+    ...actual,
+    listApiKeys: vi.fn().mockResolvedValue([]),
+    issueApiKey: vi.fn(),
+    revokeApiKey: vi.fn(),
+  };
+});
+
+vi.mock('@/lib/webhooks-client', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('@/lib/webhooks-client')>();
+  return {
+    ...actual,
+    listWebhookEndpoints: vi.fn().mockResolvedValue([]),
+    createWebhookEndpoint: vi.fn(),
+    updateWebhookEndpoint: vi.fn(),
+    deleteWebhookEndpoint: vi.fn(),
+    listWebhookDeliveries: vi.fn().mockResolvedValue({
+      deliveries: [],
+      meta: { pagination: { total: 0, limit: 50 } },
+    }),
+    redeliverWebhook: vi.fn(),
+  };
+});
 
 vi.mock('@/lib/brand-profile-client', () => ({
   getBrandProfile: vi.fn().mockResolvedValue({ active: null, history: [] }),
@@ -258,17 +284,34 @@ describe('Settings route', () => {
         </MemoryRouter>,
       );
 
+      // The Aggressive radio is checked when frequencyPreset loads as 'aggressive'.
+      // RadioGroupItem renders with aria-checked; use getByRole for reliability.
       await waitFor(() => {
-        const radio = screen.getByDisplayValue('aggressive') as HTMLInputElement;
-        expect(radio.checked).toBe(true);
+        const radio = screen.getByRole('radio', { name: /aggressive/i });
+        expect(radio).toHaveAttribute('aria-checked', 'true');
       });
     });
   });
 
-  describe('PATCH submission', () => {
-    it('calls updateSettings when Save is clicked', async () => {
-      const user = userEvent.setup();
+  describe('per-section PATCH submission', () => {
+    it('does not render a global "Save settings" button', async () => {
       vi.mocked(settingsClientMock.getSettings).mockResolvedValue(makeSettings());
+
+      render(
+        <MemoryRouter>
+          <Settings />
+        </MemoryRouter>,
+      );
+
+      // Wait for settings to load (any section Save button appears)
+      await waitFor(() => screen.getAllByRole('button', { name: /^save$/i }));
+      // The global batch submit button must be gone
+      expect(screen.queryByRole('button', { name: /save settings/i })).not.toBeInTheDocument();
+    });
+
+    it('reply-to section Save PATCHes only { replyTo }', async () => {
+      const user = userEvent.setup();
+      vi.mocked(settingsClientMock.getSettings).mockResolvedValue(makeSettings({ replyTo: '' }));
       vi.mocked(settingsClientMock.updateSettings).mockResolvedValue(makeSettings());
 
       render(
@@ -277,20 +320,75 @@ describe('Settings route', () => {
         </MemoryRouter>,
       );
 
-      await waitFor(() => screen.getByLabelText('Save settings'));
-      await user.click(screen.getByLabelText('Save settings'));
+      // Wait for the reply-to input to be pre-filled
+      await waitFor(() => screen.getByLabelText('Reply-to address'));
+
+      // Type a new reply-to value
+      await user.clear(screen.getByLabelText('Reply-to address'));
+      await user.type(screen.getByLabelText('Reply-to address'), 'new@example.com');
+
+      // Scope the Save button query to the "Reply-to address" section container
+      // to avoid ambiguity when multiple sections are rendered simultaneously.
+      const section = screen
+        .getAllByRole('heading', { level: 2 })
+        .find((h) => h.textContent === 'Reply-to address')
+        ?.closest('[class*="space-y-5"]') as HTMLElement | undefined;
+      expect(section).toBeDefined();
+      await user.click(within(section!).getByRole('button', { name: /^save$/i }));
 
       await waitFor(() => {
         expect(settingsClientMock.updateSettings).toHaveBeenCalledWith(
           'proj-1',
-          expect.objectContaining({ frequencyPreset: 'balanced' }),
+          expect.objectContaining({ replyTo: 'new@example.com' }),
         );
+        // Assert the DTO contains exactly the key(s) this section PATCHes.
+        const dto = vi.mocked(settingsClientMock.updateSettings).mock.calls[0]?.[1] ?? {};
+        expect(Object.keys(dto).sort()).toEqual(['replyTo']);
+      });
+    });
+
+    it('auto-send section Save PATCHes only { autoSendEnabled }', async () => {
+      const user = userEvent.setup();
+      vi.mocked(settingsClientMock.getSettings).mockResolvedValue(
+        makeSettings({ autoSendEnabled: true }),
+      );
+      vi.mocked(settingsClientMock.updateSettings).mockResolvedValue(makeSettings());
+
+      render(
+        <MemoryRouter>
+          <Settings />
+        </MemoryRouter>,
+      );
+
+      await waitFor(() => screen.getByLabelText('Auto-send enabled'));
+
+      // Toggle the checkbox to make it dirty
+      await user.click(screen.getByLabelText('Auto-send enabled'));
+
+      // Scope the Save button query to the "Auto-send" section container.
+      const section = screen
+        .getAllByRole('heading', { level: 2 })
+        .find((h) => h.textContent === 'Auto-send')
+        ?.closest('[class*="space-y-5"]') as HTMLElement | undefined;
+      expect(section).toBeDefined();
+      await user.click(within(section!).getByRole('button', { name: /^save$/i }));
+
+      await waitFor(() => {
+        expect(settingsClientMock.updateSettings).toHaveBeenCalledWith(
+          'proj-1',
+          expect.objectContaining({ autoSendEnabled: false }),
+        );
+        // Assert the DTO contains exactly the key(s) this section PATCHes.
+        const dto = vi.mocked(settingsClientMock.updateSettings).mock.calls[0]?.[1] ?? {};
+        expect(Object.keys(dto).sort()).toEqual(['autoSendEnabled']);
       });
     });
 
     it('does not include any smtp/fromAddress keys in PATCH dto', async () => {
       const user = userEvent.setup();
-      vi.mocked(settingsClientMock.getSettings).mockResolvedValue(makeSettings());
+      vi.mocked(settingsClientMock.getSettings).mockResolvedValue(
+        makeSettings({ autoSendEnabled: true }),
+      );
       vi.mocked(settingsClientMock.updateSettings).mockResolvedValue(makeSettings());
 
       render(
@@ -299,13 +397,129 @@ describe('Settings route', () => {
         </MemoryRouter>,
       );
 
-      await waitFor(() => screen.getByLabelText('Save settings'));
-      await user.click(screen.getByLabelText('Save settings'));
+      await waitFor(() => screen.getByLabelText('Auto-send enabled'));
+
+      // Trigger a save by dirtying and saving the auto-send section (scoped selector).
+      await user.click(screen.getByLabelText('Auto-send enabled'));
+      const section = screen
+        .getAllByRole('heading', { level: 2 })
+        .find((h) => h.textContent === 'Auto-send')
+        ?.closest('[class*="space-y-5"]') as HTMLElement | undefined;
+      expect(section).toBeDefined();
+      await user.click(within(section!).getByRole('button', { name: /^save$/i }));
 
       await waitFor(() => {
         const dto = vi.mocked(settingsClientMock.updateSettings).mock.calls[0]?.[1] ?? {};
         expect(dto).not.toHaveProperty('smtp');
         expect(dto).not.toHaveProperty('fromAddress');
+      });
+    });
+
+    it('reply-to Save button is disabled after a successful save (dirty resets)', async () => {
+      const user = userEvent.setup();
+      vi.mocked(settingsClientMock.getSettings).mockResolvedValue(makeSettings({ replyTo: '' }));
+      vi.mocked(settingsClientMock.updateSettings).mockResolvedValue(makeSettings());
+
+      render(
+        <MemoryRouter>
+          <Settings />
+        </MemoryRouter>,
+      );
+
+      await waitFor(() => screen.getByLabelText('Reply-to address'));
+
+      // Dirty the field
+      await user.clear(screen.getByLabelText('Reply-to address'));
+      await user.type(screen.getByLabelText('Reply-to address'), 'reply@example.com');
+
+      const section = screen
+        .getAllByRole('heading', { level: 2 })
+        .find((h) => h.textContent === 'Reply-to address')
+        ?.closest('[class*="space-y-5"]') as HTMLElement | undefined;
+      expect(section).toBeDefined();
+
+      const saveButton = within(section!).getByRole('button', { name: /^save$/i });
+      // Button must be enabled while dirty
+      expect(saveButton).not.toBeDisabled();
+
+      await user.click(saveButton);
+
+      // After the PATCH resolves the baseline is updated → dirty becomes false → button disabled
+      await waitFor(() => {
+        expect(within(section!).getByRole('button', { name: /^save$/i })).toBeDisabled();
+      });
+    });
+
+    it('Timing Save button is disabled after a successful joint save (dirty resets)', async () => {
+      const user = userEvent.setup();
+      vi.mocked(settingsClientMock.getSettings).mockResolvedValue(
+        makeSettings({ deadlineHours: 3 }),
+      );
+      vi.mocked(settingsClientMock.updateSettings).mockResolvedValue(makeSettings());
+
+      render(
+        <MemoryRouter>
+          <Settings />
+        </MemoryRouter>,
+      );
+
+      await waitFor(() => screen.getByLabelText('Deadline hours'));
+
+      // Dirty the deadline field by changing the value
+      const deadlineInput = screen.getByLabelText('Deadline hours') as HTMLInputElement;
+      await user.clear(deadlineInput);
+      await user.type(deadlineInput, '8');
+
+      const section = screen
+        .getAllByRole('heading', { level: 2 })
+        .find((h) => h.textContent === 'Timing')
+        ?.closest('[class*="space-y-5"]') as HTMLElement | undefined;
+      expect(section).toBeDefined();
+
+      const saveButton = within(section!).getByRole('button', { name: /^save$/i });
+      // Button must be enabled while dirty
+      expect(saveButton).not.toBeDisabled();
+
+      await user.click(saveButton);
+
+      // After the joint PATCH resolves, all three baselines are updated → timingDirty becomes false → button disabled
+      await waitFor(() => {
+        expect(within(section!).getByRole('button', { name: /^save$/i })).toBeDisabled();
+      });
+    });
+  });
+
+  describe('validation errors', () => {
+    it('surfaces error message from failed updateSettings call in reply-to section', async () => {
+      const user = userEvent.setup();
+      vi.mocked(settingsClientMock.getSettings).mockResolvedValue(makeSettings({ replyTo: '' }));
+      vi.mocked(settingsClientMock.updateSettings).mockRejectedValue(
+        new Error('Validation failed'),
+      );
+
+      render(
+        <MemoryRouter>
+          <Settings />
+        </MemoryRouter>,
+      );
+
+      await waitFor(() => screen.getByLabelText('Reply-to address'));
+      await user.type(screen.getByLabelText('Reply-to address'), 'new@example.com');
+      const section = screen
+        .getAllByRole('heading', { level: 2 })
+        .find((h) => h.textContent === 'Reply-to address')
+        ?.closest('[class*="space-y-5"]') as HTMLElement | undefined;
+      expect(section).toBeDefined();
+      await user.click(within(section!).getByRole('button', { name: /^save$/i }));
+
+      // There may be multiple alerts (e.g. fetch errors in sub-components).
+      // Assert at least one alert contains the expected error message.
+      await waitFor(() => {
+        const alerts = screen.getAllByRole('alert');
+        const hasValidationError = alerts.some((el) =>
+          el.textContent?.includes('Validation failed'),
+        );
+        expect(hasValidationError).toBe(true);
       });
     });
   });
@@ -328,6 +542,24 @@ describe('Settings route', () => {
         // record value rather than a layout-specific label.
         expect(screen.getByText(/k=rsa/)).toBeInTheDocument();
       });
+    });
+
+    it('shows a single "Sending domain" eyebrow — no duplicate header', async () => {
+      vi.mocked(settingsClientMock.getSettings).mockResolvedValue(makeSettings());
+
+      render(
+        <MemoryRouter>
+          <Settings />
+        </MemoryRouter>,
+      );
+
+      await waitFor(() => {
+        expect(screen.getByText('acme.io')).toBeInTheDocument();
+      });
+
+      // Exactly one "Sending domain" eyebrow text — no duplicate from embedded chrome
+      const sendingDomainTexts = screen.getAllByText(/^sending domain$/i);
+      expect(sendingDomainTexts).toHaveLength(1);
     });
 
     it('shows the verified badge when status is verified', async () => {
@@ -357,14 +589,12 @@ describe('Settings route', () => {
         </MemoryRouter>,
       );
 
-      // The embedded ScreenDomain form renders — assert the input, not the old
-      // static "contact support" message (which was a product dead-end).
+      // The embedded ScreenDomain form renders — assert the input and the
+      // embedded "Register domain" button (no wizard chrome).
       await waitFor(() => {
         expect(screen.getByLabelText(/^sending domain$/i)).toBeInTheDocument();
       });
-      expect(
-        screen.getByRole('button', { name: /register domain and continue/i }),
-      ).toBeInTheDocument();
+      expect(screen.getByRole('button', { name: /^register domain$/i })).toBeInTheDocument();
     });
 
     it("does not render the embedded form's back-link into the retired wizard step", async () => {
@@ -380,7 +610,7 @@ describe('Settings route', () => {
       await waitFor(() => {
         expect(screen.getByLabelText(/^sending domain$/i)).toBeInTheDocument();
       });
-      // showBackLink={false} — no dead link to /onboarding/kb inside Settings.
+      // embedded — no dead link to /onboarding/kb inside Settings.
       expect(screen.queryByRole('link', { name: /knowledge base/i })).not.toBeInTheDocument();
     });
 
@@ -403,7 +633,7 @@ describe('Settings route', () => {
       });
 
       await user.type(screen.getByLabelText(/^sending domain$/i), 'acme.io');
-      await user.click(screen.getByRole('button', { name: /register domain and continue/i }));
+      await user.click(screen.getByRole('button', { name: /^register domain$/i }));
 
       // After register resolves, onSuccess sets the domain → display renders.
       await waitFor(() => {
@@ -413,29 +643,6 @@ describe('Settings route', () => {
       });
       await waitFor(() => {
         expect(screen.getByText(/DKIM pending verification/i)).toBeInTheDocument();
-      });
-    });
-  });
-
-  describe('validation errors', () => {
-    it('surfaces error message from failed updateSettings call', async () => {
-      const user = userEvent.setup();
-      vi.mocked(settingsClientMock.getSettings).mockResolvedValue(makeSettings());
-      vi.mocked(settingsClientMock.updateSettings).mockRejectedValue(
-        new Error('Validation failed'),
-      );
-
-      render(
-        <MemoryRouter>
-          <Settings />
-        </MemoryRouter>,
-      );
-
-      await waitFor(() => screen.getByLabelText('Save settings'));
-      await user.click(screen.getByLabelText('Save settings'));
-
-      await waitFor(() => {
-        expect(screen.getByRole('alert')).toHaveTextContent(/Validation failed/);
       });
     });
   });
@@ -485,6 +692,68 @@ describe('Settings route', () => {
         expect(document.getElementById('mcp-keys')).toBeInTheDocument();
         expect(document.getElementById('mcp-activity')).toBeInTheDocument();
       });
+    });
+  });
+
+  describe('Integrations tab — single-header consistency', () => {
+    it('McpKeysSection renders exactly one h2 in the Integrations tab', async () => {
+      vi.mocked(settingsClientMock.getSettings).mockResolvedValue(makeSettings());
+
+      const { container } = render(
+        <MemoryRouter>
+          <Settings />
+        </MemoryRouter>,
+      );
+
+      await openTab('Integrations');
+      await waitFor(() => {
+        expect(screen.getByRole('heading', { name: 'MCP keys' })).toBeInTheDocument();
+      });
+
+      const mcpKeysH2s = Array.from(container.querySelectorAll('h2')).filter((h) =>
+        h.textContent?.includes('MCP keys'),
+      );
+      expect(mcpKeysH2s).toHaveLength(1);
+    });
+
+    it('McpActivityTimeline renders exactly one h2 in the Integrations tab', async () => {
+      vi.mocked(settingsClientMock.getSettings).mockResolvedValue(makeSettings());
+
+      const { container } = render(
+        <MemoryRouter>
+          <Settings />
+        </MemoryRouter>,
+      );
+
+      await openTab('Integrations');
+      await waitFor(() => {
+        expect(screen.getByRole('heading', { name: 'MCP activity timeline' })).toBeInTheDocument();
+      });
+
+      const activityH2s = Array.from(container.querySelectorAll('h2')).filter((h) =>
+        h.textContent?.includes('MCP activity timeline'),
+      );
+      expect(activityH2s).toHaveLength(1);
+    });
+
+    it('DevelopersSection renders exactly one h2 in the Integrations tab', async () => {
+      vi.mocked(settingsClientMock.getSettings).mockResolvedValue(makeSettings());
+
+      const { container } = render(
+        <MemoryRouter>
+          <Settings />
+        </MemoryRouter>,
+      );
+
+      await openTab('Integrations');
+      await waitFor(() => {
+        expect(screen.getByRole('heading', { name: 'Developers' })).toBeInTheDocument();
+      });
+
+      const developersH2s = Array.from(container.querySelectorAll('h2')).filter((h) =>
+        h.textContent?.includes('Developers'),
+      );
+      expect(developersH2s).toHaveLength(1);
     });
   });
 
@@ -574,6 +843,50 @@ describe('Settings route', () => {
         expect(screen.getByText('manual.pdf')).toBeInTheDocument();
         expect(screen.getByText(/1 chunks/)).toBeInTheDocument();
       });
+    });
+  });
+
+  describe('Content tab — single-header consistency', () => {
+    it('MemorySection renders exactly one h2 in the Content tab', async () => {
+      vi.mocked(settingsClientMock.getSettings).mockResolvedValue(makeSettings());
+
+      const { container } = render(
+        <MemoryRouter>
+          <Settings />
+        </MemoryRouter>,
+      );
+
+      await openTab('Content');
+      // Wait for the content tab to settle
+      await waitFor(() => {
+        expect(screen.getByText('Anything the AI should remember')).toBeInTheDocument();
+      });
+
+      // Find the MemorySection card by its unique title, then check its h2
+      const memorySectionH2s = Array.from(container.querySelectorAll('h2')).filter((h) =>
+        h.textContent?.includes('Anything the AI should remember'),
+      );
+      expect(memorySectionH2s).toHaveLength(1);
+    });
+
+    it('VoiceFineTuneSection renders exactly one h2 in the Content tab', async () => {
+      vi.mocked(settingsClientMock.getSettings).mockResolvedValue(makeSettings());
+
+      const { container } = render(
+        <MemoryRouter>
+          <Settings />
+        </MemoryRouter>,
+      );
+
+      await openTab('Content');
+      await waitFor(() => {
+        expect(screen.getByText('Train the AI on your past emails')).toBeInTheDocument();
+      });
+
+      const voiceSectionH2s = Array.from(container.querySelectorAll('h2')).filter((h) =>
+        h.textContent?.includes('Train the AI on your past emails'),
+      );
+      expect(voiceSectionH2s).toHaveLength(1);
     });
   });
 

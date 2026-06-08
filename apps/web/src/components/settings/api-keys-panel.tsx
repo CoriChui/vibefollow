@@ -26,10 +26,10 @@ import {
 import { Button } from '@/components/ui/button';
 import { Pill } from '@/components/ui/badge';
 import { Skeleton } from '@/components/ui/skeleton';
-import { Eyebrow } from '@/components/ui/eyebrow';
 import { DataCard } from '@/components/mobile/data-card';
 import { useIsBelow } from '@/lib/viewport';
 import { revokeApiKey, maskedKeyDisplay, type ApiKeyListItem } from '@/lib/api-keys-client';
+import { PanelLabel } from './panel-label';
 
 interface ApiKeysPanelProps {
   projectId: string;
@@ -455,10 +455,8 @@ function PanelShell({ title, description, action, children }: PanelShellProps) {
   return (
     <div className="space-y-4">
       <div className="flex items-start justify-between gap-4">
-        <div className="space-y-1">
-          <Eyebrow tone="rust" prefix="arrow">
-            Ingest keys
-          </Eyebrow>
+        <div className="space-y-0.5">
+          <PanelLabel>Ingest keys</PanelLabel>
           <h3 className="font-serif font-bold text-[18px] text-charcoal [font-variation-settings:'opsz'_18,'SOFT'_50]">
             {title}
           </h3>

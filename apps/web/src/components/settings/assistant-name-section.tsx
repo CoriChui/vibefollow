@@ -1,9 +1,8 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { getProjects, updateProjectDetails, type Project } from '@/lib/auth-client';
-import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
-import { SettingsSection } from '@/routes/projects/settings';
+import { SettingsSection } from '@/components/settings/settings-section';
 
 /**
  * Assistant-name settings — the founder's display name for the AI
@@ -26,8 +25,17 @@ export function AssistantNameSection({ projectId }: { projectId: string }) {
   const [project, setProject] = useState<Project | null>(null);
   const [name, setName] = useState<string>('');
   const [saving, setSaving] = useState(false);
-  const [savedMsg, setSavedMsg] = useState<string | null>(null);
+  const [saved, setSaved] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  // Timer ref prevents set-state-after-unmount if the component unmounts
+  // within the 2500 ms "Saved" window (mirrors the useSectionSave mechanism).
+  const savedTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  useEffect(
+    () => () => {
+      if (savedTimerRef.current) clearTimeout(savedTimerRef.current);
+    },
+    [],
+  );
 
   useEffect(() => {
     let cancelled = false;
@@ -58,12 +66,14 @@ export function AssistantNameSection({ projectId }: { projectId: string }) {
       return;
     }
     setError(null);
-    setSavedMsg(null);
+    setSaved(false);
     setSaving(true);
     try {
       const updated = await updateProjectDetails(projectId, { assistantName: trimmed });
       setProject(updated);
-      setSavedMsg(`Saved — your AI is now ${trimmed}.`);
+      setSaved(true);
+      if (savedTimerRef.current) clearTimeout(savedTimerRef.current);
+      savedTimerRef.current = setTimeout(() => setSaved(false), 2500);
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Save failed');
     } finally {
@@ -76,39 +86,38 @@ export function AssistantNameSection({ projectId }: { projectId: string }) {
       eyebrow="Your AI"
       title="Name your revenue manager"
       description={`Drafts, the chat dock, and email signatures all refer to your AI by this name. The default is "Reese" — change it to whatever fits your brand.`}
+      onSave={() => void handleSave()}
+      saving={saving}
+      dirty={isDirty && isValid}
+      saved={saved}
+      error={error}
     >
       <div className="flex flex-col gap-3">
-        <div className="flex flex-wrap items-end gap-3">
-          <div className="flex-1 min-w-[200px]">
-            <Label htmlFor="assistant-name">Display name</Label>
-            <Input
-              id="assistant-name"
-              type="text"
-              value={name}
-              onChange={(e) => setName(e.target.value)}
-              placeholder="Reese"
-              maxLength={32}
-              aria-invalid={!isValid}
-            />
-          </div>
-          <Button
-            type="button"
-            onClick={() => void handleSave()}
-            disabled={saving || !isDirty || !isValid}
-          >
-            {saving ? 'Saving…' : 'Save name'}
-          </Button>
+        <div>
+          <Label htmlFor="assistant-name">Display name</Label>
+          <Input
+            id="assistant-name"
+            type="text"
+            value={name}
+            onChange={(e) => {
+              setName(e.target.value);
+              // Editing the name clears the saved confirmation (and its pending timer).
+              if (savedTimerRef.current) clearTimeout(savedTimerRef.current);
+              setSaved(false);
+            }}
+            placeholder="Reese"
+            maxLength={32}
+            aria-invalid={!isValid}
+          />
         </div>
         <div className="min-h-[18px] text-[12px] text-charcoal-soft">
-          {error ? (
-            <span className="text-red-600">{error}</span>
-          ) : savedMsg ? (
-            <span>{savedMsg}</span>
-          ) : (
+          {saved ? (
+            <span>your AI is now {trimmed}.</span>
+          ) : !error ? (
             <span>
               Preview: <em>Tell {trimmed || 'Reese'} what to do…</em>
             </span>
-          )}
+          ) : null}
         </div>
       </div>
     </SettingsSection>

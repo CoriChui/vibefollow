@@ -126,7 +126,7 @@ describe('EmailFooterSection', () => {
     renderSection({ mailingAddress: '115 Main' });
     const tagline = screen.getByLabelText('Tagline') as HTMLInputElement;
     fireEvent.change(tagline, { target: { value: 'Saved tagline' } });
-    fireEvent.click(screen.getByRole('button', { name: /Save footer/ }));
+    fireEvent.click(screen.getByRole('button', { name: /^Save$/ }));
     await waitFor(() => {
       expect(updateSettings).toHaveBeenCalledTimes(1);
     });
@@ -183,9 +183,33 @@ describe('EmailFooterSection', () => {
     vi.mocked(updateSettings).mockRejectedValue(new Error('Server kaboom'));
     renderSection({ mailingAddress: '115 Main' });
     fireEvent.change(screen.getByLabelText('Tagline'), { target: { value: 'Trigger save' } });
-    fireEvent.click(screen.getByRole('button', { name: /Save footer/ }));
+    fireEvent.click(screen.getByRole('button', { name: /^Save$/ }));
     await waitFor(() => {
       expect(screen.getByText(/Server kaboom/)).toBeTruthy();
     });
+  });
+
+  it('PATCHes only footer keys — no frequency/timing/autopilot keys in the DTO', async () => {
+    vi.mocked(updateSettings).mockResolvedValue(baseSettings);
+    renderSection({ mailingAddress: '115 Main' });
+    fireEvent.change(screen.getByLabelText('Tagline'), { target: { value: 'Saved tagline' } });
+    fireEvent.click(screen.getByRole('button', { name: /^Save$/ }));
+    await waitFor(() => {
+      expect(updateSettings).toHaveBeenCalledTimes(1);
+    });
+    const dto = vi.mocked(updateSettings).mock.calls[0]?.[1] ?? {};
+    const keys = Object.keys(dto).sort();
+    expect(keys).toEqual(['brandLogoUrl', 'brandSocials', 'brandTagline', 'mailingAddress'].sort());
+    // Confirm no settings-level keys bleed in
+    expect(dto).not.toHaveProperty('autoSendEnabled');
+    expect(dto).not.toHaveProperty('frequencyPreset');
+    expect(dto).not.toHaveProperty('deadlineHours');
+  });
+
+  it('renders exactly one section-level heading (h2) — no duplicate header', () => {
+    const { container } = renderSection();
+    const h2s = container.querySelectorAll('h2');
+    expect(h2s).toHaveLength(1);
+    expect(h2s[0].textContent).toMatch(/Brand footer \+ compliance/);
   });
 });

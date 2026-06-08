@@ -31,6 +31,7 @@ interface Props {
    * now also embedded in Settings → Sending, where the wizard step no longer
    * exists; that surface passes `false` so we don't render a dead link into a
    * retired onboarding route.
+   * @deprecated Use `embedded` instead. Kept for backward compatibility.
    */
   showBackLink?: boolean;
   /**
@@ -39,8 +40,18 @@ interface Props {
    * has its own dedicated "Sender address" and "Reply-to address" sections, so
    * this embed registers the DOMAIN ONLY and never touches those settings,
    * which keeps a single source of truth for them.
+   * @deprecated Use `embedded` instead. Kept for backward compatibility.
    */
   showSenderFields?: boolean;
+  /**
+   * Chromeless Settings embed mode (default false = wizard). When true:
+   * - suppresses WizardBackLink, Eyebrow, hero heading, and description
+   * - hides sender-prefix and reply-to inputs
+   * - skips persistSenderIdentity
+   * - relabels the submit button to "Register domain"
+   * The section's own SettingsSection provides the header in this mode.
+   */
+  embedded?: boolean;
 }
 
 export function ScreenDomain({
@@ -50,7 +61,11 @@ export function ScreenDomain({
   onAlreadyRegistered,
   showBackLink = true,
   showSenderFields = true,
+  embedded = false,
 }: Props) {
+  // When embedded, the section owns the header; suppress chrome + sender fields.
+  const effectiveShowBackLink = embedded ? false : showBackLink;
+  const effectiveShowSenderFields = embedded ? false : showSenderFields;
   const [domain, setDomain] = useState(defaultDomain);
   const [fromLocalPart, setFromLocalPart] = useState('hello');
   // Optional reply-to. Blank → server-side fallback to the Postmark inbound
@@ -145,7 +160,7 @@ export function ScreenDomain({
     // Sender prefix + reply-to are only collected (and validated) in the full
     // wizard form; the Settings embed (showSenderFields=false) owns those in
     // its own sections and registers the domain alone.
-    if (showSenderFields) {
+    if (effectiveShowSenderFields) {
       if (!validateLocalPart(fromLocalPart)) return;
       if (!validateReplyTo(replyTo)) return;
     }
@@ -161,7 +176,7 @@ export function ScreenDomain({
     const persistSenderIdentity = async (): Promise<boolean> => {
       // Settings embed owns sender prefix + reply-to in its own sections —
       // never write them from here.
-      if (!showSenderFields) return true;
+      if (!effectiveShowSenderFields) return true;
       const trimmedPrefix = fromLocalPart.trim();
       const trimmedReplyTo = replyTo.trim();
       const patch: { fromLocalPart?: string; replyTo?: string } = {};
@@ -207,22 +222,26 @@ export function ScreenDomain({
 
   return (
     <div>
-      {showBackLink && (
+      {effectiveShowBackLink && (
         <div className="mb-8">
           <WizardBackLink to="/onboarding/kb" label="Knowledge base" />
         </div>
       )}
-      <Eyebrow tone="rust" prefix="arrow" className="mb-3">
-        Sending domain
-      </Eyebrow>
-      <h2 className="font-serif font-black text-[32px] sm:text-[42px] leading-none tracking-tight mt-3 mb-3 font-fraunces-display">
-        Send from <em className="font-fraunces-display-soft italic text-orange">your</em> own
-        domain.
-      </h2>
-      <p className="text-charcoal-soft text-base mb-12 max-w-[540px]">
-        Enter the domain you&apos;ll send emails from. We&apos;ll generate the DNS records you need
-        to add.
-      </p>
+      {!embedded && (
+        <>
+          <Eyebrow tone="rust" prefix="arrow" className="mb-3">
+            Sending domain
+          </Eyebrow>
+          <h2 className="font-serif font-black text-[32px] sm:text-[42px] leading-none tracking-tight mt-3 mb-3 font-fraunces-display">
+            Send from <em className="font-fraunces-display-soft italic text-orange">your</em> own
+            domain.
+          </h2>
+          <p className="text-charcoal-soft text-base mb-12 max-w-[540px]">
+            Enter the domain you&apos;ll send emails from. We&apos;ll generate the DNS records you
+            need to add.
+          </p>
+        </>
+      )}
 
       <form
         onSubmit={(e) => {
@@ -260,7 +279,7 @@ export function ScreenDomain({
           )}
         </div>
 
-        {showSenderFields && (
+        {effectiveShowSenderFields && (
           <>
             <div>
               <label
@@ -343,7 +362,7 @@ export function ScreenDomain({
 
         <p className="text-xs text-charcoal-soft">
           Use your company domain (e.g. <span className="font-mono">acme.io</span>).
-          {showSenderFields && (
+          {effectiveShowSenderFields && (
             <>
               {' '}
               Common prefixes: <span className="font-mono">hello</span>,{' '}
@@ -366,9 +385,9 @@ export function ScreenDomain({
               size="touch"
               type="submit"
               disabled={submitting}
-              aria-label="Register domain and continue"
+              aria-label={embedded ? 'Register domain' : 'Register domain and continue'}
             >
-              {submitting ? 'Registering…' : 'Save & continue →'}
+              {submitting ? 'Registering…' : embedded ? 'Register domain' : 'Save & continue →'}
             </Button>
           </div>
         </footer>

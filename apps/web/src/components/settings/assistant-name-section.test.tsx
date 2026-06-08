@@ -73,7 +73,7 @@ describe('AssistantNameSection', () => {
     await waitFor(() => {
       expect((screen.getByLabelText('Display name') as HTMLInputElement).value).toBe('Reese');
     });
-    const save = screen.getByRole('button', { name: /Save name/ }) as HTMLButtonElement;
+    const save = screen.getByRole('button', { name: /^Save$/ }) as HTMLButtonElement;
     // Same as current value → disabled
     expect(save.disabled).toBe(true);
     // Type a new valid name → enabled
@@ -92,7 +92,7 @@ describe('AssistantNameSection', () => {
       expect((screen.getByLabelText('Display name') as HTMLInputElement).value).toBe('Reese');
     });
     fireEvent.change(screen.getByLabelText('Display name'), { target: { value: '  Morgan  ' } });
-    fireEvent.click(screen.getByRole('button', { name: /Save name/ }));
+    fireEvent.click(screen.getByRole('button', { name: /^Save$/ }));
     await waitFor(() => {
       expect(updateProjectDetails).toHaveBeenCalledWith('p1', { assistantName: 'Morgan' });
     });
@@ -107,7 +107,7 @@ describe('AssistantNameSection', () => {
     });
     // `!` is outside the [A-Za-z0-9 -] character class → invalid.
     fireEvent.change(screen.getByLabelText('Display name'), { target: { value: 'Bad!' } });
-    const save = screen.getByRole('button', { name: /Save name/ }) as HTMLButtonElement;
+    const save = screen.getByRole('button', { name: /^Save$/ }) as HTMLButtonElement;
     expect(save.disabled).toBe(true);
   });
 
@@ -127,7 +127,7 @@ describe('AssistantNameSection', () => {
       expect((screen.getByLabelText('Display name') as HTMLInputElement).value).toBe('Reese');
     });
     fireEvent.change(screen.getByLabelText('Display name'), { target: { value: 'Morgan' } });
-    fireEvent.click(screen.getByRole('button', { name: /Save name/ }));
+    fireEvent.click(screen.getByRole('button', { name: /^Save$/ }));
     await waitFor(() => {
       expect(screen.getByText(/boom/)).toBeTruthy();
     });

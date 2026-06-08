@@ -1,14 +1,13 @@
 import { useEffect, useState } from 'react';
 import { DateTime } from 'luxon';
-import { Card } from '@/components/ui/card';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { Pill } from '@/components/ui/badge';
-import { Eyebrow } from '@/components/ui/eyebrow';
 import { Checkbox } from '@/components/ui/checkbox';
 import { Button } from '@/components/ui/button';
 import { DataCard } from '@/components/mobile/data-card';
 import { useIsBelow } from '@/lib/viewport';
+import { SettingsSection } from '@/components/settings/settings-section';
 import { listMcpKeys, issueMcpKey, revokeMcpKey, type McpKey, type IssuedMcpKey } from '@/lib/api';
 
 const ALL_SCOPES = [
@@ -169,14 +168,15 @@ function IssueForm({ projectId, onIssued }: IssueFormProps) {
       )}
 
       <div className="flex items-center gap-2">
-        <button
+        <Button
           type="submit"
+          variant="primary"
+          size="sm"
           disabled={submitting}
-          className="rounded-pill bg-charcoal px-3 py-1 text-xs font-medium font-sans text-cream hover:bg-charcoal/80 disabled:opacity-50"
           aria-label="Issue MCP key"
         >
           {submitting ? 'Issuing…' : 'Issue key'}
-        </button>
+        </Button>
         <button
           type="button"
           onClick={() => {
@@ -224,16 +224,18 @@ function PlaintextPanel({ issued, onDismiss }: PlaintextPanelProps) {
         <code className="flex-1 font-mono text-[13px] bg-cream-warm border-[1.5px] border-charcoal rounded-card px-3 py-1.5 truncate">
           {issued.plaintext}
         </code>
-        <button
+        <Button
           type="button"
+          variant="outline"
+          size="sm"
           onClick={() => {
             void handleCopy();
           }}
-          className="shrink-0 rounded-pill bg-charcoal px-2.5 py-1 text-xs font-medium font-sans text-cream hover:bg-charcoal/80"
+          className="shrink-0"
           aria-label="Copy MCP key to clipboard"
         >
           {copied ? 'Copied!' : 'Copy'}
-        </button>
+        </Button>
       </div>
 
       <details className="text-[12px]">
@@ -434,20 +436,11 @@ export function McpKeysSection({ projectId }: { projectId: string }) {
   }
 
   return (
-    <Card variant="paper" className="p-4 md:p-8 space-y-7">
-      <div className="space-y-1">
-        <Eyebrow tone="rust" prefix="arrow">
-          MCP keys
-        </Eyebrow>
-        <h2 className="font-serif font-bold text-[20px] text-charcoal [font-variation-settings:'opsz'_20,'SOFT'_50]">
-          MCP keys
-        </h2>
-        <p className="text-[13px] text-charcoal-soft leading-[1.55]">
-          Issue keys to connect an MCP client to this project. Each key is scoped to a single
-          project and cannot be used across projects.
-        </p>
-      </div>
-
+    <SettingsSection
+      eyebrow="MCP"
+      title="MCP keys"
+      description="Issue keys to connect an MCP client to this project. Each key is scoped to a single project and cannot be used across projects."
+    >
       {newlyIssued && (
         <PlaintextPanel issued={newlyIssued} onDismiss={() => setNewlyIssued(null)} />
       )}
@@ -496,6 +489,6 @@ export function McpKeysSection({ projectId }: { projectId: string }) {
           <IssueForm projectId={projectId} onIssued={handleIssued} />
         </>
       )}
-    </Card>
+    </SettingsSection>
   );
 }
