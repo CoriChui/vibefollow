@@ -18,6 +18,7 @@ import {
   subscriptionToEvents,
   invoiceToEvents,
   customerToCanonicalEvents,
+  dedupeCustomersByEmail,
 } from './stripe-event-mapper.js';
 import { STANDARD_EVENT_NAMES } from '@ai-revenue-manager/shared';
 
@@ -1002,5 +1003,48 @@ describe('CanonicalEventInput type contract', () => {
     for (const event of events) {
       expect(validNames.has(event.name)).toBe(true);
     }
+  });
+});
+
+// ─────────────────────────────────────────────────────────────────────────────
+// dedupeCustomersByEmail
+// ─────────────────────────────────────────────────────────────────────────────
+
+describe('dedupeCustomersByEmail', () => {
+  it('collapses same-email customers to the most-recently-created one', () => {
+    const older = makeCustomer({ id: 'cus_old', email: 'jane@x.io', created: BASE });
+    const newer = makeCustomer({ id: 'cus_new', email: 'jane@x.io', created: BASE + DAY });
+    const result = dedupeCustomersByEmail([older, newer]);
+    expect(result).toHaveLength(1);
+    expect(result[0].id).toBe('cus_new');
+  });
+
+  it('matches emails case- and whitespace-insensitively', () => {
+    const a = makeCustomer({ id: 'cus_a', email: ' Jane@X.io ', created: BASE });
+    const b = makeCustomer({ id: 'cus_b', email: 'jane@x.io', created: BASE + DAY });
+    expect(dedupeCustomersByEmail([a, b])).toHaveLength(1);
+  });
+
+  it('never collapses customers without an email', () => {
+    const a = makeCustomer({ id: 'cus_a', email: null, created: BASE });
+    const b = makeCustomer({ id: 'cus_b', email: null, created: BASE + DAY });
+    const result = dedupeCustomersByEmail([a, b]);
+    expect(result).toHaveLength(2);
+    expect(result.map((c) => c.id).sort()).toEqual(['cus_a', 'cus_b']);
+  });
+
+  it('leaves single-customer emails untouched', () => {
+    const a = makeCustomer({ id: 'cus_a', email: 'a@x.io' });
+    const b = makeCustomer({ id: 'cus_b', email: 'b@x.io' });
+    const result = dedupeCustomersByEmail([a, b]);
+    expect(result).toHaveLength(2);
+  });
+
+  it('keeps the earlier-iterated customer on a created tie (deterministic)', () => {
+    const first = makeCustomer({ id: 'cus_first', email: 'jane@x.io', created: BASE });
+    const second = makeCustomer({ id: 'cus_second', email: 'jane@x.io', created: BASE });
+    const result = dedupeCustomersByEmail([first, second]);
+    expect(result).toHaveLength(1);
+    expect(result[0].id).toBe('cus_first');
   });
 });
