@@ -45,6 +45,7 @@ import { McpKeysSection } from '@/components/mcp-keys-section';
 import { DevelopersSection } from '@/components/settings/developers-section';
 import { EmailFooterSection } from '@/components/settings/email-footer-section';
 import { AssistantNameSection } from '@/components/settings/assistant-name-section';
+import { DangerZoneSection } from '@/components/settings/danger-zone-section';
 import { Tabs, type TabDef } from '@/components/ui/tabs';
 import { McpActivityTimeline } from '@/components/mcp-activity-timeline';
 import { BrandProfileSection } from '@/components/brand-profile/brand-profile-section';
@@ -1517,6 +1518,8 @@ export function Settings() {
                       onChange={(next) => setSettings(next)}
                     />
                   )}
+
+                  {projectId && <DangerZoneSection projectId={projectId} />}
                 </div>
               )}
 

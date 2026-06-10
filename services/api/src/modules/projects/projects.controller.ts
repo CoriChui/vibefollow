@@ -1,6 +1,7 @@
 import {
   Body,
   Controller,
+  Delete,
   Get,
   HttpCode,
   Param,
@@ -58,6 +59,15 @@ export class ProjectsController {
     @Body() dto: UpdateProjectStatusDto,
   ) {
     return { data: await this.projectsService.updateStatus(founder.id, id, dto.status) };
+  }
+
+  @Delete(':id')
+  @HttpCode(200)
+  async remove(
+    @CurrentFounder() founder: FounderWithoutPassword,
+    @Param('id', new ParseUUIDPipe()) id: string,
+  ) {
+    return { data: await this.projectsService.delete(founder.id, id) };
   }
 
   /**

@@ -6,7 +6,7 @@ vi.mock('./env', () => ({
 }));
 
 // Dynamically import after mocks
-const { register, login, me, logout, getProjects, createProject, loginWithGoogle } =
+const { register, login, me, logout, getProjects, createProject, loginWithGoogle, deleteProject } =
   await import('./auth-client');
 
 const API = 'http://localhost:4730/api';
@@ -187,6 +187,18 @@ describe('auth-client', () => {
       expect(url).toBe(`${API}/projects`);
       expect(init.method).toBe('POST');
       expect(init.credentials).toBe('include');
+    });
+  });
+
+  describe('deleteProject()', () => {
+    it('DELETEs /projects/:id and returns the id', async () => {
+      fetchMock.mockResolvedValueOnce(makeOkResponse({ id: 'proj-1' }));
+      const result = await deleteProject('proj-1');
+      const [url, init] = fetchMock.mock.calls[0] as [string, RequestInit];
+      expect(url).toContain('/projects/proj-1');
+      expect(init.method).toBe('DELETE');
+      expect(init.credentials).toBe('include');
+      expect(result).toEqual({ id: 'proj-1' });
     });
   });
 });

@@ -293,6 +293,19 @@ export class ProjectsService {
   }
 
   /**
+   * Permanently delete a project the founder owns. The Project row's
+   * onDelete: Cascade foreign keys remove every child (tracked users,
+   * events, drafts, settings, domain, trigger rules, knowledge base,
+   * metering, audit logs). Irreversible.
+   */
+  async delete(founderId: string, projectId: string): Promise<{ id: string }> {
+    await this.getOwned(founderId, projectId); // throws project_not_found if not owned
+    await this.prisma.project.delete({ where: { id: projectId } });
+    this.logger.log({ projectId, founderId }, 'project deleted');
+    return { id: projectId };
+  }
+
+  /**
    * Seeds one TriggerRuleConfig row per standard kind for the given project.
    * Idempotent — checks for existing rows before inserting; does NOT overwrite
    * predicateJson if a row already exists (preserves founder customisations).
