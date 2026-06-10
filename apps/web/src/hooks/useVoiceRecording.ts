@@ -1,23 +1,26 @@
 /**
- * useVoiceRecording — press-and-hold dictation hook.
+ * useVoiceRecording — dictation hook with two interaction models.
  *
+ * CLICK-TO-TOGGLE (current default — wire `toggle` to onClick):
+ *   first click → start recording (stays recording);
+ *   second click → stop + transcribe;
+ *   a click while transcribing is ignored.
+ *
+ *   const rec = useVoiceRecording({ onTranscript: (t) => … });
+ *   <button onClick={() => rec.toggle()} aria-pressed={rec.phase === 'recording'}>🎙</button>
+ *
+ * PRESS-AND-HOLD (legacy — wire `bind`):
  *   mousedown / touchstart → arm the recording. We DON'T flip the
  *     phase to 'recording' yet — that only happens once getUserMedia
  *     resolves and MediaRecorder.start() runs. Otherwise a quick
- *     click would flash 'recording' and snap back to 'idle' (the
- *     "ui flicker, nothing happens" bug).
+ *     click would flash 'recording' and snap back to 'idle'.
  *   mouseup / touchend / mouseleave (while held) → stop + transcribe.
  *
- * If the press is released before the stream is ready, the pending
- * start is cancelled silently — no phase change, no flicker. The
- * button's CSS :active state still gives the press its tactile
- * feedback during the brief getUserMedia wait. Once cached permission
- * is granted, the wait is <50ms.
- *
- * Caller wires `bind` to the mic button:
- *
- *   const rec = useVoiceRecording({ onTranscript: (t) => … });
- *   <button {...rec.bind} aria-pressed={rec.phase === 'recording'}>🎙</button>
+ * Both paths share the same start/stop core. If a recording is ended
+ * before the stream is ready (quick release, or a second toggle while
+ * still arming), the pending start is cancelled silently — no phase
+ * change, no flicker. Once cached permission is granted the
+ * getUserMedia wait is <50ms.
  */
 
 import { useCallback, useEffect, useRef, useState } from 'react';
