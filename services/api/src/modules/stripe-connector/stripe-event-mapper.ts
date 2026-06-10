@@ -131,9 +131,15 @@ export function customerToUser(
   customer: Stripe.Customer,
   opts: { windowStartUnix?: number } = {},
 ): { user: StripeUserInput; signupEvent: CanonicalEventInput } {
+  const traits: Record<string, unknown> = { stripe_customer_id: customer.id };
+  const trimmedName = customer.name?.trim();
+  if (trimmedName) {
+    traits.first_name = trimmedName.split(/\s+/)[0];
+    traits.display_name = trimmedName;
+  }
   const user: StripeUserInput = {
     external_user_id: customer.id,
-    traits: { stripe_customer_id: customer.id },
+    traits,
   };
 
   if (customer.email) {
@@ -321,6 +327,29 @@ export function invoiceToEvents(invoice: Stripe.Invoice): CanonicalEventInput[] 
       },
     },
   ];
+}
+
+/**
+ * Collapse multiple Stripe customer objects that share an email down to the
+ * single most-recently-created one. Customers without an email are never
+ * deduped — each keeps its own identity (we can't match them).
+ *
+ * "Most recent wins, no merge": the dropped customers' subscriptions/invoices
+ * are simply not imported. In a real (dedicated) Stripe account, duplicate
+ * customers per email are rare and usually a re-signup, where the newest
+ * customer is the right representative.
+ */
+export function dedupeCustomersByEmail(customers: Stripe.Customer[]): Stripe.Customer[] {
+  const winners = new Map<string, Stripe.Customer>();
+  for (const c of customers) {
+    const email = c.email?.trim().toLowerCase();
+    const key = email && email.length > 0 ? `email:${email}` : `id:${c.id}`;
+    const current = winners.get(key);
+    if (!current || c.created > current.created) {
+      winners.set(key, c);
+    }
+  }
+  return Array.from(winners.values());
 }
 
 /**

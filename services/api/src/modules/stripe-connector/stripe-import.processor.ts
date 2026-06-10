@@ -37,7 +37,11 @@ import { QueueName } from '../../queues/queue-names.js';
 import { PrismaService } from '../../database/prisma.service.js';
 import { IngestService } from '../ingest/ingest.service.js';
 import { StripeConnectionService } from './stripe-connection.service.js';
-import { customerToUser, customerToCanonicalEvents } from './stripe-event-mapper.js';
+import {
+  customerToUser,
+  customerToCanonicalEvents,
+  dedupeCustomersByEmail,
+} from './stripe-event-mapper.js';
 import type { StripeImportJobPayload } from './stripe-import.constants.js';
 
 @Processor(QueueName.StripeImport, { concurrency: 1 })
@@ -144,20 +148,30 @@ export class StripeImportProcessor extends WorkerHost {
         listParams.created = { gte: createdGte };
       }
 
-      // autoPagingEach handles cursor-based pagination automatically.
-      // It calls the callback once per customer, fetching next pages as needed.
+      // ── Collect all customers (one paginated pass), then dedupe by email ─────
+      const allCustomers: Stripe.Customer[] = [];
       await stripe.customers.list(listParams).autoPagingEach(async (customer) => {
-        // Skip deleted customers (Stripe can return them in some cases)
         if (customer.deleted) return;
-
-        // Cancellation check between customer batches
         const cancelled = await this.checkCancelled(jobId);
         if (cancelled) {
           this.logger.log({ jobId, projectId }, 'stripe import cancelled mid-flight');
-          // Throwing a special sentinel to break autoPagingEach
           throw new CancellationSignal();
         }
+        allCustomers.push(customer);
+      });
 
+      const winners = dedupeCustomersByEmail(allCustomers);
+      this.logger.log(
+        { jobId, projectId, listed: allCustomers.length, deduped: winners.length },
+        'stripe import: deduped customers by email',
+      );
+
+      for (const customer of winners) {
+        const cancelled = await this.checkCancelled(jobId);
+        if (cancelled) {
+          this.logger.log({ jobId, projectId }, 'stripe import cancelled mid-flight');
+          throw new CancellationSignal();
+        }
         try {
           // Look up this customer's subscriptions + invoices from the bulk maps
           // (no per-customer Stripe call).
@@ -226,7 +240,7 @@ export class StripeImportProcessor extends WorkerHost {
             'error processing stripe customer — continuing',
           );
         }
-      });
+      }
     } catch (err) {
       // ── Cancellation ───────────────────────────────────────────────────────
       if (err instanceof CancellationSignal) {

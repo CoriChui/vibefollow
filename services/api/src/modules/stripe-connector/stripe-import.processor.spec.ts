@@ -26,6 +26,11 @@ import { IngestService } from '../ingest/ingest.service.js';
 import { PrismaService } from '../../database/prisma.service.js';
 import type { StripeImportJobPayload } from './stripe-import.constants.js';
 
+// ── Constants ─────────────────────────────────────────────────────────────────
+
+const BASE = 1_700_000_000;
+const DAY = 86_400;
+
 // ── Fixture helpers ────────────────────────────────────────────────────────────
 
 function makeCustomer(overrides: Partial<Stripe.Customer> = {}): Stripe.Customer {
@@ -302,8 +307,8 @@ describe('StripeImportProcessor', () => {
     });
 
     it('counts rowsCreated and rowsUpdated correctly', async () => {
-      const c1 = makeCustomer({ id: 'cus_c1' });
-      const c2 = makeCustomer({ id: 'cus_c2' });
+      const c1 = makeCustomer({ id: 'cus_c1', email: 'c1@example.com' });
+      const c2 = makeCustomer({ id: 'cus_c2', email: 'c2@example.com' });
       const fakeStripe = buildFakeStripe([c1, c2], [], []);
 
       importJobFindUnique.mockResolvedValue(makeDbImportJob());
@@ -397,22 +402,44 @@ describe('StripeImportProcessor', () => {
       const lastUpdate = importJobUpdate.mock.calls.at(-1)![0];
       expect(lastUpdate.data.status).toBe(ImportJobStatus.completed);
     });
+
+    it('dedupes same-email customers — imports only the most-recent of a duplicate pair', async () => {
+      const older = makeCustomer({ id: 'cus_old', email: 'dup@x.io', created: BASE });
+      const newer = makeCustomer({ id: 'cus_new', email: 'dup@x.io', created: BASE + DAY });
+      const unique = makeCustomer({ id: 'cus_uniq', email: 'solo@x.io', created: BASE });
+      const fakeStripe = buildFakeStripe([older, newer, unique], [], []);
+      importJobFindUnique.mockResolvedValue(makeDbImportJob());
+      getClient.mockResolvedValue(fakeStripe);
+
+      await processor.process(makeJob());
+
+      expect(applyUserUpsert).toHaveBeenCalledTimes(2);
+      const upsertedExternalIds = applyUserUpsert.mock.calls.map(
+        (call) => (call[1] as { external_user_id: string }).external_user_id,
+      );
+      expect(upsertedExternalIds.sort()).toEqual(['cus_new', 'cus_uniq']);
+      expect(upsertedExternalIds).not.toContain('cus_old');
+    });
   });
 
   // ── Cancellation ─────────────────────────────────────────────────────────────
 
   describe('cancellation', () => {
     it('stops between customer batches when status becomes cancelled and leaves job as cancelled', async () => {
-      const c1 = makeCustomer({ id: 'cus_cancel001' });
-      const c2 = makeCustomer({ id: 'cus_cancel002' });
+      const c1 = makeCustomer({ id: 'cus_cancel001', email: 'cancel001@example.com' });
+      const c2 = makeCustomer({ id: 'cus_cancel002', email: 'cancel002@example.com' });
       const fakeStripe = buildFakeStripe([c1, c2], [], []);
 
       importJobFindUnique
         // First call: load the job (queued)
         .mockResolvedValueOnce(makeDbImportJob())
-        // Second call (checkCancelled for c1): not yet cancelled
+        // Collect phase — checkCancelled before pushing c1: not yet cancelled
         .mockResolvedValueOnce({ status: ImportJobStatus.importing })
-        // Third call (checkCancelled for c2): now cancelled
+        // Collect phase — checkCancelled before pushing c2: not yet cancelled
+        .mockResolvedValueOnce({ status: ImportJobStatus.importing })
+        // Process loop — checkCancelled before processing c1: not cancelled
+        .mockResolvedValueOnce({ status: ImportJobStatus.importing })
+        // Process loop — checkCancelled before processing c2: now cancelled
         .mockResolvedValueOnce({ status: ImportJobStatus.cancelled });
 
       getClient.mockResolvedValue(fakeStripe);
