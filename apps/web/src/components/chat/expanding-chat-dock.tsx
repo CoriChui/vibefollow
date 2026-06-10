@@ -474,8 +474,8 @@ export function ExpandingChatDock() {
             />
             <button
               type="button"
-              {...dockRec.bind}
-              aria-label="Press and hold to dictate a message"
+              onClick={() => dockRec.toggle()}
+              aria-label={dockRec.phase === 'recording' ? 'Stop recording' : 'Start recording'}
               aria-pressed={dockRec.phase === 'recording'}
               disabled={dockRec.phase === 'transcribing'}
               // Matches MessageInput's Send button at 44×44 so input +

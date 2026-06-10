@@ -54,6 +54,9 @@ export interface VoiceRecordingState {
    *  AnalyserNode. `null` outside of the recording phase. */
   stream: MediaStream | null;
   bind: BindHandlers;
+  /** Click-to-toggle: call once to start recording, call again to stop
+   *  and transcribe. Ignored while transcription is in flight. */
+  toggle: () => void;
   resetError: () => void;
   cancel: () => void;
 }
@@ -342,6 +345,20 @@ export function useVoiceRecording({
     e.preventDefault();
   }, []);
 
+  /** Click-to-toggle dictation.
+   *  - If idle/error: start recording (stays recording until next call).
+   *  - If recording, or still arming (getUserMedia pending): stop + transcribe,
+   *    or cancel the pending arm cleanly.
+   *  - If transcribing: ignore — do nothing. */
+  const toggle = useCallback(() => {
+    if (phaseRef.current === 'transcribing') return;
+    if (phaseRef.current === 'recording' || isArmedRef.current) {
+      endPress();
+    } else {
+      void start();
+    }
+  }, [start, endPress]);
+
   const resetError = useCallback(() => {
     setError(null);
     setPhase('idle');
@@ -386,6 +403,7 @@ export function useVoiceRecording({
       onTouchCancel,
       onContextMenu,
     },
+    toggle,
     resetError,
     cancel,
   };

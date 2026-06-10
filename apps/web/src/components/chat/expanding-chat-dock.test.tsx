@@ -69,6 +69,7 @@ vi.mock('@/hooks/useVoiceRecording', () => ({
     interim: '',
     elapsedMs: 0,
     error: null,
+    stream: null,
     bind: {
       onMouseDown: vi.fn(),
       onMouseUp: vi.fn(),
@@ -76,8 +77,11 @@ vi.mock('@/hooks/useVoiceRecording', () => ({
       onTouchStart: vi.fn(),
       onTouchEnd: vi.fn(),
       onTouchCancel: vi.fn(),
+      onContextMenu: vi.fn(),
     },
+    toggle: vi.fn(),
     resetError: vi.fn(),
+    cancel: vi.fn(),
   }),
 }));
 
@@ -142,13 +146,11 @@ describe('ExpandingChatDock', () => {
     expect(typeof registerSubmit.mock.calls[0]?.[0]).toBe('function');
   });
 
-  it('mic is press-and-hold (no plain click handler in post-2026-05-21 flow)', () => {
+  it('mic is click-to-toggle (idle state label is "Start recording")', () => {
     render(<ExpandingChatDock />);
-    // Hold-to-talk: clicking the mic shouldn't fire setOpen — the hook's
-    // onPhaseChange does that when recording actually starts. The
-    // useVoiceRecording hook is mocked elsewhere; here we just confirm
-    // the button is labeled for press-and-hold.
-    const mic = screen.getByLabelText('Press and hold to dictate a message');
+    // Click-to-toggle: in idle state the button says "Start recording".
+    // Clicking it invokes toggle() (mocked), not setOpen directly.
+    const mic = screen.getByLabelText('Start recording');
     expect(mic).toBeTruthy();
     fireEvent.click(mic);
     expect(setOpen).not.toHaveBeenCalled();
@@ -161,7 +163,7 @@ describe('ExpandingChatDock', () => {
     // DOM order so visual scan reads left→right as "type … mic".
     render(<ExpandingChatDock />);
     const textarea = screen.getByRole('textbox');
-    const mic = screen.getByLabelText('Press and hold to dictate a message');
+    const mic = screen.getByLabelText('Start recording');
     expect(textarea).toBeTruthy();
     expect(mic).toBeTruthy();
     // compareDocumentPosition: bit 4 ("FOLLOWING") set on `b` means a
