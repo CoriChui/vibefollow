@@ -16,6 +16,13 @@ const baseSchema = z.object({
   GOOGLE_CLIENT_SECRET: z.string().optional(),
   GOOGLE_CALLBACK_URL: z.string().url().default('http://localhost:54676/api/auth/google/callback'),
 
+  // Meta Conversions API — server-side funnel events (registration +
+  // onboarding). All optional so the api boots without them; the
+  // MetaConversionsService is a no-op until pixel id + token are set.
+  META_PIXEL_ID: z.string().optional(),
+  META_ACCESS_TOKEN: z.string().optional(),
+  META_TEST_EVENT_CODE: z.string().optional(),
+
   // Stripe — Checkout + webhooks (Phase 2). Optional so dev environments
   // without a Stripe key still boot; BillingService throws a clear error
   // if a checkout/webhook is invoked without the key present.

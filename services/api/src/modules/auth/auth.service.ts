@@ -3,6 +3,8 @@ import { JwtService } from '@nestjs/jwt';
 import * as bcrypt from 'bcryptjs';
 import { Founder } from '@prisma/client';
 import { PrismaService } from '../../database/prisma.service.js';
+import { MetaConversionsService } from '../meta/meta-conversions.service.js';
+import { splitName } from '../meta/split-name.js';
 import { GoogleProfile } from './strategies/google.strategy.js';
 import { FounderWithoutPassword } from './strategies/jwt.strategy.js';
 
@@ -23,6 +25,7 @@ export class AuthService {
   constructor(
     private readonly prisma: PrismaService,
     private readonly jwtService: JwtService,
+    private readonly metaConversions: MetaConversionsService,
   ) {}
 
   async registerWithPassword(data: {
@@ -48,6 +51,18 @@ export class AuthService {
         status: 'active',
       },
     });
+
+    // Fire-and-forget CompleteRegistration funnel event. Deterministic
+    // event_id dedupes; the meta service is a no-op when unconfigured and
+    // swallows its own errors so signup never blocks on analytics.
+    void this.metaConversions
+      .sendCompleteRegistrationEvent({
+        email: founder.email,
+        userId: founder.id,
+        metaEventId: `${founder.id}:registration`,
+        ...splitName(founder.name),
+      })
+      .catch(() => null);
 
     return this.issueToken(founder);
   }
