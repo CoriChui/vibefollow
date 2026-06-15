@@ -4,6 +4,7 @@ import { JwtService } from '@nestjs/jwt';
 import * as bcrypt from 'bcryptjs';
 import { AuthService } from './auth.service.js';
 import { PrismaService } from '../../database/prisma.service.js';
+import { MetaConversionsService } from '../meta/meta-conversions.service.js';
 
 const FAKE_FOUNDER = {
   id: 'uuid-1',
@@ -54,6 +55,10 @@ describe('AuthService', () => {
         AuthService,
         { provide: PrismaService, useValue: prisma },
         { provide: JwtService, useValue: jwtService },
+        {
+          provide: MetaConversionsService,
+          useValue: { sendCompleteRegistrationEvent: jest.fn().mockResolvedValue(null) },
+        },
       ],
     }).compile();
 

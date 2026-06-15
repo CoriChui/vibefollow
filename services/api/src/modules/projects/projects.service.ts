@@ -2,6 +2,7 @@ import { HttpException, HttpStatus, Injectable, Logger, NotFoundException } from
 import { Project, ProjectStatus, Prisma, Plan } from '@prisma/client';
 import { DateTime } from 'luxon';
 import { PrismaService } from '../../database/prisma.service.js';
+import { MetaConversionsService } from '../meta/meta-conversions.service.js';
 import { CreateProjectDto } from './dto/create-project.dto.js';
 import {
   STANDARD_RULE_PRIORITY_ORDER,
@@ -57,7 +58,10 @@ export interface BillingOverview {
 export class ProjectsService {
   private readonly logger = new Logger(ProjectsService.name);
 
-  constructor(private readonly prisma: PrismaService) {}
+  constructor(
+    private readonly prisma: PrismaService,
+    private readonly metaConversions: MetaConversionsService,
+  ) {}
 
   async create(founderId: string, dto: CreateProjectDto): Promise<Project> {
     // Enforce the project cap per plan tier. Trial/Startup are capped at 1,
@@ -219,7 +223,61 @@ export class ProjectsService {
       { projectId, founderId, from: before.onboardingCompletedStep, to: toStep },
       'project onboarding step advanced',
     );
+
+    // Fire-and-forget Meta funnel events on the real transitions. Event ids
+    // are founder-scoped (not project-scoped) and deterministic, so Meta
+    // dedupes to once-per-founder even when a founder onboards a 2nd project.
+    void this.emitOnboardingFunnel(founderId, before.onboardingCompletedStep, toStep);
+
     return updated;
+  }
+
+  /** Step at/above which onboarding is considered complete (schema: ≥2). */
+  private static readonly ONBOARDING_COMPLETE_STEP = 2;
+
+  /**
+   * Emit `OnboardingStart` (first advance off 0) and `CompleteOnboarding`
+   * (first crossing into ≥2). Best-effort: loads the founder's email, fires
+   * via the meta service (a no-op when unconfigured), and never throws.
+   */
+  private async emitOnboardingFunnel(
+    founderId: string,
+    fromStep: number,
+    toStep: number,
+  ): Promise<void> {
+    const startedNow = fromStep === 0 && toStep >= 1;
+    const finishedNow =
+      fromStep < ProjectsService.ONBOARDING_COMPLETE_STEP &&
+      toStep >= ProjectsService.ONBOARDING_COMPLETE_STEP;
+    if (!startedNow && !finishedNow) return;
+
+    try {
+      const founder = await this.prisma.founder.findUnique({
+        where: { id: founderId },
+        select: { email: true },
+      });
+      if (!founder) return;
+
+      const base = { email: founder.email, userId: founderId };
+      if (startedNow) {
+        void this.metaConversions
+          .sendCustomEvent('OnboardingStart', {
+            ...base,
+            metaEventId: `${founderId}:onboarding_start`,
+          })
+          .catch(() => null);
+      }
+      if (finishedNow) {
+        void this.metaConversions
+          .sendCustomEvent('CompleteOnboarding', {
+            ...base,
+            metaEventId: `${founderId}:onboarding_complete`,
+          })
+          .catch(() => null);
+      }
+    } catch (err) {
+      this.logger.warn({ founderId, err: String(err) }, 'failed to emit onboarding funnel events');
+    }
   }
 
   /**

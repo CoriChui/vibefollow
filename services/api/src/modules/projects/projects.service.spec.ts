@@ -2,6 +2,7 @@ import { Test, TestingModule } from '@nestjs/testing';
 import { HttpException, NotFoundException } from '@nestjs/common';
 import { ProjectsService } from './projects.service.js';
 import { PrismaService } from '../../database/prisma.service.js';
+import { MetaConversionsService } from '../meta/meta-conversions.service.js';
 
 const FAKE_PROJECT = {
   id: 'proj-uuid-1',
@@ -72,7 +73,14 @@ describe('ProjectsService', () => {
     };
 
     const module: TestingModule = await Test.createTestingModule({
-      providers: [ProjectsService, { provide: PrismaService, useValue: prisma }],
+      providers: [
+        ProjectsService,
+        { provide: PrismaService, useValue: prisma },
+        {
+          provide: MetaConversionsService,
+          useValue: { sendCustomEvent: jest.fn().mockResolvedValue(null) },
+        },
+      ],
     }).compile();
 
     service = module.get<ProjectsService>(ProjectsService);
