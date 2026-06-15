@@ -534,7 +534,9 @@ describe('KnowledgeBase Document Upload (extract + commit)', () => {
     await app.init();
 
     jwtService = moduleRef.get<JwtService>(JwtService);
-  });
+    // Full AppModule bootstrap exceeds Jest's 5s default under CI load
+    // (--maxWorkers=2 + coverage); give the setup hook room.
+  }, 30000);
 
   afterAll(async () => {
     if (app) await app.close();
