@@ -56,7 +56,10 @@ function makeCompositionWithBadCta(): Composition {
   };
 }
 
-/** A composition whose CTA url is already a valid absolute URL — must not be rewritten. */
+/**
+ * A composition whose CTA url is a valid absolute URL on the SAME host as
+ * PROJECT_HOMEPAGE — pickGroundTruthCtaUrl must preserve it (deep link).
+ */
 function makeCompositionWithGoodCta(): Composition {
   return {
     vibe: 'minimal',
@@ -69,7 +72,7 @@ function makeCompositionWithGoodCta(): Composition {
         type: 'cta',
         variant: 'button',
         label: 'Get started',
-        url: 'https://app.acme.com/start',
+        url: 'https://acme.com/start',
       },
       { id: id(5), type: 'signature', name: 'The team' },
       { id: id(6), type: 'footer' },
@@ -173,16 +176,16 @@ describe('StarterEmailRenderer', () => {
       expect((ctaComponent as { url: string }).url).toBe('https://acme.com');
     });
 
-    it('does not rewrite a valid absolute CTA url', async () => {
+    it('preserves a same-origin absolute CTA url (deep link on founder domain)', async () => {
       await renderer.renderComposition(PROJECT_ID, makeCompositionWithGoodCta(), BRAND_TOKENS);
 
       const ctaComponent = mockComposer
         .getCalls()[0]
         .composition.components.find((c) => c.type === 'cta');
-      expect((ctaComponent as { url: string }).url).toBe('https://app.acme.com/start');
+      expect((ctaComponent as { url: string }).url).toBe('https://acme.com/start');
     });
 
-    it('falls back to https://example.com when project has no homepageUrl and CTA is bad', async () => {
+    it('throws when project has no homepageUrl and CTA is broken (fail-closed, never example.com)', async () => {
       const prismaNullHomepage = makeMockPrisma(null);
       const moduleNullHomepage: TestingModule = await Test.createTestingModule({
         providers: [
@@ -194,19 +197,99 @@ describe('StarterEmailRenderer', () => {
 
       const rendererNullHomepage =
         moduleNullHomepage.get<StarterEmailRenderer>(StarterEmailRenderer);
-      await rendererNullHomepage.renderComposition(
+      await expect(
+        rendererNullHomepage.renderComposition(
+          PROJECT_ID,
+          makeCompositionWithBadCta(),
+          BRAND_TOKENS,
+        ),
+      ).rejects.toThrow('starter-email: no usable CTA url for component');
+    });
+
+    it('never ships https://example.com as a CTA url', async () => {
+      await renderer.renderComposition(PROJECT_ID, makeCompositionWithBadCta(), BRAND_TOKENS);
+
+      const { composition } = mockComposer.getCalls()[0];
+      for (const c of composition.components) {
+        if (c.type === 'cta') {
+          expect((c as { url: string }).url).not.toContain('example.com');
+          const secondaryLink = (c as { secondaryLink?: { url: string } }).secondaryLink;
+          if (secondaryLink) {
+            expect(secondaryLink.url).not.toContain('example.com');
+          }
+        }
+      }
+    });
+
+    it('replaces a cross-origin CTA url with project.homepageUrl', async () => {
+      function makeCompositionWithCrossOriginCta(): Composition {
+        return {
+          vibe: 'minimal',
+          components: [
+            { id: id(1), type: 'preheader', text: 'Welcome' },
+            { id: id(2), type: 'greeting', text: 'Hi there,' },
+            { id: id(3), type: 'body', paragraphs: ['Welcome to the product.'] },
+            {
+              id: id(4),
+              type: 'cta',
+              variant: 'button',
+              label: 'Get started',
+              url: 'https://competitor.example/hallucinated',
+            },
+            { id: id(5), type: 'signature', name: 'The team' },
+            { id: id(6), type: 'footer' },
+          ],
+        };
+      }
+
+      await renderer.renderComposition(
         PROJECT_ID,
-        makeCompositionWithBadCta(),
+        makeCompositionWithCrossOriginCta(),
         BRAND_TOKENS,
       );
 
       const ctaComponent = mockComposer
         .getCalls()[0]
         .composition.components.find((c) => c.type === 'cta');
-      const url = (ctaComponent as { url: string }).url;
-      // Must not be '#' or empty — must be a valid absolute URL
-      expect(url).toMatch(/^https?:\/\//);
-      expect(url).not.toBe('#');
+      expect((ctaComponent as { url: string }).url).toBe(PROJECT_HOMEPAGE);
+      expect((ctaComponent as { url: string }).url).not.toContain('competitor.example');
+    });
+
+    it('drops a broken secondary link rather than throwing', async () => {
+      function makeCompositionWithBrokenSecondary(): Composition {
+        return {
+          vibe: 'minimal',
+          components: [
+            { id: id(1), type: 'preheader', text: 'Welcome' },
+            { id: id(2), type: 'greeting', text: 'Hi there,' },
+            { id: id(3), type: 'body', paragraphs: ['Welcome to the product.'] },
+            {
+              id: id(4),
+              type: 'cta',
+              variant: 'button',
+              label: 'Get started',
+              url: PROJECT_HOMEPAGE,
+              secondaryLink: { label: 'Learn more', url: '#' },
+            },
+            { id: id(5), type: 'signature', name: 'The team' },
+            { id: id(6), type: 'footer' },
+          ],
+        };
+      }
+
+      await renderer.renderComposition(
+        PROJECT_ID,
+        makeCompositionWithBrokenSecondary(),
+        BRAND_TOKENS,
+      );
+
+      const ctaComponent = mockComposer
+        .getCalls()[0]
+        .composition.components.find((c) => c.type === 'cta');
+      // Primary CTA kept
+      expect((ctaComponent as { url: string }).url).toBe(PROJECT_HOMEPAGE);
+      // Secondary link dropped (set to undefined), not filled with example.com
+      expect((ctaComponent as { secondaryLink?: unknown }).secondaryLink).toBeUndefined();
     });
   });
 

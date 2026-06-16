@@ -2,14 +2,14 @@
  * StarterEmailRenderer — turns a generated email (Composition or raw
  * GeneratedSlots) into { html, text }, reusing the existing MJML
  * component composer and guaranteeing every CTA href is a real absolute
- * URL (never '#' or empty).
+ * URL on the founder's domain (never '#', empty, or a placeholder).
  *
  * Two entry points:
  *
  *   renderComposition(projectId, composition, tokens)
  *     Called when the AI has already produced a Composition (normal path).
- *     Walks CTA components, rewrites any broken url through resolveCtaUrl,
- *     then compiles via ComponentComposerService.render.
+ *     Walks CTA components, rewrites any broken or cross-origin url via
+ *     pickGroundTruthCtaUrl, then compiles via ComponentComposerService.render.
  *
  *   renderFromSlots(projectId, vibe, tokens, slots)
  *     Called when only raw GeneratedSlots are available (fallback/offline path).
@@ -17,28 +17,25 @@
  *     same CTA-safe compose path as renderComposition.
  *
  * CTA-safety invariant:
- *   resolveCtaUrl tries the component's current url first, then falls back to
- *   project.homepageUrl, then to the HARD_FALLBACK constant. The composer
- *   NEVER receives '#' or an empty url — broken CTAs are a silent deliverability
- *   issue (Gmail renders '#' as a same-page anchor).
+ *   pickGroundTruthCtaUrl honours the model's url only when it is on the same
+ *   host as the project's homepageUrl (i.e. a real deep link). Any cross-origin
+ *   or broken url is replaced with homepageUrl. If homepageUrl is also absent,
+ *   the renderer THROWS rather than shipping a placeholder — fail closed.
+ *   Secondary CTAs are optional: an unresolvable secondary link is silently
+ *   dropped (set to undefined) rather than causing a throw.
  */
 
 import { Injectable } from '@nestjs/common';
 import { PrismaService } from '../../database/prisma.service.js';
 import { ComponentComposerService } from '../templates/components/mjml-composer.service.js';
-import { resolveCtaUrl } from '../templates/components/resolve-cta-url.js';
+import {
+  pickGroundTruthCtaUrl,
+  isUsableCandidateUrl,
+} from '../templates/components/resolve-cta-url.js';
 import { composeFromSlots } from '../templates/components/component-data-generator.service.js';
 import type { Composition, Vibe } from '../templates/components/types.js';
 import type { DesignTokens } from '../templates/vibe-translations.js';
 import type { GeneratedSlots } from '../templates/components/component-data-generator.service.js';
-
-/**
- * Absolute URL used as the last-resort CTA fallback when neither the
- * composition's url nor the project's homepageUrl are valid.
- * RFC-5321 requires email CTAs to point somewhere real — this is better
- * than '#' and signals misconfiguration clearly in click-tracking.
- */
-const HARD_FALLBACK_URL = 'https://example.com';
 
 @Injectable()
 export class StarterEmailRenderer {
@@ -131,22 +128,36 @@ const MINIMAL_TOKENS: DesignTokens = {
 
 /**
  * Walk every CTA component in the composition and rewrite its `url` through
- * resolveCtaUrl. Also rewrites `secondaryLink.url` when present. Returns a
- * new composition object — does not mutate the input.
+ * pickGroundTruthCtaUrl. Also rewrites `secondaryLink.url` when present.
+ * Returns a new composition object — does not mutate the input.
+ *
+ * Primary CTA: fail closed — throws if neither the component url nor
+ * homepageUrl resolves to a usable absolute URL. Never ships a placeholder.
+ *
+ * Secondary CTA: non-fatal — if the secondary link cannot be resolved it is
+ * silently dropped (set to undefined) since secondary CTAs are optional.
  */
 function rewriteCtaUrls(composition: Composition, homepageUrl: string | null): Composition {
   const components = composition.components.map((c) => {
     if (c.type !== 'cta') return c;
 
-    const resolvedUrl = resolveCtaUrl(c.url, homepageUrl) ?? HARD_FALLBACK_URL;
+    const resolvedUrl = pickGroundTruthCtaUrl(c.url, homepageUrl) ?? homepageUrl ?? c.url;
+    if (!isUsableCandidateUrl(resolvedUrl)) {
+      throw new Error('starter-email: no usable CTA url for component');
+    }
 
-    // Rewrite secondaryLink.url if present and broken
-    const secondaryLink = c.secondaryLink
-      ? {
-          ...c.secondaryLink,
-          url: resolveCtaUrl(c.secondaryLink.url, homepageUrl) ?? HARD_FALLBACK_URL,
-        }
-      : c.secondaryLink;
+    // Secondary link: the model url must be a usable, same-host absolute URL
+    // (or pass the ground-truth check). If it can't be resolved to something
+    // better than a placeholder, drop the secondary link entirely — it is
+    // optional, and we must not pollute it with the homepage fallback (that
+    // would make two identical CTAs pointing to the same page).
+    let secondaryLink = c.secondaryLink;
+    if (secondaryLink) {
+      const resolvedSecondary = isUsableCandidateUrl(secondaryLink.url)
+        ? pickGroundTruthCtaUrl(secondaryLink.url, homepageUrl)
+        : null;
+      secondaryLink = resolvedSecondary ? { ...secondaryLink, url: resolvedSecondary } : undefined;
+    }
 
     return { ...c, url: resolvedUrl, secondaryLink };
   });

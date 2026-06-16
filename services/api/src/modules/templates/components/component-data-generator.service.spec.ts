@@ -1,0 +1,210 @@
+/**
+ * ComponentDataGenerator — CTA URL resolution tests.
+ *
+ * Scope: asserting that pickGroundTruthCtaUrl is used when resolving the CTA
+ * url slot — a same-origin model URL is preserved; a cross-origin model URL
+ * is replaced with homepageUrl.
+ *
+ * The full Anthropic API call is mocked. PrismaService is mocked to provide
+ * controlled project.homepageUrl and brandProfile.capturedFromUrl values.
+ *
+ * TZ=UTC enforced globally by jest.setup.cjs.
+ */
+
+import { Test, TestingModule } from '@nestjs/testing';
+import { ComponentDataGenerator } from './component-data-generator.service.js';
+import { AnthropicProvider } from '../../ai-engine/anthropic.provider.js';
+import { PrismaService } from '../../../database/prisma.service.js';
+import { CostTracker } from '../../brand-profile/cost-tracker.js';
+import type { BrandProfile } from '@prisma/client';
+import type { DesignTokens } from '../vibe-translations.js';
+
+// ── Fixtures ──────────────────────────────────────────────────────────────────
+
+const PROJECT_ID = '00000000-0000-4000-8000-000000000099';
+const PROJECT_HOMEPAGE = 'https://acme.com';
+
+const BRAND_TOKENS: DesignTokens = {
+  primary: '#B14F2B',
+  secondary: '#3F51B5',
+  accent: '#1F2937',
+  neutral: '#F3F4F6',
+  bg: '#FFFFFF',
+  text: '#1F2937',
+  font_heading: 'Inter',
+  font_body: 'Inter',
+  font_mono: 'ui-monospace',
+  vibe: 'minimal',
+  hero_hint: 'none',
+  logo_url: '',
+};
+
+const BASE_BRAND_PROFILE: BrandProfile = {
+  id: '00000000-0000-4000-8000-000000000098',
+  projectId: PROJECT_ID,
+  capturedVersion: 1,
+  palette: {},
+  typography: {},
+  voiceTokens: null,
+  vibe: 'plain',
+  imageHints: {},
+  rawSnapshot: null,
+  capturedFromUrl: 'https://acme.com',
+  capturedAt: null,
+  triggeredBy: 'auto',
+  voiceFineTune: null,
+  voiceSampleCount: null,
+  voiceAnalyzedAt: null,
+  createdAt: new Date('2026-01-01T00:00:00Z'),
+  updatedAt: new Date('2026-01-01T00:00:00Z'),
+};
+
+/** Build a fake Anthropic message that returns a tool_use block with the given ctaUrl. */
+function makeAnthropicResponse(ctaUrl: string) {
+  return {
+    id: 'msg_fake',
+    type: 'message',
+    role: 'assistant',
+    content: [
+      {
+        type: 'tool_use',
+        id: 'tu_fake',
+        name: 'emit_component_slots',
+        input: {
+          subjectSamples: ['Subject A', 'Subject B', 'Subject C'],
+          preheader: 'A preview line',
+          title: 'A title',
+          greeting: 'Hi {{first_name}},',
+          bodyParagraphs: ['Body paragraph one.', 'Body paragraph two.'],
+          ctaLabel: 'Get started',
+          ctaUrl,
+          signatureName: 'The team',
+        },
+      },
+    ],
+    usage: {
+      input_tokens: 100,
+      output_tokens: 50,
+      cache_creation_input_tokens: 0,
+      cache_read_input_tokens: 0,
+    },
+    model: 'claude-haiku-4-5-20251001',
+    stop_reason: 'tool_use',
+    stop_sequence: null,
+  };
+}
+
+function makeMockAnthropic(ctaUrl: string) {
+  return {
+    getClient: () => ({
+      messages: {
+        create: jest.fn().mockResolvedValue(makeAnthropicResponse(ctaUrl)),
+      },
+    }),
+  };
+}
+
+function makeMockPrisma(homepageUrl: string | null = PROJECT_HOMEPAGE) {
+  return {
+    productFacts: {
+      findUnique: jest.fn().mockResolvedValue(null),
+    },
+    project: {
+      findUnique: jest.fn().mockResolvedValue({ homepageUrl }),
+    },
+  };
+}
+
+function makeCostTracker(): CostTracker {
+  return new CostTracker(0.1);
+}
+
+// ── Tests ─────────────────────────────────────────────────────────────────────
+
+describe('ComponentDataGenerator — CTA URL resolution (pickGroundTruthCtaUrl)', () => {
+  /**
+   * When the model returns a URL on the same host as project.homepageUrl,
+   * it should be preserved (deep link on the founder's domain is fine).
+   */
+  it('preserves a same-origin model CTA url', async () => {
+    const modelCtaUrl = 'https://acme.com/signup';
+
+    const module: TestingModule = await Test.createTestingModule({
+      providers: [
+        ComponentDataGenerator,
+        { provide: AnthropicProvider, useValue: makeMockAnthropic(modelCtaUrl) },
+        { provide: PrismaService, useValue: makeMockPrisma(PROJECT_HOMEPAGE) },
+      ],
+    }).compile();
+
+    const generator = module.get<ComponentDataGenerator>(ComponentDataGenerator);
+    const { composition } = await generator.generate({
+      brandProfile: { ...BASE_BRAND_PROFILE, capturedFromUrl: PROJECT_HOMEPAGE },
+      vibe: 'minimal',
+      tokens: BRAND_TOKENS,
+      costTracker: makeCostTracker(),
+    });
+
+    const ctaComponent = composition.components.find((c) => c.type === 'cta');
+    expect(ctaComponent).toBeDefined();
+    expect((ctaComponent as { url: string }).url).toBe('https://acme.com/signup');
+  });
+
+  /**
+   * When the model returns a URL on a DIFFERENT host, pickGroundTruthCtaUrl
+   * must override it with the first usable ground-truth URL (homepageUrl).
+   * This prevents hallucinated competitor domains shipping in CTAs.
+   */
+  it('replaces a cross-origin model CTA url with project.homepageUrl', async () => {
+    const modelCtaUrl = 'https://competitor.example/hallucinated-page';
+
+    const module: TestingModule = await Test.createTestingModule({
+      providers: [
+        ComponentDataGenerator,
+        { provide: AnthropicProvider, useValue: makeMockAnthropic(modelCtaUrl) },
+        { provide: PrismaService, useValue: makeMockPrisma(PROJECT_HOMEPAGE) },
+      ],
+    }).compile();
+
+    const generator = module.get<ComponentDataGenerator>(ComponentDataGenerator);
+    const { composition } = await generator.generate({
+      brandProfile: { ...BASE_BRAND_PROFILE, capturedFromUrl: PROJECT_HOMEPAGE },
+      vibe: 'minimal',
+      tokens: BRAND_TOKENS,
+      costTracker: makeCostTracker(),
+    });
+
+    const ctaComponent = composition.components.find((c) => c.type === 'cta');
+    expect(ctaComponent).toBeDefined();
+    // Must be the project homepage, NOT the hallucinated cross-origin url
+    expect((ctaComponent as { url: string }).url).toBe(PROJECT_HOMEPAGE);
+    expect((ctaComponent as { url: string }).url).not.toContain('competitor.example');
+  });
+
+  /**
+   * When the model returns '#' and there is no homepageUrl, the service must
+   * throw rather than ship a broken link. Fail-closed is the contract.
+   */
+  it('throws when model emits "#" and no ground-truth URL is available', async () => {
+    const module: TestingModule = await Test.createTestingModule({
+      providers: [
+        ComponentDataGenerator,
+        { provide: AnthropicProvider, useValue: makeMockAnthropic('#') },
+        {
+          provide: PrismaService,
+          useValue: makeMockPrisma(null),
+        },
+      ],
+    }).compile();
+
+    const generator = module.get<ComponentDataGenerator>(ComponentDataGenerator);
+    await expect(
+      generator.generate({
+        brandProfile: { ...BASE_BRAND_PROFILE, capturedFromUrl: null },
+        vibe: 'minimal',
+        tokens: BRAND_TOKENS,
+        costTracker: makeCostTracker(),
+      }),
+    ).rejects.toThrow('component-data-generator: no usable CTA URL');
+  });
+});

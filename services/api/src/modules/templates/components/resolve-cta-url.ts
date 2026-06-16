@@ -35,8 +35,12 @@ const VALID_SCHEMES = ['http:', 'https:'];
 /**
  * Return true when `value` is a non-empty string that parses as an
  * absolute http(s) URL and does NOT collapse to a same-page anchor.
+ *
+ * Exported so callers that need to guard a resolved URL (e.g. the
+ * StarterEmailRenderer fail-closed check) can reuse the same predicate
+ * without re-implementing URL validation.
  */
-function isUsableCandidateUrl(value: string | null | undefined): boolean {
+export function isUsableCandidateUrl(value: string | null | undefined): boolean {
   if (!value || typeof value !== 'string') return false;
   const trimmed = value.trim();
   if (trimmed === '' || trimmed === '#' || trimmed.startsWith('#')) return false;

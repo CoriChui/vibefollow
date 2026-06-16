@@ -24,7 +24,7 @@ import { AnthropicProvider } from '../../ai-engine/anthropic.provider.js';
 import { CostTracker } from '../../brand-profile/cost-tracker.js';
 import { TemplateBudgetExceeded } from '../template-budget-exceeded.js';
 import type { DesignTokens } from '../vibe-translations.js';
-import { resolveCtaUrl } from './resolve-cta-url.js';
+import { pickGroundTruthCtaUrl } from './resolve-cta-url.js';
 import type { Component, Composition, Vibe } from './types.js';
 import { momentInstruction, type StarterMoment } from './starter-email-moments.js';
 
@@ -285,7 +285,11 @@ export class ComponentDataGenerator {
       where: { id: brandProfile.projectId },
       select: { homepageUrl: true },
     });
-    const ctaUrl = resolveCtaUrl(slots.ctaUrl, project?.homepageUrl, brandProfile.capturedFromUrl);
+    const ctaUrl = pickGroundTruthCtaUrl(
+      slots.ctaUrl,
+      project?.homepageUrl,
+      brandProfile.capturedFromUrl,
+    );
     if (!ctaUrl) {
       throw new Error(
         `component-data-generator: no usable CTA URL for project ${brandProfile.projectId} ` +
