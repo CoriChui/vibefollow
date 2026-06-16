@@ -124,9 +124,9 @@ function makeCostTracker(): CostTracker {
 describe('ComponentDataGenerator — CTA URL resolution (pickGroundTruthCtaUrl)', () => {
   /**
    * When the model returns a URL on the same host as project.homepageUrl,
-   * it should be preserved (deep link on the founder's domain is fine).
+   * the policy roots it to the origin (deep links are discarded — paths 404).
    */
-  it('preserves a same-origin model CTA url', async () => {
+  it('roots a same-origin model CTA url to the homepage origin', async () => {
     const modelCtaUrl = 'https://acme.com/signup';
 
     const module: TestingModule = await Test.createTestingModule({
@@ -147,15 +147,16 @@ describe('ComponentDataGenerator — CTA URL resolution (pickGroundTruthCtaUrl)'
 
     const ctaComponent = composition.components.find((c) => c.type === 'cta');
     expect(ctaComponent).toBeDefined();
-    expect((ctaComponent as { url: string }).url).toBe('https://acme.com/signup');
+    // Policy: even a same-domain model path is rooted — only the origin is safe.
+    expect((ctaComponent as { url: string }).url).toBe('https://acme.com/');
   });
 
   /**
    * When the model returns a URL on a DIFFERENT host, pickGroundTruthCtaUrl
-   * must override it with the first usable ground-truth URL (homepageUrl).
-   * This prevents hallucinated competitor domains shipping in CTAs.
+   * must override it with the origin root of the first usable ground-truth URL
+   * (homepageUrl). This prevents hallucinated competitor domains in CTAs.
    */
-  it('replaces a cross-origin model CTA url with project.homepageUrl', async () => {
+  it('replaces a cross-origin model CTA url with project homepage origin root', async () => {
     const modelCtaUrl = 'https://competitor.example/hallucinated-page';
 
     const module: TestingModule = await Test.createTestingModule({
@@ -176,8 +177,8 @@ describe('ComponentDataGenerator — CTA URL resolution (pickGroundTruthCtaUrl)'
 
     const ctaComponent = composition.components.find((c) => c.type === 'cta');
     expect(ctaComponent).toBeDefined();
-    // Must be the project homepage, NOT the hallucinated cross-origin url
-    expect((ctaComponent as { url: string }).url).toBe(PROJECT_HOMEPAGE);
+    // Must be the project homepage origin root, NOT the hallucinated cross-origin url.
+    expect((ctaComponent as { url: string }).url).toBe('https://acme.com/');
     expect((ctaComponent as { url: string }).url).not.toContain('competitor.example');
   });
 

@@ -105,7 +105,7 @@ describe('buildAssistantUserPrompt', () => {
       expect(prompt).toContain('## Project context');
       expect(prompt).toContain('- Primary URL: https://acme.com/app');
       expect(prompt).toContain(
-        'Use https://acme.com/app unless a knowledge base excerpt above contains a more specific URL',
+        "The CTA will point to the product's homepage; just confirm the primary URL is https://acme.com/app",
       );
     });
 

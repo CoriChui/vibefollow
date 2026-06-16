@@ -190,7 +190,7 @@ export class CohortDraftGeneratorService {
     const primaryUrl = normalizePrimaryUrl(input.project.homepageUrl);
     const primaryUrlInstruction =
       primaryUrl != null
-        ? `\nThe product's primary URL is ${primaryUrl}. Use this exact URL for cta_url unless the knowledge base contains a more specific path ON THE SAME DOMAIN.`
+        ? `\nThe CTA will point to the product's homepage. Just confirm the primary URL is ${primaryUrl}.`
         : '';
 
     // User prompt — structural facts only, no PII.

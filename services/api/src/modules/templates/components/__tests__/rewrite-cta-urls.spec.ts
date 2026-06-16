@@ -1,9 +1,17 @@
 /**
  * rewriteCompositionCtaUrls unit tests.
  *
- * Covers: primary CTA rewrite, same-origin deep-link preservation,
- * secondary link drop, and the fail-closed onUnresolvable callback.
+ * Covers: primary CTA rewrite (always rooted to origin), secondary link drop,
+ * and the fail-closed onUnresolvable callback.
  * TZ=UTC enforced by jest.setup.cjs.
+ *
+ * Root-only policy (2026-06-16): pickGroundTruthCtaUrl always returns the
+ * ORIGIN ROOT of the ground-truth URL. Same-domain paths from the model are
+ * discarded — the model can hallucinate a plausible path that 404s, but the
+ * domain root always resolves. As a consequence, secondary deep links are
+ * NEVER equal to their own rooted form, so the keep-rule in rewrite-cta-urls.ts
+ * (`resolved === sec.url.trim()`) is never satisfied for a path URL — secondaries
+ * with paths are therefore dropped by the root-only policy.
  */
 
 import { rewriteCompositionCtaUrls } from '../rewrite-cta-urls.js';
@@ -38,33 +46,35 @@ const neverCalled = (): never => {
 };
 
 describe('rewriteCompositionCtaUrls', () => {
-  it('replaces a "#" primary CTA url with the project homepageUrl', () => {
+  it('replaces a "#" primary CTA url with the homepage origin root', () => {
     const result = rewriteCompositionCtaUrls(makeComposition('#'), HOMEPAGE, neverCalled);
     const cta = result.components.find((c) => c.type === 'cta');
-    expect(cta && cta.type === 'cta' && cta.url).toBe(HOMEPAGE);
+    expect(cta && cta.type === 'cta' && cta.url).toBe('https://acme.io/');
   });
 
-  it('replaces an empty-string primary CTA url with the project homepageUrl', () => {
+  it('replaces an empty-string primary CTA url with the homepage origin root', () => {
     const result = rewriteCompositionCtaUrls(makeComposition(''), HOMEPAGE, neverCalled);
     const cta = result.components.find((c) => c.type === 'cta');
-    expect(cta && cta.type === 'cta' && cta.url).toBe(HOMEPAGE);
+    expect(cta && cta.type === 'cta' && cta.url).toBe('https://acme.io/');
   });
 
-  it('replaces a cross-origin primary CTA url with the project homepageUrl', () => {
+  it('replaces a cross-origin primary CTA url with the homepage origin root', () => {
     const result = rewriteCompositionCtaUrls(
       makeComposition('https://hallucinated.example/path'),
       HOMEPAGE,
       neverCalled,
     );
     const cta = result.components.find((c) => c.type === 'cta');
-    expect(cta && cta.type === 'cta' && cta.url).toBe(HOMEPAGE);
+    expect(cta && cta.type === 'cta' && cta.url).toBe('https://acme.io/');
   });
 
-  it('preserves a same-origin deep-link CTA url (does not replace with homepage)', () => {
+  it('roots a same-origin deep-link CTA url to the homepage origin (path discarded)', () => {
+    // Root-only policy: even a same-domain path is rooted — the model can
+    // hallucinate a plausible path that 404s; the domain root always resolves.
     const deepLink = `${HOMEPAGE}/dashboard/start`;
     const result = rewriteCompositionCtaUrls(makeComposition(deepLink), HOMEPAGE, neverCalled);
     const cta = result.components.find((c) => c.type === 'cta');
-    expect(cta && cta.type === 'cta' && cta.url).toBe(deepLink);
+    expect(cta && cta.type === 'cta' && cta.url).toBe('https://acme.io/');
   });
 
   it('calls onUnresolvable when neither the CTA url nor homepageUrl is usable', () => {
@@ -83,7 +93,10 @@ describe('rewriteCompositionCtaUrls', () => {
     expect(cta && cta.type === 'cta' && cta.secondaryLink).toBeUndefined();
   });
 
-  it('preserves a valid same-origin secondary link', () => {
+  it('drops a same-origin secondary deep link (root-only policy — resolved root ≠ original path)', () => {
+    // Root-only policy: pickGroundTruthCtaUrl roots the secondary to 'https://acme.io/'.
+    // The keep-rule is `resolved === sec.url.trim()` → 'https://acme.io/' !== 'https://acme.io/learn-more'
+    // → secondary is dropped. This is intentional: we cannot guarantee the path resolves.
     const secondaryUrl = `${HOMEPAGE}/learn-more`;
     const result = rewriteCompositionCtaUrls(
       makeComposition(HOMEPAGE, secondaryUrl),
@@ -91,11 +104,11 @@ describe('rewriteCompositionCtaUrls', () => {
       neverCalled,
     );
     const cta = result.components.find((c) => c.type === 'cta');
-    expect(cta && cta.type === 'cta' && cta.secondaryLink?.url).toBe(secondaryUrl);
+    expect(cta && cta.type === 'cta' && cta.secondaryLink).toBeUndefined();
   });
 
   it('drops a cross-origin secondary link (different host than homepage) instead of substituting homepage', () => {
-    // Fix 2: cross-origin secondary must be dropped, not rescued to homepage.
+    // cross-origin secondary must be dropped, not rescued to homepage.
     // A secondary rescued to the homepage would produce two identical CTAs.
     const crossOriginSecondary = 'https://other-domain.example/promo';
     const result = rewriteCompositionCtaUrls(
@@ -106,8 +119,8 @@ describe('rewriteCompositionCtaUrls', () => {
     const cta = result.components.find((c) => c.type === 'cta');
     // Secondary must be dropped — not substituted with HOMEPAGE
     expect(cta && cta.type === 'cta' && cta.secondaryLink).toBeUndefined();
-    // Primary CTA must survive unaffected
-    expect(cta && cta.type === 'cta' && cta.url).toBe(HOMEPAGE);
+    // Primary CTA must be rooted to origin
+    expect(cta && cta.type === 'cta' && cta.url).toBe('https://acme.io/');
   });
 
   it('does not mutate the input composition', () => {

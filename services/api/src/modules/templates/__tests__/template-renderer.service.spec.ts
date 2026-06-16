@@ -290,13 +290,13 @@ describe('TemplateRendererService (v2 components)', () => {
       expect(composer.render).toHaveBeenCalledTimes(1);
       const composition = composer.render.mock.calls[0][0] as Composition;
       const cta = composition.components.find((c) => c.type === 'cta');
-      // Must be rewritten to the project homepageUrl
-      expect(cta && cta.type === 'cta' && cta.url).toBe('https://acme.io');
+      // Must be rewritten to the project homepage origin root
+      expect(cta && cta.type === 'cta' && cta.url).toBe('https://acme.io/');
       // Must NOT be the hallucinated/cross-origin url
       expect(cta && cta.type === 'cta' && cta.url).not.toContain('hallucinated.example');
     });
 
-    it('preserves a same-origin CTA url (legitimate deep link on founder domain)', async () => {
+    it('roots a same-origin CTA url to the homepage origin (path discarded — root-only policy)', async () => {
       await buildModule(false);
 
       const deepLink = 'https://acme.io/dashboard/start';
@@ -314,7 +314,8 @@ describe('TemplateRendererService (v2 components)', () => {
 
       const composition = composer.render.mock.calls[0][0] as Composition;
       const cta = composition.components.find((c) => c.type === 'cta');
-      expect(cta && cta.type === 'cta' && cta.url).toBe(deepLink);
+      // Policy: same-domain path is also rooted — domain root always resolves.
+      expect(cta && cta.type === 'cta' && cta.url).toBe('https://acme.io/');
     });
 
     it('throws TemplateCompileError(unresolvable_cta_url) when CTA and homepageUrl are both unusable', async () => {
@@ -429,7 +430,8 @@ describe('TemplateRendererService (v2 components)', () => {
       expect(composer.render).toHaveBeenCalledTimes(1);
       const composition = composer.render.mock.calls[0][0] as Composition;
       const cta = composition.components.find((c) => c.type === 'cta');
-      expect(cta && cta.type === 'cta' && cta.url).toBe('https://acme.io');
+      // Must be rewritten to the project homepage origin root
+      expect(cta && cta.type === 'cta' && cta.url).toBe('https://acme.io/');
       expect(cta && cta.type === 'cta' && cta.url).not.toContain('hallucinated.example');
     });
 

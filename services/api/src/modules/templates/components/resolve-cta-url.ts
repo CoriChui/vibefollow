@@ -16,6 +16,9 @@
  *     2. project.homepageUrl (founder-supplied during onboarding)
  *     3. brandProfile.capturedFromUrl (the URL we scraped for brand data)
  *   and picks the first one that clears the bar: absolute https/http.
+ *   pickGroundTruthCtaUrl always returns the ORIGIN ROOT of the first usable
+ *   ground-truth URL (or, when no ground-truth exists, the origin root of the
+ *   model URL). Paths are discarded — the domain root always resolves.
  *
  * Contract:
  *   resolveCtaUrl(candidate, ...fallbacks): string | null
@@ -70,41 +73,35 @@ export function resolveCtaUrl(
   return null;
 }
 
-/** Lowercased host of an absolute URL, or null when unparseable. */
-function hostOf(value: string | null | undefined): string | null {
+/** Origin root of an absolute URL (scheme + host + '/'), or null if unparseable. */
+function originRoot(value: string | null | undefined): string | null {
   if (!value || typeof value !== 'string') return null;
   try {
-    return new URL(value.trim()).host.toLowerCase();
+    return new URL(value.trim()).origin + '/';
   } catch {
     return null;
   }
 }
 
 /**
- * Resolve a CTA URL that trusts the founder's ground-truth domain over a
- * model-generated guess.
+ * CTA destination policy: ALWAYS the ROOT (origin) of the founder's
+ * ground-truth domain — never a model-invented path. The model can produce a
+ * plausible path on the correct domain (e.g. https://acme.com/onboarding) that
+ * 404s; the domain root always resolves. The model's URL is used ONLY as a
+ * last resort when no ground-truth URL exists at all, and even then only its
+ * origin root is used.
  *
- *   1. Model URL usable AND same-host as a ground-truth URL → use it
- *      (preserves legitimate deep links surfaced from the knowledge base).
- *   2. Else any usable ground-truth URL → use the first one (bare homepage).
- *   3. Else model URL usable (no ground truth to compare at all) → use it.
- *   4. Else null (caller decides — never ship a placeholder like example.com).
- *
- * Why: resolveCtaUrl returns the first *usable* URL, so a valid-but-WRONG
- * absolute URL the model invents wins over the known-good homepage. This makes
- * ground truth authoritative and only honours the model's URL on-origin.
+ *   1. First usable ground-truth URL → its origin root.
+ *   2. Else model URL if usable (no ground truth at all) → its origin root.
+ *   3. Else null.
  */
 export function pickGroundTruthCtaUrl(
   modelUrl: string | null | undefined,
   ...groundTruth: Array<string | null | undefined>
 ): string | null {
-  const truth = groundTruth.filter(isUsableCandidateUrl).map((u) => (u as string).trim());
-  if (isUsableCandidateUrl(modelUrl)) {
-    const modelHost = hostOf(modelUrl);
-    if (truth.length === 0) return (modelUrl as string).trim();
-    if (modelHost !== null && truth.some((t) => hostOf(t) === modelHost)) {
-      return (modelUrl as string).trim();
-    }
+  for (const g of groundTruth) {
+    if (isUsableCandidateUrl(g)) return originRoot(g);
   }
-  return truth[0] ?? null;
+  if (isUsableCandidateUrl(modelUrl)) return originRoot(modelUrl);
+  return null;
 }

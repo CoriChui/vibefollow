@@ -46,10 +46,10 @@ export interface DraftGenInput {
      */
     voiceFineTuneBlock?: string | null;
     /**
-     * The project's primary URL (homepage / dashboard) supplied as ground
-     * truth for the LLM's CTA target. When set, the prompt tells Claude
-     * to use this URL for `cta_url` unless the knowledge base contains a
-     * more specific path. Already normalized to an absolute http(s) URL —
+     * The project's primary URL (homepage) supplied as ground truth for the
+     * LLM's CTA target. The CTA will always resolve to this URL's origin root
+     * (paths are discarded by pickGroundTruthCtaUrl). Already normalized to an
+     * absolute http(s) URL —
      * the orchestrator runs `normalizePrimaryUrl(project.homepageUrl)`
      * before passing it in. NULL when the founder skipped onboarding step 1
      * or typed a value that couldn't be coerced into a valid URL.

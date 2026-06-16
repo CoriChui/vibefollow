@@ -361,8 +361,8 @@ describe('DraftOrchestrator._run()', () => {
 
   // ── CTA ground-truth guard (Task 3) ──────────────────────────────────────────
 
-  // (f1) Model URL is off-domain → ctaUrl is replaced with the founder's homepage.
-  it('(f1) cta guard — model off-domain URL replaced with founder homepage', async () => {
+  // (f1) Model URL is off-domain → ctaUrl is replaced with the homepage origin root.
+  it('(f1) cta guard — model off-domain URL replaced with homepage origin root', async () => {
     // Model says https://example.com/start, homepage is https://acme.io
     claudeMock.generateDraft.mockResolvedValue({
       parsed: { ...MOCK_PARSED, cta_url: 'https://example.com/start' },
@@ -387,11 +387,13 @@ describe('DraftOrchestrator._run()', () => {
     await txFn(txMock);
     const createArgs = (txMock.draft.create.mock.calls[0] as [{ data: { ctaUrl: string } }])[0];
 
-    expect(createArgs.data.ctaUrl).toBe('https://acme.io');
+    expect(createArgs.data.ctaUrl).toBe('https://acme.io/');
   });
 
-  // (f2) Model URL is same-origin as homepage → preserved (deep link kept).
-  it('(f2) cta guard — same-origin deep link preserved', async () => {
+  // (f2) Model URL is same-origin as homepage → rooted to origin (path discarded).
+  it('(f2) cta guard — same-origin model path rooted to homepage origin', async () => {
+    // Policy: even a same-domain path is discarded; the model can hallucinate a
+    // plausible path that 404s. Only the domain root is guaranteed to resolve.
     claudeMock.generateDraft.mockResolvedValue({
       parsed: { ...MOCK_PARSED, cta_url: 'https://acme.io/invite' },
       rawResponse: {},
@@ -414,11 +416,12 @@ describe('DraftOrchestrator._run()', () => {
     await txFn(txMock);
     const createArgs = (txMock.draft.create.mock.calls[0] as [{ data: { ctaUrl: string } }])[0];
 
-    expect(createArgs.data.ctaUrl).toBe('https://acme.io/invite');
+    expect(createArgs.data.ctaUrl).toBe('https://acme.io/');
   });
 
-  // (f3) homepageUrl is null → model URL passes through unchanged (no regression).
-  it('(f3) cta guard — null homepageUrl preserves model URL', async () => {
+  // (f3) homepageUrl is null → model URL is used but ROOTED (last resort).
+  it('(f3) cta guard — null homepageUrl uses model URL origin root', async () => {
+    // No ground-truth: model URL is the only option, but still rooted.
     claudeMock.generateDraft.mockResolvedValue({
       parsed: { ...MOCK_PARSED, cta_url: 'https://example.com/start' },
       rawResponse: {},
@@ -441,6 +444,6 @@ describe('DraftOrchestrator._run()', () => {
     await txFn(txMock);
     const createArgs = (txMock.draft.create.mock.calls[0] as [{ data: { ctaUrl: string } }])[0];
 
-    expect(createArgs.data.ctaUrl).toBe('https://example.com/start');
+    expect(createArgs.data.ctaUrl).toBe('https://example.com/');
   });
 });

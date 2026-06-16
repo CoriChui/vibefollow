@@ -243,8 +243,8 @@ describe('CohortDraftGeneratorService', () => {
   // ── (c) persist guard — pickGroundTruthCtaUrl ────────────────────────────
 
   describe('cta_url ground-truth guard', () => {
-    it('returns the homepage when model cta_url is on a foreign host', async () => {
-      // Model outputs a foreign-host URL; homepage is acme.io
+    it('returns the homepage origin root when model cta_url is on a foreign host', async () => {
+      // Model outputs a foreign-host URL; homepage is acme.io → rooted to https://acme.io/
       const fn = makeCreateFn(makeValidCohortJson('https://hallucinated-vendor.io/pricing'));
       const module: TestingModule = await buildModule(fn);
       const svc = module.get(CohortDraftGeneratorService);
@@ -254,24 +254,27 @@ describe('CohortDraftGeneratorService', () => {
       expect(result.parsed.cta_url).toBe('https://acme.io/');
     });
 
-    it('preserves a same-origin model cta_url (deep link on the same domain)', async () => {
+    it('roots a same-origin model cta_url to the homepage origin (path discarded)', async () => {
+      // Policy: even same-domain paths are discarded — model can hallucinate
+      // a plausible path that 404s; domain root always resolves.
       const fn = makeCreateFn(makeValidCohortJson('https://acme.io/dashboard'));
       const module: TestingModule = await buildModule(fn);
       const svc = module.get(CohortDraftGeneratorService);
 
       const result = await svc.generate(makeBaseInput({ homepageUrl: 'https://acme.io' }));
 
-      expect(result.parsed.cta_url).toBe('https://acme.io/dashboard');
+      expect(result.parsed.cta_url).toBe('https://acme.io/');
     });
 
-    it('preserves the model cta_url when no homepage is available', async () => {
+    it('uses the model cta_url ORIGIN ROOT as last resort when no homepage is available', async () => {
+      // No ground-truth: model URL is used but its path is still discarded.
       const fn = makeCreateFn(makeValidCohortJson('https://acme.io/start'));
       const module: TestingModule = await buildModule(fn);
       const svc = module.get(CohortDraftGeneratorService);
 
       const result = await svc.generate(makeBaseInput({ homepageUrl: null }));
 
-      expect(result.parsed.cta_url).toBe('https://acme.io/start');
+      expect(result.parsed.cta_url).toBe('https://acme.io/');
     });
   });
 

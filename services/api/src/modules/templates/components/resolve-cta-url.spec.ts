@@ -48,32 +48,32 @@ describe('resolveCtaUrl', () => {
 
   describe('pickGroundTruthCtaUrl', () => {
     const HOME = 'https://acme.io';
-    it('keeps a same-origin model URL (legit deep link)', () => {
-      expect(pickGroundTruthCtaUrl('https://acme.io/get-started', HOME)).toBe(
-        'https://acme.io/get-started',
-      );
+    it('roots a same-origin model URL to the origin (path discarded)', () => {
+      // Policy: even a same-domain path from the model is discarded — only the root is safe.
+      expect(pickGroundTruthCtaUrl('https://acme.io/get-started', HOME)).toBe('https://acme.io/');
     });
-    it('rejects an off-origin model URL and uses the ground-truth homepage', () => {
-      expect(pickGroundTruthCtaUrl('https://example.com/signup', HOME)).toBe('https://acme.io');
+    it('rejects an off-origin model URL and returns the ground-truth origin root', () => {
+      expect(pickGroundTruthCtaUrl('https://example.com/signup', HOME)).toBe('https://acme.io/');
     });
-    it('treats host case-insensitively when comparing origin', () => {
-      expect(pickGroundTruthCtaUrl('https://ACME.io/x', HOME)).toBe('https://ACME.io/x');
+    it('returns the origin root of the ground-truth URL when model URL is "#"/empty', () => {
+      expect(pickGroundTruthCtaUrl('#', null, HOME)).toBe('https://acme.io/');
+      expect(pickGroundTruthCtaUrl('', HOME)).toBe('https://acme.io/');
     });
-    it('falls back to the first usable ground-truth when model URL is "#"/empty', () => {
-      expect(pickGroundTruthCtaUrl('#', null, HOME)).toBe(HOME);
-      expect(pickGroundTruthCtaUrl('', HOME)).toBe(HOME);
-    });
-    it('uses the model URL only when NO ground-truth exists at all', () => {
-      expect(pickGroundTruthCtaUrl('https://whatever.com', null, undefined)).toBe(
-        'https://whatever.com',
+    it('uses the model URL origin root as last resort when NO ground-truth exists at all', () => {
+      expect(pickGroundTruthCtaUrl('https://whatever.com/x', null, undefined)).toBe(
+        'https://whatever.com/',
       );
     });
     it('returns null when nothing is usable', () => {
       expect(pickGroundTruthCtaUrl('#', null, '')).toBeNull();
     });
-    it('matches a later ground-truth host (captured URL) when homepage is absent', () => {
+    it('roots a ground-truth URL that itself has a path (e.g. captured URL with path)', () => {
+      // homepage stored as https://acme.io/app → root is https://acme.io/
+      expect(pickGroundTruthCtaUrl('#', 'https://acme.io/app')).toBe('https://acme.io/');
+    });
+    it('uses the first usable ground-truth (second arg) when first is null', () => {
       expect(pickGroundTruthCtaUrl('https://acme.io/x', null, 'https://acme.io')).toBe(
-        'https://acme.io/x',
+        'https://acme.io/',
       );
     });
   });

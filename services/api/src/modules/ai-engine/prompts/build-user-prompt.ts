@@ -218,7 +218,7 @@ export function buildAssistantUserPrompt(ctx: UserPromptContext): string {
       ? `\n\n## Project context\n\n${projectContextLines.join('\n')}`
       : '';
   const ctaUrlInstruction = primaryUrl
-    ? `absolute URL for the call-to-action. Use ${primaryUrl} unless a knowledge base excerpt above contains a more specific URL for the user's situation. Every <a> tag in body_html must use the same absolute URL — never use "#", "", or relative paths.`
+    ? `absolute URL for the call-to-action. The CTA will point to the product's homepage; just confirm the primary URL is ${primaryUrl}. Every <a> tag in body_html must use the same absolute URL — never use "#", "", or relative paths.`
     : 'absolute URL for the call-to-action. Every <a> tag in body_html must use an absolute http(s) URL — never use "#", "", or relative paths.';
 
   return `## User context

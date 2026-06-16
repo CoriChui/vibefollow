@@ -58,7 +58,7 @@ function makeCompositionWithBadCta(): Composition {
 
 /**
  * A composition whose CTA url is a valid absolute URL on the SAME host as
- * PROJECT_HOMEPAGE — pickGroundTruthCtaUrl must preserve it (deep link).
+ * PROJECT_HOMEPAGE — under the root-only policy it will be rooted to the origin.
  */
 function makeCompositionWithGoodCta(): Composition {
   return {
@@ -165,24 +165,25 @@ describe('StarterEmailRenderer', () => {
       expect(tokens.primary).toBe('#B14F2B');
     });
 
-    it('rewrites CTA url="#" to project.homepageUrl before passing to composer', async () => {
+    it('rewrites CTA url="#" to the project homepage origin root before passing to composer', async () => {
       await renderer.renderComposition(PROJECT_ID, makeCompositionWithBadCta(), BRAND_TOKENS);
 
       expect(mockComposer.render).toHaveBeenCalledTimes(1);
       const { composition } = mockComposer.getCalls()[0];
       const ctaComponent = composition.components.find((c) => c.type === 'cta');
       expect(ctaComponent).toBeDefined();
-      // Must be the project homepage, NOT '#'
-      expect((ctaComponent as { url: string }).url).toBe('https://acme.com');
+      // Must be the project homepage origin root, NOT '#'
+      expect((ctaComponent as { url: string }).url).toBe('https://acme.com/');
     });
 
-    it('preserves a same-origin absolute CTA url (deep link on founder domain)', async () => {
+    it('roots a same-origin absolute CTA url to the homepage origin (path discarded)', async () => {
       await renderer.renderComposition(PROJECT_ID, makeCompositionWithGoodCta(), BRAND_TOKENS);
 
       const ctaComponent = mockComposer
         .getCalls()[0]
         .composition.components.find((c) => c.type === 'cta');
-      expect((ctaComponent as { url: string }).url).toBe('https://acme.com/start');
+      // Policy: same-domain paths are also rooted — only the origin is guaranteed to resolve.
+      expect((ctaComponent as { url: string }).url).toBe('https://acme.com/');
     });
 
     it('throws when project has no homepageUrl and CTA is broken (fail-closed, never example.com)', async () => {
@@ -251,7 +252,8 @@ describe('StarterEmailRenderer', () => {
       const ctaComponent = mockComposer
         .getCalls()[0]
         .composition.components.find((c) => c.type === 'cta');
-      expect((ctaComponent as { url: string }).url).toBe(PROJECT_HOMEPAGE);
+      // Policy: cross-origin → rooted to project homepage origin.
+      expect((ctaComponent as { url: string }).url).toBe('https://acme.com/');
       expect((ctaComponent as { url: string }).url).not.toContain('competitor.example');
     });
 
@@ -286,8 +288,8 @@ describe('StarterEmailRenderer', () => {
       const ctaComponent = mockComposer
         .getCalls()[0]
         .composition.components.find((c) => c.type === 'cta');
-      // Primary CTA kept
-      expect((ctaComponent as { url: string }).url).toBe(PROJECT_HOMEPAGE);
+      // Primary CTA rooted to origin (policy: always root)
+      expect((ctaComponent as { url: string }).url).toBe('https://acme.com/');
       // Secondary link dropped (set to undefined), not filled with example.com
       expect((ctaComponent as { secondaryLink?: unknown }).secondaryLink).toBeUndefined();
     });
@@ -313,14 +315,15 @@ describe('StarterEmailRenderer', () => {
       expect(result.text.length).toBeGreaterThan(0);
     });
 
-    it('rewrites ctaUrl="#" to project.homepageUrl', async () => {
+    it('rewrites ctaUrl="#" to the project homepage origin root', async () => {
       await renderer.renderFromSlots(PROJECT_ID, 'minimal', BRAND_TOKENS, slots);
 
       expect(mockComposer.render).toHaveBeenCalledTimes(1);
       const ctaComponent = mockComposer
         .getCalls()[0]
         .composition.components.find((c) => c.type === 'cta');
-      expect((ctaComponent as { url: string }).url).toBe('https://acme.com');
+      // Policy: root-only — the origin is guaranteed to resolve.
+      expect((ctaComponent as { url: string }).url).toBe('https://acme.com/');
     });
 
     it('passes the provided brand tokens through to the composer', async () => {
