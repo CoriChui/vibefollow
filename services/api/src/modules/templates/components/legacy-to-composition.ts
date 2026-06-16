@@ -120,13 +120,11 @@ export function legacyToComposition(slots: Record<string, unknown>, vibe: Vibe):
       : 'Open';
   // Validate, don't just check non-empty: a legacy "#"/relative/empty cta_url
   // would otherwise survive as a dead same-page anchor (the VibeSEO failure
-  // mode). No project context here, so the terminal fallback stays the generic
-  // placeholder — strictly better than shipping "#".
-  const ctaUrl =
-    resolveCtaUrl(
-      typeof slots.cta_url === 'string' ? slots.cta_url : null,
-      'https://example.com',
-    ) ?? 'https://example.com';
+  // mode). No project context available here — leave the url empty so the
+  // TemplateRendererService resolves it against the project's homepageUrl at
+  // send time (fail-closed invariant). Empty string is strictly safer than
+  // shipping 'https://example.com' as a live CTA.
+  const ctaUrl = resolveCtaUrl(typeof slots.cta_url === 'string' ? slots.cta_url : null) ?? '';
   components.push({
     id: id(),
     type: 'cta',

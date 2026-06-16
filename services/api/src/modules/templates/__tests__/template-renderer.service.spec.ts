@@ -14,6 +14,7 @@ import { ConfigService } from '@nestjs/config';
 import { TemplateRendererService } from '../template-renderer.service.js';
 import { ComponentComposerService } from '../components/mjml-composer.service.js';
 import { PrismaService } from '../../../database/prisma.service.js';
+import { TemplateCompileError } from '../template-compile-error.js';
 import type { Draft } from '@prisma/client';
 import type { Composition } from '../components/types.js';
 
@@ -119,7 +120,7 @@ function makeTemplate(overrides: Record<string, unknown> = {}) {
   };
 }
 
-function makePrismaMock() {
+function makePrismaMock(homepageUrl: string | null = 'https://acme.io') {
   return {
     template: {
       findFirst: jest.fn(),
@@ -127,6 +128,9 @@ function makePrismaMock() {
     },
     templateVersion: {
       findFirst: jest.fn().mockResolvedValue({}),
+    },
+    project: {
+      findUnique: jest.fn().mockResolvedValue({ id: PROJECT_ID, homepageUrl }),
     },
   };
 }
@@ -147,8 +151,11 @@ describe('TemplateRendererService (v2 components)', () => {
   let prisma: ReturnType<typeof makePrismaMock>;
   let composer: ReturnType<typeof makeComposerMock>;
 
-  async function buildModule(useTemplates: boolean) {
-    prisma = makePrismaMock();
+  async function buildModule(
+    useTemplates: boolean,
+    homepageUrl: string | null = 'https://acme.io',
+  ) {
+    prisma = makePrismaMock(homepageUrl);
     composer = makeComposerMock();
     const module: TestingModule = await Test.createTestingModule({
       providers: [
@@ -260,6 +267,111 @@ describe('TemplateRendererService (v2 components)', () => {
       expect(composition.vibe).toBe('minimal');
       const greeting = composition.components.find((c) => c.type === 'greeting');
       expect(greeting && greeting.type === 'greeting' && greeting.text).toBe('Hey there,');
+    });
+  });
+
+  describe('compileDraft — CTA ground-truth rewrite', () => {
+    it('rewrites a foreign-host CTA url to project homepageUrl before passing to composer', async () => {
+      await buildModule(false);
+
+      // Template whose composition CTA is on a foreign host (hallucinated url).
+      const foreignCtaComposition: Composition = {
+        ...makeComposition(),
+        components: makeComposition().components.map((c) =>
+          c.type === 'cta' ? { ...c, url: 'https://hallucinated.example/path' } : c,
+        ),
+      };
+      prisma.template.findFirst.mockResolvedValue(
+        makeTemplate({ slotDefaults: { composition: foreignCtaComposition } }),
+      );
+
+      await service.compileDraft(makeDraft());
+
+      expect(composer.render).toHaveBeenCalledTimes(1);
+      const composition = composer.render.mock.calls[0][0] as Composition;
+      const cta = composition.components.find((c) => c.type === 'cta');
+      // Must be rewritten to the project homepageUrl
+      expect(cta && cta.type === 'cta' && cta.url).toBe('https://acme.io');
+      // Must NOT be the hallucinated/cross-origin url
+      expect(cta && cta.type === 'cta' && cta.url).not.toContain('hallucinated.example');
+    });
+
+    it('preserves a same-origin CTA url (legitimate deep link on founder domain)', async () => {
+      await buildModule(false);
+
+      const deepLink = 'https://acme.io/dashboard/start';
+      const sameOriginComposition: Composition = {
+        ...makeComposition(),
+        components: makeComposition().components.map((c) =>
+          c.type === 'cta' ? { ...c, url: deepLink } : c,
+        ),
+      };
+      prisma.template.findFirst.mockResolvedValue(
+        makeTemplate({ slotDefaults: { composition: sameOriginComposition } }),
+      );
+
+      await service.compileDraft(makeDraft());
+
+      const composition = composer.render.mock.calls[0][0] as Composition;
+      const cta = composition.components.find((c) => c.type === 'cta');
+      expect(cta && cta.type === 'cta' && cta.url).toBe(deepLink);
+    });
+
+    it('throws TemplateCompileError(unresolvable_cta_url) when CTA and homepageUrl are both unusable', async () => {
+      await buildModule(false, null); // null homepageUrl
+
+      const brokenCtaComposition: Composition = {
+        ...makeComposition(),
+        components: makeComposition().components.map((c) =>
+          c.type === 'cta' ? { ...c, url: '#' } : c,
+        ),
+      };
+      prisma.template.findFirst.mockResolvedValue(
+        makeTemplate({ slotDefaults: { composition: brokenCtaComposition } }),
+      );
+
+      await expect(service.compileDraft(makeDraft())).rejects.toMatchObject({
+        code: 'unresolvable_cta_url',
+        name: 'TemplateCompileError',
+      });
+    });
+
+    it('throws TemplateCompileError (not a generic Error) for unresolvable CTA', async () => {
+      await buildModule(false, null);
+
+      const brokenCtaComposition: Composition = {
+        ...makeComposition(),
+        components: makeComposition().components.map((c) =>
+          c.type === 'cta' ? { ...c, url: '#' } : c,
+        ),
+      };
+      prisma.template.findFirst.mockResolvedValue(
+        makeTemplate({ slotDefaults: { composition: brokenCtaComposition } }),
+      );
+
+      await expect(service.compileDraft(makeDraft())).rejects.toBeInstanceOf(TemplateCompileError);
+    });
+
+    it('never ships https://example.com as a CTA url in the compiled output', async () => {
+      await buildModule(false);
+
+      // CTA is example.com — a foreign host that must be replaced with acme.io.
+      const exampleComposition: Composition = {
+        ...makeComposition(),
+        // makeComposition() already has example.com — use it as-is to verify replacement
+      };
+      prisma.template.findFirst.mockResolvedValue(
+        makeTemplate({ slotDefaults: { composition: exampleComposition } }),
+      );
+
+      await service.compileDraft(makeDraft());
+
+      const composition = composer.render.mock.calls[0][0] as Composition;
+      for (const c of composition.components) {
+        if (c.type === 'cta') {
+          expect((c as { url: string }).url).not.toContain('example.com');
+        }
+      }
     });
   });
 

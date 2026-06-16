@@ -40,6 +40,7 @@ import type {
   Composition,
 } from './components/types.js';
 import { legacyToComposition, vibeFromLegacy } from './components/legacy-to-composition.js';
+import { rewriteCompositionCtaUrls } from './components/rewrite-cta-urls.js';
 
 /**
  * Footer ownership during the v1 → v2 transition:
@@ -263,7 +264,22 @@ export class TemplateRendererService {
     // its own bodyText/bodyHtml.
     const composedWithBody = injectDraftBody(composedWithOverrides, draft);
 
-    const final = substitutePlaceholdersInComposition(composedWithBody);
+    const withPlaceholders = substitutePlaceholdersInComposition(composedWithBody);
+
+    // Resolve CTA urls against the project's homepageUrl (ground truth).
+    // This runs BEFORE composer.render so a bad url throws TemplateCompileError
+    // before any DB transaction is opened — FAIL-CLOSED invariant preserved.
+    const project = await this.prisma.project.findUnique({
+      where: { id: draft.projectId },
+      select: { homepageUrl: true },
+    });
+    const homepageUrl = project?.homepageUrl ?? null;
+    const final = rewriteCompositionCtaUrls(withPlaceholders, homepageUrl, () => {
+      throw new TemplateCompileError('unresolvable_cta_url', {
+        projectId: draft.projectId,
+        templateId: template.id,
+      });
+    });
 
     this.logger.debug(
       { projectId: draft.projectId, templateId: template.id, vibe: final.vibe },

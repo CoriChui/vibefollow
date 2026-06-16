@@ -35,7 +35,13 @@ describe('legacyToComposition', () => {
 
   it('falls back to placeholders when required slots are missing', () => {
     const composition = legacyToComposition({}, 'minimal');
-    expect(validateComposition(composition).errors).toEqual([]);
+    const { errors } = validateComposition(composition);
+    // All structural placeholders are populated except the CTA url, which is
+    // intentionally left empty so TemplateRendererService can resolve it
+    // against the project's homepageUrl at send time (fail-closed invariant).
+    // Exactly one error is expected: empty_required_slot for the CTA url.
+    expect(errors.length).toBe(1);
+    expect(errors[0]).toMatchObject({ code: 'empty_required_slot', componentType: 'cta' });
   });
 
   it('uses body_with_drop_cap for editorial, plain body otherwise', () => {
@@ -62,8 +68,33 @@ describe('legacyToComposition', () => {
       const cta = composition.components.find((c) => c.type === 'cta');
       const url = cta && cta.type === 'cta' ? cta.url : undefined;
       expect(url).not.toBe('#');
-      expect(url).toMatch(/^https?:\/\//);
+      // When there is no real url, the component url should be empty string
+      // (renderer resolves it to the project homepage at send time — never example.com).
+      // It must NOT be the example.com placeholder.
+      expect(url).not.toContain('example.com');
     }
+  });
+
+  it('emits an empty string (not example.com) when cta_url is unusable', () => {
+    for (const cta_url of ['#', '', null, undefined]) {
+      const composition = legacyToComposition(
+        { cta_label: 'Go', ...(cta_url !== null && cta_url !== undefined ? { cta_url } : {}) },
+        'minimal',
+      );
+      const cta = composition.components.find((c) => c.type === 'cta');
+      const url = cta && cta.type === 'cta' ? cta.url : undefined;
+      expect(url).toBe('');
+      expect(url).not.toContain('example.com');
+    }
+  });
+
+  it('preserves a real cta_url from legacy slots', () => {
+    const composition = legacyToComposition(
+      { cta_label: 'Go', cta_url: 'https://myapp.com/start' },
+      'minimal',
+    );
+    const cta = composition.components.find((c) => c.type === 'cta');
+    expect(cta && cta.type === 'cta' && cta.url).toBe('https://myapp.com/start');
   });
 
   it('accepts both body_paragraphs (snake_case) and bodyParagraphs (camelCase)', () => {

@@ -12,7 +12,8 @@ export class TemplateCompileError extends Error {
       | 'skeleton_not_found'
       | 'mjml_validation_failed'
       | 'skeleton_name_unparseable'
-      | 'no_default_template',
+      | 'no_default_template'
+      | 'unresolvable_cta_url',
     public readonly detail?: unknown,
   ) {
     super(`Template compile error: ${code}`);

@@ -28,10 +28,7 @@
 import { Injectable } from '@nestjs/common';
 import { PrismaService } from '../../database/prisma.service.js';
 import { ComponentComposerService } from '../templates/components/mjml-composer.service.js';
-import {
-  pickGroundTruthCtaUrl,
-  isUsableCandidateUrl,
-} from '../templates/components/resolve-cta-url.js';
+import { rewriteCompositionCtaUrls } from '../templates/components/rewrite-cta-urls.js';
 import { composeFromSlots } from '../templates/components/component-data-generator.service.js';
 import type { Composition, Vibe } from '../templates/components/types.js';
 import type { DesignTokens } from '../templates/vibe-translations.js';
@@ -62,7 +59,9 @@ export class StarterEmailRenderer {
     tokens: DesignTokens,
   ): Promise<{ html: string; text: string }> {
     const homepageUrl = await this.fetchHomepageUrl(projectId);
-    const safe = rewriteCtaUrls(composition, homepageUrl);
+    const safe = rewriteCompositionCtaUrls(composition, homepageUrl, () => {
+      throw new Error('starter-email: no usable CTA url for component');
+    });
     // Defensive guard: the contract is that the caller passes real brand
     // tokens, but fall back to a neutral set rather than crashing the
     // composer if they are ever absent.
@@ -87,7 +86,9 @@ export class StarterEmailRenderer {
   ): Promise<{ html: string; text: string }> {
     const composition = composeFromSlots(vibe, slots);
     const homepageUrl = await this.fetchHomepageUrl(projectId);
-    const safe = rewriteCtaUrls(composition, homepageUrl);
+    const safe = rewriteCompositionCtaUrls(composition, homepageUrl, () => {
+      throw new Error('starter-email: no usable CTA url for component');
+    });
     return this.composer.render(safe, tokens);
   }
 
@@ -123,44 +124,3 @@ const MINIMAL_TOKENS: DesignTokens = {
   hero_hint: 'none',
   logo_url: '',
 };
-
-// ── CTA-URL rewriting ────────────────────────────────────────────────────────
-
-/**
- * Walk every CTA component in the composition and rewrite its `url` through
- * pickGroundTruthCtaUrl. Also rewrites `secondaryLink.url` when present.
- * Returns a new composition object — does not mutate the input.
- *
- * Primary CTA: fail closed — throws if neither the component url nor
- * homepageUrl resolves to a usable absolute URL. Never ships a placeholder.
- *
- * Secondary CTA: non-fatal — if the secondary link cannot be resolved it is
- * silently dropped (set to undefined) since secondary CTAs are optional.
- */
-function rewriteCtaUrls(composition: Composition, homepageUrl: string | null): Composition {
-  const components = composition.components.map((c) => {
-    if (c.type !== 'cta') return c;
-
-    const resolvedUrl = pickGroundTruthCtaUrl(c.url, homepageUrl) ?? homepageUrl ?? c.url;
-    if (!isUsableCandidateUrl(resolvedUrl)) {
-      throw new Error('starter-email: no usable CTA url for component');
-    }
-
-    // Secondary link: the model url must be a usable, same-host absolute URL
-    // (or pass the ground-truth check). If it can't be resolved to something
-    // better than a placeholder, drop the secondary link entirely — it is
-    // optional, and we must not pollute it with the homepage fallback (that
-    // would make two identical CTAs pointing to the same page).
-    let secondaryLink = c.secondaryLink;
-    if (secondaryLink) {
-      const resolvedSecondary = isUsableCandidateUrl(secondaryLink.url)
-        ? pickGroundTruthCtaUrl(secondaryLink.url, homepageUrl)
-        : null;
-      secondaryLink = resolvedSecondary ? { ...secondaryLink, url: resolvedSecondary } : undefined;
-    }
-
-    return { ...c, url: resolvedUrl, secondaryLink };
-  });
-
-  return { ...composition, components };
-}
