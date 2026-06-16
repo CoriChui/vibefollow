@@ -94,6 +94,22 @@ describe('rewriteCompositionCtaUrls', () => {
     expect(cta && cta.type === 'cta' && cta.secondaryLink?.url).toBe(secondaryUrl);
   });
 
+  it('drops a cross-origin secondary link (different host than homepage) instead of substituting homepage', () => {
+    // Fix 2: cross-origin secondary must be dropped, not rescued to homepage.
+    // A secondary rescued to the homepage would produce two identical CTAs.
+    const crossOriginSecondary = 'https://other-domain.example/promo';
+    const result = rewriteCompositionCtaUrls(
+      makeComposition(HOMEPAGE, crossOriginSecondary),
+      HOMEPAGE,
+      neverCalled,
+    );
+    const cta = result.components.find((c) => c.type === 'cta');
+    // Secondary must be dropped — not substituted with HOMEPAGE
+    expect(cta && cta.type === 'cta' && cta.secondaryLink).toBeUndefined();
+    // Primary CTA must survive unaffected
+    expect(cta && cta.type === 'cta' && cta.url).toBe(HOMEPAGE);
+  });
+
   it('does not mutate the input composition', () => {
     const original = makeComposition('#');
     const originalCta = original.components.find((c) => c.type === 'cta');

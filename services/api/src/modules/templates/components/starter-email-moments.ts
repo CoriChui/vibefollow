@@ -28,7 +28,7 @@ export function fallbackSlotsFor(moment: StarterMoment): GeneratedSlots {
     greeting: 'Hi {{first_name}},',
     bodyParagraphs: paras,
     ctaLabel,
-    ctaUrl: 'https://example.com', // resolveCtaUrl rewrites to the project URL at render time
+    ctaUrl: '', // empty sentinel — rewriteCompositionCtaUrls resolves to project homepageUrl at render time
     signatureName: 'The team',
   });
   switch (moment) {

@@ -409,5 +409,47 @@ describe('TemplateRendererService (v2 components)', () => {
       const passedFooter = composer.render.mock.calls[0][2];
       expect(passedFooter).toEqual(footer);
     });
+
+    it('rewrites a cross-origin CTA url to the project homepageUrl (Fix 3: test-send path)', async () => {
+      // compileDefaultForProject must run rewriteCompositionCtaUrls just like
+      // compileDraft does, so a cross-origin or empty CTA never ships raw.
+      await buildModule(false);
+      const crossOriginComposition: Composition = {
+        ...makeComposition(),
+        components: makeComposition().components.map((c) =>
+          c.type === 'cta' ? { ...c, url: 'https://hallucinated.example/path' } : c,
+        ),
+      };
+      prisma.template.findFirst.mockResolvedValue(
+        makeTemplate({ slotDefaults: { composition: crossOriginComposition } }),
+      );
+
+      await service.compileDefaultForProject(PROJECT_ID);
+
+      expect(composer.render).toHaveBeenCalledTimes(1);
+      const composition = composer.render.mock.calls[0][0] as Composition;
+      const cta = composition.components.find((c) => c.type === 'cta');
+      expect(cta && cta.type === 'cta' && cta.url).toBe('https://acme.io');
+      expect(cta && cta.type === 'cta' && cta.url).not.toContain('hallucinated.example');
+    });
+
+    it('throws TemplateCompileError(unresolvable_cta_url) from compileDefaultForProject when CTA and homepageUrl are both unusable', async () => {
+      // Fail-closed: if homepageUrl is null and CTA is empty, must throw.
+      await buildModule(false, null);
+      const brokenComposition: Composition = {
+        ...makeComposition(),
+        components: makeComposition().components.map((c) =>
+          c.type === 'cta' ? { ...c, url: '' } : c,
+        ),
+      };
+      prisma.template.findFirst.mockResolvedValue(
+        makeTemplate({ slotDefaults: { composition: brokenComposition } }),
+      );
+
+      await expect(service.compileDefaultForProject(PROJECT_ID)).rejects.toMatchObject({
+        code: 'unresolvable_cta_url',
+        name: 'TemplateCompileError',
+      });
+    });
   });
 });

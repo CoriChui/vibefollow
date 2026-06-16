@@ -47,15 +47,19 @@ export function rewriteCompositionCtaUrls(
       onUnresolvable();
     }
 
-    // Secondary link: must be independently usable (same-host preferred).
-    // If unresolvable, drop it rather than filling with the homepage —
-    // two identical CTAs pointing at the same URL would be confusing.
+    // Secondary link: keep only when it points to its own legitimate destination —
+    // i.e. same-origin deep link or otherwise accepted on its own merit.
+    // A cross-origin secondary must be dropped, never rescued to the homepage:
+    // that would produce two identical CTAs pointing at the same page.
     let secondaryLink = c.secondaryLink;
     if (secondaryLink) {
       const resolvedSecondary = isUsableCandidateUrl(secondaryLink.url)
         ? pickGroundTruthCtaUrl(secondaryLink.url, homepageUrl)
         : null;
-      secondaryLink = resolvedSecondary ? { ...secondaryLink, url: resolvedSecondary } : undefined;
+      // Accept only when the resolved URL matches the secondary's own URL
+      // (same-origin / same deep-link preserved). Anything else is dropped.
+      const keep = resolvedSecondary !== null && resolvedSecondary === secondaryLink.url.trim();
+      secondaryLink = keep ? { ...secondaryLink, url: resolvedSecondary } : undefined;
     }
 
     return { ...c, url: resolvedUrl, secondaryLink };

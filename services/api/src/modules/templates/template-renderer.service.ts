@@ -211,7 +211,19 @@ export class TemplateRendererService {
       defaultTemplate.slotDefaults as Record<string, unknown> | null,
     );
 
-    const final = substitutePlaceholdersInComposition(composition);
+    const project = await this.prisma.project.findUnique({
+      where: { id: projectId },
+      select: { homepageUrl: true },
+    });
+    const homepageUrl = project?.homepageUrl ?? null;
+
+    const withPlaceholders = substitutePlaceholdersInComposition(composition);
+    const final = rewriteCompositionCtaUrls(withPlaceholders, homepageUrl, () => {
+      throw new TemplateCompileError('unresolvable_cta_url', {
+        projectId,
+        templateId: defaultTemplate.id,
+      });
+    });
     const { html, text } = this.composer.render(final, tokens, footer);
     return { html, text, subject };
   }
