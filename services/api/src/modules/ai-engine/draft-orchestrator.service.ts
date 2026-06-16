@@ -29,6 +29,7 @@ import { validateDraftContent, tagEscalation } from './validators/index.js';
 import type { EscalationContext, ContentViolation } from './validators/index.js';
 import { buildSafeModeDraft, isSafeModeRule } from './safe-mode-templates.js';
 import { normalizePrimaryUrl } from './normalize-primary-url.js';
+import { pickGroundTruthCtaUrl } from '../templates/components/resolve-cta-url.js';
 import { doNotSendGate } from './trigger-engine/do-not-send.gate.js';
 import type { TrackedUserSnapshot, SettingSnapshot } from './trigger-engine/do-not-send.gate.js';
 import { COMPETITORS } from './competitors.js';
@@ -497,7 +498,7 @@ export class DraftOrchestrator implements DraftOrchestratorContract {
             bodyHtml: parsed.body_html,
             bodyText: parsed.body_text,
             ctaText: parsed.cta_text,
-            ctaUrl: parsed.cta_url,
+            ctaUrl: pickGroundTruthCtaUrl(parsed.cta_url, project.homepageUrl) ?? parsed.cta_url,
             reasoning: parsed.reasoning,
             confidence: parsed.confidence,
             escalateToHuman: parsed.escalate_to_human,

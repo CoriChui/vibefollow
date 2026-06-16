@@ -358,4 +358,89 @@ describe('DraftOrchestrator._run()', () => {
     expect((result as DraftRejectedResult).code).toBe('INVALID_JSON');
     expect(prisma.$transaction).not.toHaveBeenCalled();
   });
+
+  // ── CTA ground-truth guard (Task 3) ──────────────────────────────────────────
+
+  // (f1) Model URL is off-domain → ctaUrl is replaced with the founder's homepage.
+  it('(f1) cta guard — model off-domain URL replaced with founder homepage', async () => {
+    // Model says https://example.com/start, homepage is https://acme.io
+    claudeMock.generateDraft.mockResolvedValue({
+      parsed: { ...MOCK_PARSED, cta_url: 'https://example.com/start' },
+      rawResponse: {},
+      retrievedChunks: MOCK_RETRIEVED_CHUNKS,
+    });
+    const projectWithHomepage = {
+      ...makeProject(),
+      homepageUrl: 'https://acme.io',
+    };
+    prisma.project.findUniqueOrThrow.mockResolvedValue(projectWithHomepage);
+
+    await orchestrator._run(input);
+
+    // Re-invoke the captured transaction callback against a fresh tx mock.
+    const txFn = (
+      prisma.$transaction.mock.calls[0] as [
+        (tx: { draft: { create: jest.Mock } }) => Promise<unknown>,
+      ]
+    )[0];
+    const txMock = { draft: { create: jest.fn().mockResolvedValue({ id: 'draft-id-1' }) } };
+    await txFn(txMock);
+    const createArgs = (txMock.draft.create.mock.calls[0] as [{ data: { ctaUrl: string } }])[0];
+
+    expect(createArgs.data.ctaUrl).toBe('https://acme.io');
+  });
+
+  // (f2) Model URL is same-origin as homepage → preserved (deep link kept).
+  it('(f2) cta guard — same-origin deep link preserved', async () => {
+    claudeMock.generateDraft.mockResolvedValue({
+      parsed: { ...MOCK_PARSED, cta_url: 'https://acme.io/invite' },
+      rawResponse: {},
+      retrievedChunks: MOCK_RETRIEVED_CHUNKS,
+    });
+    const projectWithHomepage = {
+      ...makeProject(),
+      homepageUrl: 'https://acme.io',
+    };
+    prisma.project.findUniqueOrThrow.mockResolvedValue(projectWithHomepage);
+
+    await orchestrator._run(input);
+
+    const txFn = (
+      prisma.$transaction.mock.calls[0] as [
+        (tx: { draft: { create: jest.Mock } }) => Promise<unknown>,
+      ]
+    )[0];
+    const txMock = { draft: { create: jest.fn().mockResolvedValue({ id: 'draft-id-1' }) } };
+    await txFn(txMock);
+    const createArgs = (txMock.draft.create.mock.calls[0] as [{ data: { ctaUrl: string } }])[0];
+
+    expect(createArgs.data.ctaUrl).toBe('https://acme.io/invite');
+  });
+
+  // (f3) homepageUrl is null → model URL passes through unchanged (no regression).
+  it('(f3) cta guard — null homepageUrl preserves model URL', async () => {
+    claudeMock.generateDraft.mockResolvedValue({
+      parsed: { ...MOCK_PARSED, cta_url: 'https://example.com/start' },
+      rawResponse: {},
+      retrievedChunks: MOCK_RETRIEVED_CHUNKS,
+    });
+    const projectWithNoHomepage = {
+      ...makeProject(),
+      homepageUrl: null,
+    };
+    prisma.project.findUniqueOrThrow.mockResolvedValue(projectWithNoHomepage);
+
+    await orchestrator._run(input);
+
+    const txFn = (
+      prisma.$transaction.mock.calls[0] as [
+        (tx: { draft: { create: jest.Mock } }) => Promise<unknown>,
+      ]
+    )[0];
+    const txMock = { draft: { create: jest.fn().mockResolvedValue({ id: 'draft-id-1' }) } };
+    await txFn(txMock);
+    const createArgs = (txMock.draft.create.mock.calls[0] as [{ data: { ctaUrl: string } }])[0];
+
+    expect(createArgs.data.ctaUrl).toBe('https://example.com/start');
+  });
 });
