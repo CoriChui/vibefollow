@@ -204,6 +204,7 @@ export class TriggerRulesProcessor extends WorkerHost {
             id: true,
             name: true,
             timezone: true,
+            homepageUrl: true,
             setting: {
               select: { draftGenerationStrategy: true, voiceInstructions: true },
             },
@@ -295,6 +296,7 @@ export class TriggerRulesProcessor extends WorkerHost {
                   productFactsBlob,
                   timezone: projectForCohort.timezone,
                   voiceInstructions: projectForCohort.setting?.voiceInstructions ?? null,
+                  homepageUrl: projectForCohort.homepageUrl ?? null,
                 },
                 // Strategy is one of: 'cohort_only' | 'cohort_with_opener'
                 // (any other value would have failed the useCohort guard above).

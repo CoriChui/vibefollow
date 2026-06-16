@@ -61,6 +61,9 @@ export interface CohortProcessInput {
     timezone: string;
     /** Founder's free-text voice & tone instructions from `Setting.voiceInstructions`. */
     voiceInstructions?: string | null;
+    /** Project homepage URL used to ground the CTA — passed to the generator so the
+     *  CTA guard can reject hallucinated links that don't match the project's domain. */
+    homepageUrl?: string | null;
   };
   /** Optional founder display name for `{{founder_first_name}}`. */
   founderFirstName?: string | null;
@@ -205,6 +208,7 @@ export class CohortOrchestratorService {
             name: input.project.name,
             productFactsBlob: input.project.productFactsBlob,
             voiceInstructions: input.project.voiceInstructions ?? null,
+            homepageUrl: input.project.homepageUrl ?? null,
           },
           triggerRule: input.triggerRule,
           representative: this.toCohortRelevant(representative),

@@ -27,6 +27,7 @@ function makePrismaMock() {
         id: 'project-active',
         name: 'Mock Project',
         timezone: 'UTC',
+        homepageUrl: null,
         setting: { draftGenerationStrategy: 'per_user_sonnet' },
         productFacts: null,
       }),
