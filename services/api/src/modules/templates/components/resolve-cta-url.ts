@@ -65,3 +65,42 @@ export function resolveCtaUrl(
   }
   return null;
 }
+
+/** Lowercased host of an absolute URL, or null when unparseable. */
+function hostOf(value: string | null | undefined): string | null {
+  if (!value || typeof value !== 'string') return null;
+  try {
+    return new URL(value.trim()).host.toLowerCase();
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * Resolve a CTA URL that trusts the founder's ground-truth domain over a
+ * model-generated guess.
+ *
+ *   1. Model URL usable AND same-host as a ground-truth URL → use it
+ *      (preserves legitimate deep links surfaced from the knowledge base).
+ *   2. Else any usable ground-truth URL → use the first one (bare homepage).
+ *   3. Else model URL usable (no ground truth to compare at all) → use it.
+ *   4. Else null (caller decides — never ship a placeholder like example.com).
+ *
+ * Why: resolveCtaUrl returns the first *usable* URL, so a valid-but-WRONG
+ * absolute URL the model invents wins over the known-good homepage. This makes
+ * ground truth authoritative and only honours the model's URL on-origin.
+ */
+export function pickGroundTruthCtaUrl(
+  modelUrl: string | null | undefined,
+  ...groundTruth: Array<string | null | undefined>
+): string | null {
+  const truth = groundTruth.filter(isUsableCandidateUrl).map((u) => (u as string).trim());
+  if (isUsableCandidateUrl(modelUrl)) {
+    const modelHost = hostOf(modelUrl);
+    if (truth.length === 0) return (modelUrl as string).trim();
+    if (modelHost !== null && truth.some((t) => hostOf(t) === modelHost)) {
+      return (modelUrl as string).trim();
+    }
+  }
+  return truth[0] ?? null;
+}

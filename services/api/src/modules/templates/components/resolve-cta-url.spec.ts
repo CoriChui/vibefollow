@@ -4,7 +4,7 @@
  * path, or a non-http(s) scheme.
  */
 
-import { resolveCtaUrl } from './resolve-cta-url.js';
+import { resolveCtaUrl, pickGroundTruthCtaUrl } from './resolve-cta-url.js';
 
 describe('resolveCtaUrl', () => {
   describe('accepts valid absolute http(s) URLs', () => {
@@ -43,6 +43,38 @@ describe('resolveCtaUrl', () => {
 
     it('undefined → null', () => {
       expect(resolveCtaUrl(undefined)).toBeNull();
+    });
+  });
+
+  describe('pickGroundTruthCtaUrl', () => {
+    const HOME = 'https://acme.io';
+    it('keeps a same-origin model URL (legit deep link)', () => {
+      expect(pickGroundTruthCtaUrl('https://acme.io/get-started', HOME)).toBe(
+        'https://acme.io/get-started',
+      );
+    });
+    it('rejects an off-origin model URL and uses the ground-truth homepage', () => {
+      expect(pickGroundTruthCtaUrl('https://example.com/signup', HOME)).toBe('https://acme.io');
+    });
+    it('treats host case-insensitively when comparing origin', () => {
+      expect(pickGroundTruthCtaUrl('https://ACME.io/x', HOME)).toBe('https://ACME.io/x');
+    });
+    it('falls back to the first usable ground-truth when model URL is "#"/empty', () => {
+      expect(pickGroundTruthCtaUrl('#', null, HOME)).toBe(HOME);
+      expect(pickGroundTruthCtaUrl('', HOME)).toBe(HOME);
+    });
+    it('uses the model URL only when NO ground-truth exists at all', () => {
+      expect(pickGroundTruthCtaUrl('https://whatever.com', null, undefined)).toBe(
+        'https://whatever.com',
+      );
+    });
+    it('returns null when nothing is usable', () => {
+      expect(pickGroundTruthCtaUrl('#', null, '')).toBeNull();
+    });
+    it('matches a later ground-truth host (captured URL) when homepage is absent', () => {
+      expect(pickGroundTruthCtaUrl('https://acme.io/x', null, 'https://acme.io')).toBe(
+        'https://acme.io/x',
+      );
     });
   });
 
