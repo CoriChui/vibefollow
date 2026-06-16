@@ -29,6 +29,8 @@ import { MERGE_TAG_NAMES, validateMergeTags } from './merge-tags.js';
 import { describeCohortInputs, type CohortRelevantUser } from './cohort-signature.js';
 import { validateDraftContent } from '../validators/content-validator.js';
 import { COMPETITORS } from '../competitors.js';
+import { normalizePrimaryUrl } from '../normalize-primary-url.js';
+import { pickGroundTruthCtaUrl } from '../../templates/components/resolve-cta-url.js';
 import type { LlmDraftOutput } from '@ai-revenue-manager/shared';
 
 /** System prompt — tells the model to use merge tags from the allow-list. */
@@ -108,6 +110,8 @@ export interface CohortDraftGenInput {
     productFactsBlob: string;
     /** Founder's free-text voice & tone instructions from `Setting.voiceInstructions`. */
     voiceInstructions?: string | null;
+    /** Founder-supplied homepage URL from onboarding. Ground-truth CTA target for the LLM. */
+    homepageUrl?: string | null;
   };
   triggerRule: TriggerRule;
   /** Representative user — provides structural facts. NO PII used in prompt. */
@@ -181,6 +185,14 @@ export class CohortDraftGeneratorService {
       productFacts,
     });
 
+    // Normalize the founder's homepage — becomes the ground-truth CTA target
+    // in the prompt and the guard for the persisted cta_url.
+    const primaryUrl = normalizePrimaryUrl(input.project.homepageUrl);
+    const primaryUrlInstruction =
+      primaryUrl != null
+        ? `\nThe product's primary URL is ${primaryUrl}. Use this exact URL for cta_url unless the knowledge base contains a more specific path ON THE SAME DOMAIN.`
+        : '';
+
     // User prompt — structural facts only, no PII.
     const userPrompt = `Generate a cohort email for users matching this profile:
 
@@ -193,7 +205,7 @@ export class CohortDraftGeneratorService {
   engagement_bucket: ${facts.engagementBucket}
   team_size_bucket: ${facts.teamSizeBucket}
   locale: ${facts.locale}
-
+${primaryUrlInstruction}
 Generate ONE email that will be merge-tag-substituted at send time for every user matching this profile.`;
 
     const model = env.ANTHROPIC_DRAFT_MODEL;
@@ -314,7 +326,10 @@ Generate ONE email that will be merge-tag-substituted at send time for every use
     });
 
     return {
-      parsed: parsed.data,
+      parsed: {
+        ...parsed.data,
+        cta_url: pickGroundTruthCtaUrl(parsed.data.cta_url, primaryUrl) ?? parsed.data.cta_url,
+      },
       rawResponse,
       retrievedChunks,
       usage: {
