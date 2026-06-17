@@ -2,26 +2,11 @@ import { useState } from 'react';
 import { cn } from '@/lib/utils';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
-import {
-  Select,
-  SelectContent,
-  SelectItem,
-  SelectTrigger,
-  SelectValue,
-} from '@/components/ui/select';
 import type { DemoEvent } from '@/lib/demo-client';
 
-// Trigger rule options available to pick from when adding/editing an event.
-const TRIGGER_RULE_OPTIONS = [
-  { value: 'welcome', label: 'Welcome' },
-  { value: 'trial_start', label: 'Trial started' },
-  { value: 'feature_adopted', label: 'Feature adopted' },
-  { value: 'upsell', label: 'Upsell opportunity' },
-  { value: 'churn_risk', label: 'Churn risk' },
-  { value: 'milestone', label: 'Milestone reached' },
-  { value: 'inactive', label: 'Inactive user' },
-  { value: 'custom', label: 'Custom' },
-];
+// Default trigger rule for user-created custom events.
+// Must be a valid backend TriggerRule enum value.
+const CUSTOM_TRIGGER_RULE = 'custom_segment' as const;
 
 interface EventChipsProps {
   events: DemoEvent[];
@@ -33,31 +18,27 @@ interface EventChipsProps {
 interface EditState {
   key: string;
   label: string;
-  triggerRule: string;
 }
 
 export function EventChips({ events, selected, onSelect, onChange }: EventChipsProps) {
   const [editingKey, setEditingKey] = useState<string | null>(null);
   const [editState, setEditState] = useState<EditState | null>(null);
   const [addingNew, setAddingNew] = useState(false);
-  const [newState, setNewState] = useState<EditState>({
-    key: '',
-    label: '',
-    triggerRule: 'custom',
-  });
+  const [newLabel, setNewLabel] = useState('');
 
   function handleStartEdit(evt: DemoEvent) {
     setEditingKey(evt.key);
-    setEditState({ key: evt.key, label: evt.label, triggerRule: evt.triggerRule });
+    setEditState({ key: evt.key, label: evt.label });
   }
 
   function handleSaveEdit() {
     if (!editState || !editingKey) return;
     const label = editState.label.trim();
     if (!label) return;
+    // Preserve the original triggerRule — only the label is editable
     onChange(
       events.map((e) =>
-        e.key === editingKey ? { key: editingKey, label, triggerRule: editState.triggerRule } : e,
+        e.key === editingKey ? { key: editingKey, label, triggerRule: e.triggerRule } : e,
       ),
     );
     setEditingKey(null);
@@ -79,24 +60,24 @@ export function EventChips({ events, selected, onSelect, onChange }: EventChipsP
 
   function handleStartAdd() {
     setAddingNew(true);
-    setNewState({ key: '', label: '', triggerRule: 'custom' });
+    setNewLabel('');
   }
 
   function handleSaveAdd() {
-    const label = newState.label.trim();
+    const label = newLabel.trim();
     if (!label) return;
     const key = `custom_${Date.now()}`;
-    const evt: DemoEvent = { key, label, triggerRule: newState.triggerRule };
+    const evt: DemoEvent = { key, label, triggerRule: CUSTOM_TRIGGER_RULE };
     const next = [...events, evt];
     onChange(next);
     onSelect(key);
     setAddingNew(false);
-    setNewState({ key: '', label: '', triggerRule: 'custom' });
+    setNewLabel('');
   }
 
   function handleCancelAdd() {
     setAddingNew(false);
-    setNewState({ key: '', label: '', triggerRule: 'custom' });
+    setNewLabel('');
   }
 
   return (
@@ -119,21 +100,6 @@ export function EventChips({ events, selected, onSelect, onChange }: EventChipsP
                   if (e.key === 'Escape') handleCancelEdit();
                 }}
               />
-              <Select
-                value={editState?.triggerRule ?? 'custom'}
-                onValueChange={(v) => setEditState((s) => (s ? { ...s, triggerRule: v } : s))}
-              >
-                <SelectTrigger className="h-7 w-36 text-xs px-2" aria-label="Trigger rule">
-                  <SelectValue placeholder="Rule" />
-                </SelectTrigger>
-                <SelectContent>
-                  {TRIGGER_RULE_OPTIONS.map((opt) => (
-                    <SelectItem key={opt.value} value={opt.value}>
-                      {opt.label}
-                    </SelectItem>
-                  ))}
-                </SelectContent>
-              </Select>
               <Button size="sm" variant="primary" onClick={handleSaveEdit}>
                 Save
               </Button>
@@ -193,8 +159,8 @@ export function EventChips({ events, selected, onSelect, onChange }: EventChipsP
             <Input
               aria-label="New event label"
               placeholder="Event name"
-              value={newState.label}
-              onChange={(e) => setNewState((s) => ({ ...s, label: e.target.value }))}
+              value={newLabel}
+              onChange={(e) => setNewLabel(e.target.value)}
               className="h-7 w-32 text-xs px-2"
               autoFocus
               onKeyDown={(e) => {
@@ -202,21 +168,6 @@ export function EventChips({ events, selected, onSelect, onChange }: EventChipsP
                 if (e.key === 'Escape') handleCancelAdd();
               }}
             />
-            <Select
-              value={newState.triggerRule}
-              onValueChange={(v) => setNewState((s) => ({ ...s, triggerRule: v }))}
-            >
-              <SelectTrigger className="h-7 w-36 text-xs px-2" aria-label="New event trigger rule">
-                <SelectValue placeholder="Rule" />
-              </SelectTrigger>
-              <SelectContent>
-                {TRIGGER_RULE_OPTIONS.map((opt) => (
-                  <SelectItem key={opt.value} value={opt.value}>
-                    {opt.label}
-                  </SelectItem>
-                ))}
-              </SelectContent>
-            </Select>
             <Button size="sm" variant="primary" onClick={handleSaveAdd}>
               Add
             </Button>

@@ -340,11 +340,11 @@ export function DemoPage() {
               <section aria-label="Pick an event" className="space-y-4">
                 <div>
                   <p className="text-sm font-semibold text-charcoal mb-0.5">
-                    Which moment triggers this email?
+                    When should the agent email your user?
                   </p>
                   <p className="text-xs text-charcoal-soft">
-                    Select an event below, or add your own. We'll generate the email and tell you
-                    when to send it.
+                    Pick what they just did 👇 — we'll write the email and send it at the right
+                    time.
                   </p>
                 </div>
 
@@ -393,9 +393,9 @@ export function DemoPage() {
           ----------------------------------------------------------------- */}
           {phase === 'result' && demoEmail && productContext && (
             <section aria-label="Generated email" className="space-y-4">
-              <InboxEmail email={demoEmail} productContext={productContext} />
-
               {insights && <InsightPanel insights={insights} />}
+
+              <InboxEmail email={demoEmail} productContext={productContext} />
 
               {/* Regenerate / switch chip buttons */}
               <div className="flex flex-wrap gap-3">

@@ -6,7 +6,7 @@ import type { DemoEvent } from '@/lib/demo-client';
 
 const events: DemoEvent[] = [
   { key: 'signed_up', label: 'Signed up', triggerRule: 'welcome' },
-  { key: 'upgraded', label: 'Upgraded', triggerRule: 'upsell' },
+  { key: 'upgraded', label: 'Upgraded', triggerRule: 'feature_adopted' },
   { key: 'inactive', label: 'Inactive 14d', triggerRule: 'inactive' },
 ];
 
@@ -84,7 +84,16 @@ describe('EventChips', () => {
     expect(input).toHaveValue('Signed up');
   });
 
-  it('calls onChange with updated label when saved', async () => {
+  it('does not show a trigger-rule dropdown in edit mode', async () => {
+    const user = userEvent.setup();
+    setup();
+
+    await user.click(screen.getByRole('button', { name: /edit signed up/i }));
+
+    expect(screen.queryByRole('combobox', { name: /trigger rule/i })).not.toBeInTheDocument();
+  });
+
+  it('calls onChange with updated label when saved, preserving the original triggerRule', async () => {
     const user = userEvent.setup();
     const { onChange } = setup();
 
@@ -98,6 +107,8 @@ describe('EventChips', () => {
     const nextEvents = onChange.mock.calls[0][0] as DemoEvent[];
     const updated = nextEvents.find((e) => e.key === 'signed_up');
     expect(updated?.label).toBe('New label');
+    // Original triggerRule must be preserved — not changed by the edit flow
+    expect(updated?.triggerRule).toBe('welcome');
   });
 
   it('cancels edit without calling onChange when Cancel is clicked', async () => {
@@ -121,7 +132,16 @@ describe('EventChips', () => {
     expect(screen.getByRole('button', { name: /^add$/i })).toBeInTheDocument();
   });
 
-  it('calls onChange with a new event when Add form is submitted', async () => {
+  it('does not show a trigger-rule dropdown in the add form', async () => {
+    const user = userEvent.setup();
+    setup();
+
+    await user.click(screen.getByRole('button', { name: /add event/i }));
+
+    expect(screen.queryByRole('combobox', { name: /trigger rule/i })).not.toBeInTheDocument();
+  });
+
+  it('calls onChange with a new event using triggerRule "custom_segment" when Add form is submitted', async () => {
     const user = userEvent.setup();
     const { onChange, onSelect } = setup();
 
@@ -134,7 +154,8 @@ describe('EventChips', () => {
     const nextEvents = onChange.mock.calls[0][0] as DemoEvent[];
     const added = nextEvents.find((e) => e.label === 'Churned');
     expect(added).toBeDefined();
-    expect(added?.triggerRule).toBe('custom');
+    // Must be the valid backend TriggerRule value, not 'custom' (which 400s)
+    expect(added?.triggerRule).toBe('custom_segment');
     // Also calls onSelect with the new event key
     expect(onSelect).toHaveBeenCalledWith(added?.key);
   });
