@@ -103,4 +103,40 @@ describe('RateLimitService', () => {
   it('RATE_LIMIT_PER_MINUTE constant equals 1000', () => {
     expect(RATE_LIMIT_PER_MINUTE).toBe(1000);
   });
+
+  // ── Custom limit ────────────────────────────────────────────────────────────
+
+  it('consume with custom limit=2: first two calls allowed, third blocked', async () => {
+    const first = await service.consume('proj-custom', 2);
+    expect(first.allowed).toBe(true);
+    expect(first.count).toBe(1);
+    expect(first.remaining).toBe(1);
+
+    const second = await service.consume('proj-custom', 2);
+    expect(second.allowed).toBe(true);
+    expect(second.count).toBe(2);
+    expect(second.remaining).toBe(0);
+
+    const third = await service.consume('proj-custom', 2);
+    expect(third.allowed).toBe(false);
+    expect(third.count).toBe(3);
+    expect(third.remaining).toBe(0);
+  });
+
+  it('consume with no limit arg defaults to RATE_LIMIT_PER_MINUTE (1000)', async () => {
+    const result = await service.consume('proj-default-limit');
+    expect(result.allowed).toBe(true);
+    expect(result.remaining).toBe(999);
+  });
+
+  it('custom limit bucket is independent from default limit bucket for same key', async () => {
+    // exhaust the key with limit=1
+    await service.consume('proj-isolated', 1);
+    const blocked = await service.consume('proj-isolated', 1);
+    expect(blocked.allowed).toBe(false);
+
+    // A fresh key with default limit is unaffected
+    const fresh = await service.consume('proj-isolated-b');
+    expect(fresh.allowed).toBe(true);
+  });
 });

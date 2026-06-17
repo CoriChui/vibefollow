@@ -16,15 +16,15 @@ export interface RateLimitResult {
 export class RateLimitService {
   constructor(@Inject(REDIS_CLIENT) private readonly redis: Redis) {}
 
-  async consume(projectId: string): Promise<RateLimitResult> {
+  async consume(key: string, limit: number = RATE_LIMIT_PER_MINUTE): Promise<RateLimitResult> {
     const minuteEpoch = Math.floor(Date.now() / 60000);
-    const key = `ratelimit:project:${projectId}:minute:${minuteEpoch}`;
-    const count = await this.redis.incr(key);
+    const redisKey = `ratelimit:project:${key}:minute:${minuteEpoch}`;
+    const count = await this.redis.incr(redisKey);
     if (count === 1) {
-      await this.redis.expire(key, RATE_LIMIT_WINDOW_TTL_SECONDS);
+      await this.redis.expire(redisKey, RATE_LIMIT_WINDOW_TTL_SECONDS);
     }
-    const allowed = count <= RATE_LIMIT_PER_MINUTE;
-    const remaining = Math.max(0, RATE_LIMIT_PER_MINUTE - count);
+    const allowed = count <= limit;
+    const remaining = Math.max(0, limit - count);
     const resetAt = (minuteEpoch + 1) * 60000;
     return { allowed, count, remaining, resetAt };
   }

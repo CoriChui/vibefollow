@@ -16,6 +16,9 @@ import {
 import type { Request } from 'express';
 import { RateLimitService } from '../../common/rate-limit/rate-limit.service.js';
 
+/** Per-IP rate limit for the public demo endpoints: 20 requests per minute. */
+export const DEMO_RATE_LIMIT_PER_MINUTE = 20;
+
 function resolveIp(req: Request): string {
   const forwarded = req.headers['x-forwarded-for'];
   if (typeof forwarded === 'string') {
@@ -33,7 +36,7 @@ export class DemoRateLimitGuard implements CanActivate {
     const req = ctx.switchToHttp().getRequest<Request>();
     const ip = resolveIp(req);
 
-    const { allowed } = await this.rateLimit.consume(`demo:ip:${ip}`);
+    const { allowed } = await this.rateLimit.consume(`demo:ip:${ip}`, DEMO_RATE_LIMIT_PER_MINUTE);
 
     if (!allowed) {
       throw new HttpException(

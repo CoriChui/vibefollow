@@ -214,6 +214,76 @@ describe('DemoController', () => {
         expect.objectContaining({ utm: { source: 'twitter' } }),
       );
     });
+
+    it('creates the lead BEFORE checking the daily cap', async () => {
+      // Track call order
+      const callOrder: string[] = [];
+      mockLead.createLead.mockImplementation(() => {
+        callOrder.push('createLead');
+        return Promise.resolve({ id: 'lead-abc' });
+      });
+      mockBudget.assertWithinDailyCap.mockImplementation(() => {
+        callOrder.push('assertWithinDailyCap');
+        return Promise.resolve();
+      });
+      mockExtraction.analyze.mockResolvedValue({
+        needsDescription: false,
+        productContext: PRODUCT_CONTEXT,
+        events: [EVENT],
+      });
+
+      await controller.start(startDto);
+
+      expect(callOrder).toEqual(['createLead', 'assertWithinDailyCap']);
+    });
+
+    it('returns 429 and still has created the lead when daily cap is exceeded', async () => {
+      mockBudget.assertWithinDailyCap.mockRejectedValue(
+        new HttpException(
+          { errors: [{ code: 'demo_over_capacity', message: 'At capacity.' }] },
+          HttpStatus.TOO_MANY_REQUESTS,
+        ),
+      );
+      mockExtraction.analyze.mockResolvedValue({
+        needsDescription: false,
+        productContext: PRODUCT_CONTEXT,
+        events: [],
+      });
+
+      await expect(controller.start(startDto)).rejects.toThrow(HttpException);
+
+      // Lead must still have been created before the cap threw.
+      expect(mockLead.createLead).toHaveBeenCalled();
+
+      try {
+        await controller.start(startDto);
+      } catch (err: unknown) {
+        const ex = err as HttpException;
+        expect(ex.getStatus()).toBe(HttpStatus.TOO_MANY_REQUESTS);
+        const body = ex.getResponse() as { errors: Array<{ code: string }> };
+        expect(body.errors[0].code).toBe('demo_over_capacity');
+      }
+    });
+
+    it('calls assertWithinDailyCap before extraction.analyze', async () => {
+      const callOrder: string[] = [];
+      mockBudget.assertWithinDailyCap.mockImplementation(() => {
+        callOrder.push('assertWithinDailyCap');
+        return Promise.resolve();
+      });
+      mockExtraction.analyze.mockImplementation(() => {
+        callOrder.push('analyze');
+        return Promise.resolve({
+          needsDescription: false,
+          productContext: PRODUCT_CONTEXT,
+          events: [EVENT],
+        });
+      });
+
+      await controller.start(startDto);
+
+      expect(callOrder).toEqual(['assertWithinDailyCap', 'analyze']);
+    });
   });
 
   // ── /describe ─────────────────────────────────────────────────────────────
@@ -235,6 +305,46 @@ describe('DemoController', () => {
         describeDto.description,
       );
       expect(response).toEqual({ data: result });
+    });
+
+    it('calls assertWithinDailyCap before analyzeFromDescription', async () => {
+      const callOrder: string[] = [];
+      mockBudget.assertWithinDailyCap.mockImplementation(() => {
+        callOrder.push('assertWithinDailyCap');
+        return Promise.resolve();
+      });
+      mockExtraction.analyzeFromDescription.mockImplementation(() => {
+        callOrder.push('analyzeFromDescription');
+        return Promise.resolve({
+          needsDescription: false,
+          productContext: PRODUCT_CONTEXT,
+          events: [EVENT],
+        });
+      });
+
+      await controller.describe(describeDto);
+
+      expect(callOrder).toEqual(['assertWithinDailyCap', 'analyzeFromDescription']);
+    });
+
+    it('returns 429 when daily cap is exceeded in /describe', async () => {
+      mockBudget.assertWithinDailyCap.mockRejectedValue(
+        new HttpException(
+          { errors: [{ code: 'demo_over_capacity', message: 'At capacity.' }] },
+          HttpStatus.TOO_MANY_REQUESTS,
+        ),
+      );
+
+      await expect(controller.describe(describeDto)).rejects.toThrow(HttpException);
+
+      try {
+        await controller.describe(describeDto);
+      } catch (err: unknown) {
+        const ex = err as HttpException;
+        expect(ex.getStatus()).toBe(HttpStatus.TOO_MANY_REQUESTS);
+        const body = ex.getResponse() as { errors: Array<{ code: string }> };
+        expect(body.errors[0].code).toBe('demo_over_capacity');
+      }
     });
   });
 

@@ -76,6 +76,10 @@ export class DemoController {
 
     const demoSessionId = signDemoSession(lead.id, secret);
 
+    // Budget check after lead creation so the lead is always persisted,
+    // even when the daily cap is already exhausted.
+    await this.budget.assertWithinDailyCap();
+
     let result;
     try {
       result = await this.extraction.analyze(dto.productUrl);
@@ -106,6 +110,7 @@ export class DemoController {
   @Post('describe')
   @HttpCode(HttpStatus.OK)
   async describe(@Body() dto: DemoDescribeDto): Promise<Record<string, unknown>> {
+    await this.budget.assertWithinDailyCap();
     const result = await this.extraction.analyzeFromDescription(dto.productUrl, dto.description);
     return { data: result };
   }
