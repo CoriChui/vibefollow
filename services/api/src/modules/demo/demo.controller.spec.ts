@@ -5,7 +5,7 @@
  *  /start  — createLead + analyze, returns demoSessionId; analyze failure → needsDescription
  *  /describe — delegates to extraction.analyzeFromDescription
  *  /generate — valid session emits email + insights + calls recordRun; invalid session → 401;
- *              over-cap → 429
+ *              over-cap → 429; CAPI gated on email presence; senderName wired from lead
  *
  * A fake Response object captures SSE writes so assertions can inspect the
  * event stream without starting a real HTTP server.
@@ -144,7 +144,7 @@ describe('DemoController', () => {
     mockConfig.get.mockReturnValue(SECRET);
     mockLead.createLead.mockResolvedValue({ id: 'lead-abc' });
     mockLead.recordRun.mockResolvedValue(undefined);
-    mockLead.findById.mockResolvedValue({ id: 'lead-abc', email: 'user@example.com' });
+    mockLead.findById.mockResolvedValue({ id: 'lead-abc', email: 'user@example.com', name: null });
     mockBudget.assertWithinDailyCap.mockResolvedValue(undefined);
     mockGeneration.generate.mockResolvedValue(DEMO_EMAIL);
     mockMetrics.estimate.mockReturnValue(DEMO_ESTIMATE);
@@ -155,12 +155,16 @@ describe('DemoController', () => {
   // ── /start ─────────────────────────────────────────────────────────────────
 
   describe('POST /start', () => {
-    const startDto: DemoStartDto = {
+    const startDtoWithEmail: DemoStartDto = {
       email: 'user@example.com',
       productUrl: 'https://acmesaas.com',
     };
 
-    it('returns demoSessionId + events on a successful analyze', async () => {
+    const startDtoNoEmail: DemoStartDto = {
+      productUrl: 'https://acmesaas.com',
+    };
+
+    it('returns demoSessionId + events on a successful analyze (with email)', async () => {
       const analyzeResult = {
         needsDescription: false,
         productContext: PRODUCT_CONTEXT,
@@ -168,10 +172,11 @@ describe('DemoController', () => {
       };
       mockExtraction.analyze.mockResolvedValue(analyzeResult);
 
-      const response = await controller.start(startDto);
+      const response = await controller.start(startDtoWithEmail);
 
       expect(mockLead.createLead).toHaveBeenCalledWith({
         email: 'user@example.com',
+        name: undefined,
         domain: 'acmesaas.com',
         utm: null,
       });
@@ -187,10 +192,31 @@ describe('DemoController', () => {
       expect(verified).toEqual({ leadId: 'lead-abc' });
     });
 
+    it('creates the lead without email when email is omitted', async () => {
+      mockExtraction.analyze.mockResolvedValue({ needsDescription: true });
+
+      await controller.start(startDtoNoEmail);
+
+      expect(mockLead.createLead).toHaveBeenCalledWith({
+        email: undefined,
+        name: undefined,
+        domain: 'acmesaas.com',
+        utm: null,
+      });
+    });
+
+    it('passes name when provided', async () => {
+      mockExtraction.analyze.mockResolvedValue({ needsDescription: true });
+      await controller.start({ ...startDtoWithEmail, name: 'Konstantin' });
+      expect(mockLead.createLead).toHaveBeenCalledWith(
+        expect.objectContaining({ name: 'Konstantin' }),
+      );
+    });
+
     it('returns needsDescription:true when analyze fails to fetch the homepage', async () => {
       mockExtraction.analyze.mockResolvedValue({ needsDescription: true });
 
-      const response = await controller.start(startDto);
+      const response = await controller.start(startDtoWithEmail);
 
       expect((response.data as { needsDescription: boolean }).needsDescription).toBe(true);
       // Lead was still created.
@@ -200,10 +226,10 @@ describe('DemoController', () => {
     it('throws 502 demo_analyze_failed when extraction throws', async () => {
       mockExtraction.analyze.mockRejectedValue(new Error('network error'));
 
-      await expect(controller.start(startDto)).rejects.toThrow(HttpException);
+      await expect(controller.start(startDtoWithEmail)).rejects.toThrow(HttpException);
 
       try {
-        await controller.start(startDto);
+        await controller.start(startDtoWithEmail);
       } catch (err: unknown) {
         const ex = err as HttpException;
         expect(ex.getStatus()).toBe(HttpStatus.BAD_GATEWAY);
@@ -214,7 +240,7 @@ describe('DemoController', () => {
 
     it('passes utm when provided', async () => {
       mockExtraction.analyze.mockResolvedValue({ needsDescription: true });
-      await controller.start({ ...startDto, utm: { source: 'twitter' } });
+      await controller.start({ ...startDtoWithEmail, utm: { source: 'twitter' } });
       expect(mockLead.createLead).toHaveBeenCalledWith(
         expect.objectContaining({ utm: { source: 'twitter' } }),
       );
@@ -237,7 +263,7 @@ describe('DemoController', () => {
         events: [EVENT],
       });
 
-      await controller.start(startDto);
+      await controller.start(startDtoWithEmail);
 
       expect(callOrder).toEqual(['createLead', 'assertWithinDailyCap']);
     });
@@ -255,13 +281,13 @@ describe('DemoController', () => {
         events: [],
       });
 
-      await expect(controller.start(startDto)).rejects.toThrow(HttpException);
+      await expect(controller.start(startDtoWithEmail)).rejects.toThrow(HttpException);
 
       // Lead must still have been created before the cap threw.
       expect(mockLead.createLead).toHaveBeenCalled();
 
       try {
-        await controller.start(startDto);
+        await controller.start(startDtoWithEmail);
       } catch (err: unknown) {
         const ex = err as HttpException;
         expect(ex.getStatus()).toBe(HttpStatus.TOO_MANY_REQUESTS);
@@ -285,7 +311,7 @@ describe('DemoController', () => {
         });
       });
 
-      await controller.start(startDto);
+      await controller.start(startDtoWithEmail);
 
       expect(callOrder).toEqual(['assertWithinDailyCap', 'analyze']);
     });
@@ -530,10 +556,10 @@ describe('DemoController', () => {
       expect(fakeRes.end).toHaveBeenCalled();
     });
 
-    it('fires sendCustomEvent("GenerateDemoEmail", ...) for a valid session (fire-and-forget)', async () => {
+    it('fires sendCustomEvent("GenerateDemoEmail", ...) with email + firstName when lead has email', async () => {
       const leadId = 'lead-abc';
       const leadEmail = 'user@example.com';
-      mockLead.findById.mockResolvedValue({ id: leadId, email: leadEmail });
+      mockLead.findById.mockResolvedValue({ id: leadId, email: leadEmail, name: 'Konstantin' });
 
       const fakeRes = makeFakeRes();
       const dto = makeGenerateDto(leadId);
@@ -546,8 +572,59 @@ describe('DemoController', () => {
       expect(mockLead.findById).toHaveBeenCalledWith(leadId);
       expect(mockMetaConversions.sendCustomEvent).toHaveBeenCalledWith(
         'GenerateDemoEmail',
-        expect.objectContaining({ email: leadEmail, userId: leadId }),
+        expect.objectContaining({ email: leadEmail, userId: leadId, firstName: 'Konstantin' }),
         expect.objectContaining({ trigger_rule: dto.event.triggerRule }),
+      );
+    });
+
+    it('does NOT fire CAPI when lead has no email', async () => {
+      mockLead.findById.mockResolvedValue({ id: 'lead-abc', email: null, name: null });
+
+      const fakeRes = makeFakeRes();
+      const dto = makeGenerateDto();
+
+      await controller.generate(dto, fakeRes as unknown as import('express').Response);
+
+      await new Promise<void>((r) => setImmediate(r));
+
+      expect(mockMetaConversions.sendCustomEvent).not.toHaveBeenCalled();
+
+      // SSE stream must still complete normally.
+      const events = parseSseEvents(fakeRes._writes);
+      expect(events.map((e) => e.event)).toContain('done');
+    });
+
+    it('passes senderName from lead.name into generation.generate', async () => {
+      mockLead.findById.mockResolvedValue({
+        id: 'lead-abc',
+        email: 'user@example.com',
+        name: 'Konstantin',
+      });
+
+      const fakeRes = makeFakeRes();
+      const dto = makeGenerateDto();
+
+      await controller.generate(dto, fakeRes as unknown as import('express').Response);
+
+      expect(mockGeneration.generate).toHaveBeenCalledWith(
+        expect.objectContaining({ senderName: 'Konstantin' }),
+      );
+    });
+
+    it('passes senderName: undefined when lead.name is null', async () => {
+      mockLead.findById.mockResolvedValue({
+        id: 'lead-abc',
+        email: 'user@example.com',
+        name: null,
+      });
+
+      const fakeRes = makeFakeRes();
+      const dto = makeGenerateDto();
+
+      await controller.generate(dto, fakeRes as unknown as import('express').Response);
+
+      expect(mockGeneration.generate).toHaveBeenCalledWith(
+        expect.objectContaining({ senderName: undefined }),
       );
     });
 

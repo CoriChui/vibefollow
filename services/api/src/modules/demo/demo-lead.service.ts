@@ -3,7 +3,8 @@ import type { Prisma } from '@prisma/client';
 import { PrismaService } from '../../database/prisma.service.js';
 
 export interface CreateLeadInput {
-  email: string;
+  email?: string;
+  name?: string;
   domain: string;
   utm?: Record<string, unknown> | null;
 }
@@ -23,10 +24,11 @@ export class DemoLeadService {
   constructor(private readonly prisma: PrismaService) {}
 
   async createLead(input: CreateLeadInput): Promise<{ id: string }> {
-    const { email, domain, utm } = input;
+    const { email, name, domain, utm } = input;
     const lead = await this.prisma.demoLead.create({
       data: {
-        email,
+        email: email ?? null,
+        name: name ?? null,
         domain,
         utm: utm ? (utm as Prisma.InputJsonValue) : undefined,
       },
@@ -35,10 +37,12 @@ export class DemoLeadService {
     return { id: lead.id };
   }
 
-  async findById(id: string): Promise<{ id: string; email: string } | null> {
+  async findById(
+    id: string,
+  ): Promise<{ id: string; email: string | null; name: string | null } | null> {
     return this.prisma.demoLead.findUnique({
       where: { id },
-      select: { id: true, email: true },
+      select: { id: true, email: true, name: true },
     });
   }
 

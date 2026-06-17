@@ -114,20 +114,22 @@ export class DemoGenerationService {
   async generate(input: {
     productContext: DemoProductContext;
     event: DemoEvent;
+    senderName?: string;
   }): Promise<DemoEmail> {
     const { productContext, event } = input;
+    const signature = input.senderName?.trim() || AGENT_SIGNATURE;
 
     const userText =
-      `You are Reeze, an AI revenue manager for ${productContext.productName} ` +
+      `You are ${signature}, an AI revenue manager for ${productContext.productName} ` +
       `(${productContext.oneLiner}). ` +
-      `Write a personal, first-person email from yourself (Reeze) to a user named ${SAMPLE_RECIPIENT_NAME}. ` +
+      `Write a personal, first-person email from yourself (${signature}) to a user named ${SAMPLE_RECIPIENT_NAME}. ` +
       `Greet them as "Hey ${SAMPLE_RECIPIENT_NAME}," at the very top. ` +
       `The email is triggered by this specific event: "${event.label}". ` +
       `Open the email body by directly acknowledging what the user just did (or failed to do) based on that event label — ` +
       `do NOT write a generic welcome; make the connection explicit and personal. ` +
       `Then offer a concrete next step or helpful nudge. ` +
       `Tone: warm, specific, no fake urgency. ONE clear CTA. 3–5 short paragraphs. ` +
-      `End bodyText with exactly:\n\nRegards,\n${AGENT_SIGNATURE}\n\n` +
+      `End bodyText with exactly:\n\nRegards,\n${signature}\n\n` +
       `The product audience is: ${productContext.audience}. ` +
       `Return subject, bodyText, ctaLabel, and a one-sentence reasoning explaining the behavioral hook.`;
 

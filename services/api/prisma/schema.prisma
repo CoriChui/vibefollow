@@ -1790,7 +1790,8 @@ model StripeConnection {
 /// Prospective customer who started the public demo flow.
 model DemoLead {
   id        String    @id @default(uuid()) @db.Uuid
-  email     String    @db.Citext
+  email     String?   @db.Citext
+  name      String?
   domain    String
   utm       Json?     @db.JsonB
   createdAt DateTime  @default(now()) @map("created_at") @db.Timestamptz

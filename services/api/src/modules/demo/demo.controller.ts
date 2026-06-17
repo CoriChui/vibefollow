@@ -68,10 +68,11 @@ export class DemoController {
   async start(@Body() dto: DemoStartDto): Promise<Record<string, unknown>> {
     const secret = this.getSecret();
 
-    // Persist the lead first — even if extraction fails, we have the email.
+    // Persist the lead first — even if extraction fails, we have the domain.
     const domain = this.extractDomain(dto.productUrl);
     const lead = await this.leadService.createLead({
       email: dto.email,
+      name: dto.name,
       domain,
       utm: dto.utm ?? null,
     });
@@ -157,16 +158,21 @@ export class DemoController {
     // Budget check also before headers — cap exceeded returns a normal 429.
     await this.budget.assertWithinDailyCap();
 
-    // Fire a Meta CAPI event for every successful generate request.
+    // Resolve the lead for CAPI + senderName personalization.
     // Fire-and-forget: CAPI failure must never block or affect the SSE response.
-    void this.leadService.findById(session.leadId).then((lead) => {
-      if (lead) {
+    const leadPromise = this.leadService.findById(session.leadId);
+
+    void leadPromise.then((lead) => {
+      // Only fire CAPI when email is present — we need a strong match identifier.
+      // Without an email the event would be untethered and skew Meta attribution.
+      if (lead?.email) {
         void this.metaConversions
           .sendCustomEvent(
             'GenerateDemoEmail',
             {
               email: lead.email,
               userId: lead.id,
+              firstName: lead.name ?? undefined,
               eventSourceUrl:
                 (this.config.get('DEMO_PUBLIC_URL_BASE', { infer: true }) ?? '') + '/demo',
             },
@@ -191,9 +197,11 @@ export class DemoController {
     };
 
     try {
+      const lead = await leadPromise;
       const email = await this.generation.generate({
         productContext: dto.productContext,
         event: dto.event,
+        senderName: lead?.name ?? undefined,
       });
 
       send('email', {

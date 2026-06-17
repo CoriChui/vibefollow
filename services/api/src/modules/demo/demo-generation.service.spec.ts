@@ -176,7 +176,7 @@ describe('DemoGenerationService', () => {
     expect(email.bodyHtml).toContain('Try it now');
   });
 
-  it('5. prompt sent to messages.create includes event.label, recipient name "John", and "Reeze" signature instruction', async () => {
+  it('5. prompt sent to messages.create includes event.label, recipient name "John", and "Reeze" signature instruction when senderName is omitted', async () => {
     const { mock, provider } = makeAnthropicMock({
       subject: 'Following up on your first project',
       bodyText:
@@ -201,6 +201,44 @@ describe('DemoGenerationService', () => {
 
     expect(promptText).toContain(customEvent.label);
     expect(promptText).toContain('John');
+    expect(promptText).toContain('Reeze');
+  });
+
+  it('5b. prompt instructs signing as the founder name when senderName is provided', async () => {
+    const { mock, provider } = makeAnthropicMock({
+      subject: 'Following up',
+      bodyText: 'Hey John,\n\nLet me know.\n\nRegards,\nKonstantin',
+      ctaLabel: 'Get started',
+      reasoning: 'Founder-signed email test.',
+    });
+
+    const svc = await buildModule(provider);
+    await svc.generate({ productContext: PRODUCT_CONTEXT, event: EVENT, senderName: 'Konstantin' });
+
+    type CreateCallArg = { messages: Array<{ role: string; content: string }> };
+    const callArg = (mock.create.mock.calls as CreateCallArg[][])[0][0];
+    const promptText = callArg.messages[0].content;
+
+    // The prompt must refer to Konstantin as the sender/signer, not Reeze.
+    expect(promptText).toContain('Konstantin');
+    expect(promptText).not.toContain('Reeze');
+  });
+
+  it('5c. prompt falls back to "Reeze" when senderName is an empty string', async () => {
+    const { mock, provider } = makeAnthropicMock({
+      subject: 'Following up',
+      bodyText: 'Hey John,\n\nRegards,\nReeze',
+      ctaLabel: 'Get started',
+      reasoning: 'Fallback test.',
+    });
+
+    const svc = await buildModule(provider);
+    await svc.generate({ productContext: PRODUCT_CONTEXT, event: EVENT, senderName: '' });
+
+    type CreateCallArg = { messages: Array<{ role: string; content: string }> };
+    const callArg = (mock.create.mock.calls as CreateCallArg[][])[0][0];
+    const promptText = callArg.messages[0].content;
+
     expect(promptText).toContain('Reeze');
   });
 
