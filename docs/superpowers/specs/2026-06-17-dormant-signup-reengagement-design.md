@@ -33,7 +33,7 @@ Promote a tracked user `signed_up`/`onboarding` → `at_risk` when **all** hold:
 - `COALESCE(last_event_at, created_at) < now() − INTERVAL 'DORMANT_SIGNUP_INACTIVE_DAYS days'` — dormant ≥ 7 days. `COALESCE` covers `/v1/users` upserts that never emitted an event (`last_event_at IS NULL`).
 - **Overlap guard:** the user has NO draft with `trigger_rule IN ('welcome','onboarding_stall','activation_nudge')` created in the last 7 days. This ensures we only sweep users the onboarding flow has genuinely finished with, so a winback never stacks on an in-flight onboarding nudge sequence (those run follow-ups out to ~day 6–10).
 
-**`stage_entered_at` for these rows is set to `now() − INTERVAL '<minDaysInactive> days'`** (NOT `now()`), where `<minDaysInactive>` is the `at_risk_winback` predicate's dwell window (default 14). Rationale: the existing `at_risk_winback` gate is `stageEnteredAt <= now() − minDaysInactive` — a dwell-in-stage grace period. A dormant signup has *already* been silent 7 days, so we don't want an additional ~14-day dwell (which would push the winback to ~21 days). Backdating `stage_entered_at` makes the winback eligible on the **next daily tick**, so "7 days dormant" produces a winback at ≈7 days, matching intent. (The `activated/converted → at_risk` block keeps `stage_entered_at = now()` — unchanged.)
+**`stage_entered_at` for these rows is set to `COALESCE(last_event_at, created_at)`** (the user's *actual* last-activity moment, ≥7 days in the past) — NOT `now()`. Rationale: the existing `at_risk_winback` gate is `stageEnteredAt <= now() − minDaysInactive`, where `minDaysInactive` defaults to **3** (the dwell-in-stage grace period; the `14` elsewhere is the *cooldown between attempts*, a different knob). If we set `stage_entered_at = now()` like the activated path, the winback would wait another 3 days (~day 10). Anchoring `stage_entered_at` on real last-activity (≥7d ago) satisfies the dwell gate immediately, so the winback fires on the **next trigger tick after the nightly sweep** (≈ day 7, matching intent). This is also semantically honest (the user *did* effectively enter at-risk when they went silent) and automatically respects any per-project `minDaysInactive` up to the 7-day threshold — no fixed dwell constant assumed. (The `activated/converted → at_risk` block keeps `stage_entered_at = now()` — unchanged.)
 
 Single SQL `UPDATE`, no N+1, mirroring the existing blocks. Returns an affected-count added to the sweep's log + return object (`dormantSignupAffected`).
 
@@ -59,7 +59,7 @@ In `lifecycle.constants.ts`:
 daily at-risk-sweep (3am UTC)
   ├─ activated/converted, inactive ≥3d        → at_risk (stage_entered_at = now)           [existing]
   ├─ cancelled, ≥30d since cancel             → churned (stage_entered_at = now)           [existing]
-  └─ signed_up/onboarding, dormant ≥7d,       → at_risk (stage_entered_at = now − 14d)     [NEW]
+  └─ signed_up/onboarding, dormant ≥7d,       → at_risk (stage_entered_at = last activity) [NEW]
      no onboarding nudge in last 7d
         │
         ▼ next hourly trigger tick
@@ -76,7 +76,7 @@ daily at-risk-sweep (3am UTC)
 - **Terminal stages** (`unsubscribed`, `churned`) are never swept (not in the `IN` set).
 - **Idempotency:** the sweep is a set-based `UPDATE` on stage; a user already `at_risk` is not re-swept. The overlap guard + cap prevent repeat/over-emailing.
 - **Quiet hours / DKIM / throttle / autopilot gating** are all downstream of draft generation and unchanged — this design only changes which users become winback-eligible.
-- **Per-project dwell assumption:** the sweep is one global SQL `UPDATE`, so it backdates `stage_entered_at` by the *default* `minDaysInactive` (14). A project that customized its `at_risk_winback` dwell would see the dormant-signup winback fire a few days early/late relative to that custom value. Accepted simplification for v1 — the timing of a re-engagement to a months-dormant signup is not sensitive to a few days. If per-project precision is ever needed, the backdate value can be parameterized per project in a follow-up.
+- **Per-project dwell:** because `stage_entered_at` is anchored on real last-activity (not a fixed backdate), the winback fires once total dormancy ≥ the project's `at_risk_winback` `minDaysInactive` (default 3). For any project whose `minDaysInactive ≤ 7`, that means the next tick after the sweep (≈ day 7); a project that raised `minDaysInactive` above 7 would simply wait until its configured dwell — correct, no special-casing needed.
 
 ## Testing
 
