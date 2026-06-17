@@ -1,0 +1,349 @@
+/**
+ * DemoController — controller-level tests (all dependencies mocked).
+ *
+ * Covers:
+ *  /start  — createLead + analyze, returns demoSessionId; analyze failure → needsDescription
+ *  /describe — delegates to extraction.analyzeFromDescription
+ *  /generate — valid session emits email + insights + calls recordRun; invalid session → 401;
+ *              over-cap → 429
+ *
+ * A fake Response object captures SSE writes so assertions can inspect the
+ * event stream without starting a real HTTP server.
+ */
+
+process.env.TZ = 'UTC';
+
+import { Test, TestingModule } from '@nestjs/testing';
+import { HttpException, HttpStatus } from '@nestjs/common';
+import { ConfigService } from '@nestjs/config';
+import { TriggerRule } from '@prisma/client';
+
+import { DemoController } from './demo.controller.js';
+import { DemoLeadService } from './demo-lead.service.js';
+import { DemoBudgetService } from './demo-budget.service.js';
+import { DemoExtractionService } from './demo-extraction.service.js';
+import { DemoGenerationService } from './demo-generation.service.js';
+import { DemoMetricsService } from './demo-metrics.service.js';
+import { DemoTimingService } from './demo-timing.service.js';
+import { DemoRateLimitGuard } from './demo-rate-limit.guard.js';
+import { signDemoSession, verifyDemoSession } from './demo-session.js';
+import type { DemoStartDto } from './dto/demo-start.dto.js';
+import type { DemoDescribeDto } from './dto/demo-describe.dto.js';
+import type { DemoGenerateDto } from './dto/demo-generate.dto.js';
+
+// ── Fixtures ──────────────────────────────────────────────────────────────────
+
+const SECRET = 'a'.repeat(32);
+
+const PRODUCT_CONTEXT = {
+  productName: 'AcmeSaaS',
+  oneLiner: 'Automate customer onboarding.',
+  audience: 'B2B SaaS founders',
+  keyActions: ['Sign up', 'Connect CRM'],
+  domain: 'acmesaas.com',
+};
+
+const EVENT = {
+  key: 'user_signed_up',
+  label: 'User Signed Up',
+  triggerRule: TriggerRule.welcome,
+};
+
+const DEMO_EMAIL = {
+  subject: 'Welcome aboard!',
+  bodyHtml: '<p>Hello</p>',
+  bodyText: 'Hello',
+  ctaLabel: 'Get started',
+  ctaUrl: 'https://acmesaas.com/',
+  reasoning: 'Welcome hook.',
+};
+
+const DEMO_ESTIMATE = { openRatePct: 57, ctaRatePct: 4.5, basis: 'welcome lifecycle benchmarks' };
+const DEMO_SEND_DAY = { day: 0, copy: 'sends immediately when they sign up' };
+
+// ── Fake Response ─────────────────────────────────────────────────────────────
+
+function makeFakeRes() {
+  const writes: string[] = [];
+  const headers: Record<string, string> = {};
+  let ended = false;
+
+  const res = {
+    setHeader: jest.fn((k: string, v: string) => {
+      headers[k] = v;
+    }),
+    flushHeaders: jest.fn(),
+    write: jest.fn((chunk: string) => {
+      writes.push(chunk);
+    }),
+    end: jest.fn(() => {
+      ended = true;
+    }),
+    get writableEnded() {
+      return ended;
+    },
+    _writes: writes,
+    _headers: headers,
+  };
+  return res;
+}
+
+// Parse SSE events from captured write() calls.
+function parseSseEvents(writes: string[]): Array<{ event: string; data: Record<string, unknown> }> {
+  return writes.map((chunk) => {
+    const lines = chunk.trim().split('\n');
+    const eventLine = lines.find((l) => l.startsWith('event:')) ?? '';
+    const dataLine = lines.find((l) => l.startsWith('data:')) ?? '';
+    const data = JSON.parse(dataLine.replace('data:', '').trim()) as Record<string, unknown>;
+    return {
+      event: eventLine.replace('event:', '').trim(),
+      data,
+    };
+  });
+}
+
+// ── Test setup ────────────────────────────────────────────────────────────────
+
+describe('DemoController', () => {
+  let controller: DemoController;
+
+  const mockConfig = { get: jest.fn().mockReturnValue(SECRET) };
+  const mockLead = { createLead: jest.fn(), recordRun: jest.fn() };
+  const mockBudget = { assertWithinDailyCap: jest.fn() };
+  const mockExtraction = { analyze: jest.fn(), analyzeFromDescription: jest.fn() };
+  const mockGeneration = { generate: jest.fn() };
+  const mockMetrics = { estimate: jest.fn() };
+  const mockTiming = { sendDayFor: jest.fn() };
+  // Guard: allow all by default
+  const mockGuard = { canActivate: jest.fn().mockReturnValue(true) };
+
+  beforeEach(async () => {
+    const module: TestingModule = await Test.createTestingModule({
+      controllers: [DemoController],
+      providers: [
+        { provide: ConfigService, useValue: mockConfig },
+        { provide: DemoLeadService, useValue: mockLead },
+        { provide: DemoBudgetService, useValue: mockBudget },
+        { provide: DemoExtractionService, useValue: mockExtraction },
+        { provide: DemoGenerationService, useValue: mockGeneration },
+        { provide: DemoMetricsService, useValue: mockMetrics },
+        { provide: DemoTimingService, useValue: mockTiming },
+      ],
+    })
+      .overrideGuard(DemoRateLimitGuard)
+      .useValue(mockGuard)
+      .compile();
+
+    controller = module.get(DemoController);
+    jest.clearAllMocks();
+
+    // Reset defaults
+    mockConfig.get.mockReturnValue(SECRET);
+    mockLead.createLead.mockResolvedValue({ id: 'lead-abc' });
+    mockLead.recordRun.mockResolvedValue(undefined);
+    mockBudget.assertWithinDailyCap.mockResolvedValue(undefined);
+    mockGeneration.generate.mockResolvedValue(DEMO_EMAIL);
+    mockMetrics.estimate.mockReturnValue(DEMO_ESTIMATE);
+    mockTiming.sendDayFor.mockReturnValue(DEMO_SEND_DAY);
+  });
+
+  // ── /start ─────────────────────────────────────────────────────────────────
+
+  describe('POST /start', () => {
+    const startDto: DemoStartDto = {
+      email: 'user@example.com',
+      productUrl: 'https://acmesaas.com',
+    };
+
+    it('returns demoSessionId + events on a successful analyze', async () => {
+      const analyzeResult = {
+        needsDescription: false,
+        productContext: PRODUCT_CONTEXT,
+        events: [EVENT],
+      };
+      mockExtraction.analyze.mockResolvedValue(analyzeResult);
+
+      const response = await controller.start(startDto);
+
+      expect(mockLead.createLead).toHaveBeenCalledWith({
+        email: 'user@example.com',
+        domain: 'acmesaas.com',
+        utm: null,
+      });
+      expect(response.data).toMatchObject({
+        needsDescription: false,
+        productContext: PRODUCT_CONTEXT,
+        events: [EVENT],
+      });
+      // demoSessionId must be a valid token.
+      const { demoSessionId } = response.data as { demoSessionId: string };
+      expect(typeof demoSessionId).toBe('string');
+      const verified = verifyDemoSession(demoSessionId, SECRET, 2 * 60 * 60 * 1000);
+      expect(verified).toEqual({ leadId: 'lead-abc' });
+    });
+
+    it('returns needsDescription:true when analyze fails to fetch the homepage', async () => {
+      mockExtraction.analyze.mockResolvedValue({ needsDescription: true });
+
+      const response = await controller.start(startDto);
+
+      expect((response.data as { needsDescription: boolean }).needsDescription).toBe(true);
+      // Lead was still created.
+      expect(mockLead.createLead).toHaveBeenCalled();
+    });
+
+    it('throws 502 demo_analyze_failed when extraction throws', async () => {
+      mockExtraction.analyze.mockRejectedValue(new Error('network error'));
+
+      await expect(controller.start(startDto)).rejects.toThrow(HttpException);
+
+      try {
+        await controller.start(startDto);
+      } catch (err: unknown) {
+        const ex = err as HttpException;
+        expect(ex.getStatus()).toBe(HttpStatus.BAD_GATEWAY);
+        const body = ex.getResponse() as { errors: Array<{ code: string }> };
+        expect(body.errors[0].code).toBe('demo_analyze_failed');
+      }
+    });
+
+    it('passes utm when provided', async () => {
+      mockExtraction.analyze.mockResolvedValue({ needsDescription: true });
+      await controller.start({ ...startDto, utm: { source: 'twitter' } });
+      expect(mockLead.createLead).toHaveBeenCalledWith(
+        expect.objectContaining({ utm: { source: 'twitter' } }),
+      );
+    });
+  });
+
+  // ── /describe ─────────────────────────────────────────────────────────────
+
+  describe('POST /describe', () => {
+    const describeDto: DemoDescribeDto = {
+      productUrl: 'https://acmesaas.com',
+      description: 'AcmeSaaS automates customer onboarding for B2B SaaS products.',
+    };
+
+    it('returns the extraction result', async () => {
+      const result = { needsDescription: false, productContext: PRODUCT_CONTEXT, events: [EVENT] };
+      mockExtraction.analyzeFromDescription.mockResolvedValue(result);
+
+      const response = await controller.describe(describeDto);
+
+      expect(mockExtraction.analyzeFromDescription).toHaveBeenCalledWith(
+        'https://acmesaas.com',
+        describeDto.description,
+      );
+      expect(response).toEqual({ data: result });
+    });
+  });
+
+  // ── /generate ─────────────────────────────────────────────────────────────
+
+  describe('POST /generate', () => {
+    function makeGenerateDto(leadId = 'lead-abc'): DemoGenerateDto {
+      const demoSessionId = signDemoSession(leadId, SECRET);
+      return {
+        demoSessionId,
+        event: { key: 'user_signed_up', label: 'User Signed Up', triggerRule: TriggerRule.welcome },
+        productContext: PRODUCT_CONTEXT,
+      };
+    }
+
+    it('emits email + insights + done events and calls recordRun', async () => {
+      const fakeRes = makeFakeRes();
+      const dto = makeGenerateDto();
+
+      await controller.generate(dto, fakeRes as unknown as import('express').Response);
+
+      const events = parseSseEvents(fakeRes._writes);
+      const eventNames = events.map((e) => e.event);
+
+      expect(eventNames).toContain('email');
+      expect(eventNames).toContain('insights');
+      expect(eventNames).toContain('done');
+
+      const emailEvent = events.find((e) => e.event === 'email')!;
+      expect(emailEvent.data).toMatchObject({
+        subject: DEMO_EMAIL.subject,
+        bodyHtml: DEMO_EMAIL.bodyHtml,
+        ctaLabel: DEMO_EMAIL.ctaLabel,
+      });
+
+      const insightsEvent = events.find((e) => e.event === 'insights')!;
+      expect(insightsEvent.data).toMatchObject({
+        estimate: DEMO_ESTIMATE,
+        sendDay: DEMO_SEND_DAY,
+      });
+
+      // res.end() must be called.
+      expect(fakeRes.end).toHaveBeenCalled();
+
+      // recordRun must eventually be called (async, micro-task).
+      await new Promise<void>((r) => setImmediate(r));
+      expect(mockLead.recordRun).toHaveBeenCalledWith(
+        expect.objectContaining({
+          leadId: 'lead-abc',
+          triggerRule: TriggerRule.welcome,
+          subject: DEMO_EMAIL.subject,
+        }),
+      );
+    });
+
+    it('returns 401 with demo_session_invalid for an invalid session (before headers)', async () => {
+      const fakeRes = makeFakeRes();
+      const dto: DemoGenerateDto = {
+        demoSessionId: 'invalid.token',
+        event: { key: 'k', label: 'l', triggerRule: TriggerRule.welcome },
+        productContext: PRODUCT_CONTEXT,
+      };
+
+      await expect(
+        controller.generate(dto, fakeRes as unknown as import('express').Response),
+      ).rejects.toThrow(HttpException);
+
+      try {
+        await controller.generate(dto, fakeRes as unknown as import('express').Response);
+      } catch (err: unknown) {
+        const ex = err as HttpException;
+        expect(ex.getStatus()).toBe(HttpStatus.UNAUTHORIZED);
+        const body = ex.getResponse() as { errors: Array<{ code: string }> };
+        expect(body.errors[0].code).toBe('demo_session_invalid');
+      }
+
+      // SSE headers must NOT have been sent.
+      expect(fakeRes.flushHeaders).not.toHaveBeenCalled();
+    });
+
+    it('returns 429 when budget cap is exceeded (before headers)', async () => {
+      mockBudget.assertWithinDailyCap.mockRejectedValue(
+        new HttpException(
+          { errors: [{ code: 'demo_over_capacity', message: 'At capacity.' }] },
+          HttpStatus.TOO_MANY_REQUESTS,
+        ),
+      );
+
+      const fakeRes = makeFakeRes();
+      const dto = makeGenerateDto();
+
+      await expect(
+        controller.generate(dto, fakeRes as unknown as import('express').Response),
+      ).rejects.toThrow(HttpException);
+
+      // SSE headers must NOT have been sent.
+      expect(fakeRes.flushHeaders).not.toHaveBeenCalled();
+    });
+
+    it('emits an error SSE event and ends when generation throws after headers', async () => {
+      mockGeneration.generate.mockRejectedValue(new Error('Anthropic timeout'));
+      const fakeRes = makeFakeRes();
+      const dto = makeGenerateDto();
+
+      await controller.generate(dto, fakeRes as unknown as import('express').Response);
+
+      const events = parseSseEvents(fakeRes._writes);
+      expect(events.some((e) => e.event === 'error')).toBe(true);
+      expect(fakeRes.end).toHaveBeenCalled();
+    });
+  });
+});

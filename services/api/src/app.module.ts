@@ -46,6 +46,7 @@ import { SequencesModule } from './modules/sequences/index.js';
 import { WebhooksModule } from './modules/webhooks/index.js';
 import { OnboardingStarterModule } from './modules/onboarding-starter/onboarding-starter.module.js';
 import { StripeConnectorModule } from './modules/stripe-connector/stripe-connector.module.js';
+import { DemoModule } from './modules/demo/demo.module.js';
 
 @Module({
   imports: [
@@ -93,6 +94,7 @@ import { StripeConnectorModule } from './modules/stripe-connector/stripe-connect
     WebhooksModule,
     OnboardingStarterModule,
     StripeConnectorModule,
+    DemoModule,
   ],
   providers: [
     EnvelopeInterceptor,
