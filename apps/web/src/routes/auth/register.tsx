@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import { Link, useNavigate } from 'react-router';
 import { useAuth } from '../../lib/auth-context';
+import * as authClient from '../../lib/auth-client';
 import { Card } from '../../components/ui/card';
 import { Button } from '../../components/ui/button';
 import { Input } from '../../components/ui/input';
@@ -30,6 +31,10 @@ export function Register() {
     }
   }
 
+  function handleGoogleSignup() {
+    authClient.loginWithGoogle();
+  }
+
   return (
     <main className="min-h-[100dvh] flex items-center justify-center px-8 py-16">
       <Card variant="cream" className="w-full max-w-[480px] p-10 lg:p-12 relative overflow-hidden">
@@ -42,7 +47,7 @@ export function Register() {
         />
 
         <div className="flex items-center gap-3 mb-6">
-          <span className="font-serif font-black text-lg leading-none">AI Revenue Manager</span>
+          <span className="font-serif font-black text-lg leading-none">Vibefollow</span>
         </div>
 
         <Eyebrow tone="rust" prefix="arrow">
@@ -54,7 +59,7 @@ export function Register() {
         </h1>
 
         <p className="text-charcoal-soft text-base mb-8">
-          We&apos;ll have your AI Revenue Manager onboarded inside ten minutes.
+          We&apos;ll have your Vibefollow workspace onboarded inside ten minutes.
         </p>
 
         <form
@@ -114,6 +119,15 @@ export function Register() {
             {loading ? 'Creating account…' : 'Create account →'}
           </Button>
         </form>
+
+        <div className="my-6 text-center font-mono text-[11px] uppercase tracking-[0.18em] text-charcoal-soft relative">
+          <span className="bg-paper px-3 relative z-10">or</span>
+          <span className="absolute inset-0 top-1/2 border-t-[1.5px] border-line" />
+        </div>
+
+        <Button variant="default" type="button" onClick={handleGoogleSignup} className="w-full">
+          Continue with Google
+        </Button>
 
         <p className="mt-8 text-center text-sm text-charcoal-soft">
           Already have a workspace?{' '}

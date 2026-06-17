@@ -23,7 +23,16 @@ vi.mock('react-router', async (importOriginal) => {
   };
 });
 
+vi.mock('../../lib/auth-client', () => ({
+  loginWithGoogle: vi.fn(),
+  register: vi.fn(),
+  login: vi.fn(),
+  me: vi.fn(),
+  logout: vi.fn(),
+}));
+
 import { Register } from './register';
+import * as authClientMock from '../../lib/auth-client';
 
 function renderRegister() {
   return render(
@@ -90,5 +99,23 @@ describe('Register page', () => {
   it('has link to login page', () => {
     renderRegister();
     expect(screen.getByRole('link', { name: /sign in/i })).toHaveAttribute('href', '/auth/login');
+  });
+
+  it('renders "Continue with Google" button', () => {
+    renderRegister();
+    expect(screen.getByRole('button', { name: /continue with google/i })).toBeInTheDocument();
+  });
+
+  it('calls authClient.loginWithGoogle when the Google button is clicked', async () => {
+    const user = userEvent.setup();
+    renderRegister();
+    await user.click(screen.getByRole('button', { name: /continue with google/i }));
+    expect(vi.mocked(authClientMock.loginWithGoogle)).toHaveBeenCalledOnce();
+  });
+
+  it('shows the Vibefollow brand, not the internal codename', () => {
+    renderRegister();
+    expect(screen.getByText('Vibefollow')).toBeInTheDocument();
+    expect(screen.queryByText(/AI Revenue Manager/i)).not.toBeInTheDocument();
   });
 });

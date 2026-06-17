@@ -69,7 +69,7 @@ export function Login() {
         />
 
         <div className="flex items-center gap-3 mb-6">
-          <span className="font-serif font-black text-lg leading-none">AI Revenue Manager</span>
+          <span className="font-serif font-black text-lg leading-none">Vibefollow</span>
         </div>
 
         <Eyebrow tone="rust" prefix="arrow">
