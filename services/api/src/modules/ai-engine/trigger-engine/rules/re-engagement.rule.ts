@@ -7,12 +7,17 @@
  *
  * Cooldown via the standard drafts.none guard so the hourly cron does
  * not re-emit the same user every tick once they qualify.
+ *
+ * Spell-scoped cap: at most AT_RISK_WINBACK_MAX_ATTEMPTS winback drafts
+ * per at-risk spell. The cap resets when the user re-enters at_risk
+ * (stageEnteredAt is refreshed), so a prior spell's drafts don't count.
  */
 
 import { DateTime } from 'luxon';
 import { PrismaService } from '../../../../database/prisma.service.js';
 import { TriggerRule } from '@ai-revenue-manager/shared';
 import { AtRiskWinbackPredicate } from './predicate-types.js';
+import { AT_RISK_WINBACK_MAX_ATTEMPTS } from '../../../lifecycle/lifecycle.constants.js';
 
 export interface RuleMatch {
   trackedUserId: string;
@@ -56,10 +61,34 @@ export async function reEngagementRule(ctx: ReEngagementMatcherCtx): Promise<Rul
         },
       },
     },
-    select: { id: true },
+    select: { id: true, stageEnteredAt: true },
   });
 
-  return users.map((u) => ({
+  if (users.length === 0) return [];
+
+  // Spell-scoped attempt cap: count at_risk_winback drafts created since each
+  // user's CURRENT stage_entered_at. Drafts from a prior at-risk spell (before
+  // the user re-activated and lapsed again) don't count — the cap resets on
+  // re-entry. One query for all candidates, then count in memory.
+  const winbackDrafts = await prisma.draft.findMany({
+    where: {
+      trackedUserId: { in: users.map((u) => u.id) },
+      triggerRule: 'at_risk_winback',
+    },
+    select: { trackedUserId: true, createdAt: true },
+  });
+
+  const EPOCH = new Date(0);
+
+  const eligible = users.filter((u) => {
+    const spellStart = u.stageEnteredAt ?? EPOCH;
+    const attemptsThisSpell = winbackDrafts.filter(
+      (d) => d.trackedUserId === u.id && d.createdAt >= spellStart,
+    ).length;
+    return attemptsThisSpell < AT_RISK_WINBACK_MAX_ATTEMPTS;
+  });
+
+  return eligible.map((u) => ({
     trackedUserId: u.id,
     ruleName: 'at_risk_winback' satisfies TriggerRule,
   }));
