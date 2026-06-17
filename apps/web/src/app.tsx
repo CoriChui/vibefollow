@@ -29,6 +29,7 @@ import { StrategyComparison } from './routes/projects/strategy-comparison';
 import { Sequences } from './routes/projects/sequences';
 import { Billing } from './routes/projects/billing';
 import { Unsubscribe } from './routes/unsubscribe';
+import { DemoPage } from './routes/demo/demo';
 import { WizardShell } from './routes/onboarding/_wizard-shell';
 import { Step1Project } from './routes/onboarding/step-1-project';
 import { OnboardingReveal } from './routes/onboarding/reveal';
@@ -65,6 +66,12 @@ const router = createBrowserRouter([
   {
     path: '/unsubscribe/:token',
     element: <Unsubscribe />,
+  },
+  {
+    // Public lead-magnet demo — no auth shell, no Protected wrapper.
+    // Mirrors /unsubscribe/:token in mounting pattern.
+    path: '/demo',
+    element: <DemoPage />,
   },
   {
     // Onboarding wizard — requires auth but has its own layout (not DashboardLayout)
