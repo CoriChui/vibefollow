@@ -62,11 +62,20 @@ export interface StartDemoArgs {
   utm?: Record<string, string>;
 }
 
+/**
+ * Prospects type bare domains ("acme.com"). The API requires an absolute URL,
+ * so prepend https:// when no http(s) scheme is present.
+ */
+export function ensureProtocol(url: string): string {
+  const trimmed = url.trim();
+  return /^https?:\/\//i.test(trimmed) ? trimmed : `https://${trimmed}`;
+}
+
 export async function startDemo(args: StartDemoArgs): Promise<DemoStartResult> {
   const res = await fetch(`${getApiUrl()}/demo/start`, {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify(args),
+    body: JSON.stringify({ ...args, productUrl: ensureProtocol(args.productUrl) }),
   });
 
   if (!res.ok) {
@@ -98,7 +107,7 @@ export async function describeDemo(args: DescribeDemoArgs): Promise<DescribeDemo
   const res = await fetch(`${getApiUrl()}/demo/describe`, {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify(args),
+    body: JSON.stringify({ ...args, productUrl: ensureProtocol(args.productUrl) }),
   });
 
   if (!res.ok) {

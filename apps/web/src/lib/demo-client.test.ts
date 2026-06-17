@@ -1,5 +1,5 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
-import { startDemo, describeDemo, generateDemo, DemoApiError } from './demo-client';
+import { startDemo, describeDemo, generateDemo, DemoApiError, ensureProtocol } from './demo-client';
 
 // ---------------------------------------------------------------------------
 // Helpers
@@ -303,5 +303,27 @@ describe('generateDemo', () => {
     // After abort, onError should not have been called (AbortError is swallowed)
     await new Promise((r) => setTimeout(r, 10));
     expect(onError).not.toHaveBeenCalled();
+  });
+});
+
+describe('ensureProtocol + bare-domain normalization', () => {
+  afterEach(() => vi.restoreAllMocks());
+
+  it('prepends https:// to a bare domain and leaves absolute urls untouched', () => {
+    expect(ensureProtocol('vibereception.com')).toBe('https://vibereception.com');
+    expect(ensureProtocol('  acme.io ')).toBe('https://acme.io');
+    expect(ensureProtocol('https://acme.io')).toBe('https://acme.io');
+    expect(ensureProtocol('http://acme.io')).toBe('http://acme.io');
+  });
+
+  it('startDemo sends a normalized https:// productUrl when the user typed a bare domain', async () => {
+    global.fetch = vi.fn().mockResolvedValueOnce({
+      ok: true,
+      json: async () => ({ data: { demoSessionId: 's', needsDescription: true } }),
+    });
+    await startDemo({ email: 'a@b.com', productUrl: 'vibereception.com' });
+    const [, init] = (fetch as ReturnType<typeof vi.fn>).mock.calls[0] as [string, RequestInit];
+    const body = JSON.parse(init.body as string) as { productUrl: string };
+    expect(body.productUrl).toBe('https://vibereception.com');
   });
 });
