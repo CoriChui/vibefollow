@@ -4,19 +4,26 @@ import { InsightPanel } from './insight-panel';
 import type { DemoInsights } from '@/lib/demo-client';
 
 const insights: DemoInsights = {
-  sendDay: { day: 'Tuesday', copy: 'Mid-week emails see the highest engagement for SaaS tools.' },
+  sendDay: { day: 3, copy: 'sends ~3 days after they go quiet in onboarding' },
   estimate: { openRatePct: 42, ctaRatePct: 12, basis: 'SaaS industry median (2024)' },
 };
 
 describe('InsightPanel', () => {
-  it('renders the send day name', () => {
+  it('renders the copy string as the primary/headline text', () => {
     render(<InsightPanel insights={insights} />);
-    expect(screen.getByText('Tuesday')).toBeInTheDocument();
+    expect(screen.getByText('sends ~3 days after they go quiet in onboarding')).toBeInTheDocument();
   });
 
   it('renders the send-day copy text', () => {
     render(<InsightPanel insights={insights} />);
-    expect(screen.getByText(/mid-week emails see the highest engagement/i)).toBeInTheDocument();
+    expect(screen.getByText(/sends ~3 days after they go quiet/i)).toBeInTheDocument();
+  });
+
+  it('renders the day number as a secondary badge, not as the headline', () => {
+    render(<InsightPanel insights={insights} />);
+    // The day badge text should be present but the copy must also appear prominently.
+    expect(screen.getByText(/day 3/i)).toBeInTheDocument();
+    expect(screen.getByText('sends ~3 days after they go quiet in onboarding')).toBeInTheDocument();
   });
 
   it('renders the estimated open rate percentage', () => {

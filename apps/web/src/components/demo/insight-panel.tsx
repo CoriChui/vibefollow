@@ -22,8 +22,8 @@ export function InsightPanel({ insights }: InsightPanelProps) {
         <p className="text-[10px] font-mono uppercase tracking-[0.14em] text-charcoal-soft mb-1">
           Best send day
         </p>
-        <p className="text-base font-semibold text-charcoal">{sendDay.day}</p>
-        <p className="mt-1 text-sm text-charcoal/70 leading-snug">{sendDay.copy}</p>
+        <p className="text-base font-semibold text-charcoal">{sendDay.copy}</p>
+        <p className="mt-1 text-xs text-charcoal/50 leading-snug">Day {sendDay.day}</p>
       </div>
 
       <div className="border-t border-charcoal/15 pt-5">

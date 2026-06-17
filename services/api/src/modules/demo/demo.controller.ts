@@ -110,6 +110,20 @@ export class DemoController {
   @Post('describe')
   @HttpCode(HttpStatus.OK)
   async describe(@Body() dto: DemoDescribeDto): Promise<Record<string, unknown>> {
+    const secret = this.getSecret();
+
+    const session = verifyDemoSession(dto.demoSessionId, secret, SESSION_MAX_AGE_MS);
+    if (session === null) {
+      throw new HttpException(
+        {
+          errors: [
+            { code: 'demo_session_invalid', message: 'Demo session is invalid or expired.' },
+          ],
+        },
+        HttpStatus.UNAUTHORIZED,
+      );
+    }
+
     await this.budget.assertWithinDailyCap();
     const result = await this.extraction.analyzeFromDescription(dto.productUrl, dto.description);
     return { data: result };

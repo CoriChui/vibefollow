@@ -39,7 +39,7 @@ export interface DemoEmail {
 }
 
 export interface DemoInsights {
-  sendDay: { day: string; copy: string };
+  sendDay: { day: number; copy: string };
   estimate: { openRatePct: number; ctaRatePct: number; basis: string };
 }
 

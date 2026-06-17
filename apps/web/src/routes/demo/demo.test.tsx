@@ -54,7 +54,7 @@ const demoEmail = {
 };
 
 const insights = {
-  sendDay: { day: 'Tuesday', copy: 'Mid-week works best.' },
+  sendDay: { day: 3, copy: 'sends ~3 days after they go quiet' },
   estimate: { openRatePct: 38, ctaRatePct: 9, basis: 'SaaS median' },
 };
 
@@ -344,7 +344,7 @@ describe('DemoPage', () => {
       await user.click(screen.getByRole('button', { name: /generate email/i }));
 
       await waitFor(() => {
-        expect(screen.getByText('Tuesday')).toBeInTheDocument();
+        expect(screen.getByText('sends ~3 days after they go quiet')).toBeInTheDocument();
       });
       expect(screen.getByText('38%')).toBeInTheDocument();
       expect(screen.getByText('9%')).toBeInTheDocument();

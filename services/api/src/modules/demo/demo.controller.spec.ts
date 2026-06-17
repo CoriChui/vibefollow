@@ -289,25 +289,71 @@ describe('DemoController', () => {
   // ── /describe ─────────────────────────────────────────────────────────────
 
   describe('POST /describe', () => {
-    const describeDto: DemoDescribeDto = {
-      productUrl: 'https://acmesaas.com',
-      description: 'AcmeSaaS automates customer onboarding for B2B SaaS products.',
-    };
+    function makeDescribeDto(leadId = 'lead-abc'): DemoDescribeDto {
+      const demoSessionId = signDemoSession(leadId, SECRET);
+      return {
+        demoSessionId,
+        productUrl: 'https://acmesaas.com',
+        description: 'AcmeSaaS automates customer onboarding for B2B SaaS products.',
+      };
+    }
 
-    it('returns the extraction result', async () => {
+    it('returns 401 with demo_session_invalid for an invalid session', async () => {
+      const dto: DemoDescribeDto = {
+        demoSessionId: 'invalid.token',
+        productUrl: 'https://acmesaas.com',
+        description: 'Some description.',
+      };
+
+      await expect(controller.describe(dto)).rejects.toThrow(HttpException);
+
+      try {
+        await controller.describe(dto);
+      } catch (err: unknown) {
+        const ex = err as HttpException;
+        expect(ex.getStatus()).toBe(HttpStatus.UNAUTHORIZED);
+        const body = ex.getResponse() as { errors: Array<{ code: string }> };
+        expect(body.errors[0].code).toBe('demo_session_invalid');
+      }
+
+      // Budget and extraction must NOT have been called.
+      expect(mockBudget.assertWithinDailyCap).not.toHaveBeenCalled();
+      expect(mockExtraction.analyzeFromDescription).not.toHaveBeenCalled();
+    });
+
+    it('returns 401 when demoSessionId is missing/empty', async () => {
+      const dto: DemoDescribeDto = {
+        demoSessionId: '',
+        productUrl: 'https://acmesaas.com',
+        description: 'Some description.',
+      };
+
+      await expect(controller.describe(dto)).rejects.toThrow(HttpException);
+
+      try {
+        await controller.describe(dto);
+      } catch (err: unknown) {
+        const ex = err as HttpException;
+        expect(ex.getStatus()).toBe(HttpStatus.UNAUTHORIZED);
+        const body = ex.getResponse() as { errors: Array<{ code: string }> };
+        expect(body.errors[0].code).toBe('demo_session_invalid');
+      }
+    });
+
+    it('returns the extraction result on a valid session', async () => {
       const result = { needsDescription: false, productContext: PRODUCT_CONTEXT, events: [EVENT] };
       mockExtraction.analyzeFromDescription.mockResolvedValue(result);
 
-      const response = await controller.describe(describeDto);
+      const response = await controller.describe(makeDescribeDto());
 
       expect(mockExtraction.analyzeFromDescription).toHaveBeenCalledWith(
         'https://acmesaas.com',
-        describeDto.description,
+        'AcmeSaaS automates customer onboarding for B2B SaaS products.',
       );
       expect(response).toEqual({ data: result });
     });
 
-    it('calls assertWithinDailyCap before analyzeFromDescription', async () => {
+    it('calls assertWithinDailyCap before analyzeFromDescription on a valid session', async () => {
       const callOrder: string[] = [];
       mockBudget.assertWithinDailyCap.mockImplementation(() => {
         callOrder.push('assertWithinDailyCap');
@@ -322,9 +368,32 @@ describe('DemoController', () => {
         });
       });
 
-      await controller.describe(describeDto);
+      await controller.describe(makeDescribeDto());
 
       expect(callOrder).toEqual(['assertWithinDailyCap', 'analyzeFromDescription']);
+    });
+
+    it('session check runs BEFORE the budget check', async () => {
+      const callOrder: string[] = [];
+      mockBudget.assertWithinDailyCap.mockImplementation(() => {
+        callOrder.push('assertWithinDailyCap');
+        return Promise.resolve();
+      });
+
+      const dto: DemoDescribeDto = {
+        demoSessionId: 'invalid.token',
+        productUrl: 'https://acmesaas.com',
+        description: 'Some description.',
+      };
+
+      try {
+        await controller.describe(dto);
+      } catch {
+        // expected
+      }
+
+      // Budget must not have been reached.
+      expect(callOrder).toEqual([]);
     });
 
     it('returns 429 when daily cap is exceeded in /describe', async () => {
@@ -335,10 +404,10 @@ describe('DemoController', () => {
         ),
       );
 
-      await expect(controller.describe(describeDto)).rejects.toThrow(HttpException);
+      await expect(controller.describe(makeDescribeDto())).rejects.toThrow(HttpException);
 
       try {
-        await controller.describe(describeDto);
+        await controller.describe(makeDescribeDto());
       } catch (err: unknown) {
         const ex = err as HttpException;
         expect(ex.getStatus()).toBe(HttpStatus.TOO_MANY_REQUESTS);
