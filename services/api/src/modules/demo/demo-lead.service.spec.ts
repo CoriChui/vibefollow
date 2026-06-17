@@ -5,13 +5,13 @@ import { PrismaService } from '../../database/prisma.service.js';
 describe('DemoLeadService', () => {
   let service: DemoLeadService;
   let mockPrisma: {
-    demoLead: { create: jest.Mock };
+    demoLead: { create: jest.Mock; findUnique: jest.Mock };
     demoRun: { create: jest.Mock };
   };
 
   beforeEach(async () => {
     mockPrisma = {
-      demoLead: { create: jest.fn() },
+      demoLead: { create: jest.fn(), findUnique: jest.fn() },
       demoRun: { create: jest.fn() },
     };
 
@@ -51,6 +51,24 @@ describe('DemoLeadService', () => {
       await service.createLead({ email: 'a@b.com', domain: 'b.com' });
       const calls = mockPrisma.demoLead.create.mock.calls as Array<[{ data: { utm: unknown } }]>;
       expect(calls[0][0].data.utm).toBeUndefined();
+    });
+  });
+
+  describe('findById', () => {
+    it('returns the lead id and email when found', async () => {
+      mockPrisma.demoLead.findUnique.mockResolvedValue({ id: 'lead-1', email: 'a@b.com' });
+      const result = await service.findById('lead-1');
+      expect(result).toEqual({ id: 'lead-1', email: 'a@b.com' });
+      expect(mockPrisma.demoLead.findUnique).toHaveBeenCalledWith({
+        where: { id: 'lead-1' },
+        select: { id: true, email: true },
+      });
+    });
+
+    it('returns null when lead is not found', async () => {
+      mockPrisma.demoLead.findUnique.mockResolvedValue(null);
+      const result = await service.findById('missing-id');
+      expect(result).toBeNull();
     });
   });
 

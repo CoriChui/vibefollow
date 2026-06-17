@@ -35,6 +35,13 @@ export class DemoLeadService {
     return { id: lead.id };
   }
 
+  async findById(id: string): Promise<{ id: string; email: string } | null> {
+    return this.prisma.demoLead.findUnique({
+      where: { id },
+      select: { id: true, email: true },
+    });
+  }
+
   async recordRun(input: RecordRunInput): Promise<void> {
     const { leadId, triggerRule, subject, bodyText, openRatePct, ctaRatePct, reasoning } = input;
     await this.prisma.demoRun.create({

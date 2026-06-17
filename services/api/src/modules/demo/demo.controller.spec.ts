@@ -26,6 +26,7 @@ import { DemoGenerationService } from './demo-generation.service.js';
 import { DemoMetricsService } from './demo-metrics.service.js';
 import { DemoTimingService } from './demo-timing.service.js';
 import { DemoRateLimitGuard } from './demo-rate-limit.guard.js';
+import { MetaConversionsService } from '../meta/meta-conversions.service.js';
 import { signDemoSession, verifyDemoSession } from './demo-session.js';
 import type { DemoStartDto } from './dto/demo-start.dto.js';
 import type { DemoDescribeDto } from './dto/demo-describe.dto.js';
@@ -108,12 +109,13 @@ describe('DemoController', () => {
   let controller: DemoController;
 
   const mockConfig = { get: jest.fn().mockReturnValue(SECRET) };
-  const mockLead = { createLead: jest.fn(), recordRun: jest.fn() };
+  const mockLead = { createLead: jest.fn(), recordRun: jest.fn(), findById: jest.fn() };
   const mockBudget = { assertWithinDailyCap: jest.fn() };
   const mockExtraction = { analyze: jest.fn(), analyzeFromDescription: jest.fn() };
   const mockGeneration = { generate: jest.fn() };
   const mockMetrics = { estimate: jest.fn() };
   const mockTiming = { sendDayFor: jest.fn() };
+  const mockMetaConversions = { sendCustomEvent: jest.fn() };
   // Guard: allow all by default
   const mockGuard = { canActivate: jest.fn().mockReturnValue(true) };
 
@@ -128,6 +130,7 @@ describe('DemoController', () => {
         { provide: DemoGenerationService, useValue: mockGeneration },
         { provide: DemoMetricsService, useValue: mockMetrics },
         { provide: DemoTimingService, useValue: mockTiming },
+        { provide: MetaConversionsService, useValue: mockMetaConversions },
       ],
     })
       .overrideGuard(DemoRateLimitGuard)
@@ -141,10 +144,12 @@ describe('DemoController', () => {
     mockConfig.get.mockReturnValue(SECRET);
     mockLead.createLead.mockResolvedValue({ id: 'lead-abc' });
     mockLead.recordRun.mockResolvedValue(undefined);
+    mockLead.findById.mockResolvedValue({ id: 'lead-abc', email: 'user@example.com' });
     mockBudget.assertWithinDailyCap.mockResolvedValue(undefined);
     mockGeneration.generate.mockResolvedValue(DEMO_EMAIL);
     mockMetrics.estimate.mockReturnValue(DEMO_ESTIMATE);
     mockTiming.sendDayFor.mockReturnValue(DEMO_SEND_DAY);
+    mockMetaConversions.sendCustomEvent.mockResolvedValue('event-id');
   });
 
   // ── /start ─────────────────────────────────────────────────────────────────
@@ -522,6 +527,42 @@ describe('DemoController', () => {
 
       const events = parseSseEvents(fakeRes._writes);
       expect(events.some((e) => e.event === 'error')).toBe(true);
+      expect(fakeRes.end).toHaveBeenCalled();
+    });
+
+    it('fires sendCustomEvent("GenerateDemoEmail", ...) for a valid session (fire-and-forget)', async () => {
+      const leadId = 'lead-abc';
+      const leadEmail = 'user@example.com';
+      mockLead.findById.mockResolvedValue({ id: leadId, email: leadEmail });
+
+      const fakeRes = makeFakeRes();
+      const dto = makeGenerateDto(leadId);
+
+      await controller.generate(dto, fakeRes as unknown as import('express').Response);
+
+      // Allow the fire-and-forget promise chain to resolve.
+      await new Promise<void>((r) => setImmediate(r));
+
+      expect(mockLead.findById).toHaveBeenCalledWith(leadId);
+      expect(mockMetaConversions.sendCustomEvent).toHaveBeenCalledWith(
+        'GenerateDemoEmail',
+        expect.objectContaining({ email: leadEmail, userId: leadId }),
+        expect.objectContaining({ trigger_rule: dto.event.triggerRule }),
+      );
+    });
+
+    it('does not break the SSE stream when CAPI fails', async () => {
+      mockMetaConversions.sendCustomEvent.mockRejectedValue(new Error('Meta API down'));
+      const fakeRes = makeFakeRes();
+      const dto = makeGenerateDto();
+
+      await controller.generate(dto, fakeRes as unknown as import('express').Response);
+
+      await new Promise<void>((r) => setImmediate(r));
+
+      // SSE stream must still complete normally.
+      const events = parseSseEvents(fakeRes._writes);
+      expect(events.map((e) => e.event)).toContain('done');
       expect(fakeRes.end).toHaveBeenCalled();
     });
   });

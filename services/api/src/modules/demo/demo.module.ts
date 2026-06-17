@@ -16,6 +16,7 @@ import { KnowledgeBaseModule } from '../knowledge-base/knowledge-base.module.js'
 import { AiEngineModule } from '../ai-engine/index.js';
 import { RateLimitModule } from '../../common/rate-limit/rate-limit.module.js';
 import { HomepagePricingFetcher } from '../knowledge-base/onboarding-import/homepage-pricing.fetcher.js';
+import { MetaConversionsService } from '../meta/meta-conversions.service.js';
 import { DemoController } from './demo.controller.js';
 import { DemoLeadService } from './demo-lead.service.js';
 import { DemoBudgetService } from './demo-budget.service.js';
@@ -38,6 +39,8 @@ import { DemoRateLimitGuard } from './demo-rate-limit.guard.js';
     // HomepagePricingFetcher is not exported by OnboardingImportModule —
     // provide it directly here; its deps (ConfigService, MarkitdownClient) are available.
     HomepagePricingFetcher,
+    // MetaConversionsService is provided directly; it only depends on ConfigService (global).
+    MetaConversionsService,
     DemoLeadService,
     DemoBudgetService,
     DemoExtractionService,

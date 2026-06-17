@@ -176,6 +176,34 @@ describe('DemoGenerationService', () => {
     expect(email.bodyHtml).toContain('Try it now');
   });
 
+  it('5. prompt sent to messages.create includes event.label, recipient name "John", and "Reeze" signature instruction', async () => {
+    const { mock, provider } = makeAnthropicMock({
+      subject: 'Following up on your first project',
+      bodyText:
+        "Hey John,\n\nI noticed you set up your first project but haven't published it yet.\n\nRegards,\nReeze",
+      ctaLabel: 'Publish your project',
+      reasoning: 'Activation nudge for incomplete onboarding.',
+    });
+
+    const customEvent: DemoEvent = {
+      key: 'project_not_published',
+      label: 'Described first project, not published',
+      triggerRule: TriggerRule.welcome,
+    };
+
+    const svc = await buildModule(provider);
+    await svc.generate({ productContext: PRODUCT_CONTEXT, event: customEvent });
+
+    // Inspect the actual prompt passed to messages.create
+    type CreateCallArg = { messages: Array<{ role: string; content: string }> };
+    const callArg = (mock.create.mock.calls as CreateCallArg[][])[0][0];
+    const promptText = callArg.messages[0].content;
+
+    expect(promptText).toContain(customEvent.label);
+    expect(promptText).toContain('John');
+    expect(promptText).toContain('Reeze');
+  });
+
   it('4. missing tool_use block → generate rejects with a clear error', async () => {
     const create = jest.fn().mockResolvedValue(makeFakeAnthropicResponseNoTool());
     const provider = { getClient: () => ({ messages: { create } }) };

@@ -27,6 +27,7 @@ import type { Response } from 'express';
 import type { Env } from '@ai-revenue-manager/shared';
 
 import { Public } from '../auth/decorators/public.decorator.js';
+import { MetaConversionsService } from '../meta/meta-conversions.service.js';
 import { DemoRateLimitGuard } from './demo-rate-limit.guard.js';
 import { DemoLeadService } from './demo-lead.service.js';
 import { DemoBudgetService } from './demo-budget.service.js';
@@ -57,6 +58,7 @@ export class DemoController {
     private readonly generation: DemoGenerationService,
     private readonly metrics: DemoMetricsService,
     private readonly timing: DemoTimingService,
+    private readonly metaConversions: MetaConversionsService,
   ) {}
 
   // ── POST /demo/start ─────────────────────────────────────────────────────
@@ -154,6 +156,27 @@ export class DemoController {
 
     // Budget check also before headers — cap exceeded returns a normal 429.
     await this.budget.assertWithinDailyCap();
+
+    // Fire a Meta CAPI event for every successful generate request.
+    // Fire-and-forget: CAPI failure must never block or affect the SSE response.
+    void this.leadService.findById(session.leadId).then((lead) => {
+      if (lead) {
+        void this.metaConversions
+          .sendCustomEvent(
+            'GenerateDemoEmail',
+            {
+              email: lead.email,
+              userId: lead.id,
+              eventSourceUrl:
+                (this.config.get('DEMO_PUBLIC_URL_BASE', { infer: true }) ?? '') + '/demo',
+            },
+            { domain: dto.productContext.domain, trigger_rule: dto.event.triggerRule },
+          )
+          .catch((e: unknown) => {
+            this.logger.warn(`demo meta capi failed: ${String(e)}`);
+          });
+      }
+    });
 
     // From here on, errors must be sent as SSE events.
     res.setHeader('Content-Type', 'text/event-stream');

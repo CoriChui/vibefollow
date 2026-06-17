@@ -30,6 +30,8 @@ export interface DemoEmail {
 const HAIKU_MODEL = 'claude-haiku-4-5-20251001' as const;
 const TOOL_NAME = 'generate_lifecycle_email' as const;
 const DEFAULT_CTA_LABEL = 'Get started';
+const SAMPLE_RECIPIENT_NAME = 'John';
+const AGENT_SIGNATURE = 'Reeze';
 
 const TOOL_INPUT_SCHEMA = {
   type: 'object' as const,
@@ -116,11 +118,18 @@ export class DemoGenerationService {
     const { productContext, event } = input;
 
     const userText =
-      `Write a "${event.label}" lifecycle email for ${productContext.productName} ` +
-      `(${productContext.oneLiner}); audience: ${productContext.audience}. ` +
-      `Warm, specific, ONE clear CTA, no fake urgency. ` +
-      `Return subject, body (plain text, short paragraphs), CTA label, ` +
-      `and a one-sentence reasoning explaining the behavioral hook.`;
+      `You are Reeze, an AI revenue manager for ${productContext.productName} ` +
+      `(${productContext.oneLiner}). ` +
+      `Write a personal, first-person email from yourself (Reeze) to a user named ${SAMPLE_RECIPIENT_NAME}. ` +
+      `Greet them as "Hey ${SAMPLE_RECIPIENT_NAME}," at the very top. ` +
+      `The email is triggered by this specific event: "${event.label}". ` +
+      `Open the email body by directly acknowledging what the user just did (or failed to do) based on that event label — ` +
+      `do NOT write a generic welcome; make the connection explicit and personal. ` +
+      `Then offer a concrete next step or helpful nudge. ` +
+      `Tone: warm, specific, no fake urgency. ONE clear CTA. 3–5 short paragraphs. ` +
+      `End bodyText with exactly:\n\nRegards,\n${AGENT_SIGNATURE}\n\n` +
+      `The product audience is: ${productContext.audience}. ` +
+      `Return subject, bodyText, ctaLabel, and a one-sentence reasoning explaining the behavioral hook.`;
 
     const client = this.anthropic.getClient();
 
