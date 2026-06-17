@@ -52,6 +52,7 @@ export function DemoPage() {
   const [gateLoading, setGateLoading] = useState(false);
 
   // Gate fields
+  const [name, setName] = useState('');
   const [email, setEmail] = useState('');
   const [productUrl, setProductUrl] = useState('');
 
@@ -87,10 +88,11 @@ export function DemoPage() {
 
   async function handleStart() {
     setError(null);
+    const trimmedName = name.trim();
     const trimmedEmail = email.trim();
     const trimmedUrl = productUrl.trim();
-    if (!trimmedEmail || !trimmedUrl) {
-      setError('Please fill in both your email and product URL.');
+    if (!trimmedUrl) {
+      setError('Please enter your product URL.');
       return;
     }
 
@@ -100,8 +102,9 @@ export function DemoPage() {
     let result;
     try {
       result = await startDemo({
-        email: trimmedEmail,
         productUrl: trimmedUrl,
+        ...(trimmedEmail ? { email: trimmedEmail } : {}),
+        ...(trimmedName ? { name: trimmedName } : {}),
         utm: Object.keys(utm).length > 0 ? utm : undefined,
       });
     } catch (err) {
@@ -236,6 +239,10 @@ export function DemoPage() {
               Enter your SaaS URL and we'll generate a personalised lifecycle email in seconds — no
               sign-up required.
             </p>
+            <p className="text-xs text-charcoal/50">
+              For products with a free trial or freemium — where signups don't always turn into
+              paying users.
+            </p>
           </div>
 
           {/* ----------------------------------------------------------------
@@ -249,20 +256,6 @@ export function DemoPage() {
               {phase === 'gate' && (
                 <>
                   <div className="space-y-1.5">
-                    <Label htmlFor="demo-email">Your work email</Label>
-                    <Input
-                      id="demo-email"
-                      type="email"
-                      placeholder="you@company.com"
-                      value={email}
-                      onChange={(e) => setEmail(e.target.value)}
-                      onKeyDown={(e) => {
-                        if (e.key === 'Enter') void handleStart();
-                      }}
-                      aria-describedby={error ? 'demo-error' : undefined}
-                    />
-                  </div>
-                  <div className="space-y-1.5">
                     <Label htmlFor="demo-url">Your product URL</Label>
                     <Input
                       id="demo-url"
@@ -274,6 +267,32 @@ export function DemoPage() {
                         if (e.key === 'Enter') void handleStart();
                       }}
                       aria-describedby={error ? 'demo-error' : undefined}
+                    />
+                  </div>
+                  <div className="space-y-1.5">
+                    <Label htmlFor="demo-name">Your name (optional)</Label>
+                    <Input
+                      id="demo-name"
+                      type="text"
+                      placeholder="Alex Smith"
+                      value={name}
+                      onChange={(e) => setName(e.target.value)}
+                      onKeyDown={(e) => {
+                        if (e.key === 'Enter') void handleStart();
+                      }}
+                    />
+                  </div>
+                  <div className="space-y-1.5">
+                    <Label htmlFor="demo-email">Your work email (optional)</Label>
+                    <Input
+                      id="demo-email"
+                      type="email"
+                      placeholder="you@company.com"
+                      value={email}
+                      onChange={(e) => setEmail(e.target.value)}
+                      onKeyDown={(e) => {
+                        if (e.key === 'Enter') void handleStart();
+                      }}
                     />
                   </div>
                 </>
@@ -340,11 +359,10 @@ export function DemoPage() {
               <section aria-label="Pick an event" className="space-y-4">
                 <div>
                   <p className="text-sm font-semibold text-charcoal mb-0.5">
-                    When should the agent email your user?
+                    What did the user just do?
                   </p>
                   <p className="text-xs text-charcoal-soft">
-                    Pick what they just did 👇 — we'll write the email and send it at the right
-                    time.
+                    (signed up, abandoned checkout, went quiet…) Pick one and we'll write the email.
                   </p>
                 </div>
 
@@ -395,7 +413,12 @@ export function DemoPage() {
             <section aria-label="Generated email" className="space-y-4">
               {insights && <InsightPanel insights={insights} />}
 
-              <InboxEmail email={demoEmail} productContext={productContext} />
+              <InboxEmail
+                email={demoEmail}
+                productContext={productContext}
+                senderName={name.trim() || undefined}
+                senderEmail={email.trim() || undefined}
+              />
 
               {/* Regenerate / switch chip buttons */}
               <div className="flex flex-wrap gap-3">

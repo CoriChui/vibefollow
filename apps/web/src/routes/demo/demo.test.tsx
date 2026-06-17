@@ -84,10 +84,11 @@ describe('DemoPage', () => {
   // -------------------------------------------------------------------------
 
   describe('gate phase', () => {
-    it('renders email and productUrl inputs', () => {
+    it('renders productUrl input (required), name and email inputs (optional)', () => {
       renderDemo();
-      expect(screen.getByLabelText(/your work email/i)).toBeInTheDocument();
       expect(screen.getByLabelText(/your product url/i)).toBeInTheDocument();
+      expect(screen.getByLabelText(/your name \(optional\)/i)).toBeInTheDocument();
+      expect(screen.getByLabelText(/your work email \(optional\)/i)).toBeInTheDocument();
     });
 
     it('renders the generate CTA button', () => {
@@ -95,13 +96,41 @@ describe('DemoPage', () => {
       expect(screen.getByRole('button', { name: /generate my demo email/i })).toBeInTheDocument();
     });
 
-    it('shows an error if the form is submitted empty', async () => {
+    it('shows an error if submitted without a product URL', async () => {
       const user = userEvent.setup();
       renderDemo();
 
       await user.click(screen.getByRole('button', { name: /generate my demo email/i }));
 
-      expect(await screen.findByRole('alert')).toHaveTextContent(/fill in both/i);
+      expect(await screen.findByRole('alert')).toHaveTextContent(/please enter your product url/i);
+    });
+
+    it('allows submitting with only the product URL (no email or name required)', async () => {
+      const user = userEvent.setup();
+      mockStartDemo.mockResolvedValueOnce({
+        demoSessionId: 'sess-url-only',
+        needsDescription: false,
+        productContext,
+        events,
+      });
+
+      renderDemo();
+      await user.type(screen.getByLabelText(/your product url/i), 'https://acme.io');
+      await user.click(screen.getByRole('button', { name: /generate my demo email/i }));
+
+      await waitFor(() => {
+        expect(mockStartDemo).toHaveBeenCalledOnce();
+      });
+
+      const callArgs = mockStartDemo.mock.calls[0][0] as Record<string, unknown>;
+      expect(callArgs).toHaveProperty('productUrl', 'https://acme.io');
+      expect(callArgs).not.toHaveProperty('email');
+      expect(callArgs).not.toHaveProperty('name');
+    });
+
+    it('renders the qualifier line below the subcopy', () => {
+      renderDemo();
+      expect(screen.getByText(/for products with a free trial or freemium/i)).toBeInTheDocument();
     });
   });
 
@@ -121,7 +150,6 @@ describe('DemoPage', () => {
 
       renderDemo();
 
-      await user.type(screen.getByLabelText(/your work email/i), 'a@b.com');
       await user.type(screen.getByLabelText(/your product url/i), 'https://acme.io');
       await user.click(screen.getByRole('button', { name: /generate my demo email/i }));
 
@@ -135,6 +163,25 @@ describe('DemoPage', () => {
 
       // "Generate email" button should appear
       expect(screen.getByRole('button', { name: /generate email/i })).toBeInTheDocument();
+    });
+
+    it('renders the new trigger selector heading and subcopy', async () => {
+      const user = userEvent.setup();
+      mockStartDemo.mockResolvedValueOnce({
+        demoSessionId: 'sess-1',
+        needsDescription: false,
+        productContext,
+        events,
+      });
+
+      renderDemo();
+      await user.type(screen.getByLabelText(/your product url/i), 'https://acme.io');
+      await user.click(screen.getByRole('button', { name: /generate my demo email/i }));
+
+      await waitFor(() => {
+        expect(screen.getByText(/what did the user just do\?/i)).toBeInTheDocument();
+      });
+      expect(screen.getByText(/signed up, abandoned checkout, went quiet/i)).toBeInTheDocument();
     });
 
     it('selects the first event when all events have non-welcome trigger rules', async () => {
@@ -151,7 +198,6 @@ describe('DemoPage', () => {
       });
 
       renderDemo();
-      await user.type(screen.getByLabelText(/your work email/i), 'a@b.com');
       await user.type(screen.getByLabelText(/your product url/i), 'https://acme.io');
       await user.click(screen.getByRole('button', { name: /generate my demo email/i }));
 
@@ -172,7 +218,6 @@ describe('DemoPage', () => {
       });
 
       renderDemo();
-      await user.type(screen.getByLabelText(/your work email/i), 'a@b.com');
       await user.type(screen.getByLabelText(/your product url/i), 'https://acme.io');
       await user.click(screen.getByRole('button', { name: /generate my demo email/i }));
 
@@ -199,7 +244,6 @@ describe('DemoPage', () => {
       });
 
       renderDemo();
-      await user.type(screen.getByLabelText(/your work email/i), 'a@b.com');
       await user.type(screen.getByLabelText(/your product url/i), 'https://unknown.io');
       await user.click(screen.getByRole('button', { name: /generate my demo email/i }));
 
@@ -221,7 +265,6 @@ describe('DemoPage', () => {
       });
 
       renderDemo();
-      await user.type(screen.getByLabelText(/your work email/i), 'a@b.com');
       await user.type(screen.getByLabelText(/your product url/i), 'https://unknown.io');
       await user.click(screen.getByRole('button', { name: /generate my demo email/i }));
 
@@ -262,7 +305,6 @@ describe('DemoPage', () => {
       });
 
       renderDemo();
-      await user.type(screen.getByLabelText(/your work email/i), 'a@b.com');
       await user.type(screen.getByLabelText(/your product url/i), 'https://acme.io');
       await user.click(screen.getByRole('button', { name: /generate my demo email/i }));
 
@@ -425,7 +467,6 @@ describe('DemoPage', () => {
       );
 
       renderDemo();
-      await user.type(screen.getByLabelText(/your work email/i), 'a@b.com');
       await user.type(screen.getByLabelText(/your product url/i), 'https://acme.io');
       await user.click(screen.getByRole('button', { name: /generate my demo email/i }));
 
@@ -450,7 +491,6 @@ describe('DemoPage', () => {
       );
 
       renderDemo();
-      await user.type(screen.getByLabelText(/your work email/i), 'a@b.com');
       await user.type(screen.getByLabelText(/your product url/i), 'https://acme.io');
       await user.click(screen.getByRole('button', { name: /generate my demo email/i }));
 

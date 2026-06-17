@@ -87,6 +87,36 @@ describe('startDemo', () => {
     expect(result.demoSessionId).toBe('sess-2');
   });
 
+  it('sends no email or name keys when only productUrl is provided', async () => {
+    global.fetch = vi.fn().mockResolvedValueOnce({
+      ok: true,
+      json: async () => ({ data: { demoSessionId: 'sess-3', needsDescription: true } }),
+    } as Response);
+
+    await startDemo({ productUrl: 'https://acme.io' });
+
+    const [, init] = (fetch as ReturnType<typeof vi.fn>).mock.calls[0] as [string, RequestInit];
+    const body = JSON.parse(init.body as string) as Record<string, unknown>;
+    expect(body).not.toHaveProperty('email');
+    expect(body).not.toHaveProperty('name');
+    expect(body).toHaveProperty('productUrl', 'https://acme.io');
+  });
+
+  it('sends email and name when both are provided', async () => {
+    global.fetch = vi.fn().mockResolvedValueOnce({
+      ok: true,
+      json: async () => ({ data: { demoSessionId: 'sess-4', needsDescription: true } }),
+    } as Response);
+
+    await startDemo({ productUrl: 'https://acme.io', email: 'alex@acme.io', name: 'Alex Smith' });
+
+    const [, init] = (fetch as ReturnType<typeof vi.fn>).mock.calls[0] as [string, RequestInit];
+    const body = JSON.parse(init.body as string) as Record<string, unknown>;
+    expect(body).toHaveProperty('email', 'alex@acme.io');
+    expect(body).toHaveProperty('name', 'Alex Smith');
+    expect(body).toHaveProperty('productUrl', 'https://acme.io');
+  });
+
   it('throws DemoApiError with friendly 429 message on rate limit', async () => {
     global.fetch = vi.fn().mockResolvedValue({
       ok: false,

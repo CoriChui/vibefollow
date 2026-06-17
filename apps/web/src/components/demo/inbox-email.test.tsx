@@ -72,4 +72,42 @@ describe('InboxEmail', () => {
     // More specifically: the avatar should render the first char of productName
     expect(productContext.productName.charAt(0).toUpperCase()).toBe('A');
   });
+
+  describe('From line — founder personalisation', () => {
+    it('shows "Name <email>" when both senderName and senderEmail are provided', () => {
+      render(
+        <InboxEmail
+          email={email}
+          productContext={productContext}
+          senderName="Alex Smith"
+          senderEmail="alex@startup.io"
+        />,
+      );
+      expect(screen.getByText('Alex Smith <alex@startup.io>')).toBeInTheDocument();
+      // Display name in header should also be the sender name
+      expect(screen.getByText('Alex Smith')).toBeInTheDocument();
+    });
+
+    it('shows only the name when only senderName is provided', () => {
+      render(<InboxEmail email={email} productContext={productContext} senderName="Alex Smith" />);
+      // Both display-name header and from-line show the name (no email address available)
+      const matches = screen.getAllByText('Alex Smith');
+      expect(matches.length).toBeGreaterThanOrEqual(1);
+      // Should not show the product default "noreply@..." in the from line
+      expect(screen.queryByText(/noreply@acme\.io/i)).not.toBeInTheDocument();
+    });
+
+    it('shows only the email when only senderEmail is provided', () => {
+      render(
+        <InboxEmail email={email} productContext={productContext} senderEmail="alex@startup.io" />,
+      );
+      expect(screen.getByText('alex@startup.io')).toBeInTheDocument();
+    });
+
+    it('falls back to product context defaults when neither senderName nor senderEmail are provided', () => {
+      render(<InboxEmail email={email} productContext={productContext} />);
+      expect(screen.getByText('Acme CRM')).toBeInTheDocument();
+      expect(screen.getByText(/noreply@acme\.io/i)).toBeInTheDocument();
+    });
+  });
 });

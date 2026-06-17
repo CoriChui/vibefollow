@@ -4,6 +4,8 @@ import type { DemoEmail, DemoProductContext } from '@/lib/demo-client';
 interface InboxEmailProps {
   email: DemoEmail;
   productContext: DemoProductContext;
+  senderName?: string;
+  senderEmail?: string;
 }
 
 /**
@@ -13,14 +15,20 @@ interface InboxEmailProps {
  * any XSS risk from the AI-generated `bodyHtml`. Each blank-line-separated
  * chunk becomes a `<p>`.
  */
-export function InboxEmail({ email, productContext }: InboxEmailProps) {
+export function InboxEmail({ email, productContext, senderName, senderEmail }: InboxEmailProps) {
   const paragraphs = email.bodyText
     .split(/\n{2,}/)
     .map((p) => p.trim())
     .filter(Boolean);
 
-  const fromName = productContext.productName;
-  const fromDomain = productContext.domain;
+  // Founder-provided name/email take precedence; fall back to product context defaults.
+  const displayName = senderName ?? productContext.productName;
+
+  // From line: "Name <email>" when both present, otherwise whichever is available.
+  const fromLine =
+    senderName && senderEmail
+      ? `${senderName} <${senderEmail}>`
+      : (senderName ?? senderEmail ?? `noreply@${productContext.domain}`);
 
   return (
     <article
@@ -35,11 +43,11 @@ export function InboxEmail({ email, productContext }: InboxEmailProps) {
             aria-hidden="true"
             className="mt-0.5 flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-charcoal text-cream text-sm font-medium select-none"
           >
-            {fromName.charAt(0).toUpperCase()}
+            {displayName.charAt(0).toUpperCase()}
           </div>
           <div>
-            <p className="text-sm font-semibold text-charcoal leading-tight">{fromName}</p>
-            <p className="text-xs text-charcoal-soft">noreply@{fromDomain}</p>
+            <p className="text-sm font-semibold text-charcoal leading-tight">{displayName}</p>
+            <p className="text-xs text-charcoal-soft">{fromLine}</p>
           </div>
         </div>
         <span className="text-xs text-charcoal-soft whitespace-nowrap mt-0.5">Demo preview</span>

@@ -57,7 +57,8 @@ export type DemoStartResult =
 // ---------------------------------------------------------------------------
 
 export interface StartDemoArgs {
-  email: string;
+  email?: string;
+  name?: string;
   productUrl: string;
   utm?: Record<string, string>;
 }
@@ -72,10 +73,17 @@ export function ensureProtocol(url: string): string {
 }
 
 export async function startDemo(args: StartDemoArgs): Promise<DemoStartResult> {
+  const payload: Record<string, unknown> = {
+    productUrl: ensureProtocol(args.productUrl),
+  };
+  if (args.email) payload['email'] = args.email;
+  if (args.name) payload['name'] = args.name;
+  if (args.utm) payload['utm'] = args.utm;
+
   const res = await fetch(`${getApiUrl()}/demo/start`, {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ ...args, productUrl: ensureProtocol(args.productUrl) }),
+    body: JSON.stringify(payload),
   });
 
   if (!res.ok) {
