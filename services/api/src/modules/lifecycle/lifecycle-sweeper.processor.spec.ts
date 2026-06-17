@@ -43,12 +43,16 @@ describe('LifecycleSweeperProcessor', () => {
 
   describe('process("at-risk-sweep")', () => {
     it('runs all three sweeps (at-risk + churn + engagement decay) and returns counts', async () => {
-      // Three $executeRaw calls now: at-risk first, churn second, engagement-decay third.
-      prisma.$executeRaw.mockResolvedValueOnce(5).mockResolvedValueOnce(2).mockResolvedValueOnce(7);
+      // Four $executeRaw calls now: at-risk, churn, engagement-decay, dormant-signup.
+      prisma.$executeRaw
+        .mockResolvedValueOnce(5)
+        .mockResolvedValueOnce(2)
+        .mockResolvedValueOnce(7)
+        .mockResolvedValueOnce(0);
 
       const result = await processor.process(makeJob('at-risk-sweep'));
 
-      expect(prisma.$executeRaw).toHaveBeenCalledTimes(3);
+      expect(prisma.$executeRaw).toHaveBeenCalledTimes(4);
 
       // First call — at-risk promotion.
       const atRiskArgs = prisma.$executeRaw.mock.calls[0] as unknown[];
@@ -82,7 +86,32 @@ describe('LifecycleSweeperProcessor', () => {
       expect(result.atRiskAffected).toBe(5);
       expect(result.churnedAffected).toBe(2);
       expect(result.engagementDecayed).toBe(7);
+      expect(result.dormantSignupAffected).toBe(0);
       expect(result.scannedAt).toBe(FIXED_NOW.toISOString());
+    });
+
+    it('promotes dormant signed_up/onboarding users to at_risk (4th update block)', async () => {
+      // $executeRaw is called 4x now: at_risk, churned, engagement, dormant-signup
+      prisma.$executeRaw
+        .mockResolvedValueOnce(2) // activated/converted -> at_risk
+        .mockResolvedValueOnce(1) // cancelled -> churned
+        .mockResolvedValueOnce(3) // engagement decay
+        .mockResolvedValueOnce(5); // NEW dormant signup -> at_risk
+
+      const result = await processor.process(makeJob('at-risk-sweep'));
+
+      expect(prisma.$executeRaw).toHaveBeenCalledTimes(4);
+      expect(result).toMatchObject({ dormantSignupAffected: 5 });
+
+      // Inspect the 4th call's SQL template strings (Prisma tagged template:
+      // call args are [TemplateStringsArray, ...values]).
+      const fourth = prisma.$executeRaw.mock.calls[3] as unknown[];
+      const sql = (fourth[0] as readonly string[]).join(' ');
+      expect(sql).toMatch(/UPDATE tracked_users/i);
+      expect(sql).toMatch(/lifecycle_stage IN \('signed_up', 'onboarding'\)/i);
+      expect(sql).toMatch(/stage_entered_at = COALESCE\(tu\.last_event_at, tu\.created_at\)/i);
+      expect(sql).toMatch(/NOT EXISTS/i);
+      expect(sql).toMatch(/'welcome', 'onboarding_stall', 'activation_nudge'/);
     });
 
     it('returns scannedAt matching the mocked current time', async () => {
@@ -102,6 +131,7 @@ describe('LifecycleSweeperProcessor', () => {
       expect(result.atRiskAffected).toBe(0);
       expect(result.churnedAffected).toBe(0);
       expect(result.engagementDecayed).toBe(0);
+      expect(result.dormantSignupAffected).toBe(0);
       expect(result.scannedAt).toBe(FIXED_NOW.toISOString());
     });
   });
