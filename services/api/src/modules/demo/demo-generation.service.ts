@@ -1,0 +1,175 @@
+/**
+ * DemoGenerationService
+ *
+ * Generates a personalized lifecycle email from a demo product context and
+ * chosen event. Uses a single Haiku call with a forced structured-output tool —
+ * no DB access, no Project/TrackedUser records required.
+ *
+ * The CTA URL is ALWAYS the origin root of the product's ground-truth domain;
+ * any path the model produces is discarded (pickGroundTruthCtaUrl policy).
+ */
+
+import { Injectable } from '@nestjs/common';
+import { AnthropicProvider } from '../ai-engine/anthropic.provider.js';
+import { pickGroundTruthCtaUrl } from '../templates/components/resolve-cta-url.js';
+import type { DemoProductContext, DemoEvent } from './demo-extraction.service.js';
+
+// ── Public contract ──────────────────────────────────────────────────────────
+
+export interface DemoEmail {
+  subject: string;
+  bodyHtml: string;
+  bodyText: string;
+  ctaLabel: string;
+  ctaUrl: string;
+  reasoning: string;
+}
+
+// ── Internal constants ────────────────────────────────────────────────────────
+
+const HAIKU_MODEL = 'claude-haiku-4-5-20251001' as const;
+const TOOL_NAME = 'generate_lifecycle_email' as const;
+const DEFAULT_CTA_LABEL = 'Get started';
+
+const TOOL_INPUT_SCHEMA = {
+  type: 'object' as const,
+  required: ['subject', 'bodyText', 'ctaLabel', 'reasoning'] as const,
+  properties: {
+    subject: {
+      type: 'string' as const,
+      description: 'Email subject line (max 80 characters).',
+    },
+    bodyText: {
+      type: 'string' as const,
+      description:
+        'Plain-text email body. Use blank lines to separate paragraphs. ' +
+        'Keep it concise — 3 to 5 short paragraphs.',
+    },
+    bodyHtml: {
+      type: 'string' as const,
+      description: 'Optional HTML version of the email body. Omit if you prefer plain text only.',
+    },
+    ctaLabel: {
+      type: 'string' as const,
+      description: 'Call-to-action button label (e.g. "Get started", "Try it free").',
+    },
+    ctaUrl: {
+      type: 'string' as const,
+      description:
+        'Call-to-action destination URL. Must be a valid absolute https URL on the product domain.',
+    },
+    reasoning: {
+      type: 'string' as const,
+      description: 'One sentence explaining the behavioral hook this email leverages.',
+    },
+  },
+};
+
+// ── Internal types ────────────────────────────────────────────────────────────
+
+interface ToolInput {
+  subject: string;
+  bodyText: string;
+  bodyHtml?: string;
+  ctaLabel?: string;
+  ctaUrl?: string;
+  reasoning: string;
+}
+
+// ── Tiny inline HTML utilities ────────────────────────────────────────────────
+
+function escapeHtml(s: string): string {
+  return s
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;')
+    .replace(/'/g, '&#39;');
+}
+
+/**
+ * Derive minimal HTML from plain text: split on blank lines → wrap each
+ * paragraph in <p>, then append a CTA anchor.
+ */
+function deriveHtml(bodyText: string, ctaUrl: string, ctaLabel: string): string {
+  const paragraphs = bodyText
+    .split(/\n\s*\n/)
+    .map((p) => p.trim())
+    .filter((p) => p.length > 0)
+    .map((p) => `<p>${escapeHtml(p)}</p>`)
+    .join('\n');
+
+  const cta = `<p><a href="${ctaUrl}">${escapeHtml(ctaLabel)}</a></p>`;
+  return `${paragraphs}\n${cta}`;
+}
+
+// ── Service ───────────────────────────────────────────────────────────────────
+
+@Injectable()
+export class DemoGenerationService {
+  constructor(private readonly anthropic: AnthropicProvider) {}
+
+  async generate(input: {
+    productContext: DemoProductContext;
+    event: DemoEvent;
+  }): Promise<DemoEmail> {
+    const { productContext, event } = input;
+
+    const userText =
+      `Write a "${event.label}" lifecycle email for ${productContext.productName} ` +
+      `(${productContext.oneLiner}); audience: ${productContext.audience}. ` +
+      `Warm, specific, ONE clear CTA, no fake urgency. ` +
+      `Return subject, body (plain text, short paragraphs), CTA label, ` +
+      `and a one-sentence reasoning explaining the behavioral hook.`;
+
+    const client = this.anthropic.getClient();
+
+    const message = await client.messages.create({
+      model: HAIKU_MODEL,
+      max_tokens: 1024,
+      tools: [
+        {
+          name: TOOL_NAME,
+          description: 'Emit the structured fields for a personalized lifecycle email.',
+          input_schema: TOOL_INPUT_SCHEMA,
+        },
+      ],
+      tool_choice: { type: 'tool', name: TOOL_NAME },
+      messages: [{ role: 'user', content: userText }],
+    });
+
+    // Extract the forced tool_use block.
+    const toolBlock = message.content.find(
+      (b): b is { type: 'tool_use'; id: string; name: string; input: unknown } =>
+        b.type === 'tool_use',
+    );
+
+    if (toolBlock === undefined) {
+      throw new Error('demo-generation: model returned no email');
+    }
+
+    const raw = toolBlock.input as ToolInput;
+
+    // CTA URL: always the origin root of the ground-truth domain.
+    const groundTruthUrl = `https://${productContext.domain}`;
+    const ctaUrl =
+      pickGroundTruthCtaUrl(raw.ctaUrl ?? null, groundTruthUrl) ?? groundTruthUrl + '/';
+
+    const ctaLabel = raw.ctaLabel?.trim() || DEFAULT_CTA_LABEL;
+
+    // HTML: use model-provided bodyHtml if present, else derive from bodyText.
+    const bodyHtml =
+      raw.bodyHtml && raw.bodyHtml.trim().length > 0
+        ? raw.bodyHtml
+        : deriveHtml(raw.bodyText, ctaUrl, ctaLabel);
+
+    return {
+      subject: raw.subject,
+      bodyText: raw.bodyText,
+      bodyHtml,
+      ctaLabel,
+      ctaUrl,
+      reasoning: raw.reasoning,
+    };
+  }
+}

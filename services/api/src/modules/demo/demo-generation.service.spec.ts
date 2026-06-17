@@ -1,0 +1,189 @@
+/**
+ * DemoGenerationService — unit tests
+ *
+ * Strategy: mock AnthropicProvider (getClient().messages.create).
+ * No network, no DB.
+ *
+ * TZ=UTC enforced globally by jest.setup.cjs.
+ */
+
+import { Test, TestingModule } from '@nestjs/testing';
+import { TriggerRule } from '@prisma/client';
+import { DemoGenerationService } from './demo-generation.service.js';
+import { AnthropicProvider } from '../ai-engine/anthropic.provider.js';
+import type { DemoProductContext, DemoEvent } from './demo-extraction.service.js';
+
+// ── Fixtures ───────────────────────────────────────────────────────────────────
+
+const PRODUCT_CONTEXT: DemoProductContext = {
+  productName: 'Acme SaaS',
+  oneLiner: 'The fastest way to manage your workflow.',
+  audience: 'B2B SaaS founders',
+  keyActions: ['sign up', 'connect integration', 'invite teammate'],
+  domain: 'acme.io',
+};
+
+const EVENT: DemoEvent = {
+  key: 'user_signed_up',
+  label: 'User Signed Up',
+  triggerRule: TriggerRule.welcome,
+};
+
+/** Returns a fake Anthropic SDK message with a tool_use content block. */
+function makeFakeAnthropicResponse(
+  toolInput: Record<string, unknown>,
+  toolName = 'generate_lifecycle_email',
+) {
+  return {
+    id: 'msg_fake',
+    type: 'message',
+    role: 'assistant',
+    content: [
+      {
+        type: 'tool_use',
+        id: 'tu_fake',
+        name: toolName,
+        input: toolInput,
+      },
+    ],
+    usage: { input_tokens: 100, output_tokens: 60 },
+    model: 'claude-haiku-4-5-20251001',
+    stop_reason: 'tool_use',
+    stop_sequence: null,
+  };
+}
+
+/** Returns a fake Anthropic SDK message with NO tool_use block. */
+function makeFakeAnthropicResponseNoTool() {
+  return {
+    id: 'msg_fake_text',
+    type: 'message',
+    role: 'assistant',
+    content: [
+      {
+        type: 'text',
+        text: 'I cannot generate the email.',
+      },
+    ],
+    usage: { input_tokens: 50, output_tokens: 10 },
+    model: 'claude-haiku-4-5-20251001',
+    stop_reason: 'end_turn',
+    stop_sequence: null,
+  };
+}
+
+/** Build the minimal AnthropicProvider mock. */
+function makeAnthropicMock(toolInput: Record<string, unknown>) {
+  const create = jest.fn().mockResolvedValue(makeFakeAnthropicResponse(toolInput));
+  return {
+    mock: { create },
+    provider: {
+      getClient: () => ({ messages: { create } }),
+    },
+  };
+}
+
+async function buildModule(anthropicOverride: {
+  getClient: () => { messages: { create: jest.Mock } };
+}): Promise<DemoGenerationService> {
+  const module: TestingModule = await Test.createTestingModule({
+    providers: [DemoGenerationService, { provide: AnthropicProvider, useValue: anthropicOverride }],
+  }).compile();
+  return module.get<DemoGenerationService>(DemoGenerationService);
+}
+
+// ── Tests ──────────────────────────────────────────────────────────────────────
+
+describe('DemoGenerationService', () => {
+  it('1. returns a DemoEmail with non-empty subject/bodyText/bodyHtml/ctaLabel/reasoning', async () => {
+    const { provider } = makeAnthropicMock({
+      subject: 'Welcome to Acme SaaS',
+      bodyText: 'Hi there!\n\nWelcome aboard. Get started today.',
+      ctaLabel: 'Get started',
+      reasoning: 'A warm welcome email capitalizes on the activation moment.',
+    });
+
+    const svc = await buildModule(provider);
+    const email = await svc.generate({ productContext: PRODUCT_CONTEXT, event: EVENT });
+
+    expect(typeof email.subject).toBe('string');
+    expect(email.subject.length).toBeGreaterThan(0);
+
+    expect(typeof email.bodyText).toBe('string');
+    expect(email.bodyText.length).toBeGreaterThan(0);
+
+    expect(typeof email.bodyHtml).toBe('string');
+    expect(email.bodyHtml.length).toBeGreaterThan(0);
+
+    expect(typeof email.ctaLabel).toBe('string');
+    expect(email.ctaLabel.length).toBeGreaterThan(0);
+
+    expect(typeof email.ctaUrl).toBe('string');
+    expect(email.ctaUrl.length).toBeGreaterThan(0);
+
+    expect(typeof email.reasoning).toBe('string');
+    expect(email.reasoning.length).toBeGreaterThan(0);
+  });
+
+  it('2. ctaUrl is the domain root even when model returns a deep or off-domain url', async () => {
+    const { provider } = makeAnthropicMock({
+      subject: 'Get started with Acme',
+      bodyText: 'Click the link below.',
+      ctaLabel: 'Start onboarding',
+      ctaUrl: 'https://acme.io/onboarding/step-1?utm=welcome',
+      reasoning: 'Deep link test.',
+    });
+
+    const svc = await buildModule(provider);
+    const email = await svc.generate({ productContext: PRODUCT_CONTEXT, event: EVENT });
+
+    // path discarded — must be origin root of the ground-truth domain
+    expect(email.ctaUrl).toBe('https://acme.io/');
+  });
+
+  it('2b. ctaUrl is rooted even when the model returns an off-domain url', async () => {
+    const { provider } = makeAnthropicMock({
+      subject: 'Get started with Acme',
+      bodyText: 'Click the link below.',
+      ctaLabel: 'Start onboarding',
+      ctaUrl: 'https://completely-different-domain.com/path',
+      reasoning: 'Off-domain test.',
+    });
+
+    const svc = await buildModule(provider);
+    const email = await svc.generate({ productContext: PRODUCT_CONTEXT, event: EVENT });
+
+    // ground-truth domain wins — the model URL is discarded
+    expect(email.ctaUrl).toBe('https://acme.io/');
+  });
+
+  it('3. bodyHtml derived from bodyText when model omits bodyHtml', async () => {
+    const { provider } = makeAnthropicMock({
+      subject: 'Welcome!',
+      bodyText: 'First paragraph.\n\nSecond paragraph.',
+      ctaLabel: 'Try it now',
+      reasoning: 'HTML derivation test.',
+      // no bodyHtml
+    });
+
+    const svc = await buildModule(provider);
+    const email = await svc.generate({ productContext: PRODUCT_CONTEXT, event: EVENT });
+
+    // must contain <p> wrapping
+    expect(email.bodyHtml).toContain('<p>');
+    // must contain the CTA anchor with the rooted url
+    expect(email.bodyHtml).toContain('href="https://acme.io/"');
+    expect(email.bodyHtml).toContain('Try it now');
+  });
+
+  it('4. missing tool_use block → generate rejects with a clear error', async () => {
+    const create = jest.fn().mockResolvedValue(makeFakeAnthropicResponseNoTool());
+    const provider = { getClient: () => ({ messages: { create } }) };
+
+    const svc = await buildModule(provider);
+
+    await expect(svc.generate({ productContext: PRODUCT_CONTEXT, event: EVENT })).rejects.toThrow(
+      'demo-generation: model returned no email',
+    );
+  });
+});
