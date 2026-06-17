@@ -145,6 +145,11 @@ const baseSchema = z.object({
     .optional(),
   UNSUBSCRIBE_PUBLIC_URL_BASE: z.string().url().optional(),
 
+  // Public demo / lead-magnet
+  DEMO_PUBLIC_URL_BASE: z.string().url().optional(),
+  DEMO_SESSION_HMAC_SECRET: z.string().min(32).optional(),
+  DEMO_DAILY_LLM_CAP_USD: z.coerce.number().positive().default(25),
+
   // Server
   FRONTEND_URL: z.string().url().default('http://localhost:50220'),
   LOG_LEVEL: z.string().default('log'),

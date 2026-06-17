@@ -1782,3 +1782,38 @@ model StripeConnection {
 
   @@map("stripe_connections")
 }
+
+// ---------------------------------------------------------------------------
+// Public demo / lead-magnet (feature: public-demo)
+// ---------------------------------------------------------------------------
+
+/// Prospective customer who started the public demo flow.
+model DemoLead {
+  id        String    @id @default(uuid()) @db.Uuid
+  email     String    @db.Citext
+  domain    String
+  utm       Json?     @db.JsonB
+  createdAt DateTime  @default(now()) @map("created_at") @db.Timestamptz
+  runs      DemoRun[]
+
+  @@index([createdAt])
+  @@index([domain])
+  @@map("demo_leads")
+}
+
+/// One AI-generated demo email produced for a DemoLead during the public demo flow.
+model DemoRun {
+  id          String   @id @default(uuid()) @db.Uuid
+  leadId      String   @map("lead_id") @db.Uuid
+  lead        DemoLead @relation(fields: [leadId], references: [id], onDelete: Cascade)
+  triggerRule String   @map("trigger_rule")
+  subject     String
+  bodyText    String   @map("body_text")
+  openRatePct Int      @map("open_rate_pct")
+  ctaRatePct  Float    @map("cta_rate_pct")
+  reasoning   String
+  createdAt   DateTime @default(now()) @map("created_at") @db.Timestamptz
+
+  @@index([leadId])
+  @@map("demo_runs")
+}
