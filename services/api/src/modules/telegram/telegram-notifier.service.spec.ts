@@ -2,9 +2,9 @@
  * TelegramNotifierService — unit tests.
  *
  * Mocks global.fetch + ConfigService stub.
- * Covers: no-op when env unset, no-op for excluded domains,
- * fetch called when configured + allowed, errors swallowed,
- * notifyRegistration (demo vs organic vs no-op).
+ * Covers: no-op when env unset, no-op when no destinations, multi-destination send,
+ * forum-topic threadId, errors swallowed, notifyLead/notifyGenerated/notifyRegistration
+ * message formats, previously-excluded domains now send.
  */
 
 process.env.TZ = 'UTC';
@@ -12,7 +12,7 @@ process.env.TZ = 'UTC';
 import type { Env } from '@ai-revenue-manager/shared';
 import { ConfigService } from '@nestjs/config';
 
-import { TelegramNotifierService, isExcludedDemoDomain } from './telegram-notifier.service.js';
+import { TelegramNotifierService, parseTelegramDestinations } from './telegram-notifier.service.js';
 
 // ── Helpers ───────────────────────────────────────────────────────────────────
 
@@ -37,24 +37,43 @@ function makeFetchOk(): jest.SpyInstance {
   } as unknown as Response);
 }
 
-// ── isExcludedDemoDomain ──────────────────────────────────────────────────────
+// ── parseTelegramDestinations ─────────────────────────────────────────────────
 
-describe('isExcludedDemoDomain', () => {
-  it.each([
-    ['kaonstudio.com', true],
-    ['www.kaonstudio.com', true],
-    ['sub.kaonstudio.com', true],
-    ['vibefollow.com', true],
-    ['www.vibefollow.com', true],
-    ['vibereception.com', true],
-    ['www.vibereception.com', true],
-    ['getvibeseo.com', true],
-    ['www.getvibeseo.com', true],
-    ['acme.io', false],
-    ['notkaonstudio.com', false],
-    ['myvibefollow.com', false],
-  ])('isExcludedDemoDomain("%s") === %s', (domain, expected) => {
-    expect(isExcludedDemoDomain(domain)).toBe(expected);
+describe('parseTelegramDestinations', () => {
+  it('parses a single plain chat id', () => {
+    expect(parseTelegramDestinations('123456789')).toEqual([{ chatId: '123456789' }]);
+  });
+
+  it('parses a negative group id without thread', () => {
+    expect(parseTelegramDestinations('-1001234567890')).toEqual([{ chatId: '-1001234567890' }]);
+  });
+
+  it('parses chatId:threadId into chatId and numeric threadId', () => {
+    expect(parseTelegramDestinations('-1001234567890:791')).toEqual([
+      { chatId: '-1001234567890', threadId: 791 },
+    ]);
+  });
+
+  it('parses multiple destinations (mixed)', () => {
+    expect(parseTelegramDestinations('-1001234567890:791,123456789')).toEqual([
+      { chatId: '-1001234567890', threadId: 791 },
+      { chatId: '123456789' },
+    ]);
+  });
+
+  it('trims whitespace around entries', () => {
+    expect(parseTelegramDestinations('  123456789 , -1001234567890:791  ')).toEqual([
+      { chatId: '123456789' },
+      { chatId: '-1001234567890', threadId: 791 },
+    ]);
+  });
+
+  it('drops empty entries', () => {
+    expect(parseTelegramDestinations('  ,  , ')).toEqual([]);
+  });
+
+  it('returns empty array for empty string', () => {
+    expect(parseTelegramDestinations('')).toEqual([]);
   });
 });
 
@@ -82,17 +101,10 @@ describe('TelegramNotifierService', () => {
       expect(spy).not.toHaveBeenCalled();
     });
 
-    it('does NOT call fetch for excluded domain: getvibeseo.com', async () => {
+    it('does NOT call fetch when DEMO_TELEGRAM_CHAT_ID is empty (no destinations)', async () => {
       const spy = makeFetchOk();
-      const notifier = makeNotifier('bot:token123', '561250562');
-      await notifier.notifyLead({ email: 'a@b.com', domain: 'getvibeseo.com' });
-      expect(spy).not.toHaveBeenCalled();
-    });
-
-    it('does NOT call fetch for excluded domain with www prefix: www.vibereception.com', async () => {
-      const spy = makeFetchOk();
-      const notifier = makeNotifier('bot:token123', '561250562');
-      await notifier.notifyLead({ email: 'a@b.com', domain: 'www.vibereception.com' });
+      const notifier = makeNotifier('bot:token123', '');
+      await notifier.notifyLead({ email: 'a@b.com', domain: 'acme.io' });
       expect(spy).not.toHaveBeenCalled();
     });
 
@@ -100,6 +112,13 @@ describe('TelegramNotifierService', () => {
       const spy = makeFetchOk();
       const notifier = makeNotifier('bot:token123', '561250562');
       await notifier.notifyLead({ email: 'founder@acme.io', domain: 'acme.io' });
+      expect(spy).toHaveBeenCalledTimes(1);
+    });
+
+    it('vibereception.com is no longer excluded — DOES call fetch', async () => {
+      const spy = makeFetchOk();
+      const notifier = makeNotifier('bot:token123', '561250562');
+      await notifier.notifyLead({ email: 'a@b.com', domain: 'vibereception.com' });
       expect(spy).toHaveBeenCalledTimes(1);
     });
 
@@ -162,6 +181,34 @@ describe('TelegramNotifierService', () => {
       const notifier = makeNotifier('bot:token123', '561250562');
       await expect(notifier.notifyLead({ domain: 'acme.io' })).resolves.toBeUndefined();
     });
+
+    // ── multi-destination ───────────────────────────────────────────────────
+
+    it('calls fetch TWICE for two destinations', async () => {
+      const spy = makeFetchOk();
+      const notifier = makeNotifier('bot:token123', '-1001234567890:791,123456789');
+      await notifier.notifyLead({ email: 'founder@acme.io', domain: 'acme.io' });
+      expect(spy).toHaveBeenCalledTimes(2);
+    });
+
+    it('first destination has chat_id and message_thread_id; second has only chat_id', async () => {
+      const spy = makeFetchOk();
+      const notifier = makeNotifier('bot:token123', '-1001234567890:791,123456789');
+      await notifier.notifyLead({ email: 'founder@acme.io', domain: 'acme.io' });
+
+      const bodies = spy.mock.calls.map(
+        ([, init]) => JSON.parse((init as RequestInit).body as string) as Record<string, unknown>,
+      );
+
+      const first = bodies.find((b) => b['chat_id'] === '-1001234567890');
+      const second = bodies.find((b) => b['chat_id'] === '123456789');
+
+      expect(first).toBeDefined();
+      expect(first!['message_thread_id']).toBe(791);
+
+      expect(second).toBeDefined();
+      expect(second!['message_thread_id']).toBeUndefined();
+    });
   });
 
   // ── notifyGenerated ─────────────────────────────────────────────────────────
@@ -184,18 +231,18 @@ describe('TelegramNotifierService', () => {
       expect(spy).not.toHaveBeenCalled();
     });
 
-    it('does NOT call fetch for excluded domain: getvibeseo.com', async () => {
+    it('does NOT call fetch when chatId is empty (no destinations)', async () => {
       const spy = makeFetchOk();
-      const notifier = makeNotifier('bot:token123', '561250562');
-      await notifier.notifyGenerated({ ...baseInput, domain: 'getvibeseo.com' });
+      const notifier = makeNotifier('bot:token123', '');
+      await notifier.notifyGenerated(baseInput);
       expect(spy).not.toHaveBeenCalled();
     });
 
-    it('does NOT call fetch for www.vibereception.com', async () => {
+    it('vibereception.com is no longer excluded — DOES call fetch', async () => {
       const spy = makeFetchOk();
       const notifier = makeNotifier('bot:token123', '561250562');
-      await notifier.notifyGenerated({ ...baseInput, domain: 'www.vibereception.com' });
-      expect(spy).not.toHaveBeenCalled();
+      await notifier.notifyGenerated({ ...baseInput, domain: 'vibereception.com' });
+      expect(spy).toHaveBeenCalledTimes(1);
     });
 
     it('calls fetch once when configured and domain is allowed', async () => {
@@ -236,6 +283,13 @@ describe('TelegramNotifierService', () => {
       jest.spyOn(global, 'fetch').mockRejectedValueOnce(new Error('network failure'));
       const notifier = makeNotifier('bot:token123', '561250562');
       await expect(notifier.notifyGenerated(baseInput)).resolves.toBeUndefined();
+    });
+
+    it('calls fetch TWICE for two destinations', async () => {
+      const spy = makeFetchOk();
+      const notifier = makeNotifier('bot:token123', '-1001234567890:791,123456789');
+      await notifier.notifyGenerated(baseInput);
+      expect(spy).toHaveBeenCalledTimes(2);
     });
   });
 
@@ -290,15 +344,14 @@ describe('TelegramNotifierService', () => {
       expect(body.text).toContain('organic@startup.io');
     });
 
-    it('does NOT exclude internal domains for registration (domain-filter bypass)', async () => {
-      // Registration notifs intentionally bypass the demo domain exclusion.
+    it('does NOT exclude any domains for registration (domain-filter bypass confirmed)', async () => {
+      // Registration notifs have never had a domain filter; stays unchanged.
       const spy = makeFetchOk();
       const notifier = makeNotifier('bot:token123', '561250562');
       await notifier.notifyRegistration({
         email: 'test@kaonstudio.com',
         viaDemo: false,
       });
-      // Should still call fetch — no domain exclusion for registration.
       expect(spy).toHaveBeenCalledTimes(1);
     });
 
