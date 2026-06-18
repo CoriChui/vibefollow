@@ -27,6 +27,7 @@ import { DemoMetricsService } from './demo-metrics.service.js';
 import { DemoTimingService } from './demo-timing.service.js';
 import { DemoRateLimitGuard } from './demo-rate-limit.guard.js';
 import { MetaConversionsService } from '../meta/meta-conversions.service.js';
+import { DemoTelegramNotifier } from './demo-telegram-notifier.service.js';
 import { signDemoSession, verifyDemoSession } from './demo-session.js';
 import type { DemoStartDto } from './dto/demo-start.dto.js';
 import type { DemoDescribeDto } from './dto/demo-describe.dto.js';
@@ -116,6 +117,7 @@ describe('DemoController', () => {
   const mockMetrics = { estimate: jest.fn() };
   const mockTiming = { sendDayFor: jest.fn() };
   const mockMetaConversions = { sendCustomEvent: jest.fn() };
+  const mockTelegram = { notifyLead: jest.fn(), notifyGenerated: jest.fn() };
   // Guard: allow all by default
   const mockGuard = { canActivate: jest.fn().mockReturnValue(true) };
 
@@ -131,6 +133,7 @@ describe('DemoController', () => {
         { provide: DemoMetricsService, useValue: mockMetrics },
         { provide: DemoTimingService, useValue: mockTiming },
         { provide: MetaConversionsService, useValue: mockMetaConversions },
+        { provide: DemoTelegramNotifier, useValue: mockTelegram },
       ],
     })
       .overrideGuard(DemoRateLimitGuard)
@@ -150,6 +153,8 @@ describe('DemoController', () => {
     mockMetrics.estimate.mockReturnValue(DEMO_ESTIMATE);
     mockTiming.sendDayFor.mockReturnValue(DEMO_SEND_DAY);
     mockMetaConversions.sendCustomEvent.mockResolvedValue('event-id');
+    mockTelegram.notifyLead.mockResolvedValue(undefined);
+    mockTelegram.notifyGenerated.mockResolvedValue(undefined);
   });
 
   // ── /start ─────────────────────────────────────────────────────────────────
@@ -314,6 +319,36 @@ describe('DemoController', () => {
       await controller.start(startDtoWithEmail);
 
       expect(callOrder).toEqual(['assertWithinDailyCap', 'analyze']);
+    });
+
+    it('calls notifyLead with correct domain and email on needsDescription:false', async () => {
+      mockExtraction.analyze.mockResolvedValue({
+        needsDescription: false,
+        productContext: PRODUCT_CONTEXT,
+        events: [EVENT],
+      });
+
+      await controller.start(startDtoWithEmail);
+
+      // Allow the fire-and-forget promise to settle.
+      await new Promise<void>((r) => setImmediate(r));
+
+      expect(mockTelegram.notifyLead).toHaveBeenCalledWith(
+        expect.objectContaining({
+          email: 'user@example.com',
+          domain: PRODUCT_CONTEXT.domain,
+        }),
+      );
+    });
+
+    it('does NOT call notifyLead when needsDescription:true', async () => {
+      mockExtraction.analyze.mockResolvedValue({ needsDescription: true });
+
+      await controller.start(startDtoWithEmail);
+
+      await new Promise<void>((r) => setImmediate(r));
+
+      expect(mockTelegram.notifyLead).not.toHaveBeenCalled();
     });
   });
 
@@ -638,6 +673,41 @@ describe('DemoController', () => {
       await new Promise<void>((r) => setImmediate(r));
 
       // SSE stream must still complete normally.
+      const events = parseSseEvents(fakeRes._writes);
+      expect(events.map((e) => e.event)).toContain('done');
+      expect(fakeRes.end).toHaveBeenCalled();
+    });
+
+    it('calls notifyGenerated with correct args after generation completes', async () => {
+      const fakeRes = makeFakeRes();
+      const dto = makeGenerateDto();
+
+      await controller.generate(dto, fakeRes as unknown as import('express').Response);
+
+      await new Promise<void>((r) => setImmediate(r));
+
+      expect(mockTelegram.notifyGenerated).toHaveBeenCalledWith(
+        expect.objectContaining({
+          email: 'user@example.com',
+          domain: PRODUCT_CONTEXT.domain,
+          eventLabel: EVENT.label,
+          subject: DEMO_EMAIL.subject,
+          openRatePct: DEMO_ESTIMATE.openRatePct,
+          ctaRatePct: DEMO_ESTIMATE.ctaRatePct,
+          sendDayCopy: DEMO_SEND_DAY.copy,
+        }),
+      );
+    });
+
+    it('does not break the SSE stream when notifyGenerated fails', async () => {
+      mockTelegram.notifyGenerated.mockRejectedValue(new Error('Telegram down'));
+      const fakeRes = makeFakeRes();
+      const dto = makeGenerateDto();
+
+      await controller.generate(dto, fakeRes as unknown as import('express').Response);
+
+      await new Promise<void>((r) => setImmediate(r));
+
       const events = parseSseEvents(fakeRes._writes);
       expect(events.map((e) => e.event)).toContain('done');
       expect(fakeRes.end).toHaveBeenCalled();

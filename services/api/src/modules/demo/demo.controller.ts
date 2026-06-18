@@ -28,6 +28,7 @@ import type { Env } from '@ai-revenue-manager/shared';
 
 import { Public } from '../auth/decorators/public.decorator.js';
 import { MetaConversionsService } from '../meta/meta-conversions.service.js';
+import { DemoTelegramNotifier } from './demo-telegram-notifier.service.js';
 import { DemoRateLimitGuard } from './demo-rate-limit.guard.js';
 import { DemoLeadService } from './demo-lead.service.js';
 import { DemoBudgetService } from './demo-budget.service.js';
@@ -59,6 +60,7 @@ export class DemoController {
     private readonly metrics: DemoMetricsService,
     private readonly timing: DemoTimingService,
     private readonly metaConversions: MetaConversionsService,
+    private readonly telegram: DemoTelegramNotifier,
   ) {}
 
   // ── POST /demo/start ─────────────────────────────────────────────────────
@@ -103,6 +105,20 @@ export class DemoController {
         },
         HttpStatus.BAD_GATEWAY,
       );
+    }
+
+    // Notify on successful product extraction (needsDescription:false means we
+    // have productContext + events). Skip when extraction fell back to the
+    // description prompt — no product context is available yet.
+    if (!result.needsDescription && result.productContext) {
+      void this.telegram
+        .notifyLead({
+          email: dto.email,
+          domain: result.productContext.domain,
+          productName: result.productContext.productName,
+          events: result.events,
+        })
+        .catch(() => undefined);
     }
 
     return { data: { demoSessionId, ...result } };
@@ -221,6 +237,19 @@ export class DemoController {
       const sendDay = this.timing.sendDayFor(dto.event.triggerRule);
 
       send('insights', { sendDay, estimate });
+
+      // Telegram notification — fire and forget alongside Meta; must never block the SSE stream.
+      void this.telegram
+        .notifyGenerated({
+          email: lead?.email,
+          domain: dto.productContext.domain,
+          eventLabel: dto.event.label,
+          subject: email.subject,
+          openRatePct: estimate.openRatePct,
+          ctaRatePct: estimate.ctaRatePct,
+          sendDayCopy: sendDay.copy,
+        })
+        .catch(() => undefined);
 
       // Persist the run — fire and forget (void is intentional; a recordRun
       // failure must not break the SSE stream or lose the email already sent).

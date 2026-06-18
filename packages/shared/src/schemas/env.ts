@@ -149,6 +149,8 @@ const baseSchema = z.object({
   DEMO_PUBLIC_URL_BASE: z.string().url().optional(),
   DEMO_SESSION_HMAC_SECRET: z.string().min(32).optional(),
   DEMO_DAILY_LLM_CAP_USD: z.coerce.number().positive().default(25),
+  DEMO_TELEGRAM_BOT_TOKEN: z.string().optional(),
+  DEMO_TELEGRAM_CHAT_ID: z.string().optional(),
 
   // Server
   FRONTEND_URL: z.string().url().default('http://localhost:50220'),

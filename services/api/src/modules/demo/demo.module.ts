@@ -17,6 +17,7 @@ import { AiEngineModule } from '../ai-engine/index.js';
 import { RateLimitModule } from '../../common/rate-limit/rate-limit.module.js';
 import { HomepagePricingFetcher } from '../knowledge-base/onboarding-import/homepage-pricing.fetcher.js';
 import { MetaConversionsService } from '../meta/meta-conversions.service.js';
+import { DemoTelegramNotifier } from './demo-telegram-notifier.service.js';
 import { DemoController } from './demo.controller.js';
 import { DemoLeadService } from './demo-lead.service.js';
 import { DemoBudgetService } from './demo-budget.service.js';
@@ -41,6 +42,8 @@ import { DemoRateLimitGuard } from './demo-rate-limit.guard.js';
     HomepagePricingFetcher,
     // MetaConversionsService is provided directly; it only depends on ConfigService (global).
     MetaConversionsService,
+    // DemoTelegramNotifier is provided directly; it only depends on ConfigService (global).
+    DemoTelegramNotifier,
     DemoLeadService,
     DemoBudgetService,
     DemoExtractionService,

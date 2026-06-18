@@ -53,6 +53,8 @@ const envShape = {
   DEMO_PUBLIC_URL_BASE: z.string().url().optional(),
   DEMO_SESSION_HMAC_SECRET: z.string().min(32).optional(),
   DEMO_DAILY_LLM_CAP_USD: z.coerce.number().positive().default(25),
+  DEMO_TELEGRAM_BOT_TOKEN: z.string().optional(),
+  DEMO_TELEGRAM_CHAT_ID: z.string().optional(),
   FRONTEND_URL: z.string().url().default('http://localhost:50220'),
   LOG_LEVEL: z.string().default('log'),
   REDIS_URL: z.string().url().default('redis://localhost:51663'),
@@ -143,6 +145,10 @@ const descriptions: Record<string, string> = {
   DEMO_PUBLIC_URL_BASE: 'Public base URL for the demo lead-magnet flow (optional)',
   DEMO_SESSION_HMAC_SECRET: 'HMAC secret for demo session tokens — min 32 chars (optional in dev)',
   DEMO_DAILY_LLM_CAP_USD: 'Max USD spent on LLM calls per day across all demo runs (default: 25)',
+  DEMO_TELEGRAM_BOT_TOKEN:
+    'Telegram bot token for demo-lead notifications (@vibefollow_leads_bot). Optional — service is a no-op when unset.',
+  DEMO_TELEGRAM_CHAT_ID:
+    'Telegram chat id to receive demo-lead notifications. Optional — service is a no-op when unset.',
   FRONTEND_URL: 'Frontend URL for CORS',
   LOG_LEVEL: 'Log level (log|debug|warn|error)',
   REDIS_URL: 'Redis connection URL (used by BullMQ)',
