@@ -148,7 +148,7 @@ const descriptions: Record<string, string> = {
   DEMO_TELEGRAM_BOT_TOKEN:
     'Telegram bot token for demo-lead notifications (@vibefollow_leads_bot). Optional — service is a no-op when unset.',
   DEMO_TELEGRAM_CHAT_ID:
-    'Telegram chat id to receive demo-lead notifications. Optional — service is a no-op when unset.',
+    'Telegram chat destinations for notifications, comma-separated. Each is chatId or chatId:threadId (forum topic), e.g. -1001234567890:791,123456789. Optional — no-op when unset.',
   FRONTEND_URL: 'Frontend URL for CORS',
   LOG_LEVEL: 'Log level (log|debug|warn|error)',
   REDIS_URL: 'Redis connection URL (used by BullMQ)',
