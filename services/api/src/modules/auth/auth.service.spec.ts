@@ -5,6 +5,7 @@ import * as bcrypt from 'bcryptjs';
 import { AuthService } from './auth.service.js';
 import { PrismaService } from '../../database/prisma.service.js';
 import { MetaConversionsService } from '../meta/meta-conversions.service.js';
+import { TelegramNotifierService } from '../telegram/telegram-notifier.service.js';
 
 const FAKE_FOUNDER = {
   id: 'uuid-1',
@@ -36,8 +37,13 @@ describe('AuthService', () => {
       create: jest.Mock;
       update: jest.Mock;
     };
+    demoLead: {
+      findFirst: jest.Mock;
+    };
   };
   let jwtService: { sign: jest.Mock };
+  let metaConversions: { sendCompleteRegistrationEvent: jest.Mock };
+  let telegram: { notifyRegistration: jest.Mock };
 
   beforeEach(async () => {
     prisma = {
@@ -46,19 +52,22 @@ describe('AuthService', () => {
         create: jest.fn(),
         update: jest.fn(),
       },
+      demoLead: {
+        findFirst: jest.fn().mockResolvedValue(null),
+      },
     };
 
     jwtService = { sign: jest.fn().mockReturnValue('signed-token') };
+    metaConversions = { sendCompleteRegistrationEvent: jest.fn().mockResolvedValue(null) };
+    telegram = { notifyRegistration: jest.fn().mockResolvedValue(undefined) };
 
     const module: TestingModule = await Test.createTestingModule({
       providers: [
         AuthService,
         { provide: PrismaService, useValue: prisma },
         { provide: JwtService, useValue: jwtService },
-        {
-          provide: MetaConversionsService,
-          useValue: { sendCompleteRegistrationEvent: jest.fn().mockResolvedValue(null) },
-        },
+        { provide: MetaConversionsService, useValue: metaConversions },
+        { provide: TelegramNotifierService, useValue: telegram },
       ],
     }).compile();
 
@@ -100,6 +109,40 @@ describe('AuthService', () => {
       await expect(
         service.registerWithPassword({ email: 'test@example.com', password: 'password123' }),
       ).rejects.toThrow('email_taken');
+    });
+
+    it('fires notifyRegistration with viaDemo:true when a demoLead exists for the email', async () => {
+      prisma.founder.findUnique.mockResolvedValue(null);
+      const founderRow = makeFounder({ passwordHash: 'hashed' });
+      prisma.founder.create.mockResolvedValue(founderRow);
+      prisma.demoLead.findFirst.mockResolvedValue({ domain: 'acme.io' });
+
+      await service.registerWithPassword({
+        email: 'test@example.com',
+        password: 'password123',
+        name: 'Test User',
+      });
+
+      expect(telegram.notifyRegistration).toHaveBeenCalledWith(
+        expect.objectContaining({ viaDemo: true, demoDomain: 'acme.io' }),
+      );
+    });
+
+    it('fires notifyRegistration with viaDemo:false when no demoLead exists', async () => {
+      prisma.founder.findUnique.mockResolvedValue(null);
+      const founderRow = makeFounder({ passwordHash: 'hashed' });
+      prisma.founder.create.mockResolvedValue(founderRow);
+      prisma.demoLead.findFirst.mockResolvedValue(null);
+
+      await service.registerWithPassword({
+        email: 'test@example.com',
+        password: 'password123',
+        name: 'Test User',
+      });
+
+      expect(telegram.notifyRegistration).toHaveBeenCalledWith(
+        expect.objectContaining({ viaDemo: false }),
+      );
     });
   });
 
@@ -192,6 +235,66 @@ describe('AuthService', () => {
 
       await expect(service.loginOrLinkGoogle(profile)).rejects.toThrow(ConflictException);
       await expect(service.loginOrLinkGoogle(profile)).rejects.toThrow('google_account_mismatch');
+    });
+
+    it('fires sendCompleteRegistrationEvent and notifyRegistration on new Google founder', async () => {
+      prisma.founder.findUnique.mockResolvedValue(null);
+      const newFounder = makeFounder({
+        email: profile.email,
+        googleSub: profile.googleSub,
+        passwordHash: null,
+      });
+      prisma.founder.create.mockResolvedValue(newFounder);
+      prisma.demoLead.findFirst.mockResolvedValue({ domain: 'acme.io' });
+
+      await service.loginOrLinkGoogle(profile);
+
+      expect(metaConversions.sendCompleteRegistrationEvent).toHaveBeenCalledWith(
+        expect.objectContaining({ email: newFounder.email, userId: newFounder.id }),
+      );
+      expect(telegram.notifyRegistration).toHaveBeenCalledWith(
+        expect.objectContaining({ viaDemo: true, demoDomain: 'acme.io' }),
+      );
+    });
+
+    it('fires notifyRegistration with viaDemo:false on new Google founder without demo lead', async () => {
+      prisma.founder.findUnique.mockResolvedValue(null);
+      const newFounder = makeFounder({
+        email: profile.email,
+        googleSub: profile.googleSub,
+        passwordHash: null,
+      });
+      prisma.founder.create.mockResolvedValue(newFounder);
+      prisma.demoLead.findFirst.mockResolvedValue(null);
+
+      await service.loginOrLinkGoogle(profile);
+
+      expect(telegram.notifyRegistration).toHaveBeenCalledWith(
+        expect.objectContaining({ viaDemo: false }),
+      );
+    });
+
+    it('does NOT fire sendCompleteRegistrationEvent or notifyRegistration on existing Google login', async () => {
+      const existingFounder = makeFounder({ email: profile.email, googleSub: profile.googleSub });
+      prisma.founder.findUnique.mockResolvedValue(existingFounder);
+      prisma.founder.update.mockResolvedValue({ ...existingFounder, lastLoginAt: new Date() });
+
+      await service.loginOrLinkGoogle(profile);
+
+      expect(metaConversions.sendCompleteRegistrationEvent).not.toHaveBeenCalled();
+      expect(telegram.notifyRegistration).not.toHaveBeenCalled();
+    });
+
+    it('does NOT fire sendCompleteRegistrationEvent or notifyRegistration when linking googleSub', async () => {
+      const existingFounder = makeFounder({ email: profile.email, googleSub: null });
+      prisma.founder.findUnique.mockResolvedValue(existingFounder);
+      const updatedFounder = { ...existingFounder, googleSub: profile.googleSub };
+      prisma.founder.update.mockResolvedValue(updatedFounder);
+
+      await service.loginOrLinkGoogle(profile);
+
+      expect(metaConversions.sendCompleteRegistrationEvent).not.toHaveBeenCalled();
+      expect(telegram.notifyRegistration).not.toHaveBeenCalled();
     });
   });
 

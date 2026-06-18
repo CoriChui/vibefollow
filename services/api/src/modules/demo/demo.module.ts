@@ -15,9 +15,9 @@ import { Module } from '@nestjs/common';
 import { KnowledgeBaseModule } from '../knowledge-base/knowledge-base.module.js';
 import { AiEngineModule } from '../ai-engine/index.js';
 import { RateLimitModule } from '../../common/rate-limit/rate-limit.module.js';
+import { TelegramModule } from '../telegram/telegram.module.js';
 import { HomepagePricingFetcher } from '../knowledge-base/onboarding-import/homepage-pricing.fetcher.js';
 import { MetaConversionsService } from '../meta/meta-conversions.service.js';
-import { DemoTelegramNotifier } from './demo-telegram-notifier.service.js';
 import { DemoController } from './demo.controller.js';
 import { DemoLeadService } from './demo-lead.service.js';
 import { DemoBudgetService } from './demo-budget.service.js';
@@ -35,6 +35,8 @@ import { DemoRateLimitGuard } from './demo-rate-limit.guard.js';
     AiEngineModule,
     // RateLimitModule exports RateLimitService (required by DemoRateLimitGuard)
     RateLimitModule,
+    // TelegramModule is @Global() — provides TelegramNotifierService to DemoController
+    TelegramModule,
   ],
   providers: [
     // HomepagePricingFetcher is not exported by OnboardingImportModule —
@@ -42,8 +44,6 @@ import { DemoRateLimitGuard } from './demo-rate-limit.guard.js';
     HomepagePricingFetcher,
     // MetaConversionsService is provided directly; it only depends on ConfigService (global).
     MetaConversionsService,
-    // DemoTelegramNotifier is provided directly; it only depends on ConfigService (global).
-    DemoTelegramNotifier,
     DemoLeadService,
     DemoBudgetService,
     DemoExtractionService,

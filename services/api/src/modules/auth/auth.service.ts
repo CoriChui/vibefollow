@@ -5,6 +5,7 @@ import { Founder } from '@prisma/client';
 import { PrismaService } from '../../database/prisma.service.js';
 import { MetaConversionsService } from '../meta/meta-conversions.service.js';
 import { splitName } from '../meta/split-name.js';
+import { TelegramNotifierService } from '../telegram/telegram-notifier.service.js';
 import { GoogleProfile } from './strategies/google.strategy.js';
 import { FounderWithoutPassword } from './strategies/jwt.strategy.js';
 
@@ -26,6 +27,7 @@ export class AuthService {
     private readonly prisma: PrismaService,
     private readonly jwtService: JwtService,
     private readonly metaConversions: MetaConversionsService,
+    private readonly telegram: TelegramNotifierService,
   ) {}
 
   async registerWithPassword(data: {
@@ -63,6 +65,22 @@ export class AuthService {
         ...splitName(founder.name),
       })
       .catch(() => null);
+
+    // Fire-and-forget Telegram registration notification.
+    // Look up whether this founder came via the demo to distinguish message type.
+    const demoLead = await this.prisma.demoLead.findFirst({
+      where: { email: founder.email },
+      select: { domain: true },
+      orderBy: { createdAt: 'desc' },
+    });
+    void this.telegram
+      .notifyRegistration({
+        email: founder.email,
+        name: founder.name,
+        viaDemo: !!demoLead,
+        demoDomain: demoLead?.domain ?? null,
+      })
+      .catch(() => undefined);
 
     return this.issueToken(founder);
   }
@@ -111,6 +129,31 @@ export class AuthService {
           status: 'active',
         },
       });
+
+      // Fire-and-forget Meta CompleteRegistration — mirrors the password path.
+      void this.metaConversions
+        .sendCompleteRegistrationEvent({
+          email: founder.email,
+          userId: founder.id,
+          metaEventId: `${founder.id}:registration`,
+          ...splitName(founder.name),
+        })
+        .catch(() => null);
+
+      // Fire-and-forget Telegram registration notification.
+      const googleDemoLead = await this.prisma.demoLead.findFirst({
+        where: { email: founder.email },
+        select: { domain: true },
+        orderBy: { createdAt: 'desc' },
+      });
+      void this.telegram
+        .notifyRegistration({
+          email: founder.email,
+          name: founder.name,
+          viaDemo: !!googleDemoLead,
+          demoDomain: googleDemoLead?.domain ?? null,
+        })
+        .catch(() => undefined);
     } else if (existing.googleSub === null) {
       founder = await this.prisma.founder.update({
         where: { id: existing.id },

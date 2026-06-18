@@ -1,12 +1,12 @@
 /**
- * DemoTelegramNotifier
+ * TelegramNotifierService
  *
- * Sends founder-facing Telegram notifications when a prospect captures a demo
- * lead or generates an email. Mirrors MetaConversionsService: completely
- * no-op when the two env vars are not configured, and swallows every error so
- * it can never break the caller.
+ * Sends founder-facing Telegram notifications:
+ * - Demo events (notifyLead, notifyGenerated): domain-filtered (internal domains excluded).
+ * - Registration events (notifyRegistration): no domain exclusion — every real signup notifies.
  *
- * Internal/test domains are excluded via isExcludedDemoDomain().
+ * Mirrors MetaConversionsService: completely no-op when the two env vars are not
+ * configured, and swallows every error so it can never break the caller.
  */
 
 import { Injectable, Logger } from '@nestjs/common';
@@ -42,9 +42,16 @@ export interface NotifyGeneratedInput {
   sendDayCopy: string;
 }
 
+export interface NotifyRegistrationInput {
+  email: string;
+  name?: string | null;
+  viaDemo: boolean;
+  demoDomain?: string | null;
+}
+
 @Injectable()
-export class DemoTelegramNotifier {
-  private readonly logger = new Logger(DemoTelegramNotifier.name);
+export class TelegramNotifierService {
+  private readonly logger = new Logger(TelegramNotifierService.name);
   private readonly token: string;
   private readonly chatId: string;
 
@@ -86,6 +93,18 @@ export class DemoTelegramNotifier {
       `Event: ${input.eventLabel}\n` +
       `Subject: ${input.subject}\n` +
       `Est. open ${input.openRatePct}% · CTA ${input.ctaRatePct}% · ${input.sendDayCopy}`;
+    await this.send(text);
+  }
+
+  async notifyRegistration(input: NotifyRegistrationInput): Promise<void> {
+    if (!this.isConfigured()) {
+      return;
+    }
+
+    const namePart = input.name ?? '';
+    const text = input.viaDemo
+      ? `🎉 Demo lead registered\n${namePart} <${input.email}>\nDemoed: ${input.demoDomain ?? '?'}`
+      : `🆕 New signup (no demo)\n${namePart} <${input.email}>`;
     await this.send(text);
   }
 

@@ -452,6 +452,59 @@ describe('DemoPage', () => {
       });
       expect(screen.getByRole('button', { name: /try a different event/i })).toBeInTheDocument();
     });
+
+    it('CTA href includes email and name query params when entered at the gate', async () => {
+      const user = userEvent.setup();
+      mockStartDemo.mockResolvedValueOnce({
+        demoSessionId: 'sess-prefill',
+        needsDescription: false,
+        productContext,
+        events,
+      });
+      mockGenerateDemo.mockImplementation(
+        (
+          _args: unknown,
+          callbacks: {
+            onEmail: (e: typeof demoEmail) => void;
+            onInsights: (i: typeof insights) => void;
+            onDone: () => void;
+          },
+        ) => {
+          callbacks.onEmail(demoEmail);
+          callbacks.onInsights(insights);
+          callbacks.onDone();
+          return new AbortController();
+        },
+      );
+
+      render(
+        <MemoryRouter initialEntries={['/demo']}>
+          <DemoPage />
+        </MemoryRouter>,
+      );
+
+      await user.type(screen.getByLabelText(/your product url/i), 'https://acme.io');
+      await user.type(screen.getByLabelText(/your name \(optional\)/i), 'Jane');
+      await user.type(screen.getByLabelText(/your work email \(optional\)/i), 'jane@acme.io');
+      await user.click(screen.getByRole('button', { name: /generate my demo email/i }));
+
+      await waitFor(() => {
+        expect(screen.getByRole('button', { name: /generate email/i })).toBeInTheDocument();
+      });
+      await user.click(screen.getByRole('button', { name: /generate email/i }));
+
+      await waitFor(() => {
+        expect(
+          screen.getByRole('link', { name: /run this on your real users/i }),
+        ).toBeInTheDocument();
+      });
+
+      const ctaHref =
+        screen.getByRole('link', { name: /run this on your real users/i }).getAttribute('href') ??
+        '';
+      expect(ctaHref).toContain('email=jane%40acme.io');
+      expect(ctaHref).toContain('name=Jane');
+    });
   });
 
   // -------------------------------------------------------------------------

@@ -446,7 +446,17 @@ export function DemoPage() {
                 personalisation automatically.
               </p>
               <Button variant="orange" size="touch" asChild>
-                <a href="/auth/register">Run this on your real users →</a>
+                <a
+                  href={(() => {
+                    const q = new URLSearchParams();
+                    if (email.trim()) q.set('email', email.trim());
+                    if (name.trim()) q.set('name', name.trim());
+                    const qs = q.toString();
+                    return qs ? `/auth/register?${qs}` : '/auth/register';
+                  })()}
+                >
+                  Run this on your real users →
+                </a>
               </Button>
             </section>
           )}

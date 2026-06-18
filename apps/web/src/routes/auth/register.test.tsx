@@ -34,9 +34,9 @@ vi.mock('../../lib/auth-client', () => ({
 import { Register } from './register';
 import * as authClientMock from '../../lib/auth-client';
 
-function renderRegister() {
+function renderRegister(path = '/auth/register') {
   return render(
-    <MemoryRouter initialEntries={['/auth/register']}>
+    <MemoryRouter initialEntries={[path]}>
       <Routes>
         <Route path="/auth/register" element={<Register />} />
         <Route path="/auth/login" element={<div>Login</div>} />
@@ -117,5 +117,11 @@ describe('Register page', () => {
     renderRegister();
     expect(screen.getByText('Vibefollow')).toBeInTheDocument();
     expect(screen.queryByText(/AI Revenue Manager/i)).not.toBeInTheDocument();
+  });
+
+  it('prefills email and name from query params', () => {
+    renderRegister('/auth/register?email=jane%40acme.io&name=Jane');
+    expect(screen.getByLabelText(/email/i)).toHaveValue('jane@acme.io');
+    expect(screen.getByLabelText(/name/i)).toHaveValue('Jane');
   });
 });

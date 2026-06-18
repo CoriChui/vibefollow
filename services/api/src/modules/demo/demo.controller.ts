@@ -28,7 +28,7 @@ import type { Env } from '@ai-revenue-manager/shared';
 
 import { Public } from '../auth/decorators/public.decorator.js';
 import { MetaConversionsService } from '../meta/meta-conversions.service.js';
-import { DemoTelegramNotifier } from './demo-telegram-notifier.service.js';
+import { TelegramNotifierService } from '../telegram/telegram-notifier.service.js';
 import { DemoRateLimitGuard } from './demo-rate-limit.guard.js';
 import { DemoLeadService } from './demo-lead.service.js';
 import { DemoBudgetService } from './demo-budget.service.js';
@@ -60,7 +60,7 @@ export class DemoController {
     private readonly metrics: DemoMetricsService,
     private readonly timing: DemoTimingService,
     private readonly metaConversions: MetaConversionsService,
-    private readonly telegram: DemoTelegramNotifier,
+    private readonly telegram: TelegramNotifierService,
   ) {}
 
   // ── POST /demo/start ─────────────────────────────────────────────────────

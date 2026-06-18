@@ -1,9 +1,10 @@
 /**
- * DemoTelegramNotifier — unit tests.
+ * TelegramNotifierService — unit tests.
  *
  * Mocks global.fetch + ConfigService stub.
  * Covers: no-op when env unset, no-op for excluded domains,
- * fetch called when configured + allowed, errors swallowed.
+ * fetch called when configured + allowed, errors swallowed,
+ * notifyRegistration (demo vs organic vs no-op).
  */
 
 process.env.TZ = 'UTC';
@@ -11,7 +12,7 @@ process.env.TZ = 'UTC';
 import type { Env } from '@ai-revenue-manager/shared';
 import { ConfigService } from '@nestjs/config';
 
-import { DemoTelegramNotifier, isExcludedDemoDomain } from './demo-telegram-notifier.service.js';
+import { TelegramNotifierService, isExcludedDemoDomain } from './telegram-notifier.service.js';
 
 // ── Helpers ───────────────────────────────────────────────────────────────────
 
@@ -25,8 +26,8 @@ function makeConfig(token?: string, chatId?: string): ConfigService<Env, true> {
   } as unknown as ConfigService<Env, true>;
 }
 
-function makeNotifier(token?: string, chatId?: string): DemoTelegramNotifier {
-  return new DemoTelegramNotifier(makeConfig(token, chatId));
+function makeNotifier(token?: string, chatId?: string): TelegramNotifierService {
+  return new TelegramNotifierService(makeConfig(token, chatId));
 }
 
 function makeFetchOk(): jest.SpyInstance {
@@ -57,9 +58,9 @@ describe('isExcludedDemoDomain', () => {
   });
 });
 
-// ── DemoTelegramNotifier ──────────────────────────────────────────────────────
+// ── TelegramNotifierService ───────────────────────────────────────────────────
 
-describe('DemoTelegramNotifier', () => {
+describe('TelegramNotifierService', () => {
   afterEach(() => {
     jest.restoreAllMocks();
   });
@@ -235,6 +236,84 @@ describe('DemoTelegramNotifier', () => {
       jest.spyOn(global, 'fetch').mockRejectedValueOnce(new Error('network failure'));
       const notifier = makeNotifier('bot:token123', '561250562');
       await expect(notifier.notifyGenerated(baseInput)).resolves.toBeUndefined();
+    });
+  });
+
+  // ── notifyRegistration ──────────────────────────────────────────────────────
+
+  describe('notifyRegistration', () => {
+    it('does NOT call fetch when token is unset', async () => {
+      const spy = makeFetchOk();
+      const notifier = makeNotifier(undefined, '561250562');
+      await notifier.notifyRegistration({ email: 'a@acme.io', viaDemo: false });
+      expect(spy).not.toHaveBeenCalled();
+    });
+
+    it('does NOT call fetch when chatId is unset', async () => {
+      const spy = makeFetchOk();
+      const notifier = makeNotifier('bot:token123', undefined);
+      await notifier.notifyRegistration({ email: 'a@acme.io', viaDemo: false });
+      expect(spy).not.toHaveBeenCalled();
+    });
+
+    it('sends demo lead message when viaDemo is true', async () => {
+      const spy = makeFetchOk();
+      const notifier = makeNotifier('bot:token123', '561250562');
+      await notifier.notifyRegistration({
+        email: 'founder@acme.io',
+        name: 'Alice',
+        viaDemo: true,
+        demoDomain: 'acme.io',
+      });
+
+      expect(spy).toHaveBeenCalledTimes(1);
+      const [, init] = spy.mock.calls[0] as [string, RequestInit];
+      const body = JSON.parse(init.body as string) as { text: string };
+      expect(body.text).toContain('Demo lead registered');
+      expect(body.text).toContain('founder@acme.io');
+      expect(body.text).toContain('acme.io');
+    });
+
+    it('sends organic signup message when viaDemo is false', async () => {
+      const spy = makeFetchOk();
+      const notifier = makeNotifier('bot:token123', '561250562');
+      await notifier.notifyRegistration({
+        email: 'organic@startup.io',
+        name: 'Bob',
+        viaDemo: false,
+      });
+
+      expect(spy).toHaveBeenCalledTimes(1);
+      const [, init] = spy.mock.calls[0] as [string, RequestInit];
+      const body = JSON.parse(init.body as string) as { text: string };
+      expect(body.text).toContain('New signup (no demo)');
+      expect(body.text).toContain('organic@startup.io');
+    });
+
+    it('does NOT exclude internal domains for registration (domain-filter bypass)', async () => {
+      // Registration notifs intentionally bypass the demo domain exclusion.
+      const spy = makeFetchOk();
+      const notifier = makeNotifier('bot:token123', '561250562');
+      await notifier.notifyRegistration({
+        email: 'test@kaonstudio.com',
+        viaDemo: false,
+      });
+      // Should still call fetch — no domain exclusion for registration.
+      expect(spy).toHaveBeenCalledTimes(1);
+    });
+
+    it('uses ? placeholder when demoDomain is null', async () => {
+      const spy = makeFetchOk();
+      const notifier = makeNotifier('bot:token123', '561250562');
+      await notifier.notifyRegistration({
+        email: 'founder@acme.io',
+        viaDemo: true,
+        demoDomain: null,
+      });
+
+      const [, init] = spy.mock.calls[0] as [string, RequestInit];
+      const body = JSON.parse(init.body as string) as { text: string };
+      expect(body.text).toContain('Demoed: ?');
     });
   });
 });

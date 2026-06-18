@@ -4,6 +4,7 @@ import { PassportModule } from '@nestjs/passport';
 import { parseEnv } from '@ai-revenue-manager/shared';
 import { PrismaModule } from '../../database/prisma.module.js';
 import { MetaModule } from '../meta/meta.module.js';
+import { TelegramModule } from '../telegram/telegram.module.js';
 import { AuthService } from './auth.service.js';
 import { AuthController } from './auth.controller.js';
 import { JwtStrategy } from './strategies/jwt.strategy.js';
@@ -26,6 +27,7 @@ import { ConciergeModule } from '../concierge/concierge.module.js';
     }),
     PrismaModule,
     MetaModule,
+    TelegramModule,
     ConciergeModule,
   ],
   providers: [AuthService, JwtStrategy, GoogleStrategy],

@@ -38,6 +38,7 @@ import { ChatModule } from './modules/chat/index.js';
 import { McpLoopbackModule } from './modules/mcp-loopback/mcp-loopback.module.js';
 import { AgentActionsModule } from './modules/agent-actions/agent-actions.module.js';
 import { MetaModule } from './modules/meta/meta.module.js';
+import { TelegramModule } from './modules/telegram/telegram.module.js';
 import { BrandProfileModule } from './modules/brand-profile/brand-profile.module.js';
 import { TemplatesModule } from './modules/templates/templates.module.js';
 import { TriggerRulesModule } from './modules/trigger-rules/trigger-rules.module.js';
@@ -64,6 +65,7 @@ import { DemoModule } from './modules/demo/demo.module.js';
     AiEngineModule,
     AgentActionsModule,
     MetaModule,
+    TelegramModule,
     ApiKeysModule,
     AudiencesModule,
     AuthModule,

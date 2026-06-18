@@ -27,7 +27,7 @@ import { DemoMetricsService } from './demo-metrics.service.js';
 import { DemoTimingService } from './demo-timing.service.js';
 import { DemoRateLimitGuard } from './demo-rate-limit.guard.js';
 import { MetaConversionsService } from '../meta/meta-conversions.service.js';
-import { DemoTelegramNotifier } from './demo-telegram-notifier.service.js';
+import { TelegramNotifierService } from '../telegram/telegram-notifier.service.js';
 import { signDemoSession, verifyDemoSession } from './demo-session.js';
 import type { DemoStartDto } from './dto/demo-start.dto.js';
 import type { DemoDescribeDto } from './dto/demo-describe.dto.js';
@@ -133,7 +133,7 @@ describe('DemoController', () => {
         { provide: DemoMetricsService, useValue: mockMetrics },
         { provide: DemoTimingService, useValue: mockTiming },
         { provide: MetaConversionsService, useValue: mockMetaConversions },
-        { provide: DemoTelegramNotifier, useValue: mockTelegram },
+        { provide: TelegramNotifierService, useValue: mockTelegram },
       ],
     })
       .overrideGuard(DemoRateLimitGuard)
