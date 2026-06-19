@@ -56,9 +56,6 @@ interface ProjectTickResult {
   skipped_quiet: number;
   skipped_throttle: number;
   skipped_dkim_not_verified?: number;
-  /** Count of drafts whose deadlines were bumped because the project's
-   *  CAN-SPAM mailing address is not set. Mirrors the DKIM gate shape. */
-  skipped_missing_mailing_address?: number;
 }
 
 @Processor(QueueName.DraftsDeadline, { concurrency: 1 })
@@ -176,48 +173,21 @@ export class DraftsDeadlineProcessor extends WorkerHost {
       return result;
     }
 
-    // 3b. CAN-SPAM mailing-address gate: every commercial email must carry
-    //     the sender's physical postal address (§ 7704(a)(5)). If the
-    //     project's Setting.mailingAddress is blank, defer all stale drafts
-    //     by 24h instead of sending without it. Mirrors the DKIM gate shape;
-    //     the dashboard surface (settings banner) lives in step 6 of the
-    //     email-footer spec.
+    // 3b. CAN-SPAM mailing-address gate (soft): every commercial email should
+    //     carry the sender's physical postal address (§ 7704(a)(5)). We log a
+    //     warning and continue sending — the dashboard surfaces a persistent
+    //     banner prompting the founder to add one. We do NOT defer drafts here
+    //     because blocking all sends until an address is entered is worse for
+    //     founders than sending with a warning. Hard enforcement lives at the
+    //     email-template level (footer rendering) once the address is required.
     const mailingAddress = (setting?.mailingAddress ?? '').trim();
     if (mailingAddress === '') {
-      const now2 = this.clock.nowUtc();
-      const nowPlus24h = now2.plus({ hours: 24 });
-
-      const staleDrafts = await this.prisma.draft.findMany({
-        where: {
-          projectId,
-          status: { in: ['pending', 'approved', 'edited', 'postponed'] },
-          deadlineAt: { lte: now.toJSDate() },
-        },
-        select: { id: true, deadlineAt: true },
-      });
-
-      for (const draft of staleDrafts) {
-        const currentDeadline = draft.deadlineAt
-          ? draft.deadlineAt.getTime()
-          : now.toJSDate().getTime();
-        // Bump by 24h: founders typically need at least a day to add their
-        // postal address. The cron will re-check on the next tick and unblock
-        // automatically once the field is filled in.
-        const bumpedMs = Math.max(nowPlus24h.toMillis(), currentDeadline + 24 * 60 * 60 * 1000);
-        await this.prisma.draft.update({
-          where: { id: draft.id },
-          data: { deadlineAt: new Date(bumpedMs) },
-        });
-      }
-
-      this.logger.log(
-        { projectId, draftCount: staleDrafts.length },
-        'skipped_missing_mailing_address',
-      );
-
-      result.skipped_missing_mailing_address = staleDrafts.length;
-      return result;
+      // SOFT gate (product decision): send anyway, log it. The dashboard/queue
+      // surface a persistent warning prompting the founder to add a CAN-SPAM
+      // physical address. We do NOT defer.
+      this.logger.warn({ projectId }, 'sending_without_mailing_address');
     }
+    // (no early return, no deadline bump — continue to throttle/quiet/send below)
 
     // 3. autopilot OFF: expire all pending drafts that are past their deadline.
     if (!autoSendEnabled) {

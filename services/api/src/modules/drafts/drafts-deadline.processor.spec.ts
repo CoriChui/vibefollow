@@ -552,55 +552,53 @@ describe('DraftsDeadlineProcessor', () => {
   });
 
   // ──────────────────────────────────────────────────────────────────────────────
-  // (f2) CAN-SPAM mailing-address gate: drafts defer when Setting.mailingAddress
-  //      is blank. Mirror of the DKIM gate one section above.
+  // (f2) CAN-SPAM mailing-address gate (SOFT): missing address logs a warning
+  //      but does NOT defer drafts. Drafts proceed to the normal send path.
   // ──────────────────────────────────────────────────────────────────────────────
-  describe('(f2) mailing-address gate — defers drafts when address is missing', () => {
-    it('skips send and bumps deadline_at by 24h when mailingAddress is null', async () => {
+  describe('(f2) mailing-address soft gate — missing address does NOT defer drafts', () => {
+    it('when mailingAddress is null, drafts are NOT deferred — they proceed to send', async () => {
       prisma.project.findMany.mockResolvedValue([{ id: 'proj-1', timezone: 'UTC', plan: 'trial' }]);
       prisma.setting.findUnique.mockResolvedValue(makeSettingOn({ mailingAddress: null }));
+      prisma.draft.count.mockResolvedValue(0);
 
-      const pastDeadline = new Date('2024-06-15T13:00:00Z');
-      prisma.draft.findMany.mockResolvedValue([
-        { id: 'draft-a', deadlineAt: pastDeadline },
-        { id: 'draft-b', deadlineAt: pastDeadline },
-      ]);
-      prisma.draft.update.mockResolvedValue({});
+      const dueDraft = {
+        id: 'draft-a',
+        deadline_at: new Date('2024-06-15T13:00:00Z'),
+        tracked_user_id: 'user-1',
+        user_timezone: null,
+        force_send: false,
+      };
+      stubDueDrafts(prisma, [dueDraft]);
 
       const result = await processor.process(makeJob());
 
-      // No email should have been sent — gate fired early.
-      expect(sendOrchestrator.sendDraft).not.toHaveBeenCalled();
-      expect(prisma.$queryRaw).not.toHaveBeenCalled();
+      // No deadline bump — the soft gate does NOT call draft.findMany or draft.update
+      // for the mailing-address path (unlike the DKIM hard gate).
+      expect(prisma.draft.update).not.toHaveBeenCalled();
 
-      // Both drafts have their deadlines bumped by ≥ 24h from now.
-      expect(prisma.draft.update).toHaveBeenCalledTimes(2);
-      const expectedMin = new Date(FIXED_NOW.getTime() + 24 * 60 * 60 * 1000);
-      const updateCalls = prisma.draft.update.mock.calls as Array<
-        [{ where: { id: string }; data: { deadlineAt: Date } }]
-      >;
-      for (const [args] of updateCalls) {
-        expect(args.data.deadlineAt.getTime()).toBeGreaterThanOrEqual(expectedMin.getTime());
-        // Status must NOT be touched — drafts stay pending.
-        expect(args.data).not.toHaveProperty('status');
-      }
+      // The send path was reached: $queryRaw called for health-check + due-draft
+      // selection (2 calls), and the orchestrator sent the draft.
+      expect(prisma.$queryRaw).toHaveBeenCalledTimes(2);
+      expect(sendOrchestrator.sendDraft).toHaveBeenCalledWith('draft-a', {
+        targetStatus: 'auto_sent',
+      });
 
-      expect(result.totalSent).toBe(0);
-      expect(result.totalExpired).toBe(0);
+      expect(result.totalSent).toBe(1);
     });
 
-    it('also fires when mailingAddress is whitespace-only', async () => {
+    it('when mailingAddress is whitespace-only, drafts still proceed to send', async () => {
       prisma.project.findMany.mockResolvedValue([{ id: 'proj-1', timezone: 'UTC', plan: 'trial' }]);
       prisma.setting.findUnique.mockResolvedValue(makeSettingOn({ mailingAddress: '   ' }));
-      prisma.draft.findMany.mockResolvedValue([]);
-      prisma.draft.update.mockResolvedValue({});
+      prisma.draft.count.mockResolvedValue(0);
+      stubDueDrafts(prisma, []);
 
       await processor.process(makeJob());
 
+      // Reached the due-draft selection path — $queryRaw called (health + selection).
+      expect(prisma.$queryRaw).toHaveBeenCalledTimes(2);
+      // No drafts were due, so nothing sent — but the gate did NOT block early.
       expect(sendOrchestrator.sendDraft).not.toHaveBeenCalled();
-      // $queryRaw is what fetches due drafts in the send path; ensure we
-      // didn't get that far.
-      expect(prisma.$queryRaw).not.toHaveBeenCalled();
+      expect(prisma.draft.update).not.toHaveBeenCalled();
     });
 
     it('proceeds through normal send path when mailingAddress is set', async () => {
@@ -609,13 +607,12 @@ describe('DraftsDeadlineProcessor', () => {
       prisma.project.findMany.mockResolvedValue([{ id: 'proj-1', timezone: 'UTC', plan: 'trial' }]);
       prisma.setting.findUnique.mockResolvedValue(makeSettingOn());
       prisma.draft.count.mockResolvedValue(0);
-      prisma.$queryRaw.mockResolvedValue([]);
+      stubDueDrafts(prisma, []);
 
       await processor.process(makeJob());
 
-      // $queryRaw is reached only after every gate (DKIM + mailing-address +
-      // autopilot) passes.
-      expect(prisma.$queryRaw).toHaveBeenCalled();
+      // $queryRaw is reached: health-check + due-draft selection.
+      expect(prisma.$queryRaw).toHaveBeenCalledTimes(2);
     });
   });
 
