@@ -26,4 +26,12 @@ export default defineConfig({
       '@ai-revenue-manager/shared': resolve(__dirname, '../../packages/shared/src/index.ts'),
     },
   },
+  build: {
+    rollupOptions: {
+      input: {
+        main: resolve(__dirname, 'index.html'),
+        demo: resolve(__dirname, 'demo.html'),
+      },
+    },
+  },
 });

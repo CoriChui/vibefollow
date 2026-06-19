@@ -10,6 +10,12 @@ import { startDemo, describeDemo, generateDemo, DemoApiError } from '@/lib/demo-
 import type { DemoEvent, DemoProductContext, DemoEmail, DemoInsights } from '@/lib/demo-client';
 
 // ---------------------------------------------------------------------------
+// Constants
+// ---------------------------------------------------------------------------
+
+const APP_REGISTER_URL = 'https://app.vibefollow.com/auth/register';
+
+// ---------------------------------------------------------------------------
 // Types
 // ---------------------------------------------------------------------------
 
@@ -224,7 +230,7 @@ export function DemoPage() {
       <header className="border-b border-charcoal/15 px-6 py-4 flex items-center justify-between">
         <span className="font-semibold text-charcoal text-base tracking-tight">Vibefollow</span>
         <Button variant="outline" size="sm" asChild>
-          <a href="/auth/register">Get started free</a>
+          <a href={APP_REGISTER_URL}>Get started free</a>
         </Button>
       </header>
 
@@ -452,7 +458,7 @@ export function DemoPage() {
                     if (email.trim()) q.set('email', email.trim());
                     if (name.trim()) q.set('name', name.trim());
                     const qs = q.toString();
-                    return qs ? `/auth/register?${qs}` : '/auth/register';
+                    return qs ? `${APP_REGISTER_URL}?${qs}` : APP_REGISTER_URL;
                   })()}
                 >
                   Run this on your real users →

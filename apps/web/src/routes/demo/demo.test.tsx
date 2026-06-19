@@ -422,7 +422,7 @@ describe('DemoPage', () => {
       });
       expect(screen.getByRole('link', { name: /run this on your real users/i })).toHaveAttribute(
         'href',
-        '/auth/register',
+        'https://app.vibefollow.com/auth/register',
       );
     });
 
@@ -502,6 +502,7 @@ describe('DemoPage', () => {
       const ctaHref =
         screen.getByRole('link', { name: /run this on your real users/i }).getAttribute('href') ??
         '';
+      expect(ctaHref).toContain('https://app.vibefollow.com/auth/register');
       expect(ctaHref).toContain('email=jane%40acme.io');
       expect(ctaHref).toContain('name=Jane');
     });
