@@ -25,7 +25,7 @@ const localStorageMock = (() => {
 
 vi.stubGlobal('localStorage', localStorageMock);
 
-const { approveDraftCluster, skipDraftCluster, postponeDraftCluster } =
+const { approveDraftCluster, skipDraftCluster, postponeDraftCluster, sendNowDraftCluster } =
   await import('./cluster-actions-client');
 
 const PROJECT = 'proj-1';
@@ -76,6 +76,19 @@ describe('cluster-actions-client', () => {
       ...SELECTOR,
       hours: 4,
     });
+  });
+
+  it('sendNowDraftCluster POSTs to the send-now route with the selector', async () => {
+    const fetchMock = mockOk({ triggerRule: 'onboarding_stall', status: 'pending', affected: 12 });
+    vi.stubGlobal('fetch', fetchMock);
+
+    const res = await sendNowDraftCluster(PROJECT, SELECTOR);
+
+    const [url, init] = fetchMock.mock.calls[0];
+    expect(String(url)).toContain('/projects/proj-1/drafts/bulk/send-now');
+    expect(init.method).toBe('POST');
+    expect(JSON.parse(init.body as string)).toEqual(SELECTOR);
+    expect(res.affected).toBe(12);
   });
 
   it('throws the API error message on a non-ok response', async () => {

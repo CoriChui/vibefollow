@@ -93,3 +93,16 @@ export async function postponeDraftCluster(
   });
   return handle<ClusterActionResult>(res);
 }
+
+export async function sendNowDraftCluster(
+  projectId: string,
+  selector: ClusterSelector,
+): Promise<ClusterActionResult> {
+  const res = await fetch(`${API_URL}/projects/${projectId}/drafts/bulk/send-now`, {
+    method: 'POST',
+    credentials: 'include',
+    headers: makeHeaders(),
+    body: JSON.stringify(selector),
+  });
+  return handle<ClusterActionResult>(res);
+}

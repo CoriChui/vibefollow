@@ -48,6 +48,12 @@ vi.mock('../lib/env', () => ({
   parseWebEnv: () => ({ VITE_API_URL: 'http://localhost:4730/api' }),
 }));
 
+// MailingAddressBanner calls useSettings (TanStack Query). Stub it out so
+// the layout tests don't need a QueryClientProvider wrapper.
+vi.mock('./mailing-address-banner', () => ({
+  MailingAddressBanner: () => null,
+}));
+
 const authClientMock = await import('../lib/auth-client');
 const { DashboardLayout } = await import('./dashboard-layout');
 const { ChatLauncherProvider } = await import('../lib/chat-launcher');

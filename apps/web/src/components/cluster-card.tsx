@@ -28,6 +28,7 @@ import {
   approveDraftCluster,
   skipDraftCluster,
   postponeDraftCluster,
+  sendNowDraftCluster,
   type ClusterSelector,
 } from '@/lib/cluster-actions-client';
 import { Button } from '@/components/ui/button';
@@ -163,10 +164,11 @@ export function ClusterCard({
   const escalationReason = exemplar.escalationReason;
 
   const [expanded, setExpanded] = useState(false);
-  const [busy, setBusy] = useState<null | 'approve' | 'skip' | 'postpone'>(null);
+  const [busy, setBusy] = useState<null | 'approve' | 'skip' | 'postpone' | 'sendNow'>(null);
   const [error, setError] = useState<string | null>(null);
   const [confirmApprove, setConfirmApprove] = useState(false);
   const [confirmSkip, setConfirmSkip] = useState(false);
+  const [confirmSendNow, setConfirmSendNow] = useState(false);
   const [postponeOpen, setPostponeOpen] = useState(false);
   const [postponeHours, setPostponeHours] = useState<1 | 2 | 3 | 4 | 8 | 24>(1);
 
@@ -261,13 +263,33 @@ export function ClusterCard({
     }
   }
 
+  async function runSendNow(): Promise<void> {
+    setBusy('sendNow');
+    setError(null);
+    try {
+      if (bulkSelector) {
+        await sendNowDraftCluster(projectId, bulkSelector);
+      } else {
+        // No clean server selector — use the exemplar's (triggerRule, status)
+        // as the selector. This mirrors the fallback pattern for other actions.
+        await sendNowDraftCluster(projectId, { triggerRule, status });
+      }
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Send now failed.');
+    } finally {
+      setConfirmSendNow(false);
+      setBusy(null);
+      onBulkChange?.();
+    }
+  }
+
   // ── Per-tab action affordances ───────────────────────────────────
   //
   // Needs review:  Skip all · Review individually   (no bulk approve — these
   //                                                   need eyes per the AI's flag)
   // Pending:       Skip all · Postpone all          (approve-all is a footgun
   //                                                   on un-reviewed pending)
-  // Approved:      Postpone all · Skip all
+  // Approved:      Postpone all · Skip all · Send now (bypass quiet hours)
   // Postponed:     Skip all
   // Auto-sent:     (view only)
   // Skipped:       (view only)
@@ -275,6 +297,10 @@ export function ClusterCard({
     tab === 'pending' || tab === 'escalated' || tab === 'approved' || tab === 'postponed';
   const showApproveAll = tab === 'escalated' || tab === 'pending';
   const showPostponeAll = tab === 'pending' || tab === 'approved';
+  // Send now is available for approved clusters (and escalated, where approve is also shown).
+  // It marks drafts forceSend+approved+deadline=now so the next cron tick delivers them
+  // immediately, bypassing quiet hours.
+  const showSendNow = tab === 'approved' || tab === 'escalated';
 
   return (
     <div className="border-b-[1.5px] border-line last:border-b-0 bg-paper">
@@ -345,6 +371,17 @@ export function ClusterCard({
               onClick={() => setPostponeOpen(true)}
             >
               Postpone all
+            </Button>
+          )}
+          {showSendNow && (
+            <Button
+              type="button"
+              variant="outline"
+              size="sm"
+              disabled={busy !== null}
+              onClick={() => setConfirmSendNow(true)}
+            >
+              Send now
             </Button>
           )}
           <Button
@@ -423,6 +460,31 @@ export function ClusterCard({
             </Button>
             <Button onClick={() => void runSkipAll()} disabled={busy !== null}>
               {busy === 'skip' ? 'Skipping…' : `Skip all ${total}`}
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
+
+      {/* Confirm: Send now */}
+      <Dialog open={confirmSendNow} onOpenChange={setConfirmSendNow}>
+        <DialogContent>
+          <DialogHeader>
+            <DialogTitle>Send {total} drafts now?</DialogTitle>
+          </DialogHeader>
+          <p className="text-sm text-charcoal-soft">
+            This bypasses quiet hours and sends all <strong>{total}</strong> approved drafts
+            immediately. The next cron tick (within ~1 minute) will deliver them.
+          </p>
+          <DialogFooter>
+            <Button
+              variant="outline"
+              onClick={() => setConfirmSendNow(false)}
+              disabled={busy !== null}
+            >
+              Cancel
+            </Button>
+            <Button onClick={() => void runSendNow()} disabled={busy !== null}>
+              {busy === 'sendNow' ? 'Sending…' : `Send all ${total} now`}
             </Button>
           </DialogFooter>
         </DialogContent>

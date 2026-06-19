@@ -24,6 +24,7 @@ vi.mock('@/lib/drafts-client', async (importOriginal) => {
 const approveDraftCluster = vi.fn();
 const skipDraftCluster = vi.fn();
 const postponeDraftCluster = vi.fn();
+const sendNowDraftCluster = vi.fn();
 vi.mock('@/lib/cluster-actions-client', async (importOriginal) => {
   const actual = await importOriginal<typeof import('@/lib/cluster-actions-client')>();
   return {
@@ -31,6 +32,7 @@ vi.mock('@/lib/cluster-actions-client', async (importOriginal) => {
     approveDraftCluster: (...args: unknown[]) => approveDraftCluster(...args),
     skipDraftCluster: (...args: unknown[]) => skipDraftCluster(...args),
     postponeDraftCluster: (...args: unknown[]) => postponeDraftCluster(...args),
+    sendNowDraftCluster: (...args: unknown[]) => sendNowDraftCluster(...args),
   };
 });
 
@@ -89,6 +91,7 @@ describe('ClusterCard', () => {
     approveDraftCluster.mockReset();
     skipDraftCluster.mockReset();
     postponeDraftCluster.mockReset();
+    sendNowDraftCluster.mockReset();
     approveDraftCluster.mockResolvedValue({
       triggerRule: 'onboarding_stall',
       status: 'pending',
@@ -103,6 +106,11 @@ describe('ClusterCard', () => {
       triggerRule: 'onboarding_stall',
       status: 'pending',
       affected: 174,
+    });
+    sendNowDraftCluster.mockResolvedValue({
+      triggerRule: 'welcome',
+      status: 'approved',
+      affected: 5,
     });
   });
 
@@ -280,6 +288,63 @@ describe('ClusterCard', () => {
     expect(approveDraftCluster).toHaveBeenCalledWith('proj-1', selector);
     // Per-draft loop must NOT have run.
     expect(approveDraft).not.toHaveBeenCalled();
+    expect(onBulkChange).toHaveBeenCalled();
+  });
+
+  // ── Bulk action: send now ────────────────────────────────────────────
+
+  it('Send now button is shown on approved tab', () => {
+    const drafts = [
+      makeDraft('a', 'approved'),
+      makeDraft('b', 'approved'),
+      makeDraft('c', 'approved'),
+    ];
+    renderWithRouter(<ClusterCard projectId="proj-1" drafts={drafts} tab="approved" />);
+    expect(screen.getByRole('button', { name: /send now/i })).toBeTruthy();
+  });
+
+  it('Send now button is shown on escalated tab', () => {
+    const drafts = [
+      makeDraft('a', 'escalated'),
+      makeDraft('b', 'escalated'),
+      makeDraft('c', 'escalated'),
+    ];
+    renderWithRouter(<ClusterCard projectId="proj-1" drafts={drafts} tab="escalated" />);
+    expect(screen.getByRole('button', { name: /send now/i })).toBeTruthy();
+  });
+
+  it('Send now is NOT shown on pending tab', () => {
+    const drafts = [makeDraft('a'), makeDraft('b'), makeDraft('c')];
+    renderWithRouter(<ClusterCard projectId="proj-1" drafts={drafts} tab="pending" />);
+    expect(screen.queryByRole('button', { name: /send now/i })).toBeNull();
+  });
+
+  it('clicking Send now opens confirm dialog, then calls sendNowDraftCluster with cluster triggerRule+status', async () => {
+    const onBulkChange = vi.fn();
+    const drafts = [
+      makeDraft('a', 'approved', { triggerRule: 'welcome', projectId: 'proj-1' }),
+      makeDraft('b', 'approved', { triggerRule: 'welcome', projectId: 'proj-1' }),
+      makeDraft('c', 'approved', { triggerRule: 'welcome', projectId: 'proj-1' }),
+    ];
+    const selector = { triggerRule: 'welcome', status: 'approved' } as const;
+    renderWithRouter(
+      <ClusterCard
+        projectId="proj-1"
+        drafts={drafts}
+        tab="approved"
+        bulkSelector={selector}
+        onBulkChange={onBulkChange}
+      />,
+    );
+    fireEvent.click(screen.getByRole('button', { name: /send now/i }));
+    // Confirm dialog opens
+    await screen.findByText(/Send 3 drafts now\?/);
+    // Click confirm button
+    fireEvent.click(screen.getByRole('button', { name: /send all 3 now/i }));
+    await waitFor(() => {
+      expect(sendNowDraftCluster).toHaveBeenCalledTimes(1);
+    });
+    expect(sendNowDraftCluster).toHaveBeenCalledWith('proj-1', selector);
     expect(onBulkChange).toHaveBeenCalled();
   });
 

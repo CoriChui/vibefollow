@@ -12,6 +12,7 @@ import { useChatLauncher } from '../lib/chat-launcher';
 import { useIsBelow } from '../lib/viewport';
 import { IconRail } from './icon-rail';
 import { CommandPalette } from './command-palette';
+import { MailingAddressBanner } from './mailing-address-banner';
 
 const ACTIVE_PROJECT_KEY = 'arm.activeProjectId';
 
@@ -96,6 +97,7 @@ export function DashboardLayout() {
   const [projectName, setProjectName] = useState<string | null>(null);
   const [projectInitial, setProjectInitial] = useState<string>('?');
   const [drawerOpen, setDrawerOpen] = useState(false);
+  const [activeProjectId, setActiveProjectId] = useState<string | null>(null);
 
   const userName = founder?.name ?? founder?.email ?? null;
   const userInitials = founder ? deriveInitials(founder.name, founder.email) : '?';
@@ -107,6 +109,8 @@ export function DashboardLayout() {
       void navigate('/projects', { replace: true });
       return;
     }
+
+    setActiveProjectId(projectId);
 
     getProjects()
       .then((projects) => {
@@ -275,6 +279,7 @@ export function DashboardLayout() {
           paddingBottom: isMobile ? 'calc(56px + env(safe-area-inset-bottom))' : 72,
         }}
       >
+        {activeProjectId && <MailingAddressBanner projectId={activeProjectId} />}
         <Outlet />
       </main>
 
