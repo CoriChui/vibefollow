@@ -49,4 +49,14 @@ export class ClusterActionsController {
   ) {
     return { data: await this.clusterActions.postponeCluster(founder.id, projectId, dto) };
   }
+
+  @Post('send-now')
+  @HttpCode(200)
+  async sendNow(
+    @CurrentFounder() founder: FounderWithoutPassword,
+    @Param('projectId', new ParseUUIDPipe()) projectId: string,
+    @Body() dto: BulkClusterActionDto,
+  ) {
+    return { data: await this.clusterActions.sendNowCluster(founder.id, projectId, dto) };
+  }
 }

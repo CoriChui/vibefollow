@@ -28,9 +28,13 @@ import {
   NotFoundException,
   UnprocessableEntityException,
 } from '@nestjs/common';
+import { InjectQueue } from '@nestjs/bullmq';
+import { Queue } from 'bullmq';
 import { DraftStatus, TriggerRule } from '@prisma/client';
 import { DateTime } from 'luxon';
 import { PrismaService } from '../../database/prisma.service.js';
+import { QueueName } from '../../queues/queue-names.js';
+import { DRAFTS_DEADLINE_JOB_NAME } from './drafts-deadline.constants.js';
 import { BulkClusterActionDto, BulkClusterPostponeDto } from './dto/bulk-cluster-action.dto.js';
 
 /**
@@ -42,6 +46,7 @@ import { BulkClusterActionDto, BulkClusterPostponeDto } from './dto/bulk-cluster
 const APPROVE_SOURCE: DraftStatus[] = ['pending', 'edited', 'escalated', 'postponed'];
 const SKIP_SOURCE: DraftStatus[] = ['pending', 'approved', 'edited', 'escalated', 'postponed'];
 const POSTPONE_SOURCE: DraftStatus[] = ['pending', 'escalated'];
+const SEND_NOW_SOURCE: DraftStatus[] = ['pending', 'approved', 'edited', 'postponed'];
 
 export interface ClusterActionResult {
   triggerRule: TriggerRule;
@@ -54,7 +59,10 @@ export interface ClusterActionResult {
 export class ClusterActionsService {
   private readonly logger = new Logger(ClusterActionsService.name);
 
-  constructor(private readonly prisma: PrismaService) {}
+  constructor(
+    private readonly prisma: PrismaService,
+    @InjectQueue(QueueName.DraftsDeadline) private readonly deadlineQueue: Queue,
+  ) {}
 
   /** Approve every draft matching (projectId, triggerRule, status). */
   async approveCluster(
@@ -139,6 +147,63 @@ export class ClusterActionsService {
       'cluster postponed',
     );
     return { triggerRule: dto.triggerRule, status: dto.status, affected };
+  }
+
+  /**
+   * Force-send every draft matching (projectId, triggerRule, status) right
+   * now, bypassing the autopilot deadline window.
+   *
+   * Sets:
+   *   status     → 'approved'  (founder commitment captured)
+   *   deadlineAt → now()       (cron picks up on next tick)
+   *   forceSend  → true        (bypasses quiet-hours combiner)
+   *
+   * Throttle (20/h) and DKIM gate still apply at send time.
+   * Mirrors CohortActionsService.sendCohortNow — same field semantics.
+   *
+   * An off-schedule deadline-cron job is enqueued so the founder sees the
+   * auto_sent flip within seconds rather than the next per-minute tick.
+   */
+  async sendNowCluster(
+    founderId: string,
+    projectId: string,
+    dto: BulkClusterActionDto,
+  ): Promise<ClusterActionResult> {
+    await this.assertOwnedProject(founderId, projectId);
+    this.assertSource(dto.status, SEND_NOW_SOURCE, 'send-now');
+
+    const now = DateTime.utc().toJSDate();
+    const res = await this.prisma.draft.updateMany({
+      where: { projectId, triggerRule: dto.triggerRule, status: dto.status },
+      data: { status: DraftStatus.approved, deadlineAt: now, forceSend: true },
+    });
+
+    if (res.count > 0) {
+      try {
+        await this.deadlineQueue.add(
+          DRAFTS_DEADLINE_JOB_NAME,
+          {},
+          { removeOnComplete: 50, removeOnFail: 100 },
+        );
+      } catch (err) {
+        // Queue enqueue failure is non-fatal — the regular per-minute
+        // scheduler will still pick the backdated deadlines up.
+        this.logger.warn(
+          {
+            projectId,
+            triggerRule: dto.triggerRule,
+            err: err instanceof Error ? err.message : String(err),
+          },
+          'sendNowCluster: off-schedule queue enqueue failed — relying on regular tick',
+        );
+      }
+    }
+
+    this.logger.log(
+      { projectId, triggerRule: dto.triggerRule, fromStatus: dto.status, affected: res.count },
+      'cluster send-now',
+    );
+    return { triggerRule: dto.triggerRule, status: dto.status, affected: res.count };
   }
 
   // ── helpers ────────────────────────────────────────────────────────────
