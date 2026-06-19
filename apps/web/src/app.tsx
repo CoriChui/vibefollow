@@ -1,3 +1,4 @@
+import { lazy, Suspense, type ComponentType } from 'react';
 import { createBrowserRouter, Navigate, RouterProvider } from 'react-router';
 import { QueryClientProvider } from '@tanstack/react-query';
 import { ReactQueryDevtools } from '@tanstack/react-query-devtools';
@@ -9,31 +10,24 @@ import { useCmdK } from './hooks/useCmdK';
 import { Login } from './routes/auth/login';
 import { Register } from './routes/auth/register';
 import { GoogleCallback } from './routes/auth/google-callback';
-import { Protected } from './routes/_protected';
-import { DashboardLayout } from './components/dashboard-layout';
-import { ProjectsPicker } from './routes/projects/index';
-import { Dashboard } from './routes/projects/dashboard';
-import { Queue } from './routes/projects/queue';
-import { Replies } from './routes/projects/replies';
-import { ReplyDetail } from './routes/projects/reply-detail';
-import { Users } from './routes/projects/users';
-import { Import } from './routes/projects/import';
-import { Settings } from './routes/projects/settings';
-import { Analytics } from './routes/projects/analytics';
-// `Analytics` is retained as a backwards-compat redirect target — the
-// dedicated /projects/analytics route was retired on 2026-05-21 (the
-// canonical surface is now the `AnalyticsChip` on the home page,
-// which opens an overlay). The route entry still maps to the same
-// component so old bookmarks or external links land on the content.
-import { StrategyComparison } from './routes/projects/strategy-comparison';
-import { Sequences } from './routes/projects/sequences';
-import { Billing } from './routes/projects/billing';
 import { Unsubscribe } from './routes/unsubscribe';
 import { DemoPage } from './routes/demo/demo';
-import { WizardShell } from './routes/onboarding/_wizard-shell';
-import { Step1Project } from './routes/onboarding/step-1-project';
-import { OnboardingReveal } from './routes/onboarding/reveal';
-import { Cogs } from './routes/admin/cogs';
+import { PageSpinner } from './components/ui/spinner';
+
+function lazyEl(loader: () => Promise<{ default: ComponentType }>) {
+  const C = lazy(loader);
+  return (
+    <Suspense
+      fallback={
+        <div className="min-h-[100dvh] flex items-center justify-center">
+          <PageSpinner />
+        </div>
+      }
+    >
+      <C />
+    </Suspense>
+  );
+}
 
 function HomeRedirect() {
   const { status } = useAuth();
@@ -76,13 +70,27 @@ const router = createBrowserRouter([
   {
     // Onboarding wizard — requires auth but has its own layout (not DashboardLayout)
     path: '/onboarding',
-    element: <Protected />,
+    element: lazyEl(() => import('./routes/_protected').then((m) => ({ default: m.Protected }))),
     children: [
       {
-        element: <WizardShell />,
+        element: lazyEl(() =>
+          import('./routes/onboarding/_wizard-shell').then((m) => ({ default: m.WizardShell })),
+        ),
         children: [
-          { path: 'project', element: <Step1Project /> },
-          { path: 'reveal', element: <OnboardingReveal /> },
+          {
+            path: 'project',
+            element: lazyEl(() =>
+              import('./routes/onboarding/step-1-project').then((m) => ({
+                default: m.Step1Project,
+              })),
+            ),
+          },
+          {
+            path: 'reveal',
+            element: lazyEl(() =>
+              import('./routes/onboarding/reveal').then((m) => ({ default: m.OnboardingReveal })),
+            ),
+          },
           { path: 'kb', element: <Navigate to="/projects/dashboard" replace /> },
           { path: 'email-domain', element: <Navigate to="/projects/dashboard" replace /> },
           { path: 'connect', element: <Navigate to="/projects/dashboard" replace /> },
@@ -94,64 +102,97 @@ const router = createBrowserRouter([
   },
   {
     path: '/projects',
-    element: <Protected />,
+    element: lazyEl(() => import('./routes/_protected').then((m) => ({ default: m.Protected }))),
     children: [
       {
         index: true,
-        element: <ProjectsPicker />,
+        element: lazyEl(() =>
+          import('./routes/projects/index').then((m) => ({ default: m.ProjectsPicker })),
+        ),
       },
       {
-        element: <DashboardLayout />,
+        element: lazyEl(() =>
+          import('./components/dashboard-layout').then((m) => ({ default: m.DashboardLayout })),
+        ),
         children: [
           {
             // R16 single-page workspace — composes metrics + queue + inbox.
             // This is the post-auth landing route; /queue and /replies remain
             // reachable for drill-downs via "View all" links.
             path: 'dashboard',
-            element: <Dashboard />,
+            element: lazyEl(() =>
+              import('./routes/projects/dashboard').then((m) => ({ default: m.Dashboard })),
+            ),
           },
           {
             path: 'queue',
-            element: <Queue />,
+            element: lazyEl(() =>
+              import('./routes/projects/queue').then((m) => ({ default: m.Queue })),
+            ),
           },
           {
             path: 'users',
-            element: <Users />,
+            element: lazyEl(() =>
+              import('./routes/projects/users').then((m) => ({ default: m.Users })),
+            ),
           },
           {
             path: 'import',
-            element: <Import />,
+            element: lazyEl(() =>
+              import('./routes/projects/import').then((m) => ({ default: m.Import })),
+            ),
           },
           {
             path: 'replies',
-            element: <Replies />,
+            element: lazyEl(() =>
+              import('./routes/projects/replies').then((m) => ({ default: m.Replies })),
+            ),
           },
           {
             path: 'replies/:id',
-            element: <ReplyDetail />,
+            element: lazyEl(() =>
+              import('./routes/projects/reply-detail').then((m) => ({ default: m.ReplyDetail })),
+            ),
           },
           {
             path: 'settings',
-            element: <Settings />,
+            element: lazyEl(() =>
+              import('./routes/projects/settings').then((m) => ({ default: m.Settings })),
+            ),
           },
           {
             path: 'billing',
-            element: <Billing />,
+            element: lazyEl(() =>
+              import('./routes/projects/billing').then((m) => ({ default: m.Billing })),
+            ),
           },
           {
             path: 'analytics',
-            element: <Analytics />,
+            // `Analytics` is retained as a backwards-compat redirect target — the
+            // dedicated /projects/analytics route was retired on 2026-05-21 (the
+            // canonical surface is now the `AnalyticsChip` on the home page,
+            // which opens an overlay). The route entry still maps to the same
+            // component so old bookmarks or external links land on the content.
+            element: lazyEl(() =>
+              import('./routes/projects/analytics').then((m) => ({ default: m.Analytics })),
+            ),
           },
           {
             // Phase-3 A/B strategy comparison admin page. Visible at
             // /projects/strategy-comparison; no sidebar entry yet — operators
             // navigate via the URL directly during the Phase-3 window.
             path: 'strategy-comparison',
-            element: <StrategyComparison />,
+            element: lazyEl(() =>
+              import('./routes/projects/strategy-comparison').then((m) => ({
+                default: m.StrategyComparison,
+              })),
+            ),
           },
           {
             path: 'sequences',
-            element: <Sequences />,
+            element: lazyEl(() =>
+              import('./routes/projects/sequences').then((m) => ({ default: m.Sequences })),
+            ),
           },
         ],
       },
@@ -162,11 +203,18 @@ const router = createBrowserRouter([
     // ADMIN_EMAILS; the route is just behind Protected so guests bounce
     // to login first.
     path: '/admin',
-    element: <Protected />,
+    element: lazyEl(() => import('./routes/_protected').then((m) => ({ default: m.Protected }))),
     children: [
       {
-        element: <DashboardLayout />,
-        children: [{ path: 'cogs', element: <Cogs /> }],
+        element: lazyEl(() =>
+          import('./components/dashboard-layout').then((m) => ({ default: m.DashboardLayout })),
+        ),
+        children: [
+          {
+            path: 'cogs',
+            element: lazyEl(() => import('./routes/admin/cogs').then((m) => ({ default: m.Cogs }))),
+          },
+        ],
       },
     ],
   },
