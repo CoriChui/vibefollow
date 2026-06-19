@@ -1,11 +1,15 @@
 import { useEffect, useState } from 'react';
 import { useNavigate } from 'react-router';
 import { Button } from '@/components/ui/button';
+import { Textarea } from '@/components/ui/textarea';
+import { Label } from '@/components/ui/label';
 import { useStarterEmails, useSendStarterSample } from '@/lib/hooks/starter-emails';
 import { useImportStatus } from '@/lib/hooks/import-status';
 import { useBrandProfileOnce } from '@/lib/hooks/brand-profile-once';
 import { useProductFactsOnce } from '@/lib/hooks/product-facts-once';
 import { useWizardState } from '@/lib/use-wizard-state';
+import { useSettings, useUpdateSettings } from '@/lib/hooks/settings';
+import { getFooterSuggestions } from '@/lib/settings-client';
 import { MomentTabs } from './moment-tabs';
 import { StarterEmailPane } from './starter-email-pane';
 import { BuildFeed } from './build-feed';
@@ -36,6 +40,43 @@ export function RevealStep({ projectId }: { projectId: string }) {
   const brandProfileQuery = useBrandProfileOnce(projectId);
   const productFactsQuery = useProductFactsOnce(projectId, importStatus.data?.status);
   const [sentMoment, setSentMoment] = useState<StarterMoment | null>(null);
+
+  // ── Mailing address prefill ──────────────────────────────────────────────
+  // CAN-SPAM requires a physical postal address on every commercial email.
+  // We prefill from the brand-scrape footer suggestions if settings is blank.
+  const { data: settingsData } = useSettings(projectId);
+  const updateSettings = useUpdateSettings(projectId);
+  const [mailingAddress, setMailingAddress] = useState<string>('');
+
+  useEffect(() => {
+    // Only prefill when settings have loaded and the field is empty.
+    if (!settingsData || settingsData.mailingAddress?.trim()) return;
+    // Fire the footer-suggestions fetch once to get the candidate.
+    getFooterSuggestions(projectId)
+      .then((candidates) => {
+        if (candidates.mailingAddress) {
+          setMailingAddress(candidates.mailingAddress);
+        }
+      })
+      .catch(() => {
+        // Silently ignore — the field stays blank; the founder can fill it in Settings.
+      });
+  }, [projectId, settingsData]);
+
+  // Seed the local field from settings when they first load (covers the case
+  // where the founder returns to this step after already saving a value).
+  useEffect(() => {
+    if (settingsData?.mailingAddress) {
+      setMailingAddress(settingsData.mailingAddress);
+    }
+  }, [settingsData]);
+
+  function handleMailingAddressBlur() {
+    // Save on blur so the field value persists regardless of how the founder
+    // navigates away. Empty values are intentionally allowed — the banner in
+    // DashboardLayout reminds them later (soft gate, not hard block).
+    updateSettings.mutate({ mailingAddress: mailingAddress || null });
+  }
 
   // null = founder hasn't chosen a tab → auto-select the first ready email.
   // Once they click, the choice is pinned (no yanked selection when an
@@ -158,6 +199,25 @@ export function RevealStep({ projectId }: { projectId: string }) {
       )}
 
       {send.isError && <p className="text-center text-sm text-rust">Couldn't send — try again.</p>}
+
+      {/* Mailing address — CAN-SPAM compliance field. Prefilled from the
+          brand scrape when settings are blank. Saved on blur so the founder
+          doesn't need to take any extra action. */}
+      <div className="space-y-1">
+        <Label htmlFor="onboarding-mailing-address">Mailing address</Label>
+        <Textarea
+          id="onboarding-mailing-address"
+          placeholder="123 Main St, Springfield, IL 62701, USA"
+          value={mailingAddress}
+          onChange={(e) => setMailingAddress(e.target.value)}
+          onBlur={handleMailingAddressBlur}
+          rows={3}
+          data-testid="onboarding-mailing-address"
+        />
+        <p className="text-[12px] text-charcoal-soft">
+          Used in your email footer — required by law to send.
+        </p>
+      </div>
 
       <div className="flex justify-center">
         <Button

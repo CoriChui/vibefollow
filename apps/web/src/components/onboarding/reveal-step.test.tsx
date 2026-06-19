@@ -1,5 +1,5 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
-import { render, screen, fireEvent, act } from '@testing-library/react';
+import { render, screen, fireEvent, act, waitFor } from '@testing-library/react';
 import { MemoryRouter } from 'react-router';
 
 const mockNavigate = vi.fn();
@@ -89,7 +89,24 @@ vi.mock('@/routes/onboarding/_wizard-shell', () => ({
   ),
 }));
 
+// ── Settings hooks + client (mailing address prefill) ────────────────────────
+const mockUpdateSettingsMutate = vi.fn();
+vi.mock('@/lib/hooks/settings', () => ({
+  useSettings: () => ({ data: { mailingAddress: null } }),
+  useUpdateSettings: () => ({ mutate: mockUpdateSettingsMutate }),
+}));
+
+vi.mock('@/lib/settings-client', () => ({
+  getFooterSuggestions: vi.fn().mockResolvedValue({
+    mailingAddress: null,
+    brandLogoUrl: null,
+    brandTagline: null,
+    brandSocials: {},
+  }),
+}));
+
 import { RevealStep } from './reveal-step';
+import { getFooterSuggestions } from '@/lib/settings-client';
 
 // ---------------------------------------------------------------------------
 // Core spotlight tests (rows exist → normal spotlight regardless of status)
@@ -99,6 +116,7 @@ describe('RevealStep', () => {
     mockImportStatus = { data: { status: 'ready' } };
     mockNavigate.mockReset();
     mockSetStep.mockReset();
+    mockUpdateSettingsMutate.mockReset();
   });
 
   it('renders three moment tabs and a continue action', () => {
@@ -215,6 +233,18 @@ describe('RevealStep — skeleton placeholders (Fix B)', () => {
       StepDots: () => null,
       WizardBackLink: () => null,
     }));
+    vi.doMock('@/lib/hooks/settings', () => ({
+      useSettings: () => ({ data: { mailingAddress: null } }),
+      useUpdateSettings: () => ({ mutate: vi.fn() }),
+    }));
+    vi.doMock('@/lib/settings-client', () => ({
+      getFooterSuggestions: vi.fn().mockResolvedValue({
+        mailingAddress: null,
+        brandLogoUrl: null,
+        brandTagline: null,
+        brandSocials: {},
+      }),
+    }));
 
     const { RevealStep: RS } = await import('./reveal-step');
     const { screen: s, render: r } = await import('@testing-library/react');
@@ -269,6 +299,18 @@ describe('RevealStep — send error (Fix C)', () => {
       StepDots: () => null,
       WizardBackLink: () => null,
     }));
+    vi.doMock('@/lib/hooks/settings', () => ({
+      useSettings: () => ({ data: { mailingAddress: null } }),
+      useUpdateSettings: () => ({ mutate: vi.fn() }),
+    }));
+    vi.doMock('@/lib/settings-client', () => ({
+      getFooterSuggestions: vi.fn().mockResolvedValue({
+        mailingAddress: null,
+        brandLogoUrl: null,
+        brandTagline: null,
+        brandSocials: {},
+      }),
+    }));
 
     const { RevealStep: RS } = await import('./reveal-step');
     const { screen: s, render: r } = await import('@testing-library/react');
@@ -316,6 +358,18 @@ describe('RevealStep — five gating states (no rows)', () => {
       StepDots: () => null,
       WizardBackLink: () => null,
     }));
+    vi.doMock('@/lib/hooks/settings', () => ({
+      useSettings: () => ({ data: { mailingAddress: null } }),
+      useUpdateSettings: () => ({ mutate: vi.fn() }),
+    }));
+    vi.doMock('@/lib/settings-client', () => ({
+      getFooterSuggestions: vi.fn().mockResolvedValue({
+        mailingAddress: null,
+        brandLogoUrl: null,
+        brandTagline: null,
+        brandSocials: {},
+      }),
+    }));
 
     const { RevealStep: RS } = await import('./reveal-step');
     const { screen: s, render: r } = await import('@testing-library/react');
@@ -362,6 +416,18 @@ describe('RevealStep — five gating states (no rows)', () => {
       StepDots: () => null,
       WizardBackLink: () => null,
     }));
+    vi.doMock('@/lib/hooks/settings', () => ({
+      useSettings: () => ({ data: { mailingAddress: null } }),
+      useUpdateSettings: () => ({ mutate: vi.fn() }),
+    }));
+    vi.doMock('@/lib/settings-client', () => ({
+      getFooterSuggestions: vi.fn().mockResolvedValue({
+        mailingAddress: null,
+        brandLogoUrl: null,
+        brandTagline: null,
+        brandSocials: {},
+      }),
+    }));
 
     const { RevealStep: RS } = await import('./reveal-step');
     const { screen: s, render: r } = await import('@testing-library/react');
@@ -407,6 +473,18 @@ describe('RevealStep — five gating states (no rows)', () => {
     vi.doMock('@/routes/onboarding/_wizard-shell', () => ({
       StepDots: () => null,
       WizardBackLink: () => null,
+    }));
+    vi.doMock('@/lib/hooks/settings', () => ({
+      useSettings: () => ({ data: { mailingAddress: null } }),
+      useUpdateSettings: () => ({ mutate: vi.fn() }),
+    }));
+    vi.doMock('@/lib/settings-client', () => ({
+      getFooterSuggestions: vi.fn().mockResolvedValue({
+        mailingAddress: null,
+        brandLogoUrl: null,
+        brandTagline: null,
+        brandSocials: {},
+      }),
     }));
 
     const { RevealStep: RS } = await import('./reveal-step');
@@ -455,6 +533,18 @@ describe('RevealStep — five gating states (no rows)', () => {
     vi.doMock('@/routes/onboarding/_wizard-shell', () => ({
       StepDots: () => null,
       WizardBackLink: () => null,
+    }));
+    vi.doMock('@/lib/hooks/settings', () => ({
+      useSettings: () => ({ data: { mailingAddress: null } }),
+      useUpdateSettings: () => ({ mutate: vi.fn() }),
+    }));
+    vi.doMock('@/lib/settings-client', () => ({
+      getFooterSuggestions: vi.fn().mockResolvedValue({
+        mailingAddress: null,
+        brandLogoUrl: null,
+        brandTagline: null,
+        brandSocials: {},
+      }),
     }));
 
     const { RevealStep: RS } = await import('./reveal-step');
@@ -507,6 +597,18 @@ describe('RevealStep — five gating states (no rows)', () => {
     vi.doMock('@/routes/onboarding/_wizard-shell', () => ({
       StepDots: () => null,
       WizardBackLink: () => null,
+    }));
+    vi.doMock('@/lib/hooks/settings', () => ({
+      useSettings: () => ({ data: { mailingAddress: null } }),
+      useUpdateSettings: () => ({ mutate: vi.fn() }),
+    }));
+    vi.doMock('@/lib/settings-client', () => ({
+      getFooterSuggestions: vi.fn().mockResolvedValue({
+        mailingAddress: null,
+        brandLogoUrl: null,
+        brandTagline: null,
+        brandSocials: {},
+      }),
     }));
 
     const { RevealStep: RS } = await import('./reveal-step');
@@ -567,6 +669,18 @@ describe('RevealStep — five gating states (no rows)', () => {
       StepDots: () => null,
       WizardBackLink: () => null,
     }));
+    vi.doMock('@/lib/hooks/settings', () => ({
+      useSettings: () => ({ data: { mailingAddress: null } }),
+      useUpdateSettings: () => ({ mutate: vi.fn() }),
+    }));
+    vi.doMock('@/lib/settings-client', () => ({
+      getFooterSuggestions: vi.fn().mockResolvedValue({
+        mailingAddress: null,
+        brandLogoUrl: null,
+        brandTagline: null,
+        brandSocials: {},
+      }),
+    }));
 
     const { RevealStep: RS } = await import('./reveal-step');
     const { screen: s, render: r } = await import('@testing-library/react');
@@ -615,6 +729,18 @@ describe('RevealStep — stall timer', () => {
     vi.doMock('@/routes/onboarding/_wizard-shell', () => ({
       StepDots: () => null,
       WizardBackLink: () => null,
+    }));
+    vi.doMock('@/lib/hooks/settings', () => ({
+      useSettings: () => ({ data: { mailingAddress: null } }),
+      useUpdateSettings: () => ({ mutate: vi.fn() }),
+    }));
+    vi.doMock('@/lib/settings-client', () => ({
+      getFooterSuggestions: vi.fn().mockResolvedValue({
+        mailingAddress: null,
+        brandLogoUrl: null,
+        brandTagline: null,
+        brandSocials: {},
+      }),
     }));
 
     const { RevealStep: RS } = await import('./reveal-step');
@@ -672,6 +798,18 @@ describe('RevealStep — stall timer', () => {
       StepDots: () => null,
       WizardBackLink: () => null,
     }));
+    vi.doMock('@/lib/hooks/settings', () => ({
+      useSettings: () => ({ data: { mailingAddress: null } }),
+      useUpdateSettings: () => ({ mutate: vi.fn() }),
+    }));
+    vi.doMock('@/lib/settings-client', () => ({
+      getFooterSuggestions: vi.fn().mockResolvedValue({
+        mailingAddress: null,
+        brandLogoUrl: null,
+        brandTagline: null,
+        brandSocials: {},
+      }),
+    }));
 
     const { RevealStep: RS } = await import('./reveal-step');
     const { screen: s, render: r } = await import('@testing-library/react');
@@ -723,6 +861,18 @@ describe('RevealStep — stall timer', () => {
     vi.doMock('@/routes/onboarding/_wizard-shell', () => ({
       StepDots: () => null,
       WizardBackLink: () => null,
+    }));
+    vi.doMock('@/lib/hooks/settings', () => ({
+      useSettings: () => ({ data: { mailingAddress: null } }),
+      useUpdateSettings: () => ({ mutate: vi.fn() }),
+    }));
+    vi.doMock('@/lib/settings-client', () => ({
+      getFooterSuggestions: vi.fn().mockResolvedValue({
+        mailingAddress: null,
+        brandLogoUrl: null,
+        brandTagline: null,
+        brandSocials: {},
+      }),
     }));
 
     const { RevealStep: RS } = await import('./reveal-step');
@@ -799,6 +949,18 @@ describe('RevealStep — build feed wiring', () => {
       StepDots: () => null,
       WizardBackLink: () => null,
     }));
+    vi.doMock('@/lib/hooks/settings', () => ({
+      useSettings: () => ({ data: { mailingAddress: null } }),
+      useUpdateSettings: () => ({ mutate: vi.fn() }),
+    }));
+    vi.doMock('@/lib/settings-client', () => ({
+      getFooterSuggestions: vi.fn().mockResolvedValue({
+        mailingAddress: null,
+        brandLogoUrl: null,
+        brandTagline: null,
+        brandSocials: {},
+      }),
+    }));
 
     const { RevealStep: RS } = await import('./reveal-step');
     const { screen: s, render: r } = await import('@testing-library/react');
@@ -811,5 +973,78 @@ describe('RevealStep — build feed wiring', () => {
     expect(s.getByText(/previews aren't ready yet/i)).toBeInTheDocument();
     expect(s.queryByText(/reading acme\.io/i)).not.toBeInTheDocument();
     expect(s.queryByText(/learning your brand/i)).not.toBeInTheDocument();
+  });
+});
+
+// ---------------------------------------------------------------------------
+// Mailing address prefill (Task 4)
+// ---------------------------------------------------------------------------
+const EMPTY_FOOTER_CANDIDATES = {
+  mailingAddress: null,
+  brandLogoUrl: null,
+  brandTagline: null,
+  brandSocials: {},
+} as const;
+
+describe('RevealStep — mailing address prefill', () => {
+  beforeEach(() => {
+    mockImportStatus = { data: { status: 'ready' } };
+    mockUpdateSettingsMutate.mockReset();
+    vi.mocked(getFooterSuggestions).mockResolvedValue(EMPTY_FOOTER_CANDIDATES);
+  });
+
+  it('renders the mailing address field', () => {
+    render(
+      <MemoryRouter>
+        <RevealStep projectId="p1" />
+      </MemoryRouter>,
+    );
+    expect(screen.getByTestId('onboarding-mailing-address')).toBeInTheDocument();
+    expect(screen.getByText(/used in your email footer/i)).toBeInTheDocument();
+  });
+
+  it('prefills the field from footer suggestions when settings mailingAddress is null', async () => {
+    vi.mocked(getFooterSuggestions).mockResolvedValue({
+      ...EMPTY_FOOTER_CANDIDATES,
+      mailingAddress: '42 Acme Blvd, Springfield, IL 62701',
+    });
+
+    render(
+      <MemoryRouter>
+        <RevealStep projectId="p1" />
+      </MemoryRouter>,
+    );
+
+    const textarea = screen.getByTestId('onboarding-mailing-address') as HTMLTextAreaElement;
+    await waitFor(() => {
+      expect(textarea.value).toBe('42 Acme Blvd, Springfield, IL 62701');
+    });
+  });
+
+  it('calls updateSettings with the mailingAddress on blur', async () => {
+    vi.mocked(getFooterSuggestions).mockResolvedValue({
+      ...EMPTY_FOOTER_CANDIDATES,
+      mailingAddress: '42 Acme Blvd, Springfield',
+    });
+
+    render(
+      <MemoryRouter>
+        <RevealStep projectId="p1" />
+      </MemoryRouter>,
+    );
+
+    const textarea = screen.getByTestId('onboarding-mailing-address');
+    // Wait for the prefill to arrive
+    await waitFor(() => {
+      expect((textarea as HTMLTextAreaElement).value).toBe('42 Acme Blvd, Springfield');
+    });
+
+    // Simulate user blur
+    fireEvent.blur(textarea);
+    await waitFor(() => {
+      expect(mockUpdateSettingsMutate).toHaveBeenCalledWith({
+        mailingAddress: '42 Acme Blvd, Springfield',
+      });
+    });
   });
 });
