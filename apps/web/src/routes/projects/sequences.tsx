@@ -8,7 +8,9 @@
  * 30s polling for enrollment counts.
  */
 import { useEffect, useRef, useState } from 'react';
+import { Link } from 'react-router';
 import { DateTime } from 'luxon';
+import { getProjects, type Project } from '@/lib/auth-client';
 import {
   listSequences,
   getSequence,
@@ -600,6 +602,17 @@ export function Sequences() {
   const [error, setError] = useState<string | null>(null);
   const [audiences, setAudiences] = useState<Audience[]>([]);
 
+  // Active project's billing tier. Sequences are a paid-only feature
+  // (REQ: trials send via cohort, not per-user sequences). When the
+  // active project is on the free `trial` plan we lock the page: the
+  // create/enable controls are disabled and an upgrade notice is shown,
+  // while existing sequences stay visible read-only. Mirrors the
+  // getProjects()/find pattern used by useActiveAssistantName. `null`
+  // until loaded — controls stay enabled until we know it's a trial, so
+  // paid founders never see a flash of the locked state.
+  const [plan, setPlan] = useState<Project['plan'] | null>(null);
+  const isTrial = plan === 'trial';
+
   // Side panel
   const [selectedSeq, setSelectedSeq] = useState<Sequence | null>(null);
   const [panelOpen, setPanelOpen] = useState(false);
@@ -642,6 +655,19 @@ export function Sequences() {
       .then(setAudiences)
       .catch(() => {
         /* non-fatal */
+      });
+
+    // Resolve the active project's billing tier to decide whether the page
+    // is locked (trial) or fully interactive (paid). Non-fatal: if this
+    // fails we leave `plan` null and the page stays unlocked rather than
+    // trapping a paid founder behind a false upgrade wall.
+    void getProjects()
+      .then((rows) => {
+        const match = rows.find((p) => p.id === projectId);
+        setPlan(match?.plan ?? null);
+      })
+      .catch(() => {
+        /* non-fatal — leave plan unresolved (unlocked) */
       });
 
     // 30s polling
@@ -725,11 +751,29 @@ export function Sequences() {
           variant="primary"
           size={isMobile ? 'touch' : 'default'}
           onClick={() => setWizardOpen(true)}
+          disabled={isTrial}
           className="shrink-0"
         >
           + New sequence
         </Button>
       </div>
+
+      {isTrial && (
+        <div
+          role="status"
+          data-testid="sequences-upgrade-notice"
+          className="rounded border-l-4 border-mustard bg-mustard/10 px-4 py-3 text-[13px] text-charcoal"
+        >
+          <p className="font-medium">Sequences are a paid feature.</p>
+          <p className="mt-1 text-charcoal-soft">
+            Trial projects send via cohort (one shared email + personalized openers). Upgrade to
+            build multi-step sequences.{' '}
+            <Link to="/projects/billing" className="underline font-medium hover:text-mustard">
+              Upgrade plan →
+            </Link>
+          </p>
+        </div>
+      )}
 
       {error && (
         <p className="text-sm text-rust" role="alert">
@@ -744,7 +788,7 @@ export function Sequences() {
           heading={<>No sequences found.</>}
           description="Create your first sequence to start enrolling users in drip campaigns."
           cta={
-            <Button variant="primary" onClick={() => setWizardOpen(true)}>
+            <Button variant="primary" onClick={() => setWizardOpen(true)} disabled={isTrial}>
               New sequence
             </Button>
           }
@@ -781,6 +825,7 @@ export function Sequences() {
                         <Button
                           variant="outline"
                           size="touch"
+                          disabled={isTrial}
                           onClick={() => setConfirmAction({ type: 'pause', seq })}
                           aria-label={`Pause sequence ${seq.name}`}
                         >
@@ -790,6 +835,7 @@ export function Sequences() {
                         <Button
                           variant="outline"
                           size="touch"
+                          disabled={isTrial}
                           onClick={() => setConfirmAction({ type: 'resume', seq })}
                           aria-label={`Resume sequence ${seq.name}`}
                         >
@@ -870,6 +916,7 @@ export function Sequences() {
                   <Button
                     variant="outline"
                     size="sm"
+                    disabled={isTrial}
                     onClick={() => setConfirmAction({ type: 'pause', seq })}
                     aria-label={`Pause sequence ${seq.name}`}
                   >
@@ -880,6 +927,7 @@ export function Sequences() {
                   <Button
                     variant="outline"
                     size="sm"
+                    disabled={isTrial}
                     onClick={() => setConfirmAction({ type: 'resume', seq })}
                     aria-label={`Resume sequence ${seq.name}`}
                   >
@@ -938,6 +986,7 @@ export function Sequences() {
                     <Button
                       variant="outline"
                       size="sm"
+                      disabled={isTrial}
                       onClick={() => setConfirmAction({ type: 'pause', seq: selectedSeq })}
                     >
                       Pause sequence
@@ -947,6 +996,7 @@ export function Sequences() {
                     <Button
                       variant="outline"
                       size="sm"
+                      disabled={isTrial}
                       onClick={() => setConfirmAction({ type: 'resume', seq: selectedSeq })}
                     >
                       Resume sequence

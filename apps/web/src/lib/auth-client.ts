@@ -168,6 +168,14 @@ export interface Project {
   founderId: string;
   createdAt: string;
   updatedAt: string;
+  /**
+   * Billing tier of the project. `trial` is the free tier; `startup` /
+   * `growing` / `scale` / `enterprise` are paid. Already serialised by
+   * `GET /api/projects` (the controller returns the full Project row).
+   * Gates paid-only surfaces such as multi-step sequences — trial
+   * projects send via cohort instead and cannot build sequences.
+   */
+  plan?: 'trial' | 'startup' | 'growing' | 'scale' | 'enterprise';
   /** Server-side onboarding progress. 0 = step 1 not done, 5 = wizard complete.
    *  Replaces the per-device localStorage scratch the SPA used to keep. */
   onboardingCompletedStep?: number;

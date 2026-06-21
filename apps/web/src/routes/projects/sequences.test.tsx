@@ -53,10 +53,31 @@ vi.mock('@/lib/env', () => ({
   parseWebEnv: () => ({ VITE_API_URL: 'http://localhost:4730/api' }),
 }));
 
+// Mock auth-client — the Sequences page resolves the active project's
+// billing tier via getProjects() to decide whether to lock the page.
+vi.mock('@/lib/auth-client', () => ({
+  getProjects: vi.fn(),
+}));
+
 const seqApi = await import('@/lib/api/sequences');
 const audiencesApi = await import('@/lib/api/audiences');
 const templatesApi = await import('@/lib/api/templates');
+const authClient = await import('@/lib/auth-client');
 const { Sequences } = await import('./sequences');
+
+/** Active project row used by getProjects() — only `plan` matters here. */
+function makeProject(plan: NonNullable<import('@/lib/auth-client').Project['plan']>) {
+  return {
+    id: 'proj-1',
+    name: 'Acme',
+    timezone: 'UTC',
+    status: 'active',
+    founderId: 'f-1',
+    createdAt: '2025-01-01T00:00:00Z',
+    updatedAt: '2025-01-01T00:00:00Z',
+    plan,
+  };
+}
 
 // ── Factories ─────────────────────────────────────────────────────────────────
 
@@ -82,6 +103,9 @@ describe('Sequences route', () => {
     _localStorageMock.clear();
     _localStorageMock.setItem('arm.activeProjectId', 'proj-1');
     vi.mocked(audiencesApi.listAudiences).mockResolvedValue([]);
+    // Default: paid project → page fully interactive. Trial-specific tests
+    // override this with a `trial` plan.
+    vi.mocked(authClient.getProjects).mockResolvedValue([makeProject('startup')]);
   });
 
   afterEach(() => {
@@ -451,6 +475,99 @@ describe('Sequences route', () => {
       });
     });
 
+    it('paid plan: New sequence control is enabled', async () => {
+      vi.mocked(seqApi.listSequences).mockResolvedValue([]);
+      vi.mocked(authClient.getProjects).mockResolvedValue([makeProject('startup')]);
+
+      render(
+        <MemoryRouter>
+          <Sequences />
+        </MemoryRouter>,
+      );
+
+      await waitFor(() => {
+        expect(screen.getByText(/no sequences found/i)).toBeInTheDocument();
+      });
+
+      // Plan resolves to a paid tier → no upgrade notice, create enabled.
+      await waitFor(() => {
+        expect(authClient.getProjects).toHaveBeenCalled();
+      });
+      expect(screen.queryByTestId('sequences-upgrade-notice')).not.toBeInTheDocument();
+      expect(screen.getByRole('button', { name: /\+ new sequence/i })).toBeEnabled();
+    });
+  });
+
+  describe('paid-plan gating', () => {
+    it('trial plan: shows the upgrade notice and disables the create control', async () => {
+      vi.mocked(seqApi.listSequences).mockResolvedValue([]);
+      vi.mocked(authClient.getProjects).mockResolvedValue([makeProject('trial')]);
+
+      render(
+        <MemoryRouter>
+          <Sequences />
+        </MemoryRouter>,
+      );
+
+      // Upgrade notice appears once the trial plan resolves.
+      await waitFor(() => {
+        expect(screen.getByTestId('sequences-upgrade-notice')).toBeInTheDocument();
+      });
+      expect(screen.getByText(/sequences are a paid feature/i)).toBeInTheDocument();
+
+      // Both create affordances (header + empty-state CTA) are disabled.
+      expect(screen.getByRole('button', { name: /\+ new sequence/i })).toBeDisabled();
+      expect(screen.getByRole('button', { name: /^new sequence$/i })).toBeDisabled();
+    });
+
+    it('trial plan: existing sequences stay visible but pause/resume is disabled', async () => {
+      vi.mocked(seqApi.listSequences).mockResolvedValue([
+        makeSequence({ id: 'seq-a', name: 'Live drip', status: 'active' }),
+      ]);
+      vi.mocked(authClient.getProjects).mockResolvedValue([makeProject('trial')]);
+
+      render(
+        <MemoryRouter>
+          <Sequences />
+        </MemoryRouter>,
+      );
+
+      // Existing data is not hidden.
+      await waitFor(() => {
+        expect(screen.getByText('Live drip')).toBeInTheDocument();
+      });
+
+      // Read-only: the pause control for the existing sequence is disabled.
+      await waitFor(() => {
+        expect(screen.getByRole('button', { name: /pause sequence live drip/i })).toBeDisabled();
+      });
+    });
+
+    it('paid plan: no upgrade notice and pause/resume stays enabled', async () => {
+      vi.mocked(seqApi.listSequences).mockResolvedValue([
+        makeSequence({ id: 'seq-b', name: 'Paid drip', status: 'active' }),
+      ]);
+      vi.mocked(authClient.getProjects).mockResolvedValue([makeProject('growing')]);
+
+      render(
+        <MemoryRouter>
+          <Sequences />
+        </MemoryRouter>,
+      );
+
+      await waitFor(() => {
+        expect(screen.getByText('Paid drip')).toBeInTheDocument();
+      });
+      await waitFor(() => {
+        expect(authClient.getProjects).toHaveBeenCalled();
+      });
+
+      expect(screen.queryByTestId('sequences-upgrade-notice')).not.toBeInTheDocument();
+      expect(screen.getByRole('button', { name: /pause sequence paid drip/i })).toBeEnabled();
+    });
+  });
+
+  describe('new sequence wizard mobile', () => {
     it('step editor at <md exposes a stacked delay + variant card per step', async () => {
       const user = userEvent.setup();
       vi.mocked(seqApi.listSequences).mockResolvedValue([]);
