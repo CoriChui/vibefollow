@@ -90,6 +90,36 @@ export const PLAN_HOURLY_SEND_BUDGET: Record<Plan, number> = {
 export const MONEY_BACK_GUARANTEE_DAYS = 30;
 
 /**
+ * Per-plan feature capabilities.
+ *
+ * Multi-step **Sequences** are per-user by design (one Claude generation per
+ * step per recipient), so they are a paid feature. Trial projects skip
+ * sequence enrollment and fall through to the cheap cohort draft path
+ * (one body + per-recipient openers). Extend this map for any future
+ * tier-gated capability.
+ */
+export interface PlanFeatures {
+  /** Whether multi-step Sequences may be enrolled for this plan. */
+  sequences: boolean;
+}
+
+export const PLAN_FEATURES: Record<Plan, PlanFeatures> = {
+  trial: { sequences: false },
+  startup: { sequences: true },
+  growing: { sequences: true },
+  scale: { sequences: true },
+  enterprise: { sequences: true },
+};
+
+/**
+ * Whether the given plan may enroll users into multi-step Sequences.
+ * Trials cannot — they fall through to the cohort draft path.
+ */
+export function planAllowsSequences(plan: Plan): boolean {
+  return PLAN_FEATURES[plan].sequences;
+}
+
+/**
  * Human-friendly tier metadata for rendering the pricing page. The web app
  * imports this directly so any tier change only needs to be made once here.
  */
