@@ -25,6 +25,7 @@ import { extractDomTokens } from './dom-extractor.js';
 import { runVisionPass } from './vision-pass.js';
 import { runVoicePass } from './voice-pass.js';
 import { CostTracker, BrandCaptureBudgetExceeded } from './cost-tracker.js';
+import { detectLanguage } from './language-detect.js';
 import { BRAND_CAPTURE_JOB_NAME, type BrandCaptureJobPayload } from './brand-capture.types.js';
 import { STARTER_EMAIL_JOB_NAME } from '../onboarding-starter/onboarding-starter.constants.js';
 
@@ -428,6 +429,45 @@ export class BrandProfileService {
               'starter samples without manual requeue',
           );
         }
+      }
+
+      // 1b. Email-language detection — write setting.language BEFORE the
+      //     template-pregen enqueue so the pregen processor (which resolves
+      //     setting.language at generation time) produces an in-language
+      //     template from the start. Only runs when language is still NULL —
+      //     a founder-set value is NEVER overwritten. Failure-isolated and
+      //     fails closed to the universal `en` default, so a detection hiccup
+      //     never blocks template generation or onboarding.
+      try {
+        const setting = await this.prisma.setting.findUnique({
+          where: { projectId },
+          select: { language: true },
+        });
+        if (!setting?.language) {
+          const voiceTokens = brandProfile.voiceTokens as { voiceSamples?: string[] } | null;
+          const voiceSamples = Array.isArray(voiceTokens?.voiceSamples)
+            ? voiceTokens.voiceSamples.join(' ')
+            : '';
+          const sampleText = [copy.headline, copy.subHeadline, copy.cta, voiceSamples]
+            .filter((s) => s && s.trim().length > 0)
+            .join('\n');
+          const detected = await detectLanguage({ sampleText, anthropic: this.anthropic, cost });
+          await this.prisma.setting.upsert({
+            where: { projectId },
+            create: { projectId, language: detected },
+            update: { language: detected },
+          });
+          this.logger.log(
+            { projectId, detectedLanguage: detected },
+            'email language detected and written to setting',
+          );
+        }
+      } catch (err) {
+        this.logger.error(
+          { projectId, err: String(err) },
+          'email-language detection failed on capture path — project keeps the en default ' +
+            'until the founder sets a language',
+        );
       }
 
       // 2. Template-pregen SECOND — runs as a background sibling, NOT a

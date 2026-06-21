@@ -129,6 +129,13 @@ function makePrismaMock(initialVersion = 0) {
       // prismaMock.onboardingStarterEmail.count.mockResolvedValue.
       count: jest.fn().mockResolvedValue(0),
     },
+    setting: {
+      // Email-language detection (Phase 2): capture() reads setting.language and,
+      // when null, detects + upserts it. Default: no row (language null) so
+      // detection runs. Tests that assert no-overwrite set language here.
+      findUnique: jest.fn().mockResolvedValue(null),
+      upsert: jest.fn().mockResolvedValue({ language: 'en' }),
+    },
     $transaction: jest.fn().mockImplementation(async (fn: (tx: unknown) => Promise<unknown>) => {
       // Pass a mock tx that proxies to the store
       const tx = {
@@ -167,7 +174,18 @@ function makeAnthropicMock(
   const createMock = jest
     .fn()
     .mockResolvedValueOnce(visionResponse)
-    .mockResolvedValueOnce(voiceResponse);
+    .mockResolvedValueOnce(voiceResponse)
+    // Any subsequent call is the email-language detection (Phase 2): a
+    // text-only reply with the BCP-47 code. Defaults to "en".
+    .mockResolvedValue({
+      content: [{ type: 'text', text: 'en' }],
+      usage: {
+        input_tokens: 20,
+        output_tokens: 2,
+        cache_creation_input_tokens: 0,
+        cache_read_input_tokens: 0,
+      },
+    });
 
   return {
     getClient: () => ({
@@ -541,6 +559,80 @@ describe('BrandProfileService', () => {
       });
     });
 
+    describe('email-language detection (Phase 2)', () => {
+      it('detects + writes setting.language when it is null, BEFORE the pregen enqueue', async () => {
+        setupMocks({ initialVersion: 0 });
+        await buildService();
+        // Reset the Anthropic mock: voice pass gets a voice payload, the
+        // language-detection call replies "ru". (Vision short-circuits — no hero
+        // image in MOCK_HTML — so the detection is the only text-reply call.)
+        anthropicMock._createMock.mockReset();
+        anthropicMock._createMock
+          .mockResolvedValueOnce(makeVoiceResponse(['bold'], ['Ship fast.']))
+          .mockResolvedValue({
+            content: [{ type: 'text', text: 'ru' }],
+            usage: {
+              input_tokens: 20,
+              output_tokens: 2,
+              cache_creation_input_tokens: 0,
+              cache_read_input_tokens: 0,
+            },
+          });
+
+        await service.capture(PROJECT_ID, FAKE_URL, {
+          triggeredBy: 'auto',
+          founderId: FOUNDER_ID,
+        });
+
+        // setting.language was upserted with the detected code.
+        expect(prisma.setting.upsert).toHaveBeenCalledTimes(1);
+        const upsertCalls = prisma.setting.upsert.mock.calls as Array<
+          [{ create: { language: string }; update: { language: string } }]
+        >;
+        const upsertArg = upsertCalls[0][0];
+        expect(upsertArg.create.language).toBe('ru');
+        expect(upsertArg.update.language).toBe('ru');
+        // Detection runs on the same path that enqueues the pregen job.
+        expect(pregenerateQueue.add).toHaveBeenCalledTimes(1);
+      });
+
+      it('does NOT overwrite a founder-set setting.language', async () => {
+        setupMocks({ initialVersion: 0 });
+        await buildService();
+        // Founder already chose Spanish.
+        prisma.setting.findUnique.mockResolvedValue({ language: 'es' });
+
+        await service.capture(PROJECT_ID, FAKE_URL, {
+          triggeredBy: 'auto',
+          founderId: FOUNDER_ID,
+        });
+
+        // No write — the existing value is preserved.
+        expect(prisma.setting.upsert).not.toHaveBeenCalled();
+      });
+
+      it('isolates failures: detection throw → capture() still resolves and pregen still enqueued', async () => {
+        setupMocks({ initialVersion: 0 });
+        await buildService();
+        prisma.setting.upsert.mockRejectedValueOnce(new Error('db down'));
+        const errorSpy = jest
+          .spyOn((service as unknown as { logger: { error: jest.Mock } }).logger, 'error')
+          .mockImplementation(() => undefined);
+
+        const result = await service.capture(PROJECT_ID, FAKE_URL, {
+          triggeredBy: 'auto',
+          founderId: FOUNDER_ID,
+        });
+
+        expect(result.capturedVersion).toBe(1);
+        expect(pregenerateQueue.add).toHaveBeenCalledTimes(1);
+        expect(errorSpy).toHaveBeenCalledWith(
+          expect.objectContaining({ projectId: PROJECT_ID }),
+          expect.stringContaining('email-language detection failed'),
+        );
+      });
+    });
+
     it('invokes both vision pass and voice pass via Promise.all; voiceTokens reflect the voice pass output', async () => {
       // MOCK_HTML has no <img> in <section>/<header> and no og:image, so runVisionPass
       // short-circuits with NO API call and returns defaults synchronously. runVoicePass
@@ -557,7 +649,17 @@ describe('BrandProfileService', () => {
       const createMock = jest
         .fn()
         .mockResolvedValueOnce(voiceResponse)
-        .mockResolvedValueOnce(visionResponse);
+        .mockResolvedValueOnce(visionResponse)
+        // Subsequent call: Phase-2 email-language detection (text reply "en").
+        .mockResolvedValue({
+          content: [{ type: 'text', text: 'en' }],
+          usage: {
+            input_tokens: 20,
+            output_tokens: 2,
+            cache_creation_input_tokens: 0,
+            cache_read_input_tokens: 0,
+          },
+        });
       anthropicMock = {
         getClient: () => ({ messages: { create: createMock } }),
         _createMock: createMock,
@@ -612,9 +714,11 @@ describe('BrandProfileService', () => {
         founderId: FOUNDER_ID,
       });
 
-      // Voice pass invoked exactly once (vision short-circuits — no hero image).
-      expect(createMock).toHaveBeenCalledTimes(1);
-      const firstCall = (createMock.mock.calls as Array<[{ tools: Array<{ name: string }> }]>)[0];
+      // Two Anthropic calls on this path: (1) the voice pass — vision
+      // short-circuits with no hero image — then (2) the Phase-2 email-language
+      // detection. The voice pass is the FIRST call and uses the voice tool.
+      expect(createMock).toHaveBeenCalledTimes(2);
+      const firstCall = (createMock.mock.calls as Array<[{ tools?: Array<{ name: string }> }]>)[0];
       expect(firstCall?.[0]?.tools?.[0]?.name).toBe('report_brand_voice');
 
       // The persisted voiceTokens come from the voice pass output — NOT the
