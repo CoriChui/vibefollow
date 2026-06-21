@@ -409,6 +409,109 @@ describe('TriggerRulesProcessor', () => {
       expect(batchArg.users.map((u) => u.id)).toContain('user-1');
     });
 
+    it('trial + per_user_sonnet (no sequence) → forced to cohort path, not per-user', async () => {
+      prisma.project.findMany.mockResolvedValue([project('project-seq', { plan: 'trial' })]);
+      // Saved strategy is the paid-only per_user_sonnet, but the project is on trial.
+      prisma.project.findUnique.mockResolvedValue({
+        id: 'project-seq',
+        name: 'Mock Project',
+        timezone: 'UTC',
+        homepageUrl: null,
+        plan: 'trial',
+        setting: { draftGenerationStrategy: 'per_user_sonnet' },
+        productFacts: null,
+      });
+      evaluator.evaluateProject.mockResolvedValue([
+        { trackedUserId: 'user-1', rule: 'welcome', triggerRuleConfigId: 'cfg-no-seq' },
+      ]);
+      prisma.sequence.findMany.mockResolvedValue([]);
+      prisma.trackedUser.findUnique.mockResolvedValue({ id: 'user-1' });
+      const cohortMock = (
+        processor as unknown as {
+          cohortOrchestrator: { processBatch: jest.Mock };
+        }
+      ).cohortOrchestrator.processBatch;
+
+      await processor.process(makeJob('trigger-rules-hourly'));
+
+      // Trial cannot use per_user_sonnet — survivor is routed to cohort.
+      expect(cohortMock).toHaveBeenCalledTimes(1);
+      const [batchArg] = cohortMock.mock.calls[0] as [
+        { strategy: string; users: Array<{ id: string }> },
+      ];
+      expect(batchArg.users.map((u) => u.id)).toContain('user-1');
+      // Forced onto cohort_with_opener.
+      expect(batchArg.strategy).toBe('cohort_with_opener');
+      // The per-user orchestrator must NOT run.
+      expect(orchestrator.run).not.toHaveBeenCalled();
+    });
+
+    it('paid (startup) + per_user_sonnet → per-user orchestrator, not cohort', async () => {
+      prisma.project.findMany.mockResolvedValue([project('project-seq', { plan: 'startup' })]);
+      prisma.project.findUnique.mockResolvedValue({
+        id: 'project-seq',
+        name: 'Mock Project',
+        timezone: 'UTC',
+        homepageUrl: null,
+        plan: 'startup',
+        setting: { draftGenerationStrategy: 'per_user_sonnet' },
+        productFacts: null,
+      });
+      evaluator.evaluateProject.mockResolvedValue([
+        { trackedUserId: 'user-1', rule: 'welcome', triggerRuleConfigId: 'cfg-no-seq' },
+      ]);
+      prisma.sequence.findMany.mockResolvedValue([]);
+      const cohortMock = (
+        processor as unknown as {
+          cohortOrchestrator: { processBatch: jest.Mock };
+        }
+      ).cohortOrchestrator.processBatch;
+      (orchestrator.run as jest.Mock).mockResolvedValue({ action: 'persisted' });
+
+      await processor.process(makeJob('trigger-rules-hourly'));
+
+      // Paid plan keeps per_user_sonnet → per-user path.
+      expect(orchestrator.run).toHaveBeenCalledTimes(1);
+      const runMock = orchestrator.run as jest.Mock;
+      const calls = runMock.mock.calls as Array<[{ trackedUserId: string }]>;
+      expect(calls[0]?.[0].trackedUserId).toBe('user-1');
+      // Cohort path must NOT be used.
+      expect(cohortMock).not.toHaveBeenCalled();
+    });
+
+    it('trial + cohort_with_opener (no sequence) → unchanged cohort path', async () => {
+      prisma.project.findMany.mockResolvedValue([project('project-seq', { plan: 'trial' })]);
+      prisma.project.findUnique.mockResolvedValue({
+        id: 'project-seq',
+        name: 'Mock Project',
+        timezone: 'UTC',
+        homepageUrl: null,
+        plan: 'trial',
+        setting: { draftGenerationStrategy: 'cohort_with_opener' },
+        productFacts: null,
+      });
+      evaluator.evaluateProject.mockResolvedValue([
+        { trackedUserId: 'user-1', rule: 'welcome', triggerRuleConfigId: 'cfg-no-seq' },
+      ]);
+      prisma.sequence.findMany.mockResolvedValue([]);
+      prisma.trackedUser.findUnique.mockResolvedValue({ id: 'user-1' });
+      const cohortMock = (
+        processor as unknown as {
+          cohortOrchestrator: { processBatch: jest.Mock };
+        }
+      ).cohortOrchestrator.processBatch;
+
+      await processor.process(makeJob('trigger-rules-hourly'));
+
+      expect(cohortMock).toHaveBeenCalledTimes(1);
+      const [batchArg] = cohortMock.mock.calls[0] as [
+        { strategy: string; users: Array<{ id: string }> },
+      ];
+      expect(batchArg.users.map((u) => u.id)).toContain('user-1');
+      expect(batchArg.strategy).toBe('cohort_with_opener');
+      expect(orchestrator.run).not.toHaveBeenCalled();
+    });
+
     it('does not enrol when enroll() returns already_enrolled (idempotent)', async () => {
       prisma.project.findMany.mockResolvedValue([project('project-seq')]);
       evaluator.evaluateProject.mockResolvedValue([

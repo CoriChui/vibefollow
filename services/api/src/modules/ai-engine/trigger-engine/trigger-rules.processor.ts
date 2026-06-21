@@ -3,7 +3,12 @@ import { Processor, WorkerHost } from '@nestjs/bullmq';
 import { Job } from 'bullmq';
 import { DateTime } from 'luxon';
 import type { TrackedUser, TriggerRule } from '@prisma/client';
-import { PLAN_LIMITS, SOFT_THROTTLE_RATIO, planAllowsSequences } from '@ai-revenue-manager/shared';
+import {
+  PLAN_LIMITS,
+  SOFT_THROTTLE_RATIO,
+  planAllowsSequences,
+  planAllowsPerUserStrategy,
+} from '@ai-revenue-manager/shared';
 import { QueueName } from '../../../queues/queue-names.js';
 import { PrismaService } from '../../../database/prisma.service.js';
 import { TriggerEvaluator } from './trigger.evaluator.js';
@@ -219,7 +224,22 @@ export class TriggerRulesProcessor extends WorkerHost {
         // skip enrollment and fall through to the cheap cohort/per-user path.
         const plan = projectForCohort?.plan ?? 'trial';
         const strategy = projectForCohort?.setting?.draftGenerationStrategy ?? 'per_user_sonnet';
-        const useCohort = strategy === 'cohort_only' || strategy === 'cohort_with_opener';
+        // per_user_sonnet is a paid-only engine (one Sonnet call per recipient).
+        // Enforce at resolution time: a trial — or a downgraded paid account —
+        // that still has per_user_sonnet saved is automatically treated as cohort,
+        // so no migration/backfill is needed.
+        const effectiveStrategy =
+          !planAllowsPerUserStrategy(plan) && strategy === 'per_user_sonnet'
+            ? 'cohort_with_opener'
+            : strategy;
+        if (effectiveStrategy !== strategy) {
+          this.logger.log(
+            { projectId, plan },
+            'per_user_sonnet not allowed on plan — forcing cohort_with_opener',
+          );
+        }
+        const useCohort =
+          effectiveStrategy === 'cohort_only' || effectiveStrategy === 'cohort_with_opener';
         const deferredForCohort = new Map<TriggerRule, TrackedUser[]>();
 
         for (const { trackedUserId, rule, triggerRuleConfigId, templateId } of survivors) {
@@ -318,7 +338,7 @@ export class TriggerRulesProcessor extends WorkerHost {
                 },
                 // Strategy is one of: 'cohort_only' | 'cohort_with_opener'
                 // (any other value would have failed the useCohort guard above).
-                strategy: strategy,
+                strategy: effectiveStrategy,
               });
               draftsEmitted += cohortResult.draftsCreated;
               this.logger.log(
