@@ -625,6 +625,12 @@ model Setting {
   /// in send-orchestrator (step 5 of the spec). Free text; founders enter
   /// the address in whatever format their country/region expects.
   mailingAddress          String?         @map("mailing_address")
+  /// Per-project email language as a lenient BCP-47 code (e.g. `en`, `ru`, `es`).
+  /// NULL ⇒ effective language falls back to `en` (universal default — existing
+  /// English projects are unaffected). Auto-detected from brand content at
+  /// onboarding (written here once, founder-overridable in settings) and enforced
+  /// across BOTH generation paths (component slots + per-draft subject/body).
+  language                String?         @map("language")
   createdAt               DateTime        @default(now()) @map("created_at") @db.Timestamptz
   updatedAt               DateTime        @updatedAt @map("updated_at") @db.Timestamptz
 

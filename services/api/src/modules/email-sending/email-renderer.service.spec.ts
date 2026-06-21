@@ -132,6 +132,7 @@ function makeSetting(overrides: Partial<Setting> = {}): Setting {
     brandTagline: null,
     brandSocials: null,
     mailingAddress: null,
+    language: null,
     createdAt: new Date(),
     updatedAt: new Date(),
     ...overrides,

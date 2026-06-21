@@ -151,4 +151,19 @@ export class UpdateSettingsDto {
   @IsOptional()
   @MaxLength(200)
   mailingAddress?: string | null;
+
+  /**
+   * Per-project email language as a lenient BCP-47 code (e.g. `en`, `ru`,
+   * `es`, `pt-br`). Every email (subject, preheader, greeting, body) is
+   * written in this language. Null/empty clears it, falling back to the
+   * universal `en` default. Kept deliberately lenient (lowercase 2-letter
+   * primary + optional region subtag) — we never enumerate a closed set so
+   * new languages don't require a DTO change.
+   */
+  @IsOptional()
+  @MaxLength(16)
+  @Matches(/^([a-z]{2}(-[a-z]{2})?)?$/i, {
+    message: 'language must be a BCP-47 code like "en", "ru", or "pt-br"',
+  })
+  language?: string | null;
 }

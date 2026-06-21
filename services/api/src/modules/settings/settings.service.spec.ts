@@ -46,6 +46,8 @@ function makeSettingRow(overrides: Partial<Record<string, unknown>> = {}): Recor
     brandTagline: null,
     brandSocials: null,
     mailingAddress: null,
+    // Per-project email language (Phase 2). NULL ⇒ resolves to `en`.
+    language: null,
     createdAt: new Date(),
     updatedAt: new Date(),
     ...overrides,
@@ -311,6 +313,74 @@ describe('SettingsService', () => {
       expect(upsertArg.update.brandLogoUrl).toBeUndefined();
       expect(upsertArg.update.mailingAddress).toBeUndefined();
       expect(upsertArg.update.brandSocials).toBeUndefined();
+    });
+  });
+
+  // ── Email language (Phase 2) ────────────────────────────────────────────────
+
+  describe('email language', () => {
+    it('defaults language to null when no setting row exists', async () => {
+      prisma.setting.findUnique.mockResolvedValue(null);
+      const result = await service.getForProject(projectId);
+      expect(result.language).toBeNull();
+    });
+
+    it('returns language verbatim when the row has it set', async () => {
+      prisma.setting.findUnique.mockResolvedValue(makeSettingRow({ language: 'ru' }));
+      const result = await service.getForProject(projectId);
+      expect(result.language).toBe('ru');
+    });
+
+    it('round-trips language through update (create + update branches)', async () => {
+      prisma.setting.upsert.mockResolvedValue(makeSettingRow({ language: 'es' }));
+      const result = await service.updateForProject(projectId, { language: 'es' });
+      expect(result.language).toBe('es');
+
+      const upsertArg = prisma.setting.upsert.mock.calls[0][0] as {
+        create: Record<string, unknown>;
+        update: Record<string, unknown>;
+      };
+      expect(upsertArg.create.language).toBe('es');
+      expect(upsertArg.update.language).toBe('es');
+    });
+
+    it('empty string clears the language (string → null normalization)', async () => {
+      prisma.setting.upsert.mockResolvedValue(makeSettingRow({ language: null }));
+      await service.updateForProject(projectId, { language: '' });
+      const upsertArg = prisma.setting.upsert.mock.calls[0][0] as {
+        update: Record<string, unknown>;
+      };
+      expect(upsertArg.update.language).toBeNull();
+    });
+
+    it('does NOT include language in upsert when DTO field is undefined', async () => {
+      prisma.setting.upsert.mockResolvedValue(makeSettingRow());
+      await service.updateForProject(projectId, { deadlineHours: 6 });
+      const upsertArg = prisma.setting.upsert.mock.calls[0][0] as {
+        create: Record<string, unknown>;
+        update: Record<string, unknown>;
+      };
+      expect('language' in upsertArg.create).toBe(false);
+      expect('language' in upsertArg.update).toBe(false);
+    });
+  });
+
+  // ── resolveLanguage ─────────────────────────────────────────────────────────
+
+  describe('resolveLanguage', () => {
+    it('returns the stored language when set', async () => {
+      prisma.setting.findUnique.mockResolvedValue(makeSettingRow({ language: 'ru' }));
+      await expect(service.resolveLanguage(projectId)).resolves.toBe('ru');
+    });
+
+    it('falls back to en when language is null', async () => {
+      prisma.setting.findUnique.mockResolvedValue(makeSettingRow({ language: null }));
+      await expect(service.resolveLanguage(projectId)).resolves.toBe('en');
+    });
+
+    it('falls back to en when no setting row exists', async () => {
+      prisma.setting.findUnique.mockResolvedValue(null);
+      await expect(service.resolveLanguage(projectId)).resolves.toBe('en');
     });
   });
 });

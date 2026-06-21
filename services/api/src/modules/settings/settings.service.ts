@@ -21,6 +21,8 @@ export interface SettingsReadDto {
   brandTagline: string | null;
   brandSocials: BrandSocials | null;
   mailingAddress: string | null;
+  /** Per-project email language (lenient BCP-47). NULL ⇒ resolves to `en`. */
+  language: string | null;
 }
 
 @Injectable()
@@ -43,6 +45,7 @@ export class SettingsService {
     brandTagline: string | null;
     brandSocials: Prisma.JsonValue;
     mailingAddress: string | null;
+    language: string | null;
   }): SettingsReadDto {
     return {
       frequencyPreset: setting.frequencyPreset,
@@ -60,6 +63,7 @@ export class SettingsService {
       brandTagline: setting.brandTagline,
       brandSocials: (setting.brandSocials as BrandSocials | null) ?? null,
       mailingAddress: setting.mailingAddress,
+      language: setting.language,
     };
   }
 
@@ -86,10 +90,24 @@ export class SettingsService {
         brandTagline: null,
         brandSocials: null,
         mailingAddress: null,
+        language: null,
       };
     }
 
     return this.toReadDto(setting);
+  }
+
+  /**
+   * Effective email language for a project: the stored `setting.language`,
+   * or `en` when it is null / the row does not exist yet. `en` is the
+   * universal default so existing English projects are unaffected.
+   */
+  async resolveLanguage(projectId: string): Promise<string> {
+    const setting = await this.prisma.setting.findUnique({
+      where: { projectId },
+      select: { language: true },
+    });
+    return setting?.language ?? 'en';
   }
 
   async updateForProject(projectId: string, dto: UpdateSettingsDto): Promise<SettingsReadDto> {
@@ -122,6 +140,7 @@ export class SettingsService {
           dto.brandSocials === null ? Prisma.JsonNull : (dto.brandSocials as Prisma.InputJsonValue),
       }),
       ...(dto.mailingAddress !== undefined && { mailingAddress: normalize(dto.mailingAddress) }),
+      ...(dto.language !== undefined && { language: normalize(dto.language) }),
     };
 
     const setting = await this.prisma.setting.upsert({
@@ -152,6 +171,7 @@ export class SettingsService {
         ...(dto.mailingAddress !== undefined && {
           mailingAddress: normalize(dto.mailingAddress),
         }),
+        ...(dto.language !== undefined && { language: normalize(dto.language) }),
       },
       update: updateData,
     });
