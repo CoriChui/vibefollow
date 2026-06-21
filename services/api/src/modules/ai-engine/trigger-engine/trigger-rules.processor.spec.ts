@@ -28,6 +28,9 @@ function makePrismaMock() {
         name: 'Mock Project',
         timezone: 'UTC',
         homepageUrl: null,
+        // Default to a paid plan so existing sequence-enrollment tests still
+        // take the sequence path (the gate reads projectForCohort.plan).
+        plan: 'startup',
         setting: { draftGenerationStrategy: 'per_user_sonnet' },
         productFacts: null,
       }),
@@ -301,6 +304,109 @@ describe('TriggerRulesProcessor', () => {
       const runMock = orchestrator.run as jest.Mock;
       const calls = runMock.mock.calls as Array<[{ trackedUserId: string }]>;
       expect(calls[0]?.[0].trackedUserId).toBe('user-2');
+    });
+
+    it('enrols on a PAID plan when the rule config has a sequence (plan allows sequences)', async () => {
+      prisma.project.findMany.mockResolvedValue([project('project-seq', { plan: 'startup' })]);
+      // projectForCohort lookup returns the paid plan + cohort strategy.
+      prisma.project.findUnique.mockResolvedValue({
+        id: 'project-seq',
+        name: 'Mock Project',
+        timezone: 'UTC',
+        homepageUrl: null,
+        plan: 'startup',
+        setting: { draftGenerationStrategy: 'cohort_with_opener' },
+        productFacts: null,
+      });
+      evaluator.evaluateProject.mockResolvedValue([
+        { trackedUserId: 'user-1', rule: 'welcome', triggerRuleConfigId: 'cfg-with-seq' },
+      ]);
+      prisma.sequence.findMany.mockResolvedValue([
+        { id: 'seq-uuid-1', triggerRuleConfigId: 'cfg-with-seq' },
+      ]);
+      enrolment.enroll.mockResolvedValue({
+        result: 'enrolled',
+        enrollmentId: 'enrol-1',
+        firstSendAt: new Date(),
+      });
+
+      await processor.process(makeJob('trigger-rules-hourly'));
+
+      expect(enrolment.enroll).toHaveBeenCalledWith({
+        projectId: 'project-seq',
+        sequenceId: 'seq-uuid-1',
+        trackedUserId: 'user-1',
+      });
+    });
+
+    it('does NOT enrol on a TRIAL plan — defers the survivor to the cohort orchestrator', async () => {
+      prisma.project.findMany.mockResolvedValue([project('project-seq', { plan: 'trial' })]);
+      // projectForCohort lookup returns the trial plan + cohort_with_opener strategy.
+      prisma.project.findUnique.mockResolvedValue({
+        id: 'project-seq',
+        name: 'Mock Project',
+        timezone: 'UTC',
+        homepageUrl: null,
+        plan: 'trial',
+        setting: { draftGenerationStrategy: 'cohort_with_opener' },
+        productFacts: null,
+      });
+      evaluator.evaluateProject.mockResolvedValue([
+        { trackedUserId: 'user-1', rule: 'welcome', triggerRuleConfigId: 'cfg-with-seq' },
+      ]);
+      prisma.sequence.findMany.mockResolvedValue([
+        { id: 'seq-uuid-1', triggerRuleConfigId: 'cfg-with-seq' },
+      ]);
+      // Cohort path loads the TrackedUser before deferring.
+      prisma.trackedUser.findUnique.mockResolvedValue({ id: 'user-1' });
+      const cohortMock = (
+        processor as unknown as {
+          cohortOrchestrator: { processBatch: jest.Mock };
+        }
+      ).cohortOrchestrator.processBatch;
+
+      await processor.process(makeJob('trigger-rules-hourly'));
+
+      // Trial: sequence skipped, no enrollment.
+      expect(enrolment.enroll).not.toHaveBeenCalled();
+      // Survivor deferred to the cohort orchestrator with the user included.
+      expect(cohortMock).toHaveBeenCalledTimes(1);
+      const [batchArg] = cohortMock.mock.calls[0] as [
+        { triggerRule: string; users: Array<{ id: string }> },
+      ];
+      expect(batchArg.triggerRule).toBe('welcome');
+      expect(batchArg.users.map((u) => u.id)).toContain('user-1');
+    });
+
+    it('trial + no sequence on the rule → unchanged cohort path (no enrollment)', async () => {
+      prisma.project.findMany.mockResolvedValue([project('project-seq', { plan: 'trial' })]);
+      prisma.project.findUnique.mockResolvedValue({
+        id: 'project-seq',
+        name: 'Mock Project',
+        timezone: 'UTC',
+        homepageUrl: null,
+        plan: 'trial',
+        setting: { draftGenerationStrategy: 'cohort_with_opener' },
+        productFacts: null,
+      });
+      evaluator.evaluateProject.mockResolvedValue([
+        { trackedUserId: 'user-1', rule: 'welcome', triggerRuleConfigId: 'cfg-no-seq' },
+      ]);
+      // No sequence rows at all.
+      prisma.sequence.findMany.mockResolvedValue([]);
+      prisma.trackedUser.findUnique.mockResolvedValue({ id: 'user-1' });
+      const cohortMock = (
+        processor as unknown as {
+          cohortOrchestrator: { processBatch: jest.Mock };
+        }
+      ).cohortOrchestrator.processBatch;
+
+      await processor.process(makeJob('trigger-rules-hourly'));
+
+      expect(enrolment.enroll).not.toHaveBeenCalled();
+      expect(cohortMock).toHaveBeenCalledTimes(1);
+      const [batchArg] = cohortMock.mock.calls[0] as [{ users: Array<{ id: string }> }];
+      expect(batchArg.users.map((u) => u.id)).toContain('user-1');
     });
 
     it('does not enrol when enroll() returns already_enrolled (idempotent)', async () => {

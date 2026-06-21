@@ -3,7 +3,7 @@ import { Processor, WorkerHost } from '@nestjs/bullmq';
 import { Job } from 'bullmq';
 import { DateTime } from 'luxon';
 import type { TrackedUser, TriggerRule } from '@prisma/client';
-import { PLAN_LIMITS, SOFT_THROTTLE_RATIO } from '@ai-revenue-manager/shared';
+import { PLAN_LIMITS, SOFT_THROTTLE_RATIO, planAllowsSequences } from '@ai-revenue-manager/shared';
 import { QueueName } from '../../../queues/queue-names.js';
 import { PrismaService } from '../../../database/prisma.service.js';
 import { TriggerEvaluator } from './trigger.evaluator.js';
@@ -205,6 +205,7 @@ export class TriggerRulesProcessor extends WorkerHost {
             name: true,
             timezone: true,
             homepageUrl: true,
+            plan: true,
             setting: {
               select: {
                 draftGenerationStrategy: true,
@@ -214,6 +215,9 @@ export class TriggerRulesProcessor extends WorkerHost {
             },
           },
         });
+        // Sequences are a paid feature (per-user by design). Trial projects
+        // skip enrollment and fall through to the cheap cohort/per-user path.
+        const plan = projectForCohort?.plan ?? 'trial';
         const strategy = projectForCohort?.setting?.draftGenerationStrategy ?? 'per_user_sonnet';
         const useCohort = strategy === 'cohort_only' || strategy === 'cohort_with_opener';
         const deferredForCohort = new Map<TriggerRule, TrackedUser[]>();
@@ -221,7 +225,16 @@ export class TriggerRulesProcessor extends WorkerHost {
         for (const { trackedUserId, rule, triggerRuleConfigId, templateId } of survivors) {
           try {
             const sequence = sequencesByRuleConfigId.get(triggerRuleConfigId);
-            if (sequence) {
+            if (sequence && !planAllowsSequences(plan)) {
+              // Sequences are paid-only. Trial survivors do NOT enroll and do
+              // NOT `continue` — they fall through to the cohort/per-user
+              // routing below (cohort_with_opener/cohort_only → cohort batch;
+              // otherwise a single per-user draft).
+              this.logger.log(
+                { projectId, rule, plan },
+                'sequence skipped — plan does not allow sequences; routing to cohort/per-user',
+              );
+            } else if (sequence) {
               // Multi-touch path. enroll() is idempotent: if the user already
               // has an active enrolment in any sequence (BR-1: one active per
               // user per project), it returns `already_enrolled` and we skip.
