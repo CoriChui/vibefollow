@@ -11,6 +11,7 @@ import { TemplateGeneratorService } from '../template-generator.service.js';
 import { BrandProfileService } from '../../brand-profile/brand-profile.service.js';
 import { ComponentDataGenerator } from '../components/component-data-generator.service.js';
 import { PrismaService } from '../../../database/prisma.service.js';
+import { SettingsService } from '../../settings/settings.service.js';
 import { TemplateBudgetExceeded } from '../template-budget-exceeded.js';
 import type { Composition } from '../components/types.js';
 
@@ -215,11 +216,14 @@ describe('TemplateGeneratorService', () => {
   let prismaMock: ReturnType<typeof makePrismaMock>;
   let brandProfileServiceMock: jest.Mocked<Pick<BrandProfileService, 'findActive'>>;
   let dataGeneratorMock: jest.Mocked<Pick<ComponentDataGenerator, 'generate'>>;
+  let settingsServiceMock: jest.Mocked<Pick<SettingsService, 'resolveLanguage'>>;
 
   beforeEach(async () => {
     prismaMock = makePrismaMock();
     brandProfileServiceMock = { findActive: jest.fn() };
     dataGeneratorMock = { generate: jest.fn() };
+    // Default: en (existing English projects). Per-test override for non-en.
+    settingsServiceMock = { resolveLanguage: jest.fn().mockResolvedValue('en') };
 
     const module: TestingModule = await Test.createTestingModule({
       providers: [
@@ -227,6 +231,7 @@ describe('TemplateGeneratorService', () => {
         { provide: PrismaService, useValue: prismaMock },
         { provide: BrandProfileService, useValue: brandProfileServiceMock },
         { provide: ComponentDataGenerator, useValue: dataGeneratorMock },
+        { provide: SettingsService, useValue: settingsServiceMock },
       ],
     }).compile();
 
@@ -327,6 +332,39 @@ describe('TemplateGeneratorService', () => {
       await service.preGenerateForProject(PROJECT_ID);
 
       expect(dataGeneratorMock.generate).toHaveBeenCalledTimes(1);
+    });
+  });
+
+  describe('language + moment passthrough (Phase 2 / Task 3)', () => {
+    it('resolves the project language and passes it (plus moment: welcome) to the generator', async () => {
+      const bp = makeBrandProfile('branded_card');
+      brandProfileServiceMock.findActive.mockResolvedValue(bp);
+      prismaMock.template.count.mockResolvedValue(0);
+      prismaMock.template.findMany.mockResolvedValue([]);
+      dataGeneratorMock.generate.mockResolvedValue(makeFakeOutput('branded-card'));
+      settingsServiceMock.resolveLanguage.mockResolvedValue('ru');
+
+      await service.preGenerateForProject(PROJECT_ID);
+
+      expect(settingsServiceMock.resolveLanguage).toHaveBeenCalledWith(PROJECT_ID);
+      const genArg = dataGeneratorMock.generate.mock.calls[0][0];
+      expect(genArg.language).toBe('ru');
+      expect(genArg.moment).toBe('welcome');
+    });
+
+    it('defaults to en when the project has no language set', async () => {
+      const bp = makeBrandProfile('plain');
+      brandProfileServiceMock.findActive.mockResolvedValue(bp);
+      prismaMock.template.count.mockResolvedValue(0);
+      prismaMock.template.findMany.mockResolvedValue([]);
+      dataGeneratorMock.generate.mockResolvedValue(makeFakeOutput('plain'));
+      // settingsServiceMock defaults to resolving 'en'.
+
+      await service.preGenerateForProject(PROJECT_ID);
+
+      const genArg = dataGeneratorMock.generate.mock.calls[0][0];
+      expect(genArg.language).toBe('en');
+      expect(genArg.moment).toBe('welcome');
     });
   });
 

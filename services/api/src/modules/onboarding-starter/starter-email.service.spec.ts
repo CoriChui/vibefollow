@@ -87,6 +87,10 @@ function makeDeps(
     productFacts: {
       findUnique: jest.fn(() => Promise.resolve(productFactsRow)),
     },
+    setting: {
+      // Phase 2: starter generation resolves setting.language. Default null ⇒ en.
+      findUnique: jest.fn(() => Promise.resolve(null)),
+    },
   };
 
   const brandProfileService = {
@@ -248,6 +252,9 @@ describe('StarterEmailService.generateAll — welcome-first ordering', () => {
       },
       productFacts: {
         findUnique: jest.fn(() => Promise.resolve({ id: 'pf1' })),
+      },
+      setting: {
+        findUnique: jest.fn(() => Promise.resolve(null)),
       },
     };
 

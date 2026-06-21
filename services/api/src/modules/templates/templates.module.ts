@@ -19,6 +19,7 @@ import { BullModule } from '@nestjs/bullmq';
 import { AiEngineModule } from '../ai-engine/index.js';
 import { BrandProfileModule } from '../brand-profile/index.js';
 import { ProjectsModule } from '../projects/projects.module.js';
+import { SettingsModule } from '../settings/settings.module.js';
 import { QueueName } from '../../queues/queue-names.js';
 import { TemplateGeneratorService } from './template-generator.service.js';
 import { TemplatePregenerateProcessor } from './template-pregenerate.processor.js';
@@ -37,6 +38,7 @@ import { ComponentPatchService } from './components/component-patch.service.js';
     AiEngineModule,
     BrandProfileModule,
     ProjectsModule,
+    SettingsModule,
   ],
   providers: [
     ComponentComposerService,

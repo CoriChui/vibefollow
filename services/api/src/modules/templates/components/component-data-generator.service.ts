@@ -134,7 +134,15 @@ export interface GenerateInput {
   tokens: DesignTokens;
   costTracker: CostTracker;
   moment?: StarterMoment; // omit => default welcome framing
+  /**
+   * Effective email language as a BCP-47 code (Phase 2). Omit ⇒ `en`. All slot
+   * copy is written in this language so the rendered email is fully consistent.
+   */
+  language?: string;
 }
+
+/** Universal default email language — existing English projects are unaffected. */
+const DEFAULT_LANGUAGE = 'en' as const;
 
 export interface GenerateOutput {
   composition: Composition;
@@ -187,9 +195,12 @@ export class ComponentDataGenerator {
         ? voiceTokens.voiceSamples.join(' | ')
         : (VIBE_TONE_FALLBACK[vibe] ?? 'professional and direct');
 
+    const language = input.language ?? DEFAULT_LANGUAGE;
+
     const systemText =
       `You are a copywriter generating slot text for a SaaS product's lifecycle email template.\n` +
       `The brand vibe is ${vibe}. Tone samples to mirror: ${voiceSamples}.\n` +
+      `Write ALL slot copy (subject, preheader, greeting, body, CTA, signature) in ${language} (BCP-47). Do not mix languages.\n` +
       `Subject lines fit ≤80 chars; preheader ≤120 chars; body paragraphs short and direct (≤280 chars each).`;
 
     // ── 2. Optional product facts for the user block ────────────────────────
@@ -211,7 +222,11 @@ export class ComponentDataGenerator {
       // Non-fatal — proceed without product facts.
     }
 
-    const momentInstructionText = input.moment ? momentInstruction(input.moment) : '';
+    // Always pass a moment through — default to 'welcome' — so the preheader and
+    // greeting always match an explicit email purpose (closes the original Bug-1
+    // gap where an omitted moment produced generic, mismatched copy).
+    const moment: StarterMoment = input.moment ?? 'welcome';
+    const momentInstructionText = momentInstruction(moment);
     const userText = buildStarterUserText(
       vibe,
       tokens.primary,

@@ -32,6 +32,7 @@ import { CostTracker } from '../brand-profile/cost-tracker.js';
 import { tokensFromBrandProfile, vibeFromBrandProfile } from './vibe-translations.js';
 import { TemplateBudgetExceeded } from './template-budget-exceeded.js';
 import { ComponentDataGenerator } from './components/component-data-generator.service.js';
+import { SettingsService } from '../settings/settings.service.js';
 
 const TEMPLATE_BUDGET_USD = 0.1;
 
@@ -43,6 +44,7 @@ export class TemplateGeneratorService {
     private readonly prisma: PrismaService,
     private readonly brandProfileService: BrandProfileService,
     private readonly dataGenerator: ComponentDataGenerator,
+    private readonly settingsService: SettingsService,
   ) {}
 
   async preGenerateForProject(projectId: string): Promise<{ templateIds: string[] }> {
@@ -76,6 +78,10 @@ export class TemplateGeneratorService {
     const costTracker = new CostTracker(TEMPLATE_BUDGET_USD);
 
     // ── 5. Generate composition + slot text ─────────────────────────────────
+    // Resolve the project's email language (Phase 2) so the default template is
+    // generated in-language from the start. `moment: 'welcome'` is always passed
+    // — the default template is the welcome framing.
+    const language = await this.settingsService.resolveLanguage(projectId);
     let composition;
     let subjectSamples: [string, string, string];
     try {
@@ -84,6 +90,8 @@ export class TemplateGeneratorService {
         vibe,
         tokens,
         costTracker,
+        language,
+        moment: 'welcome',
       });
       composition = result.composition;
       subjectSamples = result.subjectSamples;

@@ -119,6 +119,22 @@ function makeCostTracker(): CostTracker {
   return new CostTracker(0.1);
 }
 
+/** The subset of the Anthropic `messages.create` arg the language/moment tests inspect. */
+interface CreateCallArg {
+  system: Array<{ text: string }>;
+  messages: Array<{ content: string }>;
+}
+
+/** Typed create-mock + a NestJS provider that hands it to ComponentDataGenerator. */
+function makeInspectableAnthropic() {
+  const createMock = jest.fn().mockResolvedValue(makeAnthropicResponse('https://acme.com/'));
+  return {
+    createMock,
+    provider: { getClient: () => ({ messages: { create: createMock } }) },
+    firstCallArg: (): CreateCallArg => (createMock.mock.calls as CreateCallArg[][])[0][0],
+  };
+}
+
 // ── Tests ─────────────────────────────────────────────────────────────────────
 
 describe('ComponentDataGenerator — CTA URL resolution (pickGroundTruthCtaUrl)', () => {
@@ -180,6 +196,76 @@ describe('ComponentDataGenerator — CTA URL resolution (pickGroundTruthCtaUrl)'
     // Must be the project homepage origin root, NOT the hallucinated cross-origin url.
     expect((ctaComponent as { url: string }).url).toBe('https://acme.com/');
     expect((ctaComponent as { url: string }).url).not.toContain('competitor.example');
+  });
+
+  // ── Language enforcement + always-set moment (Phase 2 / Task 3) ─────────────
+
+  it('puts the language instruction in systemText for a non-en language', async () => {
+    const anthropic = makeInspectableAnthropic();
+    const module: TestingModule = await Test.createTestingModule({
+      providers: [
+        ComponentDataGenerator,
+        { provide: AnthropicProvider, useValue: anthropic.provider },
+        { provide: PrismaService, useValue: makeMockPrisma(PROJECT_HOMEPAGE) },
+      ],
+    }).compile();
+
+    const generator = module.get<ComponentDataGenerator>(ComponentDataGenerator);
+    await generator.generate({
+      brandProfile: { ...BASE_BRAND_PROFILE, capturedFromUrl: PROJECT_HOMEPAGE },
+      vibe: 'minimal',
+      tokens: BRAND_TOKENS,
+      costTracker: makeCostTracker(),
+      language: 'ru',
+    });
+
+    const systemText = anthropic.firstCallArg().system[0].text;
+    expect(systemText).toContain('in ru (BCP-47)');
+    expect(systemText).toContain('Do not mix languages');
+  });
+
+  it('defaults the language instruction to en when no language is provided', async () => {
+    const anthropic = makeInspectableAnthropic();
+    const module: TestingModule = await Test.createTestingModule({
+      providers: [
+        ComponentDataGenerator,
+        { provide: AnthropicProvider, useValue: anthropic.provider },
+        { provide: PrismaService, useValue: makeMockPrisma(PROJECT_HOMEPAGE) },
+      ],
+    }).compile();
+
+    const generator = module.get<ComponentDataGenerator>(ComponentDataGenerator);
+    await generator.generate({
+      brandProfile: { ...BASE_BRAND_PROFILE, capturedFromUrl: PROJECT_HOMEPAGE },
+      vibe: 'minimal',
+      tokens: BRAND_TOKENS,
+      costTracker: makeCostTracker(),
+    });
+
+    expect(anthropic.firstCallArg().system[0].text).toContain('in en (BCP-47)');
+  });
+
+  it('always applies a moment (defaults to welcome) so greeting/preheader match a purpose', async () => {
+    const anthropic = makeInspectableAnthropic();
+    const module: TestingModule = await Test.createTestingModule({
+      providers: [
+        ComponentDataGenerator,
+        { provide: AnthropicProvider, useValue: anthropic.provider },
+        { provide: PrismaService, useValue: makeMockPrisma(PROJECT_HOMEPAGE) },
+      ],
+    }).compile();
+
+    const generator = module.get<ComponentDataGenerator>(ComponentDataGenerator);
+    // No moment passed — the generator must still emit welcome-framing user text.
+    await generator.generate({
+      brandProfile: { ...BASE_BRAND_PROFILE, capturedFromUrl: PROJECT_HOMEPAGE },
+      vibe: 'minimal',
+      tokens: BRAND_TOKENS,
+      costTracker: makeCostTracker(),
+    });
+
+    // The welcome moment instruction mentions a brand-new signup.
+    expect(anthropic.firstCallArg().messages[0].content).toContain('brand-new signup');
   });
 
   /**

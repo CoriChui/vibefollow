@@ -79,14 +79,31 @@ export class StarterEmailService {
     const tokens = tokensFromBrandProfile(brandProfile);
     const vibe = vibeFromBrandProfile(brandProfile.vibe);
 
+    // 4b. Resolve the project's email language (Phase 2) so the starter samples
+    //     the founder sees are in the same language as their real lifecycle
+    //     emails. NULL ⇒ `en` (existing English projects are unaffected).
+    const setting = await this.prisma.setting.findUnique({
+      where: { projectId },
+      select: { language: true },
+    });
+    const language = setting?.language ?? 'en';
+
     // 5. welcome first — the reveal auto-selects the first ready moment, so
     //    this cuts time-to-first-content by one generation (~3 s).
     //    Each moment is independently fallback-safe — a single failure never
     //    blocks the others.
-    await this.generateOne(projectId, STARTER_MOMENTS[0], brandProfile, vibe, tokens, costTracker);
+    await this.generateOne(
+      projectId,
+      STARTER_MOMENTS[0],
+      brandProfile,
+      vibe,
+      tokens,
+      costTracker,
+      language,
+    );
     await Promise.all(
       STARTER_MOMENTS.slice(1).map((m) =>
-        this.generateOne(projectId, m, brandProfile, vibe, tokens, costTracker),
+        this.generateOne(projectId, m, brandProfile, vibe, tokens, costTracker, language),
       ),
     );
   }
@@ -98,6 +115,7 @@ export class StarterEmailService {
     vibe: Vibe,
     tokens: DesignTokens,
     costTracker: CostTracker,
+    language: string,
   ): Promise<void> {
     try {
       const { composition, subjectSamples } = await this.generator.generate({
@@ -106,6 +124,7 @@ export class StarterEmailService {
         tokens,
         costTracker,
         moment,
+        language,
       });
       const { html, text } = await this.renderer.renderComposition(projectId, composition, tokens);
       await this.write(projectId, moment, { subjectSamples, html, text, isFallback: false });
