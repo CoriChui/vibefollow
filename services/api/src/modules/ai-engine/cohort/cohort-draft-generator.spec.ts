@@ -149,6 +149,29 @@ function makeBaseInput(
   };
 }
 
+/**
+ * Captures the user-role message content from a single `generate` call. The
+ * cohort body prompt is the `content` of the user message (the cacheable
+ * system prefix lives in `system` and must stay byte-stable, so the language
+ * directive lives on the per-call user side).
+ */
+async function captureUserPrompt(input: CohortDraftGenInput): Promise<string> {
+  const fn = makeCreateFn(makeValidCohortJson());
+  const module: TestingModule = await Test.createTestingModule({
+    providers: [
+      CohortDraftGeneratorService,
+      { provide: AnthropicProvider, useValue: makeAnthropicProviderMock(fn) },
+      { provide: KnowledgeRagService, useValue: makeRagMock() },
+      { provide: EmbeddingAdapter, useValue: makeEmbeddingAdapterMock() },
+      { provide: ConfigService, useValue: makeConfigServiceMock() },
+    ],
+  }).compile();
+  const svc = module.get(CohortDraftGeneratorService);
+  await svc.generate(input);
+  const [callArgs] = fn.mock.calls[0] as [Anthropic.MessageCreateParamsNonStreaming];
+  return callArgs.messages[0]?.content as string;
+}
+
 // ── Suite ─────────────────────────────────────────────────────────────────────
 
 describe('CohortDraftGeneratorService', () => {
@@ -237,6 +260,40 @@ describe('CohortDraftGeneratorService', () => {
       const [callArgs] = fn.mock.calls[0] as [Anthropic.MessageCreateParamsNonStreaming];
       const userContent = callArgs.messages[0]?.content as string;
       expect(userContent).not.toContain('primary URL');
+    });
+  });
+
+  // ── (b2) prompt grounding — email language (Phase 2) ─────────────────────
+
+  describe('prompt grounding: email language', () => {
+    it('includes a Russian language directive in the body prompt when language is "ru"', async () => {
+      const userContent = await captureUserPrompt(makeBaseInput({ language: 'ru' }));
+
+      expect(userContent).toContain('Write the subject and body entirely in ru (BCP-47)');
+      expect(userContent).toContain('Do not mix languages');
+      // Mirror the per-user path: the no-salutation rule rides along with the
+      // language directive so a translated greeting doesn't duplicate {{opener}}.
+      expect(userContent).toContain('Do not include a salutation');
+    });
+
+    it('emits NO language directive for the en default (byte-identical to legacy)', async () => {
+      const withEn = await captureUserPrompt(makeBaseInput({ language: 'en' }));
+      const withNull = await captureUserPrompt(makeBaseInput({ language: null }));
+      const withUndefined = await captureUserPrompt(makeBaseInput());
+
+      expect(withEn).not.toContain('BCP-47');
+      expect(withEn).not.toContain('Write the subject and body entirely');
+      // en, null, and omitted all produce the identical prompt.
+      expect(withEn).toBe(withUndefined);
+      expect(withNull).toBe(withUndefined);
+    });
+
+    it('ignores a garbage language value (fail-safe to no directive)', async () => {
+      const garbage = await captureUserPrompt(makeBaseInput({ language: 'not-a-code' }));
+      const baseline = await captureUserPrompt(makeBaseInput());
+
+      expect(garbage).not.toContain('BCP-47');
+      expect(garbage).toBe(baseline);
     });
   });
 

@@ -64,6 +64,13 @@ export interface CohortProcessInput {
     /** Project homepage URL used to ground the CTA — passed to the generator so the
      *  CTA guard can reject hallucinated links that don't match the project's domain. */
     homepageUrl?: string | null;
+    /**
+     * Effective email language as a BCP-47 code (Phase 2) from `Setting.language`.
+     * NULL/`en` ⇒ legacy English body. Threaded into the per-call cohort body
+     * prompt so non-English projects on the default `cohort_with_opener` strategy
+     * get a cohort body in the project language.
+     */
+    language?: string | null;
   };
   /** Optional founder display name for `{{founder_first_name}}`. */
   founderFirstName?: string | null;
@@ -209,6 +216,7 @@ export class CohortOrchestratorService {
             productFactsBlob: input.project.productFactsBlob,
             voiceInstructions: input.project.voiceInstructions ?? null,
             homepageUrl: input.project.homepageUrl ?? null,
+            language: input.project.language ?? null,
           },
           triggerRule: input.triggerRule,
           representative: this.toCohortRelevant(representative),

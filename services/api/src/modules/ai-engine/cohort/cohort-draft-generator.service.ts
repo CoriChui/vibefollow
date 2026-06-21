@@ -31,6 +31,7 @@ import { validateDraftContent } from '../validators/content-validator.js';
 import { COMPETITORS } from '../competitors.js';
 import { normalizePrimaryUrl } from '../normalize-primary-url.js';
 import { pickGroundTruthCtaUrl } from '../../templates/components/resolve-cta-url.js';
+import { sanitizeForPrompt } from '../prompts/build-user-prompt.js';
 import type { LlmDraftOutput } from '@ai-revenue-manager/shared';
 
 /** System prompt — tells the model to use merge tags from the allow-list. */
@@ -112,6 +113,15 @@ export interface CohortDraftGenInput {
     voiceInstructions?: string | null;
     /** Founder-supplied homepage URL from onboarding. Ground-truth CTA target for the LLM. */
     homepageUrl?: string | null;
+    /**
+     * Effective email language as a BCP-47 code (Phase 2). NULL/omitted/`en` ⇒
+     * no directive is emitted and the cohort body prompt stays byte-identical to
+     * the legacy English output. For any other language a per-call directive
+     * instructs the model to write the subject + body in that language. Lives on
+     * the dynamic user-role message — NOT the cached system prefix — so the
+     * per-project value never invalidates the cohort prompt cache.
+     */
+    language?: string | null;
   };
   triggerRule: TriggerRule;
   /** Representative user — provides structural facts. NO PII used in prompt. */
@@ -193,6 +203,21 @@ export class CohortDraftGeneratorService {
         ? `\nThe CTA will point to the product's homepage. Just confirm the primary URL is ${primaryUrl}.`
         : '';
 
+    // Per-call language directive (Phase 2). Emitted only for non-`en`
+    // languages so the English output stays byte-identical to the legacy
+    // prompt. The code is sanitized + lowercased at the boundary; an unexpected
+    // value collapses to no directive (fail-safe to English). This rides on the
+    // dynamic user-role message — NOT the cached system prefix — so the
+    // per-project value never invalidates the cohort prompt cache. The string
+    // mirrors the per-user path (`build-user-prompt.ts`) verbatim, including the
+    // no-salutation clause: a translated greeting would otherwise duplicate the
+    // `{{opener}}` line the cohort body must lead with.
+    const langCode = sanitizeForPrompt(input.project.language, 16).toLowerCase();
+    const isNonDefaultLang = /^[a-z]{2}(-[a-z]{2})?$/.test(langCode) && langCode !== 'en';
+    const languageDirective = isNonDefaultLang
+      ? `\nWrite the subject and body entirely in ${langCode} (BCP-47). Do not mix languages. Do not include a salutation (the template renders the greeting separately).`
+      : '';
+
     // User prompt — structural facts only, no PII.
     const userPrompt = `Generate a cohort email for users matching this profile:
 
@@ -206,7 +231,7 @@ export class CohortDraftGeneratorService {
   team_size_bucket: ${facts.teamSizeBucket}
   locale: ${facts.locale}
 ${primaryUrlInstruction}
-Generate ONE email that will be merge-tag-substituted at send time for every user matching this profile.`;
+Generate ONE email that will be merge-tag-substituted at send time for every user matching this profile.${languageDirective}`;
 
     const model = env.ANTHROPIC_DRAFT_MODEL;
     const maxTokens = env.ANTHROPIC_DRAFT_MAX_TOKENS;

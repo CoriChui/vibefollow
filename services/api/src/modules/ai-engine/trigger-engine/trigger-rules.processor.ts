@@ -206,7 +206,11 @@ export class TriggerRulesProcessor extends WorkerHost {
             timezone: true,
             homepageUrl: true,
             setting: {
-              select: { draftGenerationStrategy: true, voiceInstructions: true },
+              select: {
+                draftGenerationStrategy: true,
+                voiceInstructions: true,
+                language: true,
+              },
             },
           },
         });
@@ -297,6 +301,7 @@ export class TriggerRulesProcessor extends WorkerHost {
                   timezone: projectForCohort.timezone,
                   voiceInstructions: projectForCohort.setting?.voiceInstructions ?? null,
                   homepageUrl: projectForCohort.homepageUrl ?? null,
+                  language: projectForCohort.setting?.language ?? null,
                 },
                 // Strategy is one of: 'cohort_only' | 'cohort_with_opener'
                 // (any other value would have failed the useCohort guard above).
