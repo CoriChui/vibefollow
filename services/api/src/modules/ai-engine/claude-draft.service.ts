@@ -62,6 +62,13 @@ export interface DraftGenInput {
      * a rename doesn't invalidate the prompt cache.
      */
     assistantName?: string | null;
+    /**
+     * Effective email language as a BCP-47 code (Phase 2). NULL/omitted ⇒ `en`.
+     * Threaded into the dynamic user prompt (NOT the cached system block) so the
+     * per-project value never invalidates the prompt cache. The model is told to
+     * write the subject + body in this language.
+     */
+    language?: string | null;
   };
   trackedUser: {
     lifecycle: LifecycleStage;
@@ -172,6 +179,7 @@ export class ClaudeDraftService {
       plan_mrr: input.trackedUser.plan_mrr ?? null,
       primary_url: input.project.primaryUrl ?? null,
       assistant_name: input.project.assistantName ?? null,
+      language: input.project.language ?? null,
       ...(input.sequenceStep ? { sequence_step: input.sequenceStep } : {}),
     });
 

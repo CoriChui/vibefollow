@@ -28,6 +28,33 @@ describe('buildAssistantUserPrompt', () => {
     expect(prompt).not.toContain('previous email');
   });
 
+  // ── Per-draft language directive (Phase 2 / Task 4) ───────────────────────
+
+  it('includes a Russian language directive when language is "ru"', () => {
+    const prompt = buildAssistantUserPrompt(baseCtx({ language: 'ru' }));
+    expect(prompt).toContain('Write the subject and body entirely in ru (BCP-47)');
+    expect(prompt).toContain('Do not mix languages');
+    // Phase-1 no-salutation rule is reinforced in the directive.
+    expect(prompt).toContain('Do not include a salutation');
+  });
+
+  it('emits NO language directive for the en default (byte-identical to legacy)', () => {
+    const withEn = buildAssistantUserPrompt(baseCtx({ language: 'en' }));
+    const withNull = buildAssistantUserPrompt(baseCtx({ language: null }));
+    const withUndefined = buildAssistantUserPrompt(baseCtx());
+    expect(withEn).not.toContain('BCP-47');
+    expect(withEn).not.toContain('Write the subject and body entirely');
+    // en, null, and omitted all produce the identical prompt.
+    expect(withEn).toBe(withUndefined);
+    expect(withNull).toBe(withUndefined);
+  });
+
+  it('ignores a garbage language value (fail-safe to no directive)', () => {
+    const prompt = buildAssistantUserPrompt(baseCtx({ language: 'not-a-code' }));
+    expect(prompt).not.toContain('BCP-47');
+    expect(prompt).toBe(buildAssistantUserPrompt(baseCtx()));
+  });
+
   it('includes step-of-total when sequence_step is provided', () => {
     const prompt = buildAssistantUserPrompt(
       baseCtx({

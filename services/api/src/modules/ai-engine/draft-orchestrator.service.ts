@@ -307,6 +307,10 @@ export class DraftOrchestrator implements DraftOrchestratorContract {
           voiceFineTuneBlock: voiceFineTuneBlock.length > 0 ? voiceFineTuneBlock : null,
           primaryUrl: normalizePrimaryUrl(project.homepageUrl),
           assistantName: project.assistantName,
+          // Phase 2: effective email language (NULL ⇒ en). The draft subject +
+          // body are written in this language; the directive lives on the
+          // dynamic user prompt so it never invalidates the cached system block.
+          language: setting?.language ?? null,
         },
         trackedUser: {
           lifecycle: trackedUser.lifecycleStage,

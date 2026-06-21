@@ -52,6 +52,15 @@ export interface UserPromptContext {
    * carry the position so Claude can vary the email instead of repeating
    * the same opener / CTA. Omitted entirely for single-shot rules.
    */
+  /**
+   * Effective email language as a BCP-47 code (Phase 2). NULL/omitted/`en` ⇒
+   * no directive is emitted and the prompt stays byte-identical to the legacy
+   * English output (so existing English projects are unaffected). For any other
+   * language a per-draft directive instructs Claude to write the subject + body
+   * in that language. Lives on the dynamic user prompt — NOT the cached system
+   * block — so the per-project value never invalidates the prompt cache.
+   */
+  language?: string | null;
   sequence_step?: {
     /** 1-indexed position within the sequence (e.g. step 2 of 3). */
     stepNumber: number;
@@ -217,6 +226,17 @@ export function buildAssistantUserPrompt(ctx: UserPromptContext): string {
     projectContextLines.length > 0
       ? `\n\n## Project context\n\n${projectContextLines.join('\n')}`
       : '';
+  // Per-draft language directive (Phase 2). Emitted only for non-`en` languages
+  // so the English output stays byte-identical to the legacy prompt. The code is
+  // sanitized + lowercased at the boundary; an unexpected value collapses to no
+  // directive (fail-safe to English). The no-salutation rule stays in the cached
+  // system block — this directive only sets the language.
+  const langCode = sanitizeForPrompt(ctx.language, 16).toLowerCase();
+  const isNonDefaultLang = /^[a-z]{2}(-[a-z]{2})?$/.test(langCode) && langCode !== 'en';
+  const languageDirective = isNonDefaultLang
+    ? `\n\nWrite the subject and body entirely in ${langCode} (BCP-47). Do not mix languages. Do not include a salutation (the template renders the greeting separately).`
+    : '';
+
   const ctaUrlInstruction = primaryUrl
     ? `absolute URL for the call-to-action. The CTA will point to the product's homepage; just confirm the primary URL is ${primaryUrl}. Every <a> tag in body_html must use the same absolute URL — never use "#", "", or relative paths.`
     : 'absolute URL for the call-to-action. Every <a> tag in body_html must use an absolute http(s) URL — never use "#", "", or relative paths.';
@@ -235,7 +255,7 @@ ${chunksSection}
 
 ## Task
 
-Write a lifecycle email for this user. Follow all content rules from your system instruction exactly.
+Write a lifecycle email for this user. Follow all content rules from your system instruction exactly.${languageDirective}
 
 Respond with ONLY a JSON object — no markdown fences, no explanation outside the JSON. The JSON must include these keys in this order:
 1. "subject" — email subject line, ≤50 characters

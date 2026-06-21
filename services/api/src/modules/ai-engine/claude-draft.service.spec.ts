@@ -215,6 +215,37 @@ describe('ClaudeDraftService', () => {
     });
   });
 
+  // ── Per-draft language (Phase 2 / Task 4) ─────────────────────────────────
+
+  describe('email language', () => {
+    it('threads a non-en language into the USER prompt, not the cached system block', async () => {
+      await service.generateDraft({
+        ...SAMPLE_INPUT,
+        project: { ...SAMPLE_INPUT.project, language: 'ru' },
+      });
+
+      const [callArgs] = createFn.mock.calls[0] as [Anthropic.MessageCreateParamsNonStreaming];
+      const userMessage = callArgs.messages[0]?.content as string;
+      expect(userMessage).toContain('Write the subject and body entirely in ru (BCP-47)');
+
+      // The cached system block must NOT carry the per-project language — that
+      // would invalidate the prompt cache for every language.
+      const systemBlocks = callArgs.system as Anthropic.TextBlockParam[];
+      expect(systemBlocks[0]?.text ?? '').not.toContain('BCP-47');
+    });
+
+    it('emits no language directive for the en default (unchanged behaviour)', async () => {
+      await service.generateDraft({
+        ...SAMPLE_INPUT,
+        project: { ...SAMPLE_INPUT.project, language: 'en' },
+      });
+
+      const [callArgs] = createFn.mock.calls[0] as [Anthropic.MessageCreateParamsNonStreaming];
+      const userMessage = callArgs.messages[0]?.content as string;
+      expect(userMessage).not.toContain('BCP-47');
+    });
+  });
+
   // ── (c) RAG queryTopK called with k = KB_RAG_TOP_K ───────────────────────
 
   describe('RAG retrieval', () => {
