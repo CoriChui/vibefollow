@@ -270,6 +270,85 @@ describe('TemplateRendererService (v2 components)', () => {
     });
   });
 
+  describe('compileDraft — preheader override from draft', () => {
+    function compositionWithRussianPreheader(): Composition {
+      const base = makeComposition();
+      return {
+        ...base,
+        components: base.components.map((c) =>
+          c.type === 'preheader' ? { ...c, text: 'Что помешало вам остаться' } : c,
+        ),
+      };
+    }
+
+    it('overrides the stale template preheader with the draft subject', async () => {
+      await buildModule(false);
+      prisma.template.findFirst.mockResolvedValue(
+        makeTemplate({ slotDefaults: { composition: compositionWithRussianPreheader() } }),
+      );
+
+      await service.compileDraft(
+        makeDraft({
+          subject: 'Welcome to VibeSEO, Igor',
+          bodyText: 'Thanks for signing up. Here is how to get started.',
+        }),
+      );
+
+      const composition = composer.render.mock.calls[0][0] as Composition;
+      const preheader = composition.components.find((c) => c.type === 'preheader');
+      const text = preheader && preheader.type === 'preheader' ? preheader.text : '';
+      expect(text).toBe('Welcome to VibeSEO, Igor');
+      expect(text).not.toContain('Что помешало');
+    });
+
+    it('falls back to the first sentence of bodyText when subject is empty', async () => {
+      await buildModule(false);
+      prisma.template.findFirst.mockResolvedValue(
+        makeTemplate({ slotDefaults: { composition: compositionWithRussianPreheader() } }),
+      );
+
+      await service.compileDraft(
+        makeDraft({
+          subject: '   ',
+          bodyText: 'Welcome aboard. Here is your second sentence.',
+        }),
+      );
+
+      const composition = composer.render.mock.calls[0][0] as Composition;
+      const preheader = composition.components.find((c) => c.type === 'preheader');
+      const text = preheader && preheader.type === 'preheader' ? preheader.text : '';
+      expect(text).toBe('Welcome aboard.');
+      expect(text).not.toContain('Что помешало');
+    });
+
+    it('truncates an overly long subject to 120 chars', async () => {
+      await buildModule(false);
+      prisma.template.findFirst.mockResolvedValue(makeTemplate());
+      const longSubject = 'A'.repeat(200);
+
+      await service.compileDraft(makeDraft({ subject: longSubject }));
+
+      const composition = composer.render.mock.calls[0][0] as Composition;
+      const preheader = composition.components.find((c) => c.type === 'preheader');
+      const text = preheader && preheader.type === 'preheader' ? preheader.text : '';
+      expect(text.length).toBe(120);
+    });
+
+    it('leaves the existing preheader when subject and body are both empty', async () => {
+      await buildModule(false);
+      prisma.template.findFirst.mockResolvedValue(
+        makeTemplate({ slotDefaults: { composition: compositionWithRussianPreheader() } }),
+      );
+
+      await service.compileDraft(makeDraft({ subject: '', bodyText: null, bodyHtml: null }));
+
+      const composition = composer.render.mock.calls[0][0] as Composition;
+      const preheader = composition.components.find((c) => c.type === 'preheader');
+      const text = preheader && preheader.type === 'preheader' ? preheader.text : '';
+      expect(text).toBe('Что помешало вам остаться');
+    });
+  });
+
   describe('compileDraft — CTA ground-truth rewrite', () => {
     it('rewrites a foreign-host CTA url to project homepageUrl before passing to composer', async () => {
       await buildModule(false);

@@ -154,6 +154,50 @@ function injectDraftBody(c: Composition, draft: Draft): Composition {
   return { ...c, components: next };
 }
 
+const PREHEADER_MAX_CHARS = 120;
+
+/**
+ * Override the composition's preheader (inbox-preview text) with text
+ * derived from the draft itself, so the stale template default — baked
+ * into `Template.slotDefaults.composition` at template-creation and never
+ * language/purpose-constrained — is never shipped on a send. Prefers the
+ * draft's subject; falls back to the first sentence of the body; leaves
+ * the existing preheader untouched when the draft carries neither.
+ *
+ * Returns a new composition (immutable map, same style as injectDraftBody).
+ */
+function overridePreheaderFromDraft(c: Composition, draft: Draft): Composition {
+  const derived = derivePreheaderText(draft);
+  if (!derived) return c;
+
+  const next: Component[] = c.components.map((comp) =>
+    comp.type === 'preheader' ? { ...comp, text: derived } : comp,
+  );
+  return { ...c, components: next };
+}
+
+function derivePreheaderText(draft: Draft): string | null {
+  const subject = draft.subject?.trim();
+  if (subject) return truncate(subject, PREHEADER_MAX_CHARS);
+
+  const body = draft.bodyText ?? (draft.bodyHtml ? stripHtmlToText(draft.bodyHtml) : null);
+  const firstSentence = body ? extractFirstSentence(body) : '';
+  if (firstSentence) return truncate(firstSentence, PREHEADER_MAX_CHARS);
+
+  return null;
+}
+
+function extractFirstSentence(text: string): string {
+  const collapsed = text.replace(/\s+/g, ' ').trim();
+  if (!collapsed) return '';
+  const match = collapsed.match(/^.*?[.!?](?=\s|$)/);
+  return (match ? match[0] : collapsed).trim();
+}
+
+function truncate(s: string, max: number): string {
+  return s.length > max ? s.slice(0, max) : s;
+}
+
 function splitParagraphs(body: string): string[] {
   const raw = body
     .split(/\n{2,}/)
@@ -276,7 +320,12 @@ export class TemplateRendererService {
     // its own bodyText/bodyHtml.
     const composedWithBody = injectDraftBody(composedWithOverrides, draft);
 
-    const withPlaceholders = substitutePlaceholdersInComposition(composedWithBody);
+    // Override the preheader from the draft's own content so the stale
+    // template default (e.g. a Russian winback preheader baked into
+    // slot_defaults) never ships on an unrelated English send.
+    const composedWithPreheader = overridePreheaderFromDraft(composedWithBody, draft);
+
+    const withPlaceholders = substitutePlaceholdersInComposition(composedWithPreheader);
 
     // Resolve CTA urls against the project's homepageUrl (ground truth).
     // This runs BEFORE composer.render so a bad url throws TemplateCompileError
