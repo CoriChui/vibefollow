@@ -55,6 +55,12 @@ export interface ProjectSettings {
   brandTagline: string | null;
   brandSocials: BrandSocials | null;
   mailingAddress: string | null;
+  /**
+   * Per-project email language (BCP-47, lowercase, e.g. `en`/`ru`/`es`).
+   * `null` falls back to `en` server-side. Auto-detected from the brand
+   * content at onboarding; founder-overridable in Settings → Content.
+   */
+  language: string | null;
 }
 
 /** Partial update DTO — all fields optional. Backend rejects any smtp_* / fromAddress keys
@@ -77,6 +83,8 @@ export interface UpdateSettingsDto {
   brandTagline?: string | null;
   brandSocials?: BrandSocials | null;
   mailingAddress?: string | null;
+  /** BCP-47 lowercase code; empty string clears it (server falls back to `en`). */
+  language?: string;
 }
 
 interface ApiErrors {

@@ -55,6 +55,7 @@ const baseSettings: ProjectSettings = {
   brandTagline: null,
   brandSocials: null,
   mailingAddress: null,
+  language: null,
 };
 
 describe('settings hooks', () => {

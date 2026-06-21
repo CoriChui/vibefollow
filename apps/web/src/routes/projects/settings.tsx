@@ -44,6 +44,7 @@ import type { ExtractionResult, CommitResult } from '@/lib/kb-upload-client';
 import { McpKeysSection } from '@/components/mcp-keys-section';
 import { DevelopersSection } from '@/components/settings/developers-section';
 import { EmailFooterSection } from '@/components/settings/email-footer-section';
+import { EmailLanguageSection } from '@/components/settings/email-language-section';
 import { AssistantNameSection } from '@/components/settings/assistant-name-section';
 import { DangerZoneSection } from '@/components/settings/danger-zone-section';
 import { Tabs, type TabDef } from '@/components/ui/tabs';
@@ -1553,6 +1554,12 @@ export function Settings() {
                       >
                         <BrandProfileSection projectId={projectId} />
                       </SettingsSection>
+                    </section>
+                  )}
+                  {/* Email language — per-project send language */}
+                  {projectId && (
+                    <section id="email-language">
+                      <EmailLanguageSection projectId={projectId} />
                     </section>
                   )}
                   {/* Email footer — brand + CAN-SPAM compliance */}

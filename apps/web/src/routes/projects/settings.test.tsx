@@ -178,6 +178,7 @@ function makeSettings(overrides: Partial<ProjectSettings> = {}): ProjectSettings
     brandTagline: null,
     brandSocials: null,
     mailingAddress: null,
+    language: null,
     ...overrides,
   };
 }

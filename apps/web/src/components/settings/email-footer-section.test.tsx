@@ -43,6 +43,7 @@ const baseSettings: ProjectSettings = {
   brandTagline: null,
   brandSocials: null,
   mailingAddress: null,
+  language: null,
 };
 
 function renderSection(overrides: Partial<ProjectSettings> = {}) {
