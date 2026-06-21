@@ -97,18 +97,27 @@ export const MONEY_BACK_GUARANTEE_DAYS = 30;
  * sequence enrollment and fall through to the cheap cohort draft path
  * (one body + per-recipient openers). Extend this map for any future
  * tier-gated capability.
+ *
+ * The **per-user Sonnet** draft strategy (`per_user_sonnet`) is likewise a
+ * paid feature: one Sonnet call per recipient is the highest-cost engine.
+ * Trial projects are forced onto the cohort engines at resolution time, so a
+ * trial — or a downgraded paid account — that still has
+ * `draftGenerationStrategy='per_user_sonnet'` saved is treated as cohort with
+ * no migration needed.
  */
 export interface PlanFeatures {
   /** Whether multi-step Sequences may be enrolled for this plan. */
   sequences: boolean;
+  /** Whether the per-user Sonnet draft strategy may be used for this plan. */
+  perUserStrategy: boolean;
 }
 
 export const PLAN_FEATURES: Record<Plan, PlanFeatures> = {
-  trial: { sequences: false },
-  startup: { sequences: true },
-  growing: { sequences: true },
-  scale: { sequences: true },
-  enterprise: { sequences: true },
+  trial: { sequences: false, perUserStrategy: false },
+  startup: { sequences: true, perUserStrategy: true },
+  growing: { sequences: true, perUserStrategy: true },
+  scale: { sequences: true, perUserStrategy: true },
+  enterprise: { sequences: true, perUserStrategy: true },
 };
 
 /**
@@ -117,6 +126,15 @@ export const PLAN_FEATURES: Record<Plan, PlanFeatures> = {
  */
 export function planAllowsSequences(plan: Plan): boolean {
   return PLAN_FEATURES[plan].sequences;
+}
+
+/**
+ * Whether the given plan may use the per-user Sonnet draft strategy
+ * (`per_user_sonnet`). Trials cannot — they are forced onto a cohort engine
+ * at resolution time.
+ */
+export function planAllowsPerUserStrategy(plan: Plan): boolean {
+  return PLAN_FEATURES[plan].perUserStrategy;
 }
 
 /**
