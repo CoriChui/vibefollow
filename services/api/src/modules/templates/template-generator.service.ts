@@ -32,7 +32,6 @@ import { CostTracker } from '../brand-profile/cost-tracker.js';
 import { tokensFromBrandProfile, vibeFromBrandProfile } from './vibe-translations.js';
 import { TemplateBudgetExceeded } from './template-budget-exceeded.js';
 import { ComponentDataGenerator } from './components/component-data-generator.service.js';
-import { SettingsService } from '../settings/settings.service.js';
 
 const TEMPLATE_BUDGET_USD = 0.1;
 
@@ -44,8 +43,34 @@ export class TemplateGeneratorService {
     private readonly prisma: PrismaService,
     private readonly brandProfileService: BrandProfileService,
     private readonly dataGenerator: ComponentDataGenerator,
-    private readonly settingsService: SettingsService,
   ) {}
+
+  /**
+   * Effective email language for the project (Phase 2). Mirrors
+   * SettingsService.resolveLanguage but resolved inline via Prisma to keep the
+   * templates module decoupled from the settings module — SettingsModule imports
+   * TemplatesModule (for language-change regeneration), so a reverse dependency
+   * here would create a module cycle.
+   */
+  private async resolveLanguage(projectId: string): Promise<string> {
+    const setting = await this.prisma.setting.findUnique({
+      where: { projectId },
+      select: { language: true },
+    });
+    return setting?.language ?? 'en';
+  }
+
+  /**
+   * Delete the project's existing templates and re-run pre-generation so the
+   * default template is rebuilt in the current `setting.language`. Used when a
+   * founder changes the project language (Task 5). The delete step is required
+   * because `preGenerateForProject` is idempotent on (projectId, brandProfileId)
+   * and would otherwise no-op.
+   */
+  async regenerateDefaultForProject(projectId: string): Promise<{ templateIds: string[] }> {
+    await this.prisma.template.deleteMany({ where: { projectId } });
+    return this.preGenerateForProject(projectId);
+  }
 
   async preGenerateForProject(projectId: string): Promise<{ templateIds: string[] }> {
     // ── 1. Active BrandProfile ──────────────────────────────────────────────
@@ -81,7 +106,7 @@ export class TemplateGeneratorService {
     // Resolve the project's email language (Phase 2) so the default template is
     // generated in-language from the start. `moment: 'welcome'` is always passed
     // — the default template is the welcome framing.
-    const language = await this.settingsService.resolveLanguage(projectId);
+    const language = await this.resolveLanguage(projectId);
     let composition;
     let subjectSamples: [string, string, string];
     try {

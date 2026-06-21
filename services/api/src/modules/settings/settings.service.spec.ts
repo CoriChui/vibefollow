@@ -11,6 +11,7 @@ import { Test, TestingModule } from '@nestjs/testing';
 import { FrequencyPreset } from '@prisma/client';
 import { SettingsService } from './settings.service.js';
 import { PrismaService } from '../../database/prisma.service.js';
+import { TemplateGeneratorService } from '../templates/template-generator.service.js';
 
 // ─── Helpers ─────────────────────────────────────────────────────────────────
 
@@ -59,13 +60,21 @@ function makeSettingRow(overrides: Partial<Record<string, unknown>> = {}): Recor
 describe('SettingsService', () => {
   let service: SettingsService;
   let prisma: ReturnType<typeof makePrismaMock>;
+  let templateGenerator: { regenerateDefaultForProject: jest.Mock };
 
   beforeEach(async () => {
     jest.clearAllMocks();
     prisma = makePrismaMock();
+    templateGenerator = {
+      regenerateDefaultForProject: jest.fn().mockResolvedValue({ templateIds: ['t1'] }),
+    };
 
     const module: TestingModule = await Test.createTestingModule({
-      providers: [SettingsService, { provide: PrismaService, useValue: prisma }],
+      providers: [
+        SettingsService,
+        { provide: PrismaService, useValue: prisma },
+        { provide: TemplateGeneratorService, useValue: templateGenerator },
+      ],
     }).compile();
 
     service = module.get<SettingsService>(SettingsService);
@@ -362,6 +371,69 @@ describe('SettingsService', () => {
       };
       expect('language' in upsertArg.create).toBe(false);
       expect('language' in upsertArg.update).toBe(false);
+    });
+  });
+
+  // ── Language-change template regeneration (Task 5) ──────────────────────────
+
+  describe('language-change template regeneration', () => {
+    it('regenerates the default template when language changes en → ru', async () => {
+      // previousLanguage read returns en; upsert returns ru.
+      prisma.setting.findUnique.mockResolvedValue(makeSettingRow({ language: 'en' }));
+      prisma.setting.upsert.mockResolvedValue(makeSettingRow({ language: 'ru' }));
+
+      await service.updateForProject(projectId, { language: 'ru' });
+
+      expect(templateGenerator.regenerateDefaultForProject).toHaveBeenCalledTimes(1);
+      expect(templateGenerator.regenerateDefaultForProject).toHaveBeenCalledWith(projectId);
+    });
+
+    it('regenerates when language is set for the first time (null → ru)', async () => {
+      prisma.setting.findUnique.mockResolvedValue(makeSettingRow({ language: null }));
+      prisma.setting.upsert.mockResolvedValue(makeSettingRow({ language: 'ru' }));
+
+      await service.updateForProject(projectId, { language: 'ru' });
+
+      expect(templateGenerator.regenerateDefaultForProject).toHaveBeenCalledTimes(1);
+    });
+
+    it('does NOT regenerate when the language is unchanged (ru → ru)', async () => {
+      prisma.setting.findUnique.mockResolvedValue(makeSettingRow({ language: 'ru' }));
+      prisma.setting.upsert.mockResolvedValue(makeSettingRow({ language: 'ru' }));
+
+      await service.updateForProject(projectId, { language: 'ru' });
+
+      expect(templateGenerator.regenerateDefaultForProject).not.toHaveBeenCalled();
+    });
+
+    it('does NOT regenerate when the language is cleared (ru → null)', async () => {
+      prisma.setting.findUnique.mockResolvedValue(makeSettingRow({ language: 'ru' }));
+      prisma.setting.upsert.mockResolvedValue(makeSettingRow({ language: null }));
+
+      await service.updateForProject(projectId, { language: '' });
+
+      expect(templateGenerator.regenerateDefaultForProject).not.toHaveBeenCalled();
+    });
+
+    it('does NOT regenerate when language is not part of the update', async () => {
+      prisma.setting.upsert.mockResolvedValue(makeSettingRow({ language: 'ru' }));
+
+      await service.updateForProject(projectId, { deadlineHours: 6 });
+
+      expect(templateGenerator.regenerateDefaultForProject).not.toHaveBeenCalled();
+      // previousLanguage read is skipped entirely when language is untouched.
+      expect(prisma.setting.findUnique).not.toHaveBeenCalled();
+    });
+
+    it('does not fail the settings save when regeneration throws', async () => {
+      prisma.setting.findUnique.mockResolvedValue(makeSettingRow({ language: 'en' }));
+      prisma.setting.upsert.mockResolvedValue(makeSettingRow({ language: 'ru' }));
+      templateGenerator.regenerateDefaultForProject.mockRejectedValue(new Error('haiku down'));
+
+      const result = await service.updateForProject(projectId, { language: 'ru' });
+
+      // The save still resolves with the new language despite the regen failure.
+      expect(result.language).toBe('ru');
     });
   });
 

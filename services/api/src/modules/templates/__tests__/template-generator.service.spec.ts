@@ -11,7 +11,6 @@ import { TemplateGeneratorService } from '../template-generator.service.js';
 import { BrandProfileService } from '../../brand-profile/brand-profile.service.js';
 import { ComponentDataGenerator } from '../components/component-data-generator.service.js';
 import { PrismaService } from '../../../database/prisma.service.js';
-import { SettingsService } from '../../settings/settings.service.js';
 import { TemplateBudgetExceeded } from '../template-budget-exceeded.js';
 import type { Composition } from '../components/types.js';
 
@@ -131,6 +130,20 @@ function makePrismaMock() {
           return Promise.resolve(updated);
         },
       ),
+      deleteMany: jest.fn(({ where }: { where: Record<string, unknown> }) => {
+        let count = 0;
+        for (const [id, t] of templates) {
+          if (!where.projectId || t.projectId === where.projectId) {
+            templates.delete(id);
+            count++;
+          }
+        }
+        return Promise.resolve({ count });
+      }),
+    },
+    setting: {
+      // Phase 2: preGenerateForProject resolves setting.language. Default null ⇒ en.
+      findUnique: jest.fn((): Promise<{ language: string | null } | null> => Promise.resolve(null)),
     },
     templateVersion: {
       create: jest.fn(({ data }: { data: Record<string, unknown> }) => {
@@ -216,14 +229,11 @@ describe('TemplateGeneratorService', () => {
   let prismaMock: ReturnType<typeof makePrismaMock>;
   let brandProfileServiceMock: jest.Mocked<Pick<BrandProfileService, 'findActive'>>;
   let dataGeneratorMock: jest.Mocked<Pick<ComponentDataGenerator, 'generate'>>;
-  let settingsServiceMock: jest.Mocked<Pick<SettingsService, 'resolveLanguage'>>;
 
   beforeEach(async () => {
     prismaMock = makePrismaMock();
     brandProfileServiceMock = { findActive: jest.fn() };
     dataGeneratorMock = { generate: jest.fn() };
-    // Default: en (existing English projects). Per-test override for non-en.
-    settingsServiceMock = { resolveLanguage: jest.fn().mockResolvedValue('en') };
 
     const module: TestingModule = await Test.createTestingModule({
       providers: [
@@ -231,7 +241,6 @@ describe('TemplateGeneratorService', () => {
         { provide: PrismaService, useValue: prismaMock },
         { provide: BrandProfileService, useValue: brandProfileServiceMock },
         { provide: ComponentDataGenerator, useValue: dataGeneratorMock },
-        { provide: SettingsService, useValue: settingsServiceMock },
       ],
     }).compile();
 
@@ -342,11 +351,10 @@ describe('TemplateGeneratorService', () => {
       prismaMock.template.count.mockResolvedValue(0);
       prismaMock.template.findMany.mockResolvedValue([]);
       dataGeneratorMock.generate.mockResolvedValue(makeFakeOutput('branded-card'));
-      settingsServiceMock.resolveLanguage.mockResolvedValue('ru');
+      prismaMock.setting.findUnique.mockResolvedValue({ language: 'ru' });
 
       await service.preGenerateForProject(PROJECT_ID);
 
-      expect(settingsServiceMock.resolveLanguage).toHaveBeenCalledWith(PROJECT_ID);
       const genArg = dataGeneratorMock.generate.mock.calls[0][0];
       expect(genArg.language).toBe('ru');
       expect(genArg.moment).toBe('welcome');
@@ -358,13 +366,34 @@ describe('TemplateGeneratorService', () => {
       prismaMock.template.count.mockResolvedValue(0);
       prismaMock.template.findMany.mockResolvedValue([]);
       dataGeneratorMock.generate.mockResolvedValue(makeFakeOutput('plain'));
-      // settingsServiceMock defaults to resolving 'en'.
+      // setting.findUnique defaults to null ⇒ en.
 
       await service.preGenerateForProject(PROJECT_ID);
 
       const genArg = dataGeneratorMock.generate.mock.calls[0][0];
       expect(genArg.language).toBe('en');
       expect(genArg.moment).toBe('welcome');
+    });
+  });
+
+  describe('regenerateDefaultForProject (Phase 2 / Task 5)', () => {
+    it('deletes existing templates then re-generates in the current language', async () => {
+      const bp = makeBrandProfile('branded_card');
+      brandProfileServiceMock.findActive.mockResolvedValue(bp);
+      prismaMock.template.count.mockResolvedValue(0);
+      prismaMock.template.findMany.mockResolvedValue([]);
+      dataGeneratorMock.generate.mockResolvedValue(makeFakeOutput('branded-card'));
+      prismaMock.setting.findUnique.mockResolvedValue({ language: 'ru' });
+
+      await service.regenerateDefaultForProject(PROJECT_ID);
+
+      // Old templates wiped so the idempotency guard doesn't no-op.
+      expect(prismaMock.template.deleteMany).toHaveBeenCalledWith({
+        where: { projectId: PROJECT_ID },
+      });
+      // Regenerated in the new language.
+      const genArg = dataGeneratorMock.generate.mock.calls[0][0];
+      expect(genArg.language).toBe('ru');
     });
   });
 

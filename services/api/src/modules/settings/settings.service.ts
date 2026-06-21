@@ -1,8 +1,9 @@
-import { Injectable } from '@nestjs/common';
+import { Injectable, Logger } from '@nestjs/common';
 import { FrequencyPreset, Prisma } from '@prisma/client';
 import { PrismaService } from '../../database/prisma.service.js';
 import { UpdateSettingsDto } from './dto/update-settings.dto.js';
 import type { BrandSocials } from '../email-sending/render-brand-footer.js';
+import { TemplateGeneratorService } from '../templates/template-generator.service.js';
 
 export interface SettingsReadDto {
   frequencyPreset: FrequencyPreset;
@@ -27,7 +28,12 @@ export interface SettingsReadDto {
 
 @Injectable()
 export class SettingsService {
-  constructor(private readonly prisma: PrismaService) {}
+  private readonly logger = new Logger(SettingsService.name);
+
+  constructor(
+    private readonly prisma: PrismaService,
+    private readonly templateGenerator: TemplateGeneratorService,
+  ) {}
 
   private toReadDto(setting: {
     frequencyPreset: FrequencyPreset;
@@ -117,6 +123,18 @@ export class SettingsService {
     const normalize = (value: string | null | undefined): string | null | undefined =>
       value === undefined ? undefined : value === null || value === '' ? null : value;
 
+    // Snapshot the current language BEFORE the write so we can detect a change
+    // and regenerate the default template in the new language (Task 5).
+    const previousLanguage =
+      dto.language !== undefined
+        ? ((
+            await this.prisma.setting.findUnique({
+              where: { projectId },
+              select: { language: true },
+            })
+          )?.language ?? null)
+        : null;
+
     const updateData: Parameters<typeof this.prisma.setting.upsert>[0]['update'] = {
       ...(dto.frequencyPreset !== undefined && { frequencyPreset: dto.frequencyPreset }),
       ...(dto.deadlineHours !== undefined && { deadlineHours: dto.deadlineHours }),
@@ -175,6 +193,32 @@ export class SettingsService {
       },
       update: updateData,
     });
+
+    // When the founder changes the language to a different non-null value,
+    // regenerate the default template so the stored greeting / preheader /
+    // subject components are rebuilt in the new language (Task 5). No-op when
+    // the language is unchanged, cleared to null, or was never touched.
+    const newLanguage = setting.language;
+    const languageChanged =
+      dto.language !== undefined && newLanguage !== null && newLanguage !== previousLanguage;
+    if (languageChanged) {
+      // Awaited (not fire-and-forget) so a regeneration failure never leaves a
+      // floating promise. The regeneration is best-effort — a failure here must
+      // not fail the settings save, so it is isolated and logged.
+      try {
+        const result = await this.templateGenerator.regenerateDefaultForProject(projectId);
+        this.logger.log(
+          { projectId, language: newLanguage, templateIds: result.templateIds },
+          'default template regenerated after language change',
+        );
+      } catch (err) {
+        this.logger.error(
+          { projectId, language: newLanguage, err: String(err) },
+          'default template regeneration after language change failed — the saved ' +
+            'language still applies to new drafts; re-run template regeneration to refresh',
+        );
+      }
+    }
 
     return this.toReadDto(setting);
   }
