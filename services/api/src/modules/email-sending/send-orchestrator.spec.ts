@@ -905,6 +905,7 @@ describe('SendOrchestrator', () => {
         expect.objectContaining({
           avatarUrl: `https://app.example.com/api/projects/project-uuid-1/avatar?v=${updatedAt.getTime()}`,
         }),
+        null,
       );
     });
 

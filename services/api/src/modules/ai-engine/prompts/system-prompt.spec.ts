@@ -22,6 +22,10 @@ describe('SYSTEM_INSTRUCTION', () => {
     expect(SYSTEM_INSTRUCTION).toContain('one CTA');
   });
 
+  it("instructs the model to omit a salutation line ('no salutation line')", () => {
+    expect(SYSTEM_INSTRUCTION).toContain('no salutation line');
+  });
+
   it('is a non-empty string', () => {
     expect(typeof SYSTEM_INSTRUCTION).toBe('string');
     expect(SYSTEM_INSTRUCTION.length).toBeGreaterThan(0);

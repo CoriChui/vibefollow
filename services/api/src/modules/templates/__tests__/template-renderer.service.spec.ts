@@ -11,7 +11,7 @@
 
 import { Test, TestingModule } from '@nestjs/testing';
 import { ConfigService } from '@nestjs/config';
-import { TemplateRendererService } from '../template-renderer.service.js';
+import { TemplateRendererService, stripLeadingGreeting } from '../template-renderer.service.js';
 import { ComponentComposerService } from '../components/mjml-composer.service.js';
 import { PrismaService } from '../../../database/prisma.service.js';
 import { TemplateCompileError } from '../template-compile-error.js';
@@ -191,7 +191,7 @@ describe('TemplateRendererService (v2 components)', () => {
       await buildModule(false);
       prisma.template.findFirst.mockResolvedValue(makeTemplate());
 
-      const draft = makeDraft({ bodyText: 'Hello!\n\nWelcome.' });
+      const draft = makeDraft({ bodyText: 'Thanks for joining.\n\nWelcome aboard.' });
       const result = await service.compileDraft(draft);
 
       expect(result).toEqual(RENDER_RESULT);
@@ -200,7 +200,10 @@ describe('TemplateRendererService (v2 components)', () => {
       expect((composition as Composition).vibe).toBe('minimal');
       // Body component should have been replaced with split paragraphs from draft.
       const body = (composition as Composition).components.find((c) => c.type === 'body');
-      expect(body && body.type === 'body' && body.paragraphs).toEqual(['Hello!', 'Welcome.']);
+      expect(body && body.type === 'body' && body.paragraphs).toEqual([
+        'Thanks for joining.',
+        'Welcome aboard.',
+      ]);
       expect((tokens as Record<string, unknown>).primary).toBe('#222222');
       // Footer is undefined here — the composer skips the Footer component
       // and the upstream EmailRendererService still owns footer rendering.
@@ -267,6 +270,72 @@ describe('TemplateRendererService (v2 components)', () => {
       expect(composition.vibe).toBe('minimal');
       const greeting = composition.components.find((c) => c.type === 'greeting');
       expect(greeting && greeting.type === 'greeting' && greeting.text).toBe('Hey there,');
+    });
+  });
+
+  describe('stripLeadingGreeting', () => {
+    it('strips a leading "Hey Igor," salutation line', () => {
+      expect(stripLeadingGreeting('Hey Igor,\n\nThanks for joining.')).toBe('Thanks for joining.');
+    });
+
+    it('strips a variety of salutation openers', () => {
+      expect(stripLeadingGreeting('Hi Sam,\n\nWelcome.')).toBe('Welcome.');
+      expect(stripLeadingGreeting('Hello there!\n\nWelcome.')).toBe('Welcome.');
+      expect(stripLeadingGreeting('Dear Pat,\n\nWelcome.')).toBe('Welcome.');
+      expect(stripLeadingGreeting('Привет, Игорь!\n\nДобро пожаловать.')).toBe('Добро пожаловать.');
+      expect(stripLeadingGreeting('Здравствуйте,\n\nДобро пожаловать.')).toBe('Добро пожаловать.');
+    });
+
+    it('strips only the FIRST salutation line, leaving later content intact', () => {
+      expect(stripLeadingGreeting('Hi Igor,\n\nHey, thanks for joining.')).toBe(
+        'Hey, thanks for joining.',
+      );
+    });
+
+    it('leaves the text untouched when it does not open with a salutation', () => {
+      const body = 'Thanks for joining. Hi there is a phrase in here.';
+      expect(stripLeadingGreeting(body)).toBe(body);
+    });
+
+    it('does not strip a long line that merely starts with a greeting word', () => {
+      const body = 'Hi everyone who signed up this week deserves a quick note about changes.';
+      expect(stripLeadingGreeting(body)).toBe(body);
+    });
+  });
+
+  describe('compileDraft — greeting injection', () => {
+    it('drops the body salutation so only the greeting component remains', async () => {
+      await buildModule(false);
+      prisma.template.findFirst.mockResolvedValue(makeTemplate());
+
+      await service.compileDraft(makeDraft({ bodyText: 'Hey Igor,\n\nThanks for joining us.' }));
+
+      const composition = composer.render.mock.calls[0][0] as Composition;
+      const body = composition.components.find((c) => c.type === 'body');
+      const paragraphs = body && body.type === 'body' ? body.paragraphs : [];
+      expect(paragraphs).toEqual(['Thanks for joining us.']);
+    });
+
+    it('resolves {{first_name}} to the recipientFirstName when provided', async () => {
+      await buildModule(false);
+      prisma.template.findFirst.mockResolvedValue(makeTemplate());
+
+      await service.compileDraft(makeDraft({ bodyText: null, bodyHtml: null }), undefined, 'Igor');
+
+      const composition = composer.render.mock.calls[0][0] as Composition;
+      const greeting = composition.components.find((c) => c.type === 'greeting');
+      expect(greeting && greeting.type === 'greeting' && greeting.text).toBe('Hi Igor,');
+    });
+
+    it('keeps the "there" fallback when recipientFirstName is empty', async () => {
+      await buildModule(false);
+      prisma.template.findFirst.mockResolvedValue(makeTemplate());
+
+      await service.compileDraft(makeDraft({ bodyText: null, bodyHtml: null }), undefined, '  ');
+
+      const composition = composer.render.mock.calls[0][0] as Composition;
+      const greeting = composition.components.find((c) => c.type === 'greeting');
+      expect(greeting && greeting.type === 'greeting' && greeting.text).toBe('Hi there,');
     });
   });
 

@@ -215,6 +215,29 @@ export type SendDraftResult =
   | { skipped: true; reason: 'suppression' | 'already_sent' }
   | { skipped: false; messageId: string };
 
+/**
+ * Pull the recipient's first name out of the TrackedUser traits for the
+ * greeting component. Prefers an explicit `first_name` trait (set by ingest
+ * and CSV import — see cohort-actions.service.ts); otherwise takes the first
+ * whitespace-delimited token of a `name`/`display_name` trait (same split
+ * the stripe event mapper + onboarding-starter use). Returns null when no
+ * usable name is present so the renderer keeps its "there" fallback.
+ */
+function deriveRecipientFirstName(traits: Record<string, unknown>): string | null {
+  const explicit = traits['first_name'];
+  if (typeof explicit === 'string' && explicit.trim().length > 0) {
+    return explicit.trim();
+  }
+  for (const key of ['name', 'display_name', 'full_name']) {
+    const value = traits[key];
+    if (typeof value === 'string') {
+      const first = value.trim().split(/\s+/)[0];
+      if (first) return first;
+    }
+  }
+  return null;
+}
+
 // ---------------------------------------------------------------------------
 // Service
 // ---------------------------------------------------------------------------
@@ -401,10 +424,23 @@ export class SendOrchestrator {
     // ── 5b. Template compile (FAIL-CLOSED — BEFORE any DB transaction) ────
     // compileDraft() throws TemplateCompileError synchronously (after async DB reads)
     // if the template cannot be resolved. This must happen before prisma.$transaction.
+    // Derive the recipient's first name for the greeting component. The
+    // canonical source is `traits.first_name` (set by ingest/import); fall
+    // back to the first whitespace-delimited token of a `name`/`display_name`
+    // trait. Null when none is available — the renderer keeps its "there"
+    // fallback.
+    const recipientFirstName = deriveRecipientFirstName(
+      (trackedUser.traits ?? {}) as Record<string, unknown>,
+    );
+
     let compiledHtml: string | undefined;
     let compiledText: string | undefined;
     try {
-      const compiled = await this.templateRenderer.compileDraft(draft, footerData);
+      const compiled = await this.templateRenderer.compileDraft(
+        draft,
+        footerData,
+        recipientFirstName,
+      );
       if (compiled) {
         compiledHtml = compiled.html;
         compiledText = compiled.text;

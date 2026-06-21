@@ -70,16 +70,36 @@ const PLACEHOLDER_DEFAULTS: Record<string, string> = {
   '{{company}}': 'your team',
 };
 
-function substitutePlaceholdersInString(s: string): string {
+function substitutePlaceholdersInString(s: string, values: Record<string, string>): string {
   let out = s;
-  for (const [needle, value] of Object.entries(PLACEHOLDER_DEFAULTS)) {
+  for (const [needle, value] of Object.entries(values)) {
     out = out.split(needle).join(value);
   }
   // Collapse the doubled punctuation that often follows a stripped placeholder.
   return out.replace(/,,/g, ',').replace(/\s+,/g, ',').replace(/,\s+,/g, ',');
 }
 
-function substitutePlaceholdersInComposition(c: Composition): Composition {
+/**
+ * Build the placeholder→value map for a compile. Starts from the
+ * preview-safe defaults and overlays the real recipient's first name when
+ * one is supplied (non-empty after trim) so the greeting renders e.g.
+ * "Hi Igor," instead of the "there" fallback.
+ */
+function buildPlaceholderValues(recipientFirstName?: string | null): Record<string, string> {
+  const trimmed = recipientFirstName?.trim();
+  if (!trimmed) return PLACEHOLDER_DEFAULTS;
+  return {
+    ...PLACEHOLDER_DEFAULTS,
+    '{{first_name}}': trimmed,
+    '{{full_name}}': trimmed,
+  };
+}
+
+function substitutePlaceholdersInComposition(
+  c: Composition,
+  values: Record<string, string> = PLACEHOLDER_DEFAULTS,
+): Composition {
+  const sub = (s: string): string => substitutePlaceholdersInString(s, values);
   const next: Component[] = c.components.map((comp) => {
     switch (comp.type) {
       case 'preheader':
@@ -87,33 +107,31 @@ function substitutePlaceholdersInComposition(c: Composition): Composition {
       case 'standfirst':
       case 'greeting':
       case 'ps':
-        return { ...comp, text: substitutePlaceholdersInString(comp.text) };
+        return { ...comp, text: sub(comp.text) };
       case 'body':
       case 'body_with_drop_cap':
-        return { ...comp, paragraphs: comp.paragraphs.map(substitutePlaceholdersInString) };
+        return { ...comp, paragraphs: comp.paragraphs.map(sub) };
       case 'bullet_list':
         return {
           ...comp,
-          items: comp.items.map(substitutePlaceholdersInString),
-          intro: comp.intro ? substitutePlaceholdersInString(comp.intro) : undefined,
+          items: comp.items.map(sub),
+          intro: comp.intro ? sub(comp.intro) : undefined,
         };
       case 'pull_quote':
         return {
           ...comp,
-          quote: substitutePlaceholdersInString(comp.quote),
-          attribution: comp.attribution
-            ? substitutePlaceholdersInString(comp.attribution)
-            : undefined,
+          quote: sub(comp.quote),
+          attribution: comp.attribution ? sub(comp.attribution) : undefined,
         };
       case 'cta':
         return {
           ...comp,
-          label: substitutePlaceholdersInString(comp.label),
+          label: sub(comp.label),
         };
       case 'signature':
         return {
           ...comp,
-          name: substitutePlaceholdersInString(comp.name),
+          name: sub(comp.name),
         };
       case 'eyebrow':
       case 'hero':
@@ -131,7 +149,12 @@ function substitutePlaceholdersInComposition(c: Composition): Composition {
  * (or items, if the body variant is bullet_list — splits on lines).
  */
 function injectDraftBody(c: Composition, draft: Draft): Composition {
-  const source = draft.bodyText ?? (draft.bodyHtml ? stripHtmlToText(draft.bodyHtml) : null);
+  const raw = draft.bodyText ?? (draft.bodyHtml ? stripHtmlToText(draft.bodyHtml) : null);
+  if (!raw) return c;
+  // Defense-in-depth: the LLM is instructed not to emit a salutation, but
+  // strip a leading greeting line if one slips through so it doesn't
+  // duplicate the composition's GreetingComponent.
+  const source = stripLeadingGreeting(raw);
   if (!source) return c;
 
   const next: Component[] = c.components.map((comp) => {
@@ -196,6 +219,31 @@ function extractFirstSentence(text: string): string {
 
 function truncate(s: string, max: number): string {
   return s.length > max ? s.slice(0, max) : s;
+}
+
+/** Salutation openers we recognise across the languages we currently send in. */
+// `\b` is ASCII-only in JS, so it never matches a boundary next to a
+// Cyrillic letter ("Привет,"). A lookahead for whitespace/punctuation/end
+// works for both Latin and Cyrillic openers.
+const GREETING_LINE_RE =
+  /^(hi|hey|hello|dear|hallo|privet|привет|здравствуйте)(?=[\s,!.]|$).*?[,!.]?\s*$/iu;
+const MAX_GREETING_LINE_CHARS = 40;
+
+/**
+ * Strip a leading salutation line ("Hi Igor,", "Hey there!", "Привет,")
+ * from the draft body so it doesn't duplicate the composition's
+ * GreetingComponent. Only the FIRST non-empty line is considered, and only
+ * when it is short (≤ MAX_GREETING_LINE_CHARS) — so a real sentence that
+ * happens to begin with a greeting word ("Hi everyone who signed up…") is
+ * left untouched. Returns the body unchanged when no salutation is found.
+ */
+export function stripLeadingGreeting(text: string): string {
+  const newlineIdx = text.search(/\r?\n/);
+  const firstLine = (newlineIdx === -1 ? text : text.slice(0, newlineIdx)).trim();
+  if (firstLine.length === 0 || firstLine.length > MAX_GREETING_LINE_CHARS) return text;
+  if (!GREETING_LINE_RE.test(firstLine)) return text;
+  if (newlineIdx === -1) return '';
+  return text.slice(newlineIdx + 1).replace(/^\s+/, '');
 }
 
 function splitParagraphs(body: string): string[] {
@@ -283,6 +331,7 @@ export class TemplateRendererService {
   async compileDraft(
     draft: Draft,
     footer?: FooterData,
+    recipientFirstName?: string | null,
   ): Promise<{ html: string; text: string } | null> {
     const useTemplates = this.config.get('EMAIL_RENDERER_USE_TEMPLATES', { infer: true });
 
@@ -325,7 +374,10 @@ export class TemplateRendererService {
     // slot_defaults) never ships on an unrelated English send.
     const composedWithPreheader = overridePreheaderFromDraft(composedWithBody, draft);
 
-    const withPlaceholders = substitutePlaceholdersInComposition(composedWithPreheader);
+    const withPlaceholders = substitutePlaceholdersInComposition(
+      composedWithPreheader,
+      buildPlaceholderValues(recipientFirstName),
+    );
 
     // Resolve CTA urls against the project's homepageUrl (ground truth).
     // This runs BEFORE composer.render so a bad url throws TemplateCompileError
