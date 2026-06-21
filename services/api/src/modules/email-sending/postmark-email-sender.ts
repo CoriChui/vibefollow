@@ -31,6 +31,10 @@ import type { EmailMessage, EmailSender, SendResult } from './email-sender.port.
 import { PostmarkApiClient } from '../email-domains/clients/postmark-api.client.js';
 import { EmailDomainService } from '../email-domains/email-domain.service.js';
 import { selectPostmarkStream } from './postmark-stream-selector.js';
+import {
+  applyBroadcastUnsubscribePlaceholder,
+  unsubscribeUrlFromHeader,
+} from './postmark-unsubscribe-placeholder.js';
 
 @Injectable()
 export class PostmarkEmailSender implements EmailSender {
@@ -60,13 +64,32 @@ export class PostmarkEmailSender implements EmailSender {
     const triggerRule = msg.metadata?.['triggerRule'];
     const messageStream = selectPostmarkStream(triggerRule, broadcastStream);
 
+    // Broadcast-stream de-duplication: Postmark auto-appends its own
+    // unsubscribe footer to broadcast messages unless the body already
+    // contains the `{{{ pm:unsubscribe }}}` placeholder. Our render
+    // pipeline already emits a compliant footer link, so on broadcast we
+    // swap that link for the placeholder — Postmark then renders exactly
+    // one link at our footer's position and suppresses its append. The
+    // RFC 8058 List-Unsubscribe header (our token URL) is left untouched.
+    // Transactional (`outbound`) sends do not auto-append and keep the
+    // real token URL in the body.
+    let { html: htmlBody, text: textBody } = { html: msg.html, text: msg.text };
+    if (messageStream === broadcastStream) {
+      const unsubscribeUrl = unsubscribeUrlFromHeader(msg.headers?.['List-Unsubscribe']);
+      ({ html: htmlBody, text: textBody } = applyBroadcastUnsubscribePlaceholder(
+        msg.html,
+        msg.text,
+        unsubscribeUrl,
+      ));
+    }
+
     const result = await this.postmarkApi.sendEmail({
       from: msg.from,
       to: msg.to,
       replyTo: msg.replyTo,
       subject: msg.subject,
-      htmlBody: msg.html,
-      textBody: msg.text,
+      htmlBody,
+      textBody,
       headers: msg.headers,
       metadata: msg.metadata,
       messageStream,
