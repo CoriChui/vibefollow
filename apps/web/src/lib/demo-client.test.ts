@@ -221,6 +221,8 @@ describe('generateDemo', () => {
       bodyText: 'Hi!',
       ctaLabel: 'Get started',
       ctaUrl: 'https://acme.io/start',
+      reasoning:
+        'Signed up, opened the welcome, then went quiet — a nudge fits an evaluating founder.',
     };
     const insightsPayload = {
       sendDay: { day: 'Tuesday', copy: 'Best open rates mid-week.' },
@@ -239,7 +241,7 @@ describe('generateDemo', () => {
     } as unknown as Response);
 
     const order: string[] = [];
-    const onEmail = vi.fn(() => {
+    const onEmail = vi.fn((_email: { reasoning?: string }) => {
       order.push('email');
     });
     const onInsights = vi.fn(() => {
@@ -260,6 +262,8 @@ describe('generateDemo', () => {
     expect(onError).not.toHaveBeenCalled();
     expect(order).toEqual(['email', 'insights', 'done']);
     expect(onEmail).toHaveBeenCalledWith(emailPayload);
+    // reasoning is parsed off the email event and surfaced on the DemoEmail.
+    expect(onEmail.mock.calls[0][0].reasoning).toBe(emailPayload.reasoning);
     expect(onInsights).toHaveBeenCalledWith(insightsPayload);
   });
 

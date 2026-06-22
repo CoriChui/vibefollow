@@ -36,6 +36,7 @@ export interface DemoEmail {
   bodyText: string;
   ctaLabel: string;
   ctaUrl: string;
+  reasoning?: string;
 }
 
 export interface DemoInsights {

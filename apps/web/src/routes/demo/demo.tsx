@@ -6,6 +6,7 @@ import { Spinner } from '@/components/ui/spinner';
 import { EventChips } from '@/components/demo/event-chips';
 import { InboxEmail } from '@/components/demo/inbox-email';
 import { InsightPanel } from '@/components/demo/insight-panel';
+import { ReasoningPanel } from '@/components/demo/reasoning-panel';
 import { startDemo, describeDemo, generateDemo, DemoApiError } from '@/lib/demo-client';
 import type { DemoEvent, DemoProductContext, DemoEmail, DemoInsights } from '@/lib/demo-client';
 
@@ -418,6 +419,8 @@ export function DemoPage() {
           {phase === 'result' && demoEmail && productContext && (
             <section aria-label="Generated email" className="space-y-4">
               {insights && <InsightPanel insights={insights} />}
+
+              {demoEmail.reasoning && <ReasoningPanel reasoning={demoEmail.reasoning} />}
 
               <InboxEmail
                 email={demoEmail}

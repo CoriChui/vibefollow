@@ -51,6 +51,8 @@ const demoEmail = {
   bodyText: 'Hi!\n\nHere is how to get started.\n\nThe Acme team',
   ctaLabel: 'Get started',
   ctaUrl: 'https://acme.io/start',
+  reasoning:
+    'John started a trial, opened the welcome, then went quiet for a few days — a concrete first-deal nudge fits an evaluating sales founder.',
 };
 
 const insights = {
@@ -392,6 +394,33 @@ describe('DemoPage', () => {
       expect(screen.getByText('9%')).toBeInTheDocument();
       // Basis text
       expect(screen.getByText(/estimated based on:.*saas median/i)).toBeInTheDocument();
+    });
+
+    it('shows the reasoning panel when the email has reasoning', async () => {
+      const user = userEvent.setup();
+      mockGenerateDemo.mockImplementation(
+        (
+          _args: unknown,
+          callbacks: {
+            onEmail: (e: typeof demoEmail) => void;
+            onInsights: (i: typeof insights) => void;
+            onDone: () => void;
+          },
+        ) => {
+          callbacks.onEmail(demoEmail);
+          callbacks.onInsights(insights);
+          callbacks.onDone();
+          return new AbortController();
+        },
+      );
+
+      await setupEventsPhase(user);
+      await user.click(screen.getByRole('button', { name: /generate email/i }));
+
+      await waitFor(() => {
+        expect(screen.getByText(/why the agent sent this/i)).toBeInTheDocument();
+      });
+      expect(screen.getByText(demoEmail.reasoning)).toBeInTheDocument();
     });
 
     it('shows the sign-up CTA after generation', async () => {
