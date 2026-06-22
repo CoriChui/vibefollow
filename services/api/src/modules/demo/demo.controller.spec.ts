@@ -513,6 +513,7 @@ describe('DemoController', () => {
         subject: DEMO_EMAIL.subject,
         bodyHtml: DEMO_EMAIL.bodyHtml,
         ctaLabel: DEMO_EMAIL.ctaLabel,
+        reasoning: DEMO_EMAIL.reasoning,
       });
 
       const insightsEvent = events.find((e) => e.event === 'insights')!;

@@ -62,7 +62,12 @@ const TOOL_INPUT_SCHEMA = {
     },
     reasoning: {
       type: 'string' as const,
-      description: 'One sentence explaining the behavioral hook this email leverages.',
+      description:
+        'A 2–3 sentence, founder-facing rationale (≈300 characters max) for why the agent sent ' +
+        'this email. First, tell a plausible behavioral journey for THIS recipient, grounded in ' +
+        'the event being demoed (e.g. signed up → opened the welcome → went quiet a few days → ' +
+        'why reach out now). Then explain why this specific message and CTA fit the recipient’s ' +
+        'likely persona. Be confident and concrete. Write it in the same language as the email body.',
     },
   },
 };
@@ -131,7 +136,11 @@ export class DemoGenerationService {
       `Tone: warm, specific, no fake urgency. ONE clear CTA. 3–5 short paragraphs. ` +
       `End bodyText with exactly:\n\nRegards,\n${signature}\n\n` +
       `The product audience is: ${productContext.audience}. ` +
-      `Return subject, bodyText, ctaLabel, and a one-sentence reasoning explaining the behavioral hook.`;
+      `Return subject, bodyText, ctaLabel, and a reasoning. The reasoning must be a 2–3 sentence ` +
+      `(≈300 characters max), confident, founder-facing rationale that (1) tells a plausible ` +
+      `behavioral journey for this recipient grounded in the event "${event.label}" (e.g. signed up → ` +
+      `opened the welcome → went quiet a few days → why reach out now) and (2) explains why this ` +
+      `message and CTA fit the recipient's likely persona. Write the reasoning in the same language as the email body.`;
 
     const client = this.anthropic.getClient();
 

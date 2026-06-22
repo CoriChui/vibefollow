@@ -226,6 +226,7 @@ export class DemoController {
         bodyText: email.bodyText,
         ctaLabel: email.ctaLabel,
         ctaUrl: email.ctaUrl,
+        reasoning: email.reasoning,
       });
 
       const estimate = this.metrics.estimate({

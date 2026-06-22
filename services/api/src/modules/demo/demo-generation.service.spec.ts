@@ -202,6 +202,39 @@ describe('DemoGenerationService', () => {
     expect(promptText).toContain(customEvent.label);
     expect(promptText).toContain('John');
     expect(promptText).toContain('Reeze');
+
+    // The prompt must ask for a multi-sentence behavioral-journey + persona rationale,
+    // not a single-sentence behavioral hook.
+    expect(promptText).toMatch(/2[–-]3 sentence/i);
+    expect(promptText).toMatch(/behavioral journey/i);
+    expect(promptText).toMatch(/persona/i);
+  });
+
+  it('5d. reasoning tool-schema description asks for a multi-sentence journey + persona rationale', async () => {
+    const { mock, provider } = makeAnthropicMock({
+      subject: 'Welcome',
+      bodyText: 'Hey John,\n\nRegards,\nReeze',
+      ctaLabel: 'Get started',
+      reasoning: 'Schema description test.',
+    });
+
+    const svc = await buildModule(provider);
+    await svc.generate({ productContext: PRODUCT_CONTEXT, event: EVENT });
+
+    type CreateCallArg = {
+      tools: Array<{
+        input_schema: { properties: { reasoning: { description: string } } };
+      }>;
+    };
+    const callArg = (mock.create.mock.calls as CreateCallArg[][])[0][0];
+    const reasoningDesc = callArg.tools[0].input_schema.properties.reasoning.description;
+
+    // No longer a single-sentence behavioral hook — must request 2–3 sentences
+    // covering both a behavioral journey and the recipient persona.
+    expect(reasoningDesc).toMatch(/2[–-]3 sentence/i);
+    expect(reasoningDesc).toMatch(/behavioral journey/i);
+    expect(reasoningDesc).toMatch(/persona/i);
+    expect(reasoningDesc).not.toMatch(/one sentence/i);
   });
 
   it('5b. prompt instructs signing as the founder name when senderName is provided', async () => {
