@@ -29,6 +29,7 @@ import {
   Inbox,
   ListChecks,
   Settings as SettingsIcon,
+  UserCog,
   Users as UsersIcon,
   Wrench,
   type LucideProps,
@@ -195,11 +196,18 @@ export function IconRail({ projectInitial, isAdmin, userInitials, userName, onLo
           ))}
 
           {isAdmin && (
-            <RailLink
-              item={{ to: '/admin/cogs', label: 'Admin · COGS', Icon: Wrench }}
-              expanded={expanded}
-              onActivate={onItemClick}
-            />
+            <>
+              <RailLink
+                item={{ to: '/admin/cogs', label: 'Admin · COGS', Icon: Wrench }}
+                expanded={expanded}
+                onActivate={onItemClick}
+              />
+              <RailLink
+                item={{ to: '/admin/users', label: 'Admin · Users', Icon: UserCog }}
+                expanded={expanded}
+                onActivate={onItemClick}
+              />
+            </>
           )}
 
           {/* Founder avatar + account dropdown. The dropdown trigger is
