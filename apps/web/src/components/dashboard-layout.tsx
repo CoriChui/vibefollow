@@ -13,6 +13,7 @@ import { useIsBelow } from '../lib/viewport';
 import { IconRail } from './icon-rail';
 import { CommandPalette } from './command-palette';
 import { MailingAddressBanner } from './mailing-address-banner';
+import { CrispChat } from './crisp-chat';
 
 const ACTIVE_PROJECT_KEY = 'arm.activeProjectId';
 
@@ -299,6 +300,12 @@ export function DashboardLayout() {
       {/* — Global ⌘K palette — always mounted; opens itself on the
             keyboard shortcut and stays hidden otherwise. */}
       <CommandPalette />
+
+      {/* — Crisp support chat — scoped to the authed dashboard so
+            founders can reach us when stuck. No-ops when
+            VITE_CRISP_WEBSITE_ID is unset; never mounted on the public
+            demo. */}
+      <CrispChat />
     </div>
   );
 }
