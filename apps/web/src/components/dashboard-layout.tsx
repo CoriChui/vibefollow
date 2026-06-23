@@ -224,9 +224,18 @@ export function DashboardLayout() {
               </span>
             </a>
             {isAdmin && (
-              <NavLink to="/admin/cogs" className={navClass} onClick={() => setDrawerOpen(false)}>
-                <span>Admin · COGS</span>
-              </NavLink>
+              <>
+                <NavLink to="/admin/cogs" className={navClass} onClick={() => setDrawerOpen(false)}>
+                  <span>Admin · COGS</span>
+                </NavLink>
+                <NavLink
+                  to="/admin/users"
+                  className={navClass}
+                  onClick={() => setDrawerOpen(false)}
+                >
+                  <span>Admin · Users</span>
+                </NavLink>
+              </>
             )}
 
             {/* Profile section (founder feedback 2026-05-25): mobile

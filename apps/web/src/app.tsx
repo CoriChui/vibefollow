@@ -214,6 +214,20 @@ const router = createBrowserRouter([
             path: 'cogs',
             element: lazyEl(() => import('./routes/admin/cogs').then((m) => ({ default: m.Cogs }))),
           },
+          {
+            path: 'users',
+            element: lazyEl(() =>
+              import('./routes/admin/users').then((m) => ({ default: m.AdminUsers })),
+            ),
+          },
+          {
+            path: 'users/:id',
+            element: lazyEl(() =>
+              import('./routes/admin/user-detail').then((m) => ({
+                default: m.AdminUserDetailPage,
+              })),
+            ),
+          },
         ],
       },
     ],
