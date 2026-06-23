@@ -248,6 +248,8 @@ build-web:
   variables:
     VITE_API_URL: https://api.vibefollow.com/api
     VITE_GOOGLE_CLIENT_ID: $GOOGLE_CLIENT_ID
+    # Public Crisp website ID (safe to commit — embedded in client JS).
+    VITE_CRISP_WEBSITE_ID: 2b0c6926-0ba7-4a05-a7cb-04871bc3c871
   script:
     - turbo run build --filter=@ai-revenue-manager/web
   artifacts:
